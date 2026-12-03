@@ -1,0 +1,657 @@
+# NoGit → Working Git Client: Backend, Refactor & Integration Plan
+
+**Date:** 2026-12-03
+**Workspace:** `/home/az/Projects/az/smartgit`
+**Current state:** Vala 0.56 + GTK 4.24 + Meson UI mockup suite. 23 screens (15 `.ui` files),
+dockable main windows with JSON layout persistence, Cairo renderers, ~1500 lines of hard-coded
+`SampleData`, CLI `--list / --screen / --render-all`, 5 `GLib.Test` suites. No git logic yet.
+The folder is **not a git repository** yet.
+
+---
+
+## 0. Summary
+
+| Decision | Choice | Why |
+|---|---|---|
+| Architecture | **MVVM + layered core** (Model → Git backend → Services → ViewModels → Views) with a **Command/Job** pattern for every write operation | GTK 4 / GObject is built for MVVM: properties + `notify`, `bind_property`, `GLib.ListModel`, `GLib.ActionGroup`. Plain MVVM is not enough for a git client: ops are long-running, must be serialised per repository, cancellable and report progress, so a Job layer is added under the ViewModels. |
+| Git access | **`git` CLI first** (`GLib.Subprocess`, porcelain/NUL-separated formats) behind a `GitBackend` interface; an optional **libgit2 read adapter** later, only where profiling shows it is needed | The CLI honours user config, hooks, credential helpers, GPG/SSH signing, LFS, sparse checkout, worktrees, `rebase -i` exactly like the terminal. libgit2 1.9.7 is installed but has no Vala vapi (and no `libgit2-glib` on the system); hand-writing bindings up front is a cost with no early payoff. |
+| Language/stack | Stay on **Vala + GTK 4 + Meson** | Existing code, tests and build already work. Add `gtksourceview-5` (installed, 5.22) for diff/blame/editor text, `libsecret-1` (installed) for credentials. |
+| Demo data | Keep `SampleData`, move it into a **`FakeGitBackend`** | `--render-all`, visual checks and all ViewModel tests keep running with no real repo. The mockups become the demo mode of the real app. |
+| UI assets | `.ui` widget IDs are kept as the contract between View and ViewModel | Existing `test_window_instantiation` assertions on IDs keep guarding the layout during the refactor. |
+
+> **Branding (done 2026-12-03):** the product is **NoGit**. App ID `dev.nogit.NoGit`, GResource
+> prefix `/dev/nogit/NoGit`, Vala namespace `NoGit`, executable and wrapper `nogit`, env vars
+> `NOGIT_LAYOUT_DIR` / `NOGIT_LOG_LAYOUT_PATH`, config dir `$XDG_CONFIG_HOME/nogit`, stylesheet
+> `styles/nogit-dark.css`, resources `resources/nogit.gresource.xml`. The former "DeepGit" tool is
+> now **Investigate** (`investigate` screen, `ui/tool_investigate.ui`, `investigate_*` widget IDs).
+> Still to do: the internal `sg-`/`sg_` CSS-class, colour and icon-name prefixes (not visible to
+> users), the project folder name, and the historical specs/plans in `docs/superpowers/`.
+
+---
+
+## 1. Target architecture
+
+### 1.1 Layers and dependency rule
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ app/        Application, Navigator, CLI, startup flow                     │  depends on everything
+├──────────────────────────────────────────────────────────────────────────┤
+│ ui/         Views (window/dialog classes), docking, renderers, widgets,   │  GTK 4, gtksourceview
+│             list-item factories, theme                                    │
+├──────────────────────────────────────────────────────────────────────────┤
+│ viewmodels/ One ViewModel per screen/panel + row ViewModels               │  GLib/Gio/Gee only (no Gtk)
+├──────────────────────────────────────────────────────────────────────────┤
+│ services/   RepositoryRegistry, RepositorySession, JobQueue, Settings,    │  GLib/Gio/Gee, libsecret
+│             Watcher, AgentService, InvestigateService                     │
+├──────────────────────────────────────────────────────────────────────────┤
+│ git/        GitBackend interface, CLI implementation, parsers, ops,       │  GLib/Gio/Gee
+│             graph layout, askpass                                         │
+├──────────────────────────────────────────────────────────────────────────┤
+│ core/       Domain models (immutable), errors, async utilities            │  GLib/Gio/Gee
+└──────────────────────────────────────────────────────────────────────────┘
+fixtures/   SampleData + FakeGitBackend (implements git/GitBackend)          used by tests + --demo
+```
+
+Rules (enforced by Meson: each layer is its own `static_library` and only links the layers below):
+
+1. `core`, `git`, `services`, `viewmodels` **never** import `Gtk`. They are testable headless
+   (no display needed) — the biggest testability win over the current code.
+2. Views only talk to ViewModels. ViewModels only talk to Services. Only `git/` spawns `git`.
+3. Domain models carry raw data (`Oid`, `GLib.DateTime`, `Signature`). Presentation
+   (relative age, initials, lane colour, CSS class, "3 ahead, 1 behind") lives in row ViewModels.
+4. All I/O is `async` + `GLib.Cancellable`. Nothing blocks the main loop.
+
+### 1.2 Why MVVM fits here (and what is added on top)
+
+- **ViewModel = `GLib.Object`** exposing properties (`subject`, `busy`, `can_commit`), `GLib.ListModel`s
+  (`commits`, `files`, `branches`) and a `GLib.SimpleActionGroup` (commands).
+- **View** binds once: `vm.bind_property("x", widget, "y", SYNC_CREATE)`,
+  `list_view.model = new Gtk.SingleSelection(vm.commits)`, `window.insert_action_group("repo", vm.actions)`.
+  The `.ui` menus already use `action-name` — they keep working once the action groups are inserted.
+- **Commands** are `GLib.SimpleAction`s whose `enabled` is bound to ViewModel state, so menu items,
+  toolbar buttons and shortcuts get correct sensitivity for free.
+- **Additions over plain MVVM:**
+  - `RepositorySession` — single source of truth per open repo (refs, HEAD, status, config, in-progress
+    operation). Several windows/ViewModels for one repo share one session, so the Log window, Working
+    Tree window and Standard window stay consistent.
+  - `JobQueue` — every mutating op is a `Job` (Command pattern): serialised per repo, cancellable,
+    progress-reporting, and it triggers a targeted session refresh when it finishes.
+  - `Navigator` — opens screens by id + args, owns window lifetime (replaces the static
+    `WindowLoader.build_screen` switch and the `get_data("sg-…")` lookups).
+
+Alternatives considered: **MVU/Elm-style** (single store + reducers) — elegant but fights
+GObject bindings and needs a diffing layer GTK does not have; **MVP** — more boilerplate per screen,
+no data binding. MVVM + services is the idiomatic GNOME pattern (Builder, gitg-style apps).
+
+### 1.3 Module / directory structure
+
+```text
+smartgit/
+├── meson.build                      # root: deps, subdir() per layer, resources, app executable
+├── meson_options.txt                # -Dlibgit2=disabled|enabled, -Ddemo=true
+├── data/
+│   ├── <app-id>.gschema.xml         # preferences (GSettings)
+│   ├── <app-id>.desktop.in
+│   └── <app-id>.metainfo.xml.in
+├── resources/nogit.gresource.xml
+├── ui/ styles/ icons/               # unchanged assets (IDs = contract)
+├── src/
+│   ├── core/
+│   │   ├── meson.build              # libnogit-core
+│   │   ├── errors.vala              # errordomain GitError { NOT_A_REPO, CONFLICT, AUTH, NETWORK, LOCKED, ABORTED, PARSE, FAILED }
+│   │   ├── oid.vala                 # Oid (40/64-hex, short form, equality/hash)
+│   │   ├── models/
+│   │   │   ├── repo_info.vala       # path, git_dir, worktree, is_bare, head, state (MERGING/REBASING/…)
+│   │   │   ├── signature.vala       # name, email, DateTime
+│   │   │   ├── commit.vala          # oid, parents[], author, committer, subject, body, refs (filled by service)
+│   │   │   ├── ref.vala             # Ref { full_name, kind (LOCAL/REMOTE/TAG/STASH/OTHER), target, upstream, ahead, behind }
+│   │   │   ├── remote.vala
+│   │   │   ├── status.vala          # StatusEntry { path, orig_path, index_state, wt_state, conflict_kind, submodule }
+│   │   │   ├── diff.vala            # FileDiff { old/new path, mode, binary, hunks[] }, Hunk, DiffLine
+│   │   │   ├── blame.vala           # BlameHunk { oid, orig_path, orig_line, final_line, n_lines }, BlameLine
+│   │   │   ├── stash.vala, reflog.vala, tag.vala, worktree.vala, submodule.vala
+│   │   │   ├── conflict.vala        # 3-way stage blobs (:1 base, :2 ours, :3 theirs)
+│   │   │   └── rebase_plan.vala     # TodoItem { action (pick/reword/edit/squash/fixup/drop), oid, subject }
+│   │   └── util/
+│   │       ├── async_util.vala      # run_in_thread<T>(), idle helpers
+│   │       ├── debouncer.vala
+│   │       └── cancellable_scope.vala
+│   ├── git/
+│   │   ├── meson.build              # libnogit-git
+│   │   ├── git_backend.vala         # interface GitBackend (read API) + interface GitOperations (write API)
+│   │   ├── cli/
+│   │   │   ├── git_runner.vala      # Subprocess launcher: env, cwd, stdin, NUL streaming, cancellation (SIGTERM→SIGKILL), timing log
+│   │   │   ├── cli_backend.vala     # implements GitBackend via runner + parsers
+│   │   │   ├── cli_operations.vala  # implements GitOperations
+│   │   │   └── progress_parser.vala # "Receiving objects:  42% (…)" → fraction + phase
+│   │   ├── parsers/
+│   │   │   ├── status_v2_parser.vala   # `git status --porcelain=v2 -z --branch`
+│   │   │   ├── log_parser.vala         # `git log -z --format=%H%x00%P%x00…` (streaming)
+│   │   │   ├── refs_parser.vala        # `git for-each-ref --format=…` (+ ahead/behind via %(upstream:track))
+│   │   │   ├── diff_parser.vala        # unified diff → FileDiff/Hunk/DiffLine (+ rename/binary/mode)
+│   │   │   ├── blame_parser.vala       # `git blame --porcelain` / `--incremental`
+│   │   │   ├── reflog_parser.vala, stash_parser.vala, config_parser.vala (`git config -z --list`)
+│   │   │   └── conflict_parser.vala    # `git ls-files -u -z` + `git cat-file --batch`
+│   │   ├── graph/
+│   │   │   ├── graph_layout.vala       # lane assignment (incremental, streaming-friendly)
+│   │   │   └── graph_row.vala          # per-row: lane of node, incoming/outgoing edges, colour index
+│   │   ├── patch/
+│   │   │   └── patch_builder.vala      # build partial patches for hunk/line staging → `git apply --cached`
+│   │   ├── auth/
+│   │   │   ├── askpass_main.vala       # tiny `nogit-askpass` binary (GIT_ASKPASS / SSH_ASKPASS)
+│   │   │   └── askpass_server.vala     # app-side D-Bus (or unix socket) endpoint answering prompts
+│   │   └── libgit2/ (optional, Stage 9) # hand-written minimal vapi + read adapter
+│   ├── services/
+│   │   ├── meson.build              # libnogit-services
+│   │   ├── repository_registry.vala # known repos, groups, favourites, recent (persisted JSON)
+│   │   ├── repository_session.vala  # per-repo state + signals: refs_changed, status_changed, head_changed, state_changed
+│   │   ├── session_manager.vala     # path → session (ref-counted, shared across windows)
+│   │   ├── repository_watcher.vala  # GFileMonitor on .git (HEAD, refs, index, *_HEAD) + worktree, debounced
+│   │   ├── job_queue.vala           # Job, JobProgress, per-repo serial queue, history for status bar
+│   │   ├── jobs/                    # CommitJob, FetchJob, PullJob, PushJob, MergeJob, RebaseJob, CherryPickJob,
+│   │   │                            # RevertJob, StashJob, BranchJob, TagJob, CheckoutJob, StageJob, DiscardJob, CloneJob …
+│   │   ├── commit_cache.vala        # LRU of Commit/FileDiff by oid
+│   │   ├── settings_service.vala    # GSettings wrapper (diff options, ignore WS, word wrap, git path, fetch interval)
+│   │   ├── credential_service.vala  # libsecret store + bridges askpass_server → UI prompt
+│   │   ├── investigate_service.vala # Investigate: blame -C -C -M, log -L, pickaxe -S/-G, similarity scoring
+│   │   └── agent_service.vala       # AI agent sessions: spawn claude/codex CLIs in git worktrees, stream output
+│   ├── viewmodels/
+│   │   ├── meson.build              # libnogit-viewmodels
+│   │   ├── base/
+│   │   │   ├── view_model.vala      # busy, error, actions, lifetime Cancellable, dispose()
+│   │   │   ├── list_store_sync.vala # diff-apply new snapshots into GLib.ListStore (keeps selection)
+│   │   │   └── command.vala         # helpers: action + enabled binding + async execute
+│   │   ├── rows/                    # CommitRowVM, RefRowVM, FileRowVM, RepoRowVM, BlameLineVM, AgentMessageVM …
+│   │   ├── repo_selection_vm.vala   # repo_selection_view, welcome_wizard
+│   │   ├── standard_window_vm.vala  # standard_history / local_files / agents (mode sub-VMs)
+│   │   ├── log_window_vm.vala
+│   │   ├── working_tree_vm.vala
+│   │   ├── panels/                  # reusable panel VMs shared by several windows:
+│   │   │   ├── repositories_panel_vm.vala, branches_panel_vm.vala, graph_panel_vm.vala,
+│   │   │   ├── commit_details_vm.vala, files_panel_vm.vala, changes_panel_vm.vala (diff), journal_panel_vm.vala
+│   │   ├── tools/                   # compare_editor_vm, index_editor_vm, conflict_solver_vm, blame_vm,
+│   │   │                            # investigate_vm, scoped_log_vm, agent_window_vm
+│   │   └── dialogs/                 # commit_dialog_vm, add_branch_vm, clone_vm, repo_settings_vm, stage_view_vm,
+│   │                                # interactive_rebase_vm, merge_rebase_cherrypick_vm, credential_vm, prefs_vm
+│   ├── ui/
+│   │   ├── meson.build              # libnogit-ui
+│   │   ├── theme.vala, renderers.vala, docking.vala, widgets.vala   # existing, slimmed
+│   │   ├── factories/               # Gtk.SignalListItemFactory builders: commit row (+graph cell), file row, ref row …
+│   │   ├── widgets/                 # GraphCell (per-row Cairo lanes), DiffView (GtkSourceView + ribbons), RefPill …
+│   │   └── views/                   # one class per screen; each: load .ui, bind(vm), unbind()
+│   │       ├── view.vala            # base: builder, root window, vm, binding group, dispose
+│   │       ├── standard_window_view.vala, log_window_view.vala, working_tree_view.vala,
+│   │       ├── tools/*.vala, dialogs/*.vala, launcher_view.vala (dev gallery)
+│   ├── fixtures/
+│   │   ├── meson.build              # libnogit-fixtures (tests + demo)
+│   │   ├── sample_data.vala         # moved from src/, now builds core models
+│   │   └── fake_git_backend.vala    # implements GitBackend + GitOperations in memory
+│   └── app/
+│       ├── meson.build
+│       ├── application.vala         # NoGit.Application : Gtk.Application — startup (theme once), app actions, open(files)
+│       ├── navigator.vala           # open(ScreenId, Args) → VM factory + View, transient parents, reuse
+│       ├── screen_registry.vala     # was WindowLoader.SCREEN_REGISTRY / SCREEN_ORDER
+│       ├── cli.vala                 # --list --screen --render-all --demo --gallery, positional repo path
+│       └── main.vala
+└── tests/
+    ├── meson.build
+    ├── unit/        core + parsers (captured git output fixtures under tests/data/)
+    ├── git/         integration against temp repos (real git)
+    ├── viewmodels/  headless VM tests with FakeGitBackend
+    └── ui/          existing GTK tests (instantiation, docking, renderers, theme) + view binding tests
+```
+
+### 1.4 Key interfaces (sketch)
+
+```vala
+namespace NoGit.Git {
+    public interface GitBackend : Object {
+        public abstract async RepoInfo open (File path, Cancellable? c) throws GitError;
+        public abstract async StatusSnapshot status (RepoInfo r, Cancellable? c) throws GitError;
+        public abstract async Gee.List<Ref> refs (RepoInfo r, Cancellable? c) throws GitError;
+        // streaming: sink receives batches, so the graph can render before the walk ends
+        public abstract async void log (RepoInfo r, LogQuery q, CommitSink sink, Cancellable? c) throws GitError;
+        public abstract async Commit commit_details (RepoInfo r, Oid id, Cancellable? c) throws GitError;
+        public abstract async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, Cancellable? c) throws GitError;
+        public abstract async Gee.List<BlameHunk> blame (RepoInfo r, BlameQuery q, Cancellable? c) throws GitError;
+        public abstract async Bytes read_blob (RepoInfo r, BlobSpec spec, Cancellable? c) throws GitError; // HEAD:/:0:/:1:/working
+        public abstract async Gee.List<StashEntry> stashes (RepoInfo r, Cancellable? c) throws GitError;
+        public abstract async Gee.List<ReflogEntry> reflog (RepoInfo r, string refname, Cancellable? c) throws GitError;
+        public abstract async ConflictSet conflicts (RepoInfo r, Cancellable? c) throws GitError;
+        public abstract async ConfigSnapshot config (RepoInfo r, Cancellable? c) throws GitError;
+    }
+
+    public interface GitOperations : Object {
+        public abstract async void stage (RepoInfo r, string[] paths, Cancellable? c) throws GitError;
+        public abstract async void apply_patch (RepoInfo r, string patch, ApplyTarget t, bool reverse, Cancellable? c) throws GitError;
+        public abstract async Oid commit (RepoInfo r, CommitRequest req, Cancellable? c) throws GitError;
+        public abstract async void fetch (RepoInfo r, FetchRequest req, ProgressSink p, Cancellable? c) throws GitError;
+        public abstract async void push (RepoInfo r, PushRequest req, ProgressSink p, Cancellable? c) throws GitError;
+        public abstract async OpResult merge (RepoInfo r, MergeRequest req, Cancellable? c) throws GitError; // OpResult: OK | CONFLICTS | UP_TO_DATE
+        public abstract async OpResult rebase (RepoInfo r, RebaseRequest req, Cancellable? c) throws GitError;
+        public abstract async void continue_operation (RepoInfo r, Cancellable? c) throws GitError;
+        public abstract async void abort_operation (RepoInfo r, Cancellable? c) throws GitError;
+        // … branch/tag/checkout/stash/cherry_pick/revert/reset/clone/init/discard
+    }
+}
+
+namespace NoGit.ViewModels {
+    public abstract class ViewModel : Object {
+        public bool busy { get; protected set; }
+        public string? error_message { get; protected set; }
+        public SimpleActionGroup actions { get; construct; }
+        protected Cancellable lifetime = new Cancellable ();
+        public virtual void dispose_vm () { lifetime.cancel (); }
+    }
+}
+```
+
+### 1.5 Action namespaces (replaces today's catch-all `app.*`)
+
+| Prefix | Owner | Examples (from the current `.ui` menus) |
+|---|---|---|
+| `app.` | `NoGit.Application` | `preferences`, `about`, `manual`, `repo_open`, `repo_clone`, `repo_init`, `quit`, `open_log`, `open_wt`, `open_standard`, `agent_window` |
+| `win.` | Window / DockWorkspace | `reset_layout`, `panel_*`, `close`, `mode_history/local_files/agents` |
+| `repo.` | Window ViewModel (bound to a `RepositorySession`) | `pull`, `push`, `fetch`, `sync`, `commit`, `stage`, `unstage`, `discard`, `save_stash`, `apply_stash`, `merge`, `rebase`, `cherry_pick`, `add_branch`, `add_tag`, `refresh`, `git_flow`, `gf_*`, `repo_settings`, `copy_sha`, `blame`, `investigate`, `compare`, `index_editor`, `conflict_solver`, `scoped_log` |
+| `view.` | Editor/diff panel ViewModel | `next_change`, `prev_change`, `next_conflict`, `ignore_ws`, `word_wrap`, `view_*`, `stage_hunk`, `unstage_hunk`, `revert_hunk`, `find`, `find_replace`, `save`, `undo`, `redo` |
+| `dialog.` | Dialog ViewModel | `select_all`, `deselect_all`, `invert_selection`, `suggest_branch` |
+
+Repo actions must not live on `app.` because several repositories can be open in several windows.
+Mock-only actions such as `app.commit_9f31be04` are removed (replaced by list-driven menus).
+
+---
+
+## 2. Problems in the current code that the refactor must fix
+
+| # | Problem | Where | Fix (stage) |
+|---|---|---|---|
+| R1 | God class: screen registry, 15 configurators, data population, dialog controllers, CLI all in one 2 740-line static class | `src/window_loader.vala` | Split into `ScreenRegistry`, `Navigator`, per-screen `View` classes, `Cli` (S1) |
+| R2 | Data models are UI-shaped (lane, colour hex, initials, "Today 14:22" strings, CSS `kind`) and immutable-by-construction from literals | `src/sample_data.vala` | Raw domain models in `core/`; presentation in row VMs; SampleData builds core models (S1–S2) |
+| R3 | Imperative `Gtk.ListBox` population (`Widgets.populate_*`, `clear_listbox`) — no virtualisation, re-creates every row | `src/widgets.vala`, configurators | `Gtk.ListView`/`Gtk.ColumnView` + factories bound to `GLib.ListModel` (S4). Required for logs with 10⁵+ commits. |
+| R4 | Commit graph drawn as one `DrawingArea` for all rows, lanes precomputed in sample data | `Renderers.draw_commit_graph` | `GraphLayout` algorithm in `git/graph`; per-row `GraphCell` drawing in a ListView column; keep the old renderer for the journal/overview (S2, S4) |
+| R5 | Untyped window state via `set_data/get_data("sg-builder"/"sg-dock-workspace"/…)` | `window_loader.vala` | Typed `View` classes holding builder, workspace, VM (S1); keep `WindowLoader.get_builder()` as a thin compat shim until tests migrate |
+| R6 | Theme/CSS/icon registration on every `build_screen` call | `build_screen` | Once in `Application.startup` (S1) |
+| R7 | All commands are `app.*` and hard-wired to "first window with prefix X" (`resolve_app_parent`) | `register_app_actions` | Action namespaces §1.5 (S1) |
+| R8 | Hard-coded repo names in `ScreenSpec` titles and `.ui` labels | registry, `.ui` | Titles from VM (`"{repo} - {mode}"`); `.ui` sample text stays as design-time placeholder and is overwritten by bindings (S4) |
+| R9 | Diff/blame views are plain `GtkTextView` with manual tag painting | `Widgets.populate_diff_side`, `populate_blame_code_view` | `GtkSourceView 5` (syntax highlight, line numbers, gutter renderers for blame) + existing ribbon renderer (S4) |
+| R10 | No repo, no `.gitignore`; `build/` and the `nogit` wrapper live next to sources | root | `git init`, `.gitignore` (S0) |
+| R11 | Single flat namespace `NoGit` for everything | all | `NoGit.Core`, `NoGit.Git`, `NoGit.Services`, `NoGit.ViewModels`, `NoGit.UI`, `NoGit.App` (S1) |
+
+Keep as is (already good and generic): `docking.vala` (profiles, JSON persistence, D&D), `theme.vala`,
+the Cairo `Renderers` (ribbons, overview stripe, swatches), all `.ui`/CSS/icons, CLI flags.
+
+---
+
+## 3. Stages
+
+Each stage ends green: `meson test -C build` passes, `G_DEBUG=fatal-warnings` clean, and
+`./nogit --render-all <dir> --demo` still renders all screens.
+
+### Stage 0 — Groundwork (½ day)
+
+Goal: a safe baseline to refactor against.
+
+- [ ] `git init`; `.gitignore` (`build/`, `*.png` render output, `.cache/`); first commit of the mockup as-is.
+- [x] Product name / app ID / resource prefix decided and applied: NoGit, `dev.nogit.NoGit` (see branding note). Record in `README.md`.
+- [ ] Optional: rename internal `sg-`/`sg_` CSS-class, colour and icon prefixes to `ng-`/`ng_` (one mechanical pass across `ui/`, `styles/`, `icons/`, `src/`, `tests/`).
+- [ ] Capture **visual baseline**: `./nogit --render-all tests/baseline/` (commit PNGs or keep under `tests/data/` via Git LFS); add a `tests/ui/visual_diff` helper (per-pixel tolerance) to compare later renders.
+- [ ] Add `meson_options.txt` (`demo`, `libgit2`), set `-Dwerror` for Vala in CI, add a `ci.sh` (setup, compile, test with `xvfb-run`/`GDK_BACKEND=broadway` or headless `GSK_RENDERER=cairo`).
+- [ ] Add dependency checks for `gtksourceview-5`, `libsecret-1`, and `git >= 2.38` (porcelain v2 + `--format` features used).
+
+Exit: repo exists, CI script runs, baseline PNGs stored.
+
+### Stage 1 — Structural refactor, no behaviour change (3–4 days)
+
+Goal: the mockup still looks and behaves identically, but the code has the target shape.
+
+1. **Meson split** into `core/`, `git/`, `services/`, `viewmodels/`, `ui/`, `fixtures/`, `app/` libraries
+   (empty libs are fine for now). Move existing files: `theme/renderers/docking/widgets → src/ui/`,
+   `sample_data → src/fixtures/`, `main.vala → src/app/`.
+2. **Introduce `NoGit.Application`** (subclass of `Gtk.Application`): theme/icons once in `startup`,
+   app-level actions, `open()` for a repository path argument.
+3. **Break up `WindowLoader`:**
+   - `ScreenRegistry` (data only: id, ui file, root id, mode page, default title).
+   - `View` base class (`load(builder)`, `bind(ViewModel)`, `unbind()`), one subclass per screen.
+     Move each `configure_*` body into its View's `bind()` unchanged for now (it still reads SampleData).
+   - `Navigator.open(screen_id, args, parent)` replaces `build_screen` + `open_modal_dialog` + launcher wiring.
+   - `Cli` gets `main_cli` and render-all.
+   - Keep `WindowLoader.build_screen/get_builder/get_workspace` as `[Version (deprecated = true)]` facades
+     over Navigator/View so the 30+ test call sites keep compiling; migrate tests at the end of the stage.
+4. **Action namespaces** (§1.5): edit `action-name`s in the 15 `.ui` files (`app.pull` → `repo.pull`, …),
+   each View inserts its action groups. Remove `app.commit_<sha>` mock actions.
+   Update `resolve_app_parent`-style logic: a `repo.commit` action belongs to the window it fires in.
+5. **Commit dialog controller** (`CommitDialogController`) becomes the first real ViewModel
+   (`CommitDialogVM`) + `CommitDialogView`, fed by SampleData — proves the binding pattern end to end.
+6. Launcher becomes the dev gallery (`--gallery`), not the startup screen.
+
+Exit: all existing tests pass (only mechanical renames), visual diff vs. baseline ≈ 0,
+`window_loader.vala` is gone or < 150 lines of deprecated shims.
+
+### Stage 2 — Core models + git CLI backend, read-only (4–5 days)
+
+Goal: read any real repository from code, fully tested, no UI changes yet.
+
+1. **`core/` models** (§1.3) + `GitError` domain. `Oid` supports SHA-1 and SHA-256 repos.
+2. **`GitRunner`**: `GLib.SubprocessLauncher`
+   - env: `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` (stable parsing), `GIT_OPTIONAL_LOCKS=0` for read commands
+     (avoids index.lock contention with the user's terminal), `GIT_ASKPASS` (Stage 6).
+   - always `-c core.quotepath=off -c color.ui=never`, `-z` where available.
+   - streaming stdout via `DataInputStream.read_upto_async("\0")`; stderr captured for errors.
+   - cancellation → `force_exit()` after SIGTERM grace period; exit code + stderr → `GitError` mapping
+     (`"not a git repository"` → `NOT_A_REPO`, `index.lock` → `LOCKED`, auth failures → `AUTH`, …).
+   - debug log of every command + duration (`NOGIT_DEBUG=git`).
+3. **Parsers** (pure functions, unit-tested with captured outputs in `tests/data/git/`):
+
+   | Data | Command |
+   |---|---|
+   | repo info | `git rev-parse --show-toplevel --git-dir --git-common-dir --is-bare-repository --show-object-format` |
+   | status + branch/ahead/behind | `git status --porcelain=v2 -z --branch --untracked-files=all [--ignored]` |
+   | refs | `git for-each-ref -z --format='%(refname)%00%(objectname)%00%(upstream)%00%(upstream:track)%00%(HEAD)%00%(objecttype)%00%(*objectname)…'` |
+   | log/graph | `git log -z --topo-order --format='%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%s' <refs> [-- path]` streamed |
+   | commit details | `git show -z --format=%B --numstat --name-status <oid>` |
+   | diff | `git diff [--cached] [-w] [--find-renames] --no-color --no-ext-diff -U<n> [a b] -- path` |
+   | blame | `git blame --porcelain [-w] [-M] [-C] <rev> -- path` (`--incremental` for progressive UI) |
+   | blobs | `git cat-file --batch` (long-lived process, request/response) |
+   | stash / reflog | `git stash list -z --format=…`, `git reflog -z --format=…` |
+   | conflicts | `git ls-files -u -z` + `cat-file --batch` for stages 1/2/3 |
+   | config | `git config -z --list --show-origin` |
+
+4. **`GraphLayout`**: incremental lane assignment over the topo-ordered stream (each row: node lane,
+   pass-through lanes, merge/fork edges, stable colour index per branch tip). Unit tests with tricky
+   histories (octopus merges, criss-cross, orphan roots, very long-lived lanes). Output `GraphRow` is
+   what the renderer draws — `Renderers.draw_commit_graph` is adapted to take `GraphRow`s.
+5. **`FakeGitBackend`** in `fixtures/`: implements `GitBackend` from SampleData (convert SampleData to
+   core models). This is what `--demo` and all VM tests use.
+6. **Test fixture repos**: `tests/git/repo_builder.vala` — creates temp repos with deterministic
+   content (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, fixed `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE`):
+   linear history, branches + merges, renames, binary file, conflicts in progress, rebase in progress,
+   submodule, worktree, stash, tags (annotated + lightweight), SHA-256 repo.
+
+Exit: integration tests read every fixture repo correctly; parser coverage for edge cases
+(paths with spaces/newlines/unicode, renames, copies, mode changes, binary, empty repo, detached HEAD,
+unborn branch).
+
+### Stage 3 — Services layer (3 days)
+
+Goal: a living model of an open repository.
+
+1. **`RepositorySession`** — holds `RepoInfo`, `refs`, `head`, `status`, `state` (merge/rebase/cherry-pick/
+   revert/bisect in progress, read from `.git/MERGE_HEAD`, `rebase-merge/`, …), `config`.
+   Signals: `refs_changed`, `status_changed`, `head_changed`, `state_changed`, `config_changed`.
+   `refresh(RefreshScope)` coalesces requests (refs | status | all).
+2. **`SessionManager`** — opening the same path twice returns the same session (ref-counted;
+   closed when the last window releases it).
+3. **`RepositoryWatcher`** — `GFileMonitor` on `.git/` (HEAD, index, refs/, packed-refs, *_HEAD,
+   rebase dirs) and recursively on the worktree (respecting `.gitignore` via `git check-ignore --stdin`
+   batch; fall back to polling on inotify limit). Debounced 300 ms → `session.refresh(scope)`.
+   Suppressed while our own Job is running (Job triggers its own refresh at the end).
+4. **`JobQueue`** — per-repo serial queue for mutating jobs, parallel for read jobs. `Job` has
+   `title`, `progress (0..1 | indeterminate)`, `phase`, `cancel()`, `result`. Feeds the status bar and a
+   jobs popover. Failure → structured `GitError` → ViewModel shows an error banner/dialog.
+5. **`RepositoryRegistry`** — known repositories, groups, favourites, recent; persisted to
+   `$XDG_CONFIG_HOME/<app>/repositories.json` (atomic write, same pattern as layout persistence);
+   background "discover repositories" scan (`Discover` button in repo selection).
+6. **`SettingsService`** — GSettings schema (`data/*.gschema.xml`): git executable path, diff context,
+   ignore whitespace, word wrap, tab width, auto-fetch interval, default pull strategy, sign commits,
+   theme, recent commit messages. Compiled schema in build dir for tests (`GSETTINGS_SCHEMA_DIR`).
+7. **`CommitCache`** — LRU for commit details and diffs by oid (immutable → safe to cache).
+
+Exit: headless tests — open fixture repo, modify a file on disk, assert `status_changed` fires once
+with the right entry; run concurrent jobs and assert serialisation and cancellation.
+
+### Stage 4 — ViewModels + bind read-only screens (6–8 days)
+
+Goal: the app shows real repositories (no writes yet). Each step: VM + VM tests (FakeGitBackend) +
+View binding + `test_window_instantiation` IDs still valid + visual diff in `--demo` mode.
+
+Order (each unlocks the next):
+
+1. **Startup flow**: `app` with no args → `welcome_wizard` (first run: git path, name/email check via
+   `git config --global`) → `repo_selection_view` (`RepoSelectionVM`: registry list, groups, favourites,
+   filter, open/clone/init buttons) → main window. `nogit /path/to/repo` opens directly.
+2. **Shared panel VMs** (reused by Log, Standard and Working Tree windows):
+   `RepositoriesPanelVM`, `BranchesPanelVM` (local/remote/tags/stashes tree via `Gtk.TreeListModel`
+   in the View; VM exposes child-model factory), `GraphPanelVM` (streamed `commits` ListModel +
+   `GraphRow`s, filter by branch/path/text, "All Branches + Tags", show recyclable),
+   `CommitDetailsVM` (header, message, parents, refs), `FilesPanelVM` (changed files of selected
+   commit or of the working tree), `ChangesPanelVM` (diff of selected file, side-by-side/unified,
+   ignore WS, prev/next change, ribbons computed from hunks), `JournalPanelVM` (Standard window's
+   compact history).
+3. **Log window** (`log_window`) — first full screen: repos + branches + graph + commit + files +
+   changes. Graph: `Gtk.ColumnView` with `GraphCell` column (per-row Cairo using `GraphRow`),
+   subject + ref pills, author, date. Must stay smooth with 100k commits (load first 2 000 rows,
+   stream the rest; virtualised list).
+4. **Working Tree window** — `WorkingTreeVM`: status tree (directories/flat), state icons from
+   `Widgets.state_icon_name`, staged vs unstaged split, file diff vs index/HEAD, status bar counts
+   ("6 Working Tree · 4 Staged").
+5. **Standard window** — three modes share one `StandardWindowVM` with mode sub-VMs:
+   History (journal + "My History" branches + all refs), Local Files (status + diff),
+   Agents (read-only list of agent sessions for now, from `AgentService` stub).
+6. **Tool windows (read side):** `compare_editor` (any two blobs: working/index/HEAD/commit),
+   `blame_window` (`BlameVM`: incremental blame, line history panel, highlight by age/author/changes,
+   blame parent / blame deeper), `scoped_git_log` (log for a path, `--follow`), `index_editor`
+   (HEAD | Index | Working Tree, read-only for now).
+7. Replace `GtkTextView` diff/blame panes with `GtkSourceView` + language detection; keep ribbons
+   and overview stripe renderers fed by hunk geometry instead of SampleData ribbons.
+8. Window titles, status bars, ahead/behind badges bound to session.
+
+Exit: open this project itself and a large repo (e.g. a GTK or Linux clone) — browse history,
+branches, diffs, blame; no main-loop stall > 50 ms (measure with `NOGIT_DEBUG=perf` timers).
+
+### Stage 5 — Local write operations (5–6 days)
+
+Each op = Job in `services/jobs/` + operation in `GitOperations` + command in the relevant VM +
+integration test on a fixture repo.
+
+| Operation | Git | UI entry points |
+|---|---|---|
+| Stage / unstage file(s) | `git add -- …` / `git restore --staged -- …` (or `reset -q --`) | WT window, Local Files, Stage view dialog, `repo.stage/unstage` |
+| Stage / unstage / revert **hunk or lines** | `PatchBuilder` → `git apply --cached [--reverse] --recount`, revert via `git apply --reverse` | Changes panel `view.stage_hunk/unstage_hunk/revert_hunk`, **Index Editor** (now editable: save index content via `git update-index --cacheinfo` + `hash-object -w`) |
+| Discard | `git restore [--staged] --worktree -- …`, untracked → move to trash (`GLib.File.trash`) | `repo.discard` with confirmation |
+| Commit / amend / sign-off / no-verify / author | `git commit -F - [--amend] [-s] [--no-verify] [--author]` (message via stdin; hooks + signing honoured) | **Commit dialog** (local vs staged mode = `git commit -a`-like path list vs index), Standard window commit box |
+| Commit & Push | CommitJob → PushJob chain | Commit dialog |
+| Branch add / checkout / rename / delete | `git switch -c`, `git switch`, `git branch -m/-d/-D` | **Add Branch dialog** (+ suggestions from existing prefixes), branches panel |
+| Tag add / delete | `git tag [-a -m]`, `git tag -d` | `repo.add_tag` |
+| Stash save / apply / pop / drop | `git stash push [-u] -m`, `stash apply/pop/drop` | `repo.save_stash`, `repo.apply_stash` |
+| Reset (soft/mixed/hard), revert commit | `git reset`, `git revert --no-edit` | graph context menu |
+| Undo last commit | `git reset --soft HEAD~1` with reflog safety | `app.undo` → `repo.undo_commit` |
+| Repo settings | `git config --local …`, remotes add/remove/rename | `repo_settings` dialog |
+| Init / add existing | `git init`, registry | repo selection |
+
+Rules: every destructive op shows a confirmation; every op records the pre-op HEAD so the
+"Recyclable Commits" view (from reflog) can offer recovery.
+
+Exit: a full local workflow (edit → stage hunks → commit → branch → stash → switch) works from the UI
+against a fixture repo; integration test per row in the table.
+
+### Stage 6 — Remotes, network & credentials (4–5 days)
+
+1. **Askpass bridge**: tiny `nogit-askpass` executable (installed to `libexecdir`) set as `GIT_ASKPASS`
+   and `SSH_ASKPASS` (`SSH_ASKPASS_REQUIRE=force`). It connects to the running app over D-Bus
+   (session bus name derived from app id, object path per job) and blocks until the
+   **credential_helper** dialog (`CredentialVM`) answers. Remember-password → libsecret
+   (`CredentialService`); also respect existing `credential.helper` (git does this automatically).
+2. **Progress**: run network commands with `--progress`, parse stderr `\r`-separated phases
+   ("Counting/Compressing/Receiving/Resolving") → `JobProgress`.
+3. Operations: `clone` (**clone_wizard**: URL, dir, branch, depth, submodules), `fetch [--all --prune --tags]`,
+   `pull` (fetch + merge/rebase per setting or "Fetch Only"), `push` (current, push to…, set upstream,
+   force-with-lease with confirmation, push tags), `sync` (pull + push).
+4. Background auto-fetch timer per session (setting; paused on metered network via `GNetworkMonitor`).
+5. Error UX: auth failure → re-prompt; rejected non-fast-forward → offer pull/rebase;
+   network down → banner with retry.
+
+Exit: clone/fetch/pull/push against a local bare repo (tests) and against a real HTTPS + SSH remote (manual checklist).
+
+### Stage 7 — Merge, rebase, cherry-pick, conflicts (5–6 days)
+
+1. **merge_rebase_cherrypick** dialog VM: choose target(s), strategy (ff / no-ff / squash), preview of
+   commits to be applied (`git log A..B`).
+2. Ops: `git merge`, `git rebase`, `git cherry-pick`, `git revert`; results `OK | CONFLICTS | UP_TO_DATE`.
+   `RepositorySession.state` drives an **in-progress banner** in every window
+   (Continue / Abort / Skip → `--continue/--abort/--skip`).
+3. **Conflict solver**: `ConflictSolverVM` loads base/ours/theirs (`:1/:2/:3`) + working file, computes
+   conflict regions (parse markers, or run `git merge-file -p --diff3` on the three blobs), exposes
+   take-left / take-right / take-both per region, prev/next conflict, "Merge Below" vs "All" layout
+   (already in the View), save → write file + `git add`. Feeds existing `draw_conflict_ribbons`.
+4. **Interactive rebase** dialog: `RebasePlanVM` builds todo from `git log --reverse base..HEAD`;
+   editing (pick/reword/squash/fixup/drop/reorder via list D&D); execute with
+   `GIT_SEQUENCE_EDITOR` = `nogit-askpass --write-todo <file>` (writes our todo), `GIT_EDITOR` for reword/squash
+   messages answered by the app via the same bridge as askpass.
+5. **Git-flow** (`gf_feature`, `gf_finish`, `git_flow`): implemented natively on top of branch/merge
+   ops using `gitflow.*` config keys (no git-flow binary dependency).
+
+Exit: integration tests for each op incl. conflict → resolve → continue, and abort paths;
+interactive rebase reorder/squash/reword on fixture repo.
+
+### Stage 8 — Advanced tools: Investigate, Reflog, Agents, Preferences (5–7 days)
+
+1. **Investigate** (`InvestigateService` + `InvestigateVM`): select lines in blame →
+   origins via `git blame -C -C -M --porcelain`, line history via `git log -L<start>,<end>:<path>`,
+   pickaxe `-S`/`-G` search, candidate similarity scoring (token-based Jaccard/Levenshtein over
+   snippets) → `InvestigateCandidate`-equivalent rows; perspectives (blame / origins / log / diff).
+   Run as cancellable read jobs with incremental results.
+2. **Reflog & Recyclable commits**: `git reflog` + commits not reachable from refs
+   (`git fsck --lost-found --no-reflogs` optional) shown in branches panel; restore via branch/cherry-pick.
+3. **Agents** (`AgentService`, Standard window Agents mode + `agent_window`):
+   - session = git worktree (`git worktree add ../<repo>-agent-<id> -b agent/<provider>-<id>`) +
+     spawned provider CLI (Claude Code / Codex) with configured model/effort/sandbox; stream
+     stdout (JSON streaming mode where the CLI offers it) into `AgentMessage` rows, tool uses, bash
+     commands, markdown output; steer/stop/resume actions; "Open Worktree", "Compare with base",
+     merge back via Stage 7 ops.
+   - Prompt presets (`prompt_commit`, `prompt_diff`, `prompt_audit`, `prompt_tests`) — e.g.
+     "Generate commit message" fills the Commit dialog from `git diff --cached`.
+   - Providers behind an `AgentProvider` interface; nothing is sent anywhere until the user configures a provider.
+4. **Preferences** (`PrefsVM` ↔ `SettingsService`), **repo_settings** finished, **welcome_wizard**
+   writes global identity via `git config --global` only after confirmation.
+
+Exit: each tool works on a real repo; agent sessions start/stop cleanly and remove worktrees on delete.
+
+### Stage 9 — Integration hardening, performance, packaging (4–5 days)
+
+1. **Performance pass** on a large repo (e.g. Linux kernel, ~1.3 M commits):
+   - log streaming + virtualised graph; `--max-count` paging + lazy loading on scroll;
+   - commit-graph file use (`git commit-graph write` hint in repo settings);
+   - `status` with `core.fsmonitor`/`core.untrackedCache` when enabled;
+   - **optional libgit2 adapter** (`-Dlibgit2=enabled`): minimal hand-written vapi for revwalk, status,
+     blob reading — only if profiling shows the CLI is the bottleneck. Same `GitBackend` interface,
+     selected per call in `CliBackend` fallback chain.
+2. **Robustness**: corrupted repos, missing git binary, huge files (diff size cap + "show anyway"),
+   binary/LFS pointers, submodules (status + open as nested repo), worktrees, sparse checkout,
+   SHA-256 repos, network drives (watcher polling fallback).
+3. **Accessibility & i18n**: gettext (`po/`), accessible labels for icon-only buttons, keyboard
+   shortcuts (`Gtk.ShortcutController`, shortcuts window).
+4. **Packaging**: `.desktop`, metainfo, icons install, GSettings schema install, Flatpak manifest
+   (`org.gnome.Platform` + git in sandbox; `--filesystem=home` or portal-based repo access),
+   `meson install` layout, versioning.
+5. **Docs**: architecture overview (this file → `docs/architecture.md`), contributor guide for adding a
+   new screen (`.ui` → View → VM → Service).
+
+Exit: release checklist passes; all suites green on CI; manual smoke test script completed.
+
+---
+
+## 4. How it joins together
+
+### 4.1 Runtime wiring
+
+```text
+main.vala → Cli.parse → NoGit.Application
+  startup:  Theme.apply_dark_theme(); register_icon_theme(); SettingsService; RepositoryRegistry;
+            GitBackend = demo ? FakeGitBackend : CliBackend(git_path); JobQueue; SessionManager;
+            AskpassServer.register(dbus); app actions
+  activate/open(path):
+            Navigator.open("standard_history", { session = SessionManager.acquire(path) })
+               → ViewModelFactory.create(screen_id, args)      // StandardWindowVM(session, services)
+               → View = ScreenRegistry.view_type(screen_id)    // StandardWindowView
+               → view.load(builder from GResource) ; view.bind(vm) ; window.present()
+  window close:
+            view.unbind(); vm.dispose_vm() (cancels in-flight reads); DockWorkspace.flush_save();
+            SessionManager.release(session)
+```
+
+Data flow for one user action (e.g. **Commit & Push**):
+
+```text
+Commit dialog button → action dialog.commit_push (enabled ⇐ vm.can_commit)
+ → CommitDialogVM.commit_and_push() → JobQueue.enqueue(CommitJob → PushJob)
+   → GitOperations.commit / push (GitRunner, askpass if needed)
+   → JobProgress → status bar VM
+ → Job done → RepositorySession.refresh(REFS|STATUS)
+   → signals → GraphPanelVM / WorkingTreeVM / BranchesPanelVM update their ListStores (diff-applied)
+   → bound widgets update; dialog closes on success, shows error banner on failure
+```
+
+### 4.2 Screen → ViewModel → Services → git map
+
+| Screen id | View | ViewModel | Services | Main git commands |
+|---|---|---|---|---|
+| `welcome_wizard` | WelcomeWizardView | WelcomeVM | Settings, Registry | `git --version`, `git config --global user.*` |
+| `repo_selection_view` | RepoSelectionView | RepoSelectionVM | Registry, SessionManager | `rev-parse`, discovery scan, `init` |
+| `standard_history/local_files/agents` | StandardWindowView | StandardWindowVM (+ History/LocalFiles/Agents sub-VMs, panel VMs) | Session, JobQueue, AgentService | log, status, diff, refs, commit |
+| `log_window` | LogWindowView | LogWindowVM (+ panel VMs) | Session, CommitCache | log (streamed), show, diff, refs |
+| `working_tree_window` | WorkingTreeView | WorkingTreeVM | Session, JobQueue | status, diff, add/restore, commit |
+| `compare_editor` | CompareEditorView | CompareEditorVM | Backend (blobs), Settings | cat-file, diff |
+| `index_editor` | IndexEditorView | IndexEditorVM | Backend, JobQueue | `show HEAD:`, `show :0:`, `apply --cached`, `update-index` |
+| `conflict_solver` | ConflictSolverView | ConflictSolverVM | Session, JobQueue | ls-files -u, cat-file, merge-file, add |
+| `blame_window` | BlameView | BlameVM | Backend | blame --porcelain/--incremental, log -L |
+| `investigate` | InvestigateView | InvestigateVM | InvestigateService | blame -C -C -M, log -L, log -S/-G |
+| `scoped_git_log` | ScopedLogView | ScopedLogVM | Backend | log --follow -- path |
+| `agent_window` | AgentWindowView | AgentWindowVM | AgentService | worktree add/remove, diff, provider CLI |
+| `prefs_window` | PrefsView | PrefsVM | Settings | `git config --global` |
+| `clone_wizard` | CloneView | CloneVM | JobQueue, Registry, Credential | clone --progress |
+| `repo_settings` | RepoSettingsView | RepoSettingsVM | Session | config --local, remote * |
+| `stage_view` | StageView | StageViewVM | Session, JobQueue | status, add, restore --staged |
+| `interactive_rebase` | InteractiveRebaseView | RebasePlanVM | JobQueue | log, rebase -i (sequence editor bridge) |
+| `merge_rebase_cherrypick` | MergeRebaseView | MergeRebaseVM | JobQueue, Session | merge, rebase, cherry-pick, log A..B |
+| `credential_helper` | CredentialView | CredentialVM | CredentialService, AskpassServer | (askpass protocol) |
+| `commit_dialog` | CommitDialogView | CommitDialogVM | Session, JobQueue | status, commit -F -, push |
+| `add_branch_dialog` | AddBranchView | AddBranchVM | Session, JobQueue | for-each-ref (suggestions), switch -c / branch |
+
+### 4.3 Testing pyramid
+
+| Level | Scope | Runs with | Count target |
+|---|---|---|---|
+| Unit | core models, parsers (captured output), GraphLayout, PatchBuilder, progress parser | no display, no git | many, fast |
+| Git integration | CliBackend + CliOperations on generated temp repos | real git, isolated config | one per op/edge case |
+| ViewModel | every VM with FakeGitBackend + fake JobQueue clock | no display | one suite per VM |
+| UI | existing instantiation/docking/renderer/theme tests + "bind VM, assert widget state" | GTK headless | keep current + per View |
+| Visual | `--render-all --demo` vs. baseline PNGs | GTK headless | all 23 screens |
+| Manual smoke | checklist per stage on real repos/remotes | developer | per stage |
+
+---
+
+## 5. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| CLI output parsing breaks across git versions/locales | `LC_ALL=C`, only machine formats (`-z`, `--porcelain`, custom `--format`), minimum git version check, parser tests per supported version |
+| Main-loop stalls on large repos | everything streamed/async, parse big outputs in a worker thread (`async_util.run_in_thread`), virtualised lists, perf timers in debug builds |
+| Index lock contention with external git usage | `GIT_OPTIONAL_LOCKS=0` for reads, serial per-repo write queue, clear "index.lock exists" error with retry/remove option |
+| Watcher storms during our own operations | watcher suppressed while a Job runs; single refresh at Job end; debounce |
+| Hunk/line staging patch errors | `--recount`, `--unidiff-zero` only when needed, round-trip tests (stage → `git diff --cached` equals expected) |
+| Refactor regressions in the mockup look | Stage 0 visual baseline, Stage 1 is behaviour-neutral, compat shims until tests migrate |
+| Credential handling security | never log secrets, askpass bridge scoped per job (random token), secrets only in libsecret, D-Bus endpoint only on the session bus |
+| Agent CLIs change output formats | provider adapters behind `AgentProvider`, version detection, raw-text fallback |
+| Trademark/branding | done: renamed to NoGit. Before release, check that "NoGit" and the `dev.nogit` domain are free to use, and remove references to the original product from `docs/superpowers/` and sample data |
+
+---
+
+## 6. Rough schedule
+
+| Stage | Content | Estimate |
+|---|---|---|
+| 0 | Groundwork, baseline | 0.5 d |
+| 1 | Structural refactor (no behaviour change) | 3–4 d |
+| 2 | Core models + CLI backend (read) + graph layout | 4–5 d |
+| 3 | Services (session, watcher, jobs, registry, settings) | 3 d |
+| 4 | ViewModels + read-only screens | 6–8 d |
+| 5 | Local write ops | 5–6 d |
+| 6 | Remotes, network, credentials | 4–5 d |
+| 7 | Merge/rebase/cherry-pick, conflict solver, interactive rebase, git-flow | 5–6 d |
+| 8 | Investigate, reflog, agents, preferences | 5–7 d |
+| 9 | Hardening, performance, packaging | 4–5 d |
+| | **Total** | **≈ 40–50 working days** |
+
+Milestones: **M1** after Stage 4 — usable read-only git browser. **M2** after Stage 5 — daily local
+workflow. **M3** after Stage 7 — full git client. **M4** after Stage 9 — release candidate.

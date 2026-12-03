@@ -1,0 +1,683 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+
+  <!-- Top Menubar Model -->
+  <menu id="agent_menu_model">
+    <submenu>
+      <attribute name="label">Repository</attribute>
+      <item><attribute name="label">Open Repository Tab...</attribute><attribute name="action">app.open_repo</attribute></item>
+      <item><attribute name="label">Close Tab</attribute><attribute name="action">app.close_tab</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Agent</attribute>
+      <item><attribute name="label">New Codex Conversation</attribute><attribute name="action">app.new_codex</attribute></item>
+      <item><attribute name="label">New Claude Conversation</attribute><attribute name="action">app.new_claude</attribute></item>
+      <item><attribute name="label">Steer Agent</attribute><attribute name="action">app.steer</attribute></item>
+      <item><attribute name="label">Stop Agent</attribute><attribute name="action">app.stop</attribute></item>
+      <item><attribute name="label">Resume Conversation</attribute><attribute name="action">app.resume</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">View</attribute>
+      <item><attribute name="label">Expand Tool Uses</attribute><attribute name="action">app.expand_tools</attribute></item>
+      <item><attribute name="label">Show Drafts</attribute><attribute name="action">app.show_drafts</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Window</attribute>
+      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+    </submenu>
+  </menu>
+
+  <menu id="agent_prompts_menu">
+    <item><attribute name="label">Keyboard shortcut accessibility audit</attribute><attribute name="action">app.prompt_audit</attribute></item>
+    <item><attribute name="label">Explain current diff</attribute><attribute name="action">app.prompt_diff</attribute></item>
+    <item><attribute name="label">Write boundary tests</attribute><attribute name="action">app.prompt_tests</attribute></item>
+  </menu>
+
+  <object class="GtkApplicationWindow" id="agent_window">
+    <property name="title">AI Agents — features-odyssey</property>
+    <property name="default-width">1360</property>
+    <property name="default-height">820</property>
+    <style>
+      <class name="sg-window"/>
+    </style>
+
+    <child type="titlebar">
+      <object class="GtkHeaderBar">
+        <property name="show-title-buttons">true</property>
+        <property name="title-widget">
+          <object class="GtkLabel">
+            <property name="label">AI Agents — features-odyssey</property>
+            <style><class name="title"/></style>
+          </object>
+        </property>
+      </object>
+    </child>
+
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+
+        <!-- Menubar -->
+        <child>
+          <object class="GtkPopoverMenuBar" id="agent_menubar">
+            <property name="menu-model">agent_menu_model</property>
+            <style><class name="sg-menubar"/></style>
+          </object>
+        </child>
+
+        <!-- Multi-Repository Notebook: odyssey (1) | features-odyssey (2) -->
+        <child>
+          <object class="GtkNotebook" id="agent_repo_tabs">
+            <property name="vexpand">true</property>
+            <property name="hexpand">true</property>
+
+            <!-- Tab 0: odyssey (1) -->
+            <child>
+              <object class="GtkPaned">
+                <property name="orientation">horizontal</property>
+                <property name="position">300</property>
+                <property name="vexpand">true</property>
+                <property name="resize-start-child">false</property>
+                <property name="shrink-start-child">false</property>
+                <property name="resize-end-child">true</property>
+                <property name="shrink-end-child">false</property>
+
+                <property name="start-child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="width-request">270</property>
+                    <style><class name="sg-sidebar"/></style>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">6</property>
+                        <property name="margin-top">8</property><property name="margin-bottom">8</property>
+                        <property name="margin-start">8</property><property name="margin-end">8</property>
+                        <child>
+                          <object class="GtkButton">
+                            <style><class name="sg-primary-btn"/></style>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">horizontal</property><property name="spacing">6</property><property name="halign">center</property>
+                                <child><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">15</property></object></child>
+                                <child><object class="GtkLabel"><property name="label">New Codex Conversation</property></object></child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">horizontal</property><property name="spacing">6</property><property name="halign">center</property>
+                                <child><object class="GtkImage"><property name="icon-name">sg-agents-symbolic</property><property name="pixel-size">15</property></object></child>
+                                <child><object class="GtkLabel"><property name="label">New Claude Conversation</property></object></child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">horizontal</property><property name="spacing">6</property>
+                        <style><class name="sg-panel-header"/></style>
+                        <child><object class="GtkLabel"><property name="label">Sessions — odyssey</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkScrolledWindow">
+                        <property name="vexpand">true</property>
+                        <property name="child">
+                          <object class="GtkListBox" id="agent_odyssey_sessions_list">
+                            <property name="selection-mode">single</property>
+                            <child>
+                              <object class="GtkListBoxRow">
+                                <property name="child">
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                                    <child><object class="GtkLabel"><property name="label">Telemetry WebSocket reconnect fix</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label">Codex · agent/ws-reconnect · Read</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+
+                <property name="end-child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <style><class name="sg-pane"/></style>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">horizontal</property><property name="spacing">8</property>
+                        <style><class name="sg-panel-header"/><class name="active"/></style>
+                        <child><object class="GtkLabel"><property name="label">Telemetry WebSocket reconnect fix</property></object></child>
+                        <child><object class="GtkLabel"><property name="label">agent/ws-reconnect</property><style><class name="sg-pill-local"/></style></object></child>
+                        <child><object class="GtkLabel"><property name="label">Read</property><style><class name="sg-pill-remote"/></style></object></child>
+                        <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+                        <child><object class="GtkButton"><property name="label">Open Worktree</property></object></child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkScrolledWindow">
+                        <property name="vexpand">true</property>
+                        <property name="child">
+                          <object class="GtkBox" id="agent_odyssey_log_box">
+                            <property name="orientation">vertical</property><property name="spacing">10</property>
+                            <property name="margin-top">12</property><property name="margin-bottom">12</property>
+                            <property name="margin-start">14</property><property name="margin-end">14</property>
+                            <child>
+                              <object class="GtkExpander">
+                                <property name="expanded">true</property>
+                                <property name="label">Launch Parameters</property>
+                                <property name="child">
+                                  <object class="GtkLabel">
+                                    <property name="label">Provider: Codex | Model: gpt-6.1-sol | Effort: high | Worktree: agent/ws-reconnect</property>
+                                    <property name="wrap">true</property><property name="xalign">0</property>
+                                    <property name="margin-top">6</property><property name="margin-bottom">6</property><property name="margin-start">8</property>
+                                    <style><class name="sg-secondary"/></style>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property><property name="spacing">6</property>
+                                <style><class name="sg-card"/></style>
+                                <child><object class="GtkLabel"><property name="label">WebSocket Exponential Backoff</property><property name="xalign">0</property></object></child>
+                                <child><object class="GtkLabel"><property name="label">Verified jitter bounds (250 ms to 8000 ms) across simulated telemetry dropouts.</property><property name="wrap">true</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+
+                    <!-- Prompt Composer Bar for odyssey (1) -->
+                    <child><object class="GtkSeparator"><property name="orientation">horizontal</property></object></child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <style><class name="sg-pane-recessed"/></style>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property><property name="spacing">6</property>
+                            <property name="margin-top">8</property><property name="margin-bottom">8</property>
+                            <property name="margin-start">10</property><property name="margin-end">10</property>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                <child>
+                                  <object class="GtkFrame">
+                                    <property name="hexpand">true</property>
+                                    <property name="child">
+                                      <object class="GtkScrolledWindow">
+                                        <property name="height-request">56</property>
+                                        <property name="child">
+                                          <object class="GtkTextView" id="agent_odyssey_prompt_view">
+                                            <property name="editable">true</property>
+                                            <property name="wrap-mode">word-char</property>
+                                            <property name="left-margin">6</property><property name="right-margin">6</property>
+                                            <property name="top-margin">6</property>
+                                            <property name="buffer">
+                                              <object class="GtkTextBuffer">
+                                                <property name="text">Resume odyssey WebSocket backoff verification...</property>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="label">Steer</property>
+                                    <property name="valign">end</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="label">Stop</property>
+                                    <property name="valign">end</property>
+                                    <style><class name="sg-danger-btn"/></style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="label">Resume</property>
+                                    <property name="valign">end</property>
+                                    <style><class name="sg-primary-btn"/></style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child type="tab">
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property><property name="spacing">6</property>
+                <child><object class="GtkImage"><property name="icon-name">sg-repo-symbolic</property><property name="pixel-size">14</property></object></child>
+                <child><object class="GtkLabel"><property name="label">odyssey (1)</property></object></child>
+              </object>
+            </child>
+
+            <!-- Tab 1: features-odyssey (2) — Active -->
+            <child>
+              <object class="GtkPaned" id="agent_main_paned">
+                <property name="orientation">horizontal</property>
+                <property name="position">310</property>
+                <property name="vexpand">true</property>
+                <property name="resize-start-child">false</property>
+                <property name="shrink-start-child">false</property>
+                <property name="resize-end-child">true</property>
+                <property name="shrink-end-child">false</property>
+
+                <!-- Left Codex / Claude Sessions & Drafts -->
+                <property name="start-child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="width-request">280</property>
+                    <style><class name="sg-sidebar"/></style>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">6</property>
+                        <property name="margin-top">8</property><property name="margin-bottom">8</property>
+                        <property name="margin-start">8</property><property name="margin-end">8</property>
+                        <child>
+                          <object class="GtkButton" id="agent_new_codex_btn">
+                            <style><class name="sg-primary-btn"/></style>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">horizontal</property><property name="spacing">6</property><property name="halign">center</property>
+                                <child><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">15</property></object></child>
+                                <child><object class="GtkLabel"><property name="label">New Codex Conversation</property></object></child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="agent_new_claude_btn">
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">horizontal</property><property name="spacing">6</property><property name="halign">center</property>
+                                <child><object class="GtkImage"><property name="icon-name">sg-agents-symbolic</property><property name="pixel-size">15</property></object></child>
+                                <child><object class="GtkLabel"><property name="label">New Claude Conversation</property></object></child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">horizontal</property><property name="spacing">6</property>
+                        <style><class name="sg-panel-header"/></style>
+                        <child><object class="GtkLabel"><property name="label">Sessions &amp; Drafts — features-odyssey</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                        <child><object class="GtkLabel"><property name="label">2 active</property><style><class name="sg-badge-pass"/></style></object></child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkScrolledWindow">
+                        <property name="vexpand">true</property>
+                        <property name="child">
+                          <object class="GtkListBox" id="agent_sessions_list">
+                            <property name="selection-mode">single</property>
+                            <child>
+                              <object class="GtkListBoxRow">
+                                <style><class name="sg-card"/><class name="selected"/></style>
+                                <property name="child">
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property><property name="spacing">3</property>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                        <child><object class="GtkLabel"><property name="label">Keyboard shortcut accessibility audit</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                        <child><object class="GtkLabel"><property name="label">Running</property><style><class name="sg-badge-pass"/></style></object></child>
+                                      </object>
+                                    </child>
+                                    <child><object class="GtkLabel"><property name="label">Codex · agent/codex-2284 · gpt-6.1-sol</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-secondary"/></style></object></child>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkListBoxRow">
+                                <style><class name="sg-row-alt"/></style>
+                                <property name="child">
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property><property name="spacing">3</property>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                        <child><object class="GtkLabel"><property name="label">Throttle form test coverage</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                        <child><object class="GtkLabel"><property name="label">Unread</property><style><class name="sg-badge-ahead"/></style></object></child>
+                                      </object>
+                                    </child>
+                                    <child><object class="GtkLabel"><property name="label">Claude · agent/claude-2284 · claude-opus-4</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkListBoxRow">
+                                <property name="child">
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property><property name="spacing">3</property>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                        <child><object class="GtkLabel"><property name="label">Draft prompt</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                        <child><object class="GtkLabel"><property name="label">Draft</property><style><class name="sg-pill-remote"/></style></object></child>
+                                      </object>
+                                    </child>
+                                    <child><object class="GtkLabel"><property name="label">Codex · feature/2284-keyboard-command-shortcuts</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+
+                <!-- Right Conversation Output + Steer/Stop/Resume Prompt Bar -->
+                <property name="end-child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <style><class name="sg-pane"/></style>
+
+                    <!-- Active Conversation Header -->
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">horizontal</property><property name="spacing">8</property>
+                        <style><class name="sg-panel-header"/><class name="active"/></style>
+                        <child><object class="GtkLabel"><property name="label">Keyboard shortcut accessibility audit</property></object></child>
+                        <child><object class="GtkLabel"><property name="label">agent/codex-2284</property><style><class name="sg-pill-local"/></style></object></child>
+                        <child><object class="GtkLabel"><property name="label">Running</property><style><class name="sg-badge-pass"/></style></object></child>
+                        <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+                        <child><object class="GtkButton" id="agent_open_wt_btn"><property name="label">Open Worktree</property></object></child>
+                        <child><object class="GtkButton" id="agent_header_stop_btn"><property name="label">Stop</property><style><class name="sg-danger-btn"/></style></object></child>
+                      </object>
+                    </child>
+
+                    <!-- Scrollable Conversation Log -->
+                    <child>
+                      <object class="GtkScrolledWindow">
+                        <property name="vexpand">true</property>
+                        <property name="child">
+                          <object class="GtkBox" id="agent_log_box">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">10</property>
+                            <property name="margin-top">12</property>
+                            <property name="margin-bottom">12</property>
+                            <property name="margin-start">14</property>
+                            <property name="margin-end">14</property>
+
+                            <child>
+                              <object class="GtkExpander">
+                                <property name="expanded">true</property>
+                                <property name="label">Launch Parameters</property>
+                                <property name="child">
+                                  <object class="GtkLabel">
+                                    <property name="label">Provider: Codex | Model: gpt-6.1-sol | Effort: xhigh | Sandbox: Workspace Write | Worktree: agent/codex-2284 (/tmp/odyssey-wt-codex-2284)</property>
+                                    <property name="wrap">true</property><property name="xalign">0</property>
+                                    <property name="margin-top">6</property><property name="margin-bottom">6</property><property name="margin-start">8</property>
+                                    <style><class name="sg-secondary"/></style>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+
+                            <child>
+                              <object class="GtkExpander">
+                                <property name="expanded">false</property>
+                                <child type="label">
+                                  <object class="GtkBox">
+                                    <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                    <child><object class="GtkLabel"><property name="label">Bash</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label">4</property><style><class name="sg-pill-remote"/></style></object></child>
+                                  </object>
+                                </child>
+                                <property name="child">
+                                  <object class="GtkLabel">
+                                    <property name="label">$ git status --short&#10;$ rg -n 'data-shortcut' console/web/templates/&#10;$ pytest tests/test_keyboard_shortcuts.py -q&#10;$ npm run lint:a11y</property>
+                                    <property name="wrap">true</property><property name="xalign">0</property>
+                                    <property name="margin-top">6</property><property name="margin-bottom">6</property><property name="margin-start">8</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+
+                            <child>
+                              <object class="GtkExpander">
+                                <property name="expanded">false</property>
+                                <child type="label">
+                                  <object class="GtkBox">
+                                    <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                    <child><object class="GtkLabel"><property name="label">Tool Uses</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label">6</property><style><class name="sg-pill-remote"/></style></object></child>
+                                  </object>
+                                </child>
+                                <property name="child">
+                                  <object class="GtkLabel">
+                                    <property name="label">read_file(console/web/templates/propulsion.html)&#10;read_file(console/docs/console.md)&#10;search_files(console/web/templates/*.html)&#10;edit_file(console/web/templates/propulsion.html)&#10;run_command(pytest tests/test_keyboard_shortcuts.py)&#10;git_diff(HEAD)</property>
+                                    <property name="wrap">true</property><property name="xalign">0</property>
+                                    <property name="margin-top">6</property><property name="margin-bottom">6</property><property name="margin-start">8</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property><property name="spacing">6</property>
+                                <style><class name="sg-card"/></style>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Keyboard Shortcut Audit (propulsion.html)</property>
+                                    <property name="xalign">0</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">• Bound Ctrl+Shift+P to Preset Mode badge and added &lt;kbd&gt;Ctrl+Shift+P&lt;/kbd&gt; aria-hint.&#10;• Verified Main Throttle (%) range input step increment (step="2") stays focus-accessible.&#10;• All 14 keyboard navigation checks pass under agent/codex-2284.</property>
+                                    <property name="wrap">true</property><property name="xalign">0</property>
+                                    <style><class name="sg-secondary"/></style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+
+                    <!-- Bottom Prompt Composer Bar -->
+                    <child><object class="GtkSeparator"><property name="orientation">horizontal</property></object></child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <style><class name="sg-pane-recessed"/></style>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property><property name="spacing">6</property>
+                            <property name="margin-top">8</property><property name="margin-bottom">8</property>
+                            <property name="margin-start">10</property><property name="margin-end">10</property>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">horizontal</property><property name="spacing">8</property>
+                                <child><object class="GtkLabel"><property name="label">Model:</property><style><class name="sg-muted"/></style></object></child>
+                                <child>
+                                  <object class="GtkDropDown">
+                                    <property name="model">
+                                      <object class="GtkStringList">
+                                        <items>
+                                          <item>gpt-6.1-sol</item>
+                                          <item>claude-opus-4</item>
+                                        </items>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child><object class="GtkLabel"><property name="label">Effort:</property><style><class name="sg-muted"/></style></object></child>
+                                <child>
+                                  <object class="GtkDropDown">
+                                    <property name="model">
+                                      <object class="GtkStringList">
+                                        <items>
+                                          <item>xhigh</item>
+                                          <item>high</item>
+                                          <item>medium</item>
+                                        </items>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child><object class="GtkLabel"><property name="label">Sandboxing:</property><style><class name="sg-muted"/></style></object></child>
+                                <child>
+                                  <object class="GtkDropDown">
+                                    <property name="model">
+                                      <object class="GtkStringList">
+                                        <items>
+                                          <item>Workspace Write</item>
+                                          <item>Read Only</item>
+                                        </items>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+                                <child>
+                                  <object class="GtkMenuButton">
+                                    <property name="label">Prompts ▾</property>
+                                    <property name="menu-model">agent_prompts_menu</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                <child>
+                                  <object class="GtkFrame">
+                                    <property name="hexpand">true</property>
+                                    <property name="child">
+                                      <object class="GtkScrolledWindow">
+                                        <property name="height-request">56</property>
+                                        <property name="child">
+                                          <object class="GtkTextView" id="agent_prompt_view">
+                                            <property name="editable">true</property>
+                                            <property name="wrap-mode">word-char</property>
+                                            <property name="left-margin">6</property><property name="right-margin">6</property>
+                                            <property name="top-margin">6</property>
+                                            <property name="buffer">
+                                              <object class="GtkTextBuffer">
+                                                <property name="text">Steer agent or send follow-up instructions...</property>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton" id="agent_mic_btn">
+                                    <property name="tooltip-text">Voice input (Mic)</property>
+                                    <property name="valign">end</property>
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="orientation">horizontal</property><property name="spacing">4</property>
+                                        <child><object class="GtkImage"><property name="icon-name">audio-input-microphone-symbolic</property><property name="pixel-size">14</property></object></child>
+                                        <child><object class="GtkLabel"><property name="label">Mic</property></object></child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton" id="agent_steer_btn">
+                                    <property name="label">Steer</property>
+                                    <property name="valign">end</property>
+                                    <style><class name="sg-primary-btn"/></style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton" id="agent_composer_stop_btn">
+                                    <property name="label">Stop</property>
+                                    <property name="valign">end</property>
+                                    <style><class name="sg-danger-btn"/></style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton" id="agent_resume_btn">
+                                    <property name="label">Resume</property>
+                                    <property name="valign">end</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child type="tab">
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property><property name="spacing">6</property>
+                <child><object class="GtkImage"><property name="icon-name">sg-repo-symbolic</property><property name="pixel-size">14</property></object></child>
+                <child><object class="GtkLabel"><property name="label">features-odyssey (2)</property></object></child>
+              </object>
+            </child>
+
+            <child type="action-end">
+              <object class="GtkButton" id="agent_add_repo_tab_btn">
+                <property name="tooltip-text">Open repository tab</property>
+                <style><class name="flat"/></style>
+                <property name="child">
+                  <object class="GtkImage"><property name="icon-name">list-add-symbolic</property><property name="pixel-size">14</property></object>
+                </property>
+              </object>
+            </child>
+
+            <property name="page">1</property>
+          </object>
+        </child>
+
+        <!-- Bottom Status Bar -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property><property name="spacing">8</property>
+            <style><class name="sg-status-bar"/></style>
+            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+            <child><object class="GtkLabel"><property name="label">features-odyssey · 2 active sessions · 1 draft</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child><object class="GtkLabel"><property name="label">Worktree: /tmp/odyssey-wt-codex-2284</property><style><class name="sg-muted"/></style></object></child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+</interface>

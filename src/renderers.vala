@@ -1,0 +1,1100 @@
+namespace NoGit {
+
+    public class Renderers : GLib.Object {
+
+        public const string[] GRAPH_LANE_COLORS = {
+            "#D98245",
+            "#4FA4D8",
+            "#5CB874",
+            "#C86D9E",
+            "#B9A64C",
+            "#67B7B1",
+            "#9E7AD6",
+            "#D46666",
+            "#8BC34A",
+            "#4DB6AC",
+            "#7986CB",
+            "#FFB74D",
+            "#BA68C8",
+            "#4FC3F7",
+            "#AED581",
+            "#E57373"
+        };
+
+        private class PillToken {
+            public bool is_triangle { get; private set; }
+            public string text { get; private set; }
+            public double width { get; private set; }
+            public Pango.Layout? layout { get; private set; }
+
+            public PillToken.text_token (string text, double width, Pango.Layout layout) {
+                this.is_triangle = false;
+                this.text = text;
+                this.width = width;
+                this.layout = layout;
+            }
+
+            public PillToken.tri_token (double width) {
+                this.is_triangle = true;
+                this.text = "";
+                this.width = width;
+                this.layout = null;
+            }
+        }
+
+        private class RowLane {
+            public int row { get; private set; }
+            public int lane { get; private set; }
+
+            public RowLane (int row, int lane) {
+                this.row = row;
+                this.lane = lane;
+            }
+        }
+
+        private static Gee.HashMap<string, string>? _palette = null;
+
+        private static Gee.HashMap<string, string> palette () {
+            if (_palette == null) {
+                _palette = Theme.load_palette ();
+            }
+            return _palette;
+        }
+
+        private static string pal (string key, string fallback = "#e0e0e0") {
+            var map = palette ();
+            if (map.has_key (key)) {
+                return map.get (key);
+            }
+            return fallback;
+        }
+
+        private static void parse_hex_rgba (
+            string hex_color,
+            double alpha,
+            out double r,
+            out double g,
+            out double b,
+            out double a
+        ) {
+            string clean = hex_color.has_prefix ("#") ? hex_color.substring (1) : hex_color;
+            if (clean.length != 6) {
+                r = 0.88;
+                g = 0.88;
+                b = 0.88;
+                a = alpha;
+                return;
+            }
+            uint64 rv = 0;
+            uint64 gv = 0;
+            uint64 bv = 0;
+            if (!uint64.try_parse (clean.substring (0, 2), out rv, null, 16) ||
+                !uint64.try_parse (clean.substring (2, 2), out gv, null, 16) ||
+                !uint64.try_parse (clean.substring (4, 2), out bv, null, 16)) {
+                r = 0.88;
+                g = 0.88;
+                b = 0.88;
+                a = alpha;
+                return;
+            }
+            r = (double) rv / 255.0;
+            g = (double) gv / 255.0;
+            b = (double) bv / 255.0;
+            a = alpha;
+        }
+
+        private static void set_color (Cairo.Context cr, string hex_color, double alpha = 1.0) {
+            double r, g, b, a;
+            parse_hex_rgba (hex_color, alpha, out r, out g, out b, out a);
+            cr.set_source_rgba (r, g, b, a);
+        }
+
+        private static bool prepare_context (Cairo.Context? cr, int width, int height) {
+            if (cr == null || width <= 0 || height <= 0) {
+                return false;
+            }
+            cr.save ();
+            cr.set_antialias (Cairo.Antialias.BEST);
+            cr.rectangle (0.0, 0.0, (double) width, (double) height);
+            cr.clip ();
+            return true;
+        }
+
+        private static void rounded_rect (
+            Cairo.Context cr,
+            double x,
+            double y,
+            double w,
+            double h,
+            double radius
+        ) {
+            double r = double.max (0.0, double.min (radius, double.min (w * 0.5, h * 0.5)));
+            cr.new_sub_path ();
+            cr.arc (x + w - r, y + r, r, -Math.PI * 0.5, 0.0);
+            cr.arc (x + w - r, y + h - r, r, 0.0, Math.PI * 0.5);
+            cr.arc (x + r, y + h - r, r, Math.PI * 0.5, Math.PI);
+            cr.arc (x + r, y + r, r, Math.PI, Math.PI * 1.5);
+            cr.close_path ();
+        }
+
+        private static Pango.Layout create_pango_layout (
+            Cairo.Context cr,
+            string text,
+            string family,
+            double size_px,
+            bool bold
+        ) {
+            var layout = Pango.cairo_create_layout (cr);
+            var desc = new Pango.FontDescription ();
+            desc.set_family (family);
+            desc.set_weight (bold ? Pango.Weight.BOLD : Pango.Weight.NORMAL);
+            desc.set_absolute_size (size_px * Pango.SCALE);
+            layout.set_font_description (desc);
+            layout.set_text (text, -1);
+            return layout;
+        }
+
+        private static void measure_layout (Pango.Layout layout, out double w, out double h) {
+            int pw, ph;
+            layout.get_size (out pw, out ph);
+            w = (double) pw / (double) Pango.SCALE;
+            h = (double) ph / (double) Pango.SCALE;
+        }
+
+        private static void draw_layout_centered_y (
+            Cairo.Context cr,
+            Pango.Layout layout,
+            double x,
+            double cy
+        ) {
+            double w, h;
+            measure_layout (layout, out w, out h);
+            cr.move_to (x, cy - h * 0.5);
+            Pango.cairo_show_layout (cr, layout);
+        }
+
+        private static string utf8_chop_last (string s) {
+            int count = s.char_count ();
+            if (count <= 1) {
+                return "";
+            }
+            int byte_idx = s.index_of_nth_char (count - 1);
+            return s.substring (0, byte_idx);
+        }
+
+        private static Gee.ArrayList<PillToken> measure_pill_parts (
+            Cairo.Context cr,
+            string label,
+            double font_size,
+            bool bold,
+            out double total_w
+        ) {
+            string[] parts = label.split ("▶");
+            var tokens = new Gee.ArrayList<PillToken> ();
+            total_w = 0.0;
+            for (int idx = 0; idx < parts.length; idx++) {
+                string part = parts[idx];
+                if (part.length > 0) {
+                    var layout = create_pango_layout (cr, part, "Noto Sans", font_size, bold);
+                    double w, h;
+                    measure_layout (layout, out w, out h);
+                    tokens.add (new PillToken.text_token (part, w, layout));
+                    total_w += w;
+                }
+                if (idx < parts.length - 1) {
+                    double tri_w = 6.5;
+                    tokens.add (new PillToken.tri_token (tri_w));
+                    total_w += tri_w;
+                }
+            }
+            return tokens;
+        }
+
+        private static string fit_pill_label (
+            Cairo.Context cr,
+            string label,
+            double max_width,
+            double font_size,
+            bool bold
+        ) {
+            if (label.length == 0 || max_width <= 12.0) {
+                return "";
+            }
+            double total_w;
+            measure_pill_parts (cr, label, font_size, bold, out total_w);
+            if (total_w <= max_width) {
+                return label;
+            }
+            string ellipsis = "…";
+            string trimmed = label;
+            while (trimmed.char_count () > 1) {
+                double cur_w;
+                measure_pill_parts (cr, trimmed + ellipsis, font_size, bold, out cur_w);
+                if (cur_w <= max_width) {
+                    return trimmed + ellipsis;
+                }
+                trimmed = utf8_chop_last (trimmed);
+            }
+            return "";
+        }
+
+        private static double draw_pill (
+            Cairo.Context cr,
+            double x,
+            double y,
+            string label,
+            string bg_hex,
+            string border_hex,
+            string text_hex,
+            double font_size = 10.0,
+            bool bold = false
+        ) {
+            double text_w;
+            var tokens = measure_pill_parts (cr, label, font_size, bold, out text_w);
+            double pad_x = 6.0;
+            double pill_w = text_w + pad_x * 2.0;
+            double pill_h = 16.0;
+            rounded_rect (cr, x, y, pill_w, pill_h, 3.0);
+            set_color (cr, bg_hex);
+            cr.fill_preserve ();
+            set_color (cr, border_hex);
+            cr.set_line_width (1.0);
+            cr.stroke ();
+
+            set_color (cr, text_hex);
+            double cursor = x + pad_x;
+            double tri_cy = y + 8.0;
+            foreach (var tok in tokens) {
+                if (!tok.is_triangle && tok.layout != null) {
+                    draw_layout_centered_y (cr, tok.layout, cursor, tri_cy);
+                } else {
+                    cr.move_to (cursor + 0.5, tri_cy - 3.2);
+                    cr.line_to (cursor + 5.3, tri_cy);
+                    cr.line_to (cursor + 0.5, tri_cy + 3.2);
+                    cr.close_path ();
+                    cr.fill ();
+                }
+                cursor += tok.width;
+            }
+            return pill_w;
+        }
+
+        private static void ref_style (
+            string kind,
+            out string bg_hex,
+            out string border_hex,
+            out string fg_hex,
+            out bool is_bold
+        ) {
+            if (kind == "head") {
+                bg_hex = pal ("ref_head", "#b95835");
+                border_hex = "#d1704d";
+                fg_hex = "#ffffff";
+                is_bold = true;
+                return;
+            }
+            if (kind == "local") {
+                bg_hex = pal ("ref_local", "#3b4b6b");
+                border_hex = "#536994";
+                fg_hex = pal ("text_primary", "#e0e0e0");
+                is_bold = true;
+                return;
+            }
+            if (kind == "tag") {
+                bg_hex = pal ("ref_tag", "#3a382c");
+                border_hex = "#6b664b";
+                fg_hex = "#e6dba8";
+                is_bold = false;
+                return;
+            }
+            bg_hex = pal ("ref_remote", "#2b2b30");
+            border_hex = pal ("border_control", "#515259");
+            fg_hex = pal ("text_secondary", "#cfcfcf");
+            is_bold = false;
+        }
+
+        private static void draw_head_ring_and_triangle (
+            Cairo.Context cr,
+            double cx,
+            double cy
+        ) {
+            set_color (cr, pal ("text_primary", "#e0e0e0"));
+            cr.set_line_width (1.6);
+            cr.arc (cx, cy, 6.8, 0.0, 2.0 * Math.PI);
+            cr.stroke ();
+
+            double tx = cx + 8.5;
+            cr.move_to (tx, cy - 3.6);
+            cr.line_to (tx + 4.8, cy);
+            cr.line_to (tx, cy + 3.6);
+            cr.close_path ();
+            set_color (cr, pal ("text_primary", "#e0e0e0"));
+            cr.fill ();
+        }
+
+        private static string row_bg_color (bool selected, int idx) {
+            if (selected) {
+                return pal ("bg_selection", "#434e90");
+            }
+            if (idx % 2 == 1) {
+                return pal ("bg_row_alt", "#212124");
+            }
+            return pal ("bg_app", "#1e1e21");
+        }
+
+        private static void draw_row_band (
+            Cairo.Context cr,
+            int idx,
+            bool selected,
+            double width,
+            double row_h
+        ) {
+            double ry = idx * row_h;
+            string bg_hex = row_bg_color (selected, idx);
+            if (bg_hex != pal ("bg_app", "#1e1e21")) {
+                set_color (cr, bg_hex);
+                cr.rectangle (0.0, ry, width, row_h);
+                cr.fill ();
+            }
+            set_color (cr, pal ("border_subtle", "#353535"), 0.35);
+            cr.set_line_width (1.0);
+            cr.move_to (0.0, ry + row_h - 0.5);
+            cr.line_to (width, ry + row_h - 0.5);
+            cr.stroke ();
+        }
+
+        private static void draw_commit_node (
+            Cairo.Context cr,
+            double cx,
+            double cy,
+            string color_hex,
+            bool is_head,
+            bool is_merge,
+            string bg_hex
+        ) {
+            double radius = is_head ? 4.6 : 4.2;
+            set_color (cr, bg_hex);
+            cr.arc (cx, cy, radius + 1.8, 0.0, 2.0 * Math.PI);
+            cr.fill ();
+
+            set_color (cr, is_head ? pal ("ref_head", "#b95835") : color_hex);
+            cr.arc (cx, cy, radius, 0.0, 2.0 * Math.PI);
+            cr.fill ();
+
+            if (is_merge) {
+                set_color (cr, bg_hex);
+                cr.arc (cx, cy, 1.9, 0.0, 2.0 * Math.PI);
+                cr.fill ();
+            }
+
+            if (is_head) {
+                draw_head_ring_and_triangle (cr, cx, cy);
+            }
+        }
+
+        private static void draw_graph_edge (
+            Cairo.Context cr,
+            double x0,
+            double y0,
+            double x1,
+            double y1,
+            double row_h,
+            string color_hex,
+            bool is_merge_branch
+        ) {
+            set_color (cr, color_hex);
+            cr.set_line_width (1.9);
+            cr.set_line_cap (Cairo.LineCap.ROUND);
+
+            if (Math.fabs (x1 - x0) < 0.5) {
+                cr.move_to (x0, y0);
+                cr.line_to (x1, y1);
+                cr.stroke ();
+                return;
+            }
+
+            if (is_merge_branch) {
+                double curve_y1 = double.min (y1, y0 + row_h);
+                double mid_y = (y0 + curve_y1) * 0.5;
+                cr.move_to (x0, y0);
+                cr.curve_to (x0, mid_y, x1, mid_y, x1, curve_y1);
+                if (curve_y1 < y1) {
+                    cr.line_to (x1, y1);
+                }
+                cr.stroke ();
+                return;
+            }
+
+            double curve_y0 = double.max (y0, y1 - row_h);
+            cr.move_to (x0, y0);
+            if (curve_y0 > y0) {
+                cr.line_to (x0, curve_y0);
+            }
+            double mid_y = (curve_y0 + y1) * 0.5;
+            cr.curve_to (x0, mid_y, x1, mid_y, x1, y1);
+            cr.stroke ();
+        }
+
+        private static void draw_row_refs_and_subject (
+            Cairo.Context cr,
+            double cursor_x,
+            double cy,
+            double max_right,
+            Gee.List<RefPill> refs,
+            string subject,
+            bool is_head,
+            bool is_selected
+        ) {
+            double cur_x = cursor_x;
+            double pill_cap = (max_right - cur_x > 420.0) ? 265.0 : 170.0;
+            foreach (var rpill in refs) {
+                if (rpill.label.length == 0 || cur_x + 36.0 >= max_right) {
+                    break;
+                }
+                string bg, border, fg;
+                bool is_bold;
+                ref_style (rpill.kind, out bg, out border, out fg, out is_bold);
+                string short_label = fit_pill_label (
+                    cr,
+                    rpill.label,
+                    double.min (pill_cap, max_right - cur_x - 16.0),
+                    10.0,
+                    is_bold
+                );
+                if (short_label.length == 0) {
+                    break;
+                }
+                cur_x += draw_pill (cr, cur_x, cy - 8.0, short_label, bg, border, fg, 10.0, is_bold) + 5.0;
+            }
+
+            double avail_subject = max_right - cur_x;
+            if (subject.length > 0 && avail_subject > 18.0) {
+                var layout = create_pango_layout (cr, subject, "Noto Sans", 11.5, is_head);
+                layout.set_width ((int) (avail_subject * Pango.SCALE));
+                layout.set_height (-1);
+                layout.set_ellipsize (Pango.EllipsizeMode.END);
+                set_color (cr, is_selected ? "#ffffff" : pal ("text_primary", "#e0e0e0"));
+                draw_layout_centered_y (cr, layout, cur_x, cy);
+            }
+        }
+
+        private static double draw_right_metadata (
+            Cairo.Context cr,
+            double width,
+            double cy,
+            double cursor_x,
+            string timestamp,
+            string initials,
+            string? ci_status,
+            bool show_initials_box = true,
+            bool show_ci_pill = true,
+            double min_content_gap = 60.0
+        ) {
+            double right_reserve = 12.0;
+            if (width < 300.0) {
+                return right_reserve;
+            }
+
+            if (timestamp.length > 0) {
+                var ts_layout = create_pango_layout (cr, timestamp, "Noto Sans", 10.5, false);
+                double ts_w, ts_h;
+                measure_layout (ts_layout, out ts_w, out ts_h);
+                double tx = width - right_reserve - ts_w;
+                if (tx <= cursor_x + min_content_gap) {
+                    return right_reserve;
+                }
+                set_color (cr, pal ("text_muted", "#a0a0a0"));
+                draw_layout_centered_y (cr, ts_layout, tx, cy);
+                right_reserve += ts_w + 10.0;
+            }
+
+            if (initials.length > 0) {
+                if (show_initials_box) {
+                    double badge_w = 18.0;
+                    double bx = width - right_reserve - badge_w;
+                    if (bx <= cursor_x + min_content_gap) {
+                        return right_reserve;
+                    }
+                    double by = cy - badge_w * 0.5;
+                    rounded_rect (cr, bx, by, badge_w, badge_w, 3.0);
+                    set_color (cr, pal ("ref_local", "#3b4b6b"));
+                    cr.fill_preserve ();
+                    set_color (cr, pal ("border_control", "#515259"));
+                    cr.set_line_width (1.0);
+                    cr.stroke ();
+
+                    var init_layout = create_pango_layout (cr, initials, "Noto Sans", 9.5, true);
+                    double iw, ih;
+                    measure_layout (init_layout, out iw, out ih);
+                    set_color (cr, "#ffffff");
+                    draw_layout_centered_y (cr, init_layout, bx + (badge_w - iw) * 0.5, cy);
+                    right_reserve += badge_w + 8.0;
+                } else {
+                    var init_layout = create_pango_layout (cr, initials, "Noto Sans", 10.0, true);
+                    double init_w, init_h;
+                    measure_layout (init_layout, out init_w, out init_h);
+                    double ix = width - right_reserve - init_w;
+                    if (ix <= cursor_x + min_content_gap) {
+                        return right_reserve;
+                    }
+                    set_color (cr, pal ("text_secondary", "#cfcfcf"));
+                    draw_layout_centered_y (cr, init_layout, ix, cy);
+                    right_reserve += init_w + 10.0;
+                }
+            }
+
+            if (show_ci_pill && ci_status != null && ci_status.length > 0) {
+                double text_w;
+                measure_pill_parts (cr, ci_status, 10.0, true, out text_w);
+                double ci_w = text_w + 12.0;
+                double px = width - right_reserve - ci_w;
+                if (px <= cursor_x + min_content_gap) {
+                    return right_reserve;
+                }
+                string incoming = pal ("status_incoming", "#4ea854");
+                double drawn_w = draw_pill (
+                    cr,
+                    px,
+                    cy - 8.0,
+                    ci_status,
+                    "#1f4722",
+                    incoming,
+                    incoming,
+                    10.0,
+                    true
+                );
+                right_reserve += drawn_w + 8.0;
+            }
+
+            return right_reserve;
+        }
+
+        public static void draw_commit_graph (
+            Gtk.DrawingArea? da,
+            Cairo.Context cr,
+            int width,
+            int height,
+            Gee.List<GraphCommit> commits
+        ) {
+            if (!prepare_context (cr, width, height)) {
+                return;
+            }
+
+            double w = (double) width;
+            double h = (double) height;
+
+            set_color (cr, pal ("bg_app", "#1e1e21"));
+            cr.rectangle (0.0, 0.0, w, h);
+            cr.fill ();
+
+            if (commits.size == 0) {
+                cr.restore ();
+                return;
+            }
+
+            double row_h = 26.0;
+            double lane_step = 15.0;
+            double left_pad = 16.0;
+            int max_lane = 0;
+            foreach (var c in commits) {
+                if (c.lane > max_lane) {
+                    max_lane = c.lane;
+                }
+            }
+            double graph_col_w = double.max (46.0, left_pad + (max_lane + 1) * lane_step + 14.0);
+            if (width < 180) {
+                graph_col_w = double.min (graph_col_w, w * 0.65);
+            }
+
+            var index_by_sha = new Gee.HashMap<string, RowLane> ();
+            for (int idx = 0; idx < commits.size; idx++) {
+                var c = commits.get (idx);
+                index_by_sha.set (c.sha, new RowLane (idx, c.lane));
+                if (idx * row_h <= h) {
+                    draw_row_band (cr, idx, c.selected, w, row_h);
+                }
+            }
+
+            for (int idx = 0; idx < commits.size; idx++) {
+                var c = commits.get (idx);
+                double x0 = left_pad + c.lane * lane_step;
+                double y0 = idx * row_h + row_h * 0.5;
+                for (int p_idx = 0; p_idx < c.parents.size; p_idx++) {
+                    string parent_sha = c.parents.get (p_idx);
+                    if (index_by_sha.has_key (parent_sha)) {
+                        var target = index_by_sha.get (parent_sha);
+                        double x1 = left_pad + target.lane * lane_step;
+                        double y1 = target.row * row_h + row_h * 0.5;
+                        bool is_merge_branch = c.parents.size >= 2 && p_idx > 0;
+                        int edge_lane = is_merge_branch ? target.lane : c.lane;
+                        int color_idx = (edge_lane >= 0 ? edge_lane : -edge_lane) % GRAPH_LANE_COLORS.length;
+                        draw_graph_edge (
+                            cr,
+                            x0,
+                            y0,
+                            x1,
+                            y1,
+                            row_h,
+                            GRAPH_LANE_COLORS[color_idx],
+                            is_merge_branch
+                        );
+                    } else {
+                        int color_idx = (c.lane >= 0 ? c.lane : -c.lane) % GRAPH_LANE_COLORS.length;
+                        set_color (cr, GRAPH_LANE_COLORS[color_idx], 0.7);
+                        cr.set_line_width (1.8);
+                        cr.move_to (x0, y0);
+                        cr.line_to (x0, h);
+                        cr.stroke ();
+                    }
+                }
+            }
+
+            for (int idx = 0; idx < commits.size; idx++) {
+                double ry = idx * row_h;
+                if (ry > h) {
+                    break;
+                }
+                var c = commits.get (idx);
+                double cy = ry + row_h * 0.5;
+                double cx = left_pad + c.lane * lane_step;
+                bool is_merge = c.parents.size >= 2;
+                int color_idx = (c.lane >= 0 ? c.lane : -c.lane) % GRAPH_LANE_COLORS.length;
+                draw_commit_node (
+                    cr,
+                    cx,
+                    cy,
+                    GRAPH_LANE_COLORS[color_idx],
+                    c.is_head,
+                    is_merge,
+                    row_bg_color (c.selected, idx)
+                );
+
+                if (width < 140) {
+                    continue;
+                }
+
+                double cursor_x = graph_col_w + 6.0;
+                double right_reserve = draw_right_metadata (
+                    cr,
+                    w,
+                    cy,
+                    cursor_x,
+                    c.timestamp,
+                    c.initials,
+                    c.ci_status,
+                    true,
+                    true
+                );
+                double max_content_right = w - right_reserve;
+                draw_row_refs_and_subject (
+                    cr,
+                    cursor_x,
+                    cy,
+                    max_content_right,
+                    c.refs,
+                    c.subject,
+                    c.is_head,
+                    c.selected
+                );
+            }
+
+            cr.restore ();
+        }
+
+        private static string journal_state_color (string state) {
+            if (state == "ahead") {
+                return pal ("status_ahead", "#e07b39");
+            }
+            if (state == "incoming") {
+                return pal ("status_incoming", "#4ea854");
+            }
+            return pal ("graph_common", "#7a7a82");
+        }
+
+        private static double row_center_y (int row_idx, double row_h) {
+            return row_idx * row_h + row_h * 0.5;
+        }
+
+        public static void draw_journal_graph (
+            Gtk.DrawingArea? da,
+            Cairo.Context cr,
+            int width,
+            int height,
+            Gee.List<JournalCommit> commits
+        ) {
+            if (!prepare_context (cr, width, height)) {
+                return;
+            }
+
+            double w = (double) width;
+            double h = (double) height;
+
+            set_color (cr, pal ("bg_app", "#1e1e21"));
+            cr.rectangle (0.0, 0.0, w, h);
+            cr.fill ();
+
+            if (commits.size == 0) {
+                cr.restore ();
+                return;
+            }
+
+            double row_h = 26.0;
+            double trunk_x = 20.0;
+            double incoming_x = 38.0;
+
+            var ahead_indices = new Gee.ArrayList<int> ();
+            var incoming_indices = new Gee.ArrayList<int> ();
+            var common_indices = new Gee.ArrayList<int> ();
+
+            for (int idx = 0; idx < commits.size; idx++) {
+                var c = commits.get (idx);
+                if (idx * row_h <= h) {
+                    draw_row_band (cr, idx, c.selected, w, row_h);
+                }
+                if (c.state == "ahead") {
+                    ahead_indices.add (idx);
+                } else if (c.state == "incoming") {
+                    incoming_indices.add (idx);
+                } else {
+                    common_indices.add (idx);
+                }
+            }
+
+            cr.set_line_width (2.0);
+            cr.set_line_cap (Cairo.LineCap.ROUND);
+
+            if (ahead_indices.size > 0) {
+                int last_ahead = ahead_indices.get (ahead_indices.size - 1);
+                int ahead_end = last_ahead;
+                foreach (int ci in common_indices) {
+                    if (ci > last_ahead) {
+                        ahead_end = ci;
+                        break;
+                    }
+                }
+                if (ahead_end > ahead_indices.get (0)) {
+                    set_color (cr, pal ("status_ahead", "#e07b39"));
+                    cr.move_to (trunk_x, row_center_y (ahead_indices.get (0), row_h));
+                    cr.line_to (trunk_x, row_center_y (ahead_end, row_h));
+                    cr.stroke ();
+                }
+            }
+
+            if (incoming_indices.size > 0) {
+                set_color (cr, pal ("status_incoming", "#4ea854"));
+                int first_in = incoming_indices.get (0);
+                int last_in = incoming_indices.get (incoming_indices.size - 1);
+                if (incoming_indices.size >= 2) {
+                    cr.move_to (incoming_x, row_center_y (first_in, row_h));
+                    cr.line_to (incoming_x, row_center_y (last_in, row_h));
+                    cr.stroke ();
+                }
+
+                int merge_common = -1;
+                foreach (int ci in common_indices) {
+                    if (ci > last_in) {
+                        merge_common = ci;
+                        break;
+                    }
+                }
+                if (merge_common < 0 && common_indices.size > 0) {
+                    merge_common = common_indices.get (0);
+                }
+                if (merge_common >= 0) {
+                    double y_in = row_center_y (last_in, row_h);
+                    double y_common = row_center_y (merge_common, row_h);
+                    double mid_y = (y_in + y_common) * 0.5;
+                    cr.move_to (incoming_x, y_in);
+                    cr.curve_to (incoming_x, mid_y, trunk_x, mid_y, trunk_x, y_common);
+                    cr.stroke ();
+                }
+            }
+
+            if (common_indices.size >= 2) {
+                set_color (cr, pal ("graph_common", "#7a7a82"));
+                cr.move_to (trunk_x, row_center_y (common_indices.get (0), row_h));
+                cr.line_to (trunk_x, row_center_y (common_indices.get (common_indices.size - 1), row_h));
+                cr.stroke ();
+            }
+
+            for (int idx = 0; idx < commits.size; idx++) {
+                double ry = idx * row_h;
+                if (ry > h) {
+                    break;
+                }
+                var c = commits.get (idx);
+                double cy = ry + row_h * 0.5;
+                double cx = (c.state == "incoming") ? incoming_x : trunk_x;
+                string color_hex = journal_state_color (c.state);
+
+                set_color (cr, row_bg_color (c.selected, idx));
+                cr.arc (cx, cy, 6.2, 0.0, 2.0 * Math.PI);
+                cr.fill ();
+
+                set_color (cr, color_hex);
+                cr.arc (cx, cy, 4.6, 0.0, 2.0 * Math.PI);
+                cr.fill ();
+
+                if (c.is_head) {
+                    draw_head_ring_and_triangle (cr, cx, cy);
+                }
+
+                if (width < 110) {
+                    continue;
+                }
+
+                double cursor_x = 58.0;
+                double right_reserve = draw_right_metadata (
+                    cr,
+                    w,
+                    cy,
+                    cursor_x,
+                    c.timestamp,
+                    c.initials,
+                    null,
+                    false,
+                    false
+                );
+                double max_right = w - right_reserve;
+                draw_row_refs_and_subject (
+                    cr,
+                    cursor_x,
+                    cy,
+                    max_right,
+                    c.refs,
+                    c.subject,
+                    c.is_head,
+                    c.selected
+                );
+            }
+
+            cr.restore ();
+        }
+
+        private static void ribbon_colors (
+            string kind,
+            out string fill_hex,
+            out string stroke_hex
+        ) {
+            if (kind == "added") {
+                fill_hex = pal ("diff_added_bg", "#364736");
+                stroke_hex = pal ("diff_added_inline", "#006600");
+                return;
+            }
+            if (kind == "conflict") {
+                fill_hex = pal ("diff_conflict_bg", "#80200d");
+                stroke_hex = pal ("status_conflict", "#d94a38");
+                return;
+            }
+            fill_hex = pal ("diff_modified_bg", "#3a3428");
+            stroke_hex = pal ("diff_modified_inline", "#805500");
+        }
+
+        private static double resolve_span_y (double val, double height) {
+            return (val >= 0.0 && val <= 1.0) ? val * height : val;
+        }
+
+        private static void draw_ribbon_band (
+            Cairo.Context cr,
+            double width,
+            double l_top,
+            double l_bot,
+            double r_top,
+            double r_bot,
+            string fill_hex,
+            string stroke_hex,
+            string? glyph
+        ) {
+            double c1_x = width * 0.45;
+            double c2_x = width * 0.55;
+
+            cr.move_to (0.0, l_top);
+            cr.curve_to (c1_x, l_top, c2_x, r_top, width, r_top);
+            cr.line_to (width, r_bot);
+            cr.curve_to (c2_x, r_bot, c1_x, l_bot, 0.0, l_bot);
+            cr.close_path ();
+
+            set_color (cr, fill_hex, 0.92);
+            cr.fill ();
+
+            set_color (cr, stroke_hex, 0.95);
+            cr.set_line_width (1.1);
+            cr.move_to (0.0, l_top);
+            cr.curve_to (c1_x, l_top, c2_x, r_top, width, r_top);
+            cr.stroke ();
+            cr.move_to (0.0, l_bot);
+            cr.curve_to (c1_x, l_bot, c2_x, r_bot, width, r_bot);
+            cr.stroke ();
+
+            if (glyph != null && glyph.length > 0 && width >= 18.0 && double.min (l_bot - l_top, r_bot - r_top) >= 12.0) {
+                double mid_y = (l_top + l_bot + r_top + r_bot) * 0.25;
+                var layout = create_pango_layout (cr, glyph, "JetBrains Mono", 9.5, true);
+                double gw, gh;
+                measure_layout (layout, out gw, out gh);
+                set_color (cr, pal ("text_primary", "#e0e0e0"), 0.85);
+                draw_layout_centered_y (cr, layout, (width - gw) * 0.5, mid_y);
+            }
+        }
+
+        private static void draw_gutter_background (Cairo.Context cr, double width, double height) {
+            set_color (cr, pal ("bg_recessed", "#17171a"));
+            cr.rectangle (0.0, 0.0, width, height);
+            cr.fill ();
+
+            set_color (cr, pal ("border_subtle", "#353535"));
+            cr.set_line_width (1.0);
+            cr.move_to (0.5, 0.0);
+            cr.line_to (0.5, height);
+            cr.move_to (width - 0.5, 0.0);
+            cr.line_to (width - 0.5, height);
+            cr.stroke ();
+        }
+
+        private static void render_ribbon_list (
+            Cairo.Context cr,
+            int width,
+            int height,
+            Gee.List<RibbonSpec> ribbons
+        ) {
+            if (!prepare_context (cr, width, height)) {
+                return;
+            }
+            double w = (double) width;
+            double h = (double) height;
+            draw_gutter_background (cr, w, h);
+
+            foreach (var item in ribbons) {
+                double l_top = resolve_span_y (item.left_start, h);
+                double l_bot = resolve_span_y (item.left_end, h);
+                double r_top = resolve_span_y (item.right_start, h);
+                double r_bot = resolve_span_y (item.right_end, h);
+                string fill_hex, stroke_hex;
+                ribbon_colors (item.kind, out fill_hex, out stroke_hex);
+                draw_ribbon_band (
+                    cr,
+                    w,
+                    l_top,
+                    double.max (l_top + 2.0, l_bot),
+                    r_top,
+                    double.max (r_top + 2.0, r_bot),
+                    fill_hex,
+                    stroke_hex,
+                    item.glyph
+                );
+            }
+
+            cr.restore ();
+        }
+
+        public static void draw_diff_ribbons (
+            Gtk.DrawingArea? da,
+            Cairo.Context cr,
+            int width,
+            int height,
+            Gee.List<RibbonSpec> ribbons
+        ) {
+            render_ribbon_list (cr, width, height, ribbons);
+        }
+
+        public static void draw_conflict_ribbons (
+            Gtk.DrawingArea? da,
+            Cairo.Context cr,
+            int width,
+            int height,
+            Gee.List<RibbonSpec> ribbons
+        ) {
+            render_ribbon_list (cr, width, height, ribbons);
+        }
+
+        public static void draw_overview_stripe (
+            Gtk.DrawingArea? da,
+            Cairo.Context cr,
+            int width,
+            int height,
+            Gee.List<RibbonSpec> markers,
+            double thumb_start = 0.14,
+            double thumb_end = 0.38
+        ) {
+            if (!prepare_context (cr, width, height)) {
+                return;
+            }
+
+            double w = (double) width;
+            double h = (double) height;
+
+            set_color (cr, pal ("bg_recessed", "#17171a"));
+            cr.rectangle (0.0, 0.0, w, h);
+            cr.fill ();
+
+            set_color (cr, pal ("border_subtle", "#353535"));
+            cr.set_line_width (1.0);
+            cr.rectangle (0.5, 0.5, double.max (0.0, w - 1.0), double.max (0.0, h - 1.0));
+            cr.stroke ();
+
+            double inset = double.min (2.0, w * 0.15);
+            double bar_w = double.max (2.0, w - inset * 2.0);
+
+            foreach (var marker in markers) {
+                double y_pos = resolve_span_y (marker.y, h);
+                double band_h = double.max (3.0, resolve_span_y (marker.h, h));
+                string tick_color;
+                if (marker.kind == "added") {
+                    tick_color = pal ("status_incoming", "#4ea854");
+                } else if (marker.kind == "conflict") {
+                    tick_color = pal ("status_conflict", "#d94a38");
+                } else {
+                    tick_color = pal ("status_ahead", "#e07b39");
+                }
+
+                set_color (cr, tick_color, 0.9);
+                cr.rectangle (inset, y_pos, bar_w, band_h);
+                cr.fill ();
+            }
+
+            double t_start = thumb_start.clamp (0.0, 1.0);
+            double t_end = thumb_end.clamp (t_start, 1.0);
+            double thumb_y = h * t_start;
+            double thumb_w = double.max (0.0, w - 2.0);
+            double thumb_span = double.max (18.0, h * (t_end - t_start));
+            double thumb_h = double.max (0.0, double.min (h - thumb_y - 1.0, thumb_span));
+            if (thumb_w >= 1.0 && thumb_h >= 1.0) {
+                set_color (cr, pal ("bg_selection", "#434e90"), 0.28);
+                cr.rectangle (1.0, thumb_y, thumb_w, thumb_h);
+                cr.fill_preserve ();
+                set_color (cr, pal ("text_primary", "#e0e0e0"), 0.4);
+                cr.set_line_width (1.0);
+                cr.stroke ();
+            }
+
+            cr.restore ();
+        }
+
+        public static void draw_lane_swatch (
+            Cairo.Context cr,
+            int width,
+            int height,
+            string hex_color,
+            bool is_head = false
+        ) {
+            if (!prepare_context (cr, width, height)) {
+                return;
+            }
+
+            double cx = width * 0.5;
+            double cy = height * 0.5;
+            double radius = double.max (3.2, double.min ((double) width, (double) height) * 0.34);
+            set_color (cr, hex_color);
+            cr.arc (cx, cy, radius, 0.0, 2.0 * Math.PI);
+            cr.fill ();
+
+            if (is_head) {
+                cr.set_source_rgb (0.92, 0.92, 0.92);
+                cr.set_line_width (1.2);
+                cr.arc (cx, cy, radius + 1.4, 0.0, 2.0 * Math.PI);
+                cr.stroke ();
+            }
+
+            cr.restore ();
+        }
+    }
+}

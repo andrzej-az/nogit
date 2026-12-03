@@ -1,0 +1,12 @@
+# Meson build output
+build/
+
+# Rendered screenshots / scratch output
+/render/
+*.png.tmp
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

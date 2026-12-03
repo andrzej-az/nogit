@@ -1,0 +1,580 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+
+  <!-- Top Menubar Model -->
+  <menu id="conflict_menu_model">
+    <submenu>
+      <attribute name="label">File</attribute>
+      <item><attribute name="label">Save</attribute><attribute name="action">app.save</attribute></item>
+      <item><attribute name="label">Save and Close</attribute><attribute name="action">app.save_close</attribute></item>
+      <item><attribute name="label">Reload</attribute><attribute name="action">app.reload</attribute></item>
+      <item><attribute name="label">Close</attribute><attribute name="action">app.close</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Edit</attribute>
+      <item><attribute name="label">Undo</attribute><attribute name="action">app.undo</attribute></item>
+      <item><attribute name="label">Redo</attribute><attribute name="action">app.redo</attribute></item>
+      <item><attribute name="label">Cut</attribute><attribute name="action">app.cut</attribute></item>
+      <item><attribute name="label">Copy</attribute><attribute name="action">app.copy</attribute></item>
+      <item><attribute name="label">Paste</attribute><attribute name="action">app.paste</attribute></item>
+      <item><attribute name="label">Find &amp; Replace...</attribute><attribute name="action">app.find_replace</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">View</attribute>
+      <item><attribute name="label">Base Changes</attribute><attribute name="action">app.base_changes</attribute></item>
+      <item><attribute name="label">Left + Merge</attribute><attribute name="action">app.view_left_merge</attribute></item>
+      <item><attribute name="label">All</attribute><attribute name="action">app.view_all</attribute></item>
+      <item><attribute name="label">Merge + Right</attribute><attribute name="action">app.view_merge_right</attribute></item>
+      <item><attribute name="label">Merge Below</attribute><attribute name="action">app.view_merge_below</attribute></item>
+      <item><attribute name="label">Word-Wrap</attribute><attribute name="action">app.word_wrap</attribute></item>
+      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">app.ignore_ws</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Go To</attribute>
+      <item><attribute name="label">Prev. Change</attribute><attribute name="action">app.prev_change</attribute></item>
+      <item><attribute name="label">Next Change</attribute><attribute name="action">app.next_change</attribute></item>
+      <item><attribute name="label">Prev. Conflict</attribute><attribute name="action">app.prev_conflict</attribute></item>
+      <item><attribute name="label">Next Conflict</attribute><attribute name="action">app.next_conflict</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Window</attribute>
+      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+    </submenu>
+  </menu>
+
+  <!-- Equal-Width Pane & Aligned Header SizeGroups -->
+  <object class="GtkSizeGroup" id="conflict_pane_width_group">
+    <property name="mode">horizontal</property>
+    <widgets>
+      <widget name="conflict_ours_col"/>
+      <widget name="conflict_working_col"/>
+      <widget name="conflict_theirs_col"/>
+    </widgets>
+  </object>
+  <object class="GtkSizeGroup" id="conflict_header_height_group">
+    <property name="mode">vertical</property>
+    <widgets>
+      <widget name="conflict_ours_hdr"/>
+      <widget name="conflict_ribbon_left_hdr"/>
+      <widget name="conflict_working_hdr"/>
+      <widget name="conflict_ribbon_right_hdr"/>
+      <widget name="conflict_theirs_hdr"/>
+      <widget name="conflict_overview_hdr"/>
+    </widgets>
+  </object>
+
+  <object class="GtkApplicationWindow" id="conflict_solver_window">
+    <property name="title">[README.md] - Conflict Solver</property>
+    <property name="default-width">1520</property>
+    <property name="default-height">780</property>
+    <style>
+      <class name="sg-window"/>
+    </style>
+
+    <child type="titlebar">
+      <object class="GtkHeaderBar">
+        <property name="show-title-buttons">true</property>
+        <property name="title-widget">
+          <object class="GtkLabel">
+            <property name="label">[README.md] - Conflict Solver</property>
+            <style><class name="title"/></style>
+          </object>
+        </property>
+      </object>
+    </child>
+
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+
+        <!-- Menubar -->
+        <child>
+          <object class="GtkPopoverMenuBar" id="conflict_menubar">
+            <property name="menu-model">conflict_menu_model</property>
+            <style><class name="sg-menubar"/></style>
+          </object>
+        </child>
+
+        <!-- Conflict Solver Toolbar -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">2</property>
+            <style><class name="sg-toolbar"/></style>
+
+            <child>
+              <object class="GtkToggleButton" id="conflict_base_changes_btn">
+                <property name="tooltip-text">Show or hide changes from common base</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-investigate-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Base Changes</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="conflict_save_btn">
+                <property name="tooltip-text">Save merged Working Tree file</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-save-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Save</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkButton" id="conflict_prev_change_btn">
+                <property name="tooltip-text">Go to previous change</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Prev. Change</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="conflict_next_change_btn">
+                <property name="tooltip-text">Go to next change</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Next Change</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkButton" id="conflict_take_left_right_btn">
+                <property name="tooltip-text">Take Left, then Right</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">go-next-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Take Left, Right</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="conflict_take_left_btn">
+                <property name="tooltip-text">Take Left (ours)</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">pan-end-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Take Left</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="conflict_take_right_btn">
+                <property name="tooltip-text">Take Right (theirs)</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">pan-start-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Take Right</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="conflict_take_right_left_btn">
+                <property name="tooltip-text">Take Right, then Left</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">go-previous-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Take Right, Left</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkToggleButton" id="conflict_view_left_merge">
+                <property name="tooltip-text">Show Left and Merge panes</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-dual-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Left + Merge</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="conflict_view_all">
+                <property name="group">conflict_view_left_merge</property>
+                <property name="active">true</property>
+                <property name="tooltip-text">Show all 3 panes side by side</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-grid-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">All</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="conflict_view_merge_right">
+                <property name="group">conflict_view_left_merge</property>
+                <property name="tooltip-text">Show Merge and Right panes</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-dual-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Merge + Right</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="conflict_view_merge_below">
+                <property name="group">conflict_view_left_merge</property>
+                <property name="tooltip-text">Show Merge pane below Left and Right</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-paged-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Merge Below</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkButton" id="conflict_prev_conflict_btn">
+                <property name="tooltip-text">Go to previous unresolved conflict</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-file-conflict-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Prev. Conflict</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="conflict_next_conflict_btn">
+                <property name="tooltip-text">Go to next unresolved conflict</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-merge-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Next Conflict</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">1 Conflict</property>
+                <property name="valign">center</property>
+                <style><class name="sg-badge-conflict"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- 3-Way Editor Workspace: Ours | Ribbon | Working Tree | Ribbon | Theirs | Overview Stripe -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+
+            <!-- Left Pane: main ("ours", f70e9570) -->
+            <child>
+              <object class="GtkBox" id="conflict_ours_col">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style><class name="sg-pane"/></style>
+                <child>
+                  <object class="GtkBox" id="conflict_ours_hdr">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/></style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">main ("ours", f70e9570)</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Read-Only</property>
+                        <style><class name="sg-muted"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="conflict_ours_view">
+                        <property name="editable">false</property>
+                        <property name="monospace">true</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                        <style><class name="sg-code-view"/></style>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text">  1  # Odyssey Flight Console
+  2  
+  3  ## Propulsion Safety &amp; Telemetry
+  4  - Max chamber pressure: 24.8 MPa (nominal)
+  5  - Throttle preset shortcut: `Ctrl+Shift+P`
+  6  - Ignition arm timeout: 3000 ms
+  7  
+  8  ## Pre-Burn Checklist
+  9  1. Verify gimbal lock limits before Stage 2 burn.
+ 10  2. Confirm ground telemetry heartbeat is green.</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Left Connector Ribbon -->
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkBox" id="conflict_ribbon_left_hdr">
+                    <style><class name="sg-panel-header"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="conflict_ribbon_left">
+                    <property name="width-request">28</property>
+                    <property name="content-width">28</property>
+                    <property name="content-height">140</property>
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Center Pane: Working Tree -->
+            <child>
+              <object class="GtkBox" id="conflict_working_col">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style><class name="sg-pane"/></style>
+                <child>
+                  <object class="GtkBox" id="conflict_working_hdr">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/><class name="active"/></style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Working Tree</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Editable</property>
+                        <style><class name="sg-muted"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="conflict_working_view">
+                        <property name="editable">true</property>
+                        <property name="monospace">true</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                        <style><class name="sg-code-view"/></style>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text">  1  # Odyssey Flight Console
+  2  
+  3  ## Propulsion Safety &amp; Telemetry
+  4  &lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+  5  - Max chamber pressure: 24.8 MPa (nominal)
+  6  - Throttle preset shortcut: `Ctrl+Shift+P`
+  7  - Ignition arm timeout: 3000 ms
+  8  =======
+  9  - Max chamber pressure: 25.4 MPa (auxiliary RCS)
+ 10  - Throttle preset shortcut: `Alt+Shift+P`
+ 11  - Ignition arm timeout: 2500 ms
+ 12  &gt;&gt;&gt;&gt;&gt;&gt;&gt; incoming
+ 13  
+ 14  ## Pre-Burn Checklist
+ 15  1. Verify gimbal lock &amp; RCS purge before Stage 2 burn.
+ 16  2. Confirm ground telemetry heartbeat is green.</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Right Connector Ribbon -->
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkBox" id="conflict_ribbon_right_hdr">
+                    <style><class name="sg-panel-header"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="conflict_ribbon_right">
+                    <property name="width-request">28</property>
+                    <property name="content-width">28</property>
+                    <property name="content-height">140</property>
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Right Pane: incoming ("theirs", 8bddecb5) -->
+            <child>
+              <object class="GtkBox" id="conflict_theirs_col">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style><class name="sg-pane"/></style>
+                <child>
+                  <object class="GtkBox" id="conflict_theirs_hdr">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/></style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">incoming ("theirs", 8bddecb5)</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Read-Only</property>
+                        <style><class name="sg-muted"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="conflict_theirs_view">
+                        <property name="editable">false</property>
+                        <property name="monospace">true</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                        <style><class name="sg-code-view"/></style>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text">  1  # Odyssey Flight Console
+  2  
+  3  ## Propulsion Safety &amp; Telemetry
+  4  - Max chamber pressure: 25.4 MPa (auxiliary RCS)
+  5  - Throttle preset shortcut: `Alt+Shift+P`
+  6  - Ignition arm timeout: 2500 ms
+  7  
+  8  ## Pre-Burn Checklist
+  9  1. Verify gimbal lock &amp; RCS purge before Stage 2 burn.
+ 10  2. Confirm ground telemetry heartbeat is green.</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Right Overview Stripe -->
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkBox" id="conflict_overview_hdr">
+                    <style><class name="sg-gutter"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="conflict_overview_stripe">
+                    <property name="width-request">12</property>
+                    <property name="content-width">12</property>
+                    <property name="content-height">140</property>
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- Status Bar -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <style><class name="sg-status-bar"/></style>
+            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+            <child><object class="GtkLabel"><property name="label">4:14</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child><object class="GtkLabel"><property name="label">README.md · 1 conflict · 1 change · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+</interface>

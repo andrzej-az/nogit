@@ -1,0 +1,1549 @@
+using NoGit;
+
+namespace NoGitTests {
+
+    private class WindowTestSandbox : GLib.Object {
+        public string tmp_dir { get; private set; }
+        private string? prev_layout_dir;
+        private string? prev_log_path;
+
+        public WindowTestSandbox () {
+            try {
+                tmp_dir = GLib.DirUtils.make_tmp ("sg-win-test-XXXXXX");
+            } catch (GLib.FileError e) {
+                error ("Failed to create temp dir: %s", e.message);
+            }
+            prev_layout_dir = Environment.get_variable ("NOGIT_LAYOUT_DIR");
+            prev_log_path = Environment.get_variable ("NOGIT_LOG_LAYOUT_PATH");
+            Environment.set_variable ("NOGIT_LAYOUT_DIR", tmp_dir, true);
+            Environment.set_variable (
+                "NOGIT_LOG_LAYOUT_PATH",
+                Path.build_filename (tmp_dir, "log_layout.json"),
+                true
+            );
+        }
+
+        private static void remove_recursive (string path) {
+            if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
+                FileUtils.chmod (path, 0755);
+                try {
+                    var dir = Dir.open (path);
+                    string? name;
+                    while ((name = dir.read_name ()) != null) {
+                        remove_recursive (Path.build_filename (path, name));
+                    }
+                } catch (GLib.FileError e) {
+                    // ignore
+                }
+                DirUtils.remove (path);
+            } else if (FileUtils.test (path, FileTest.EXISTS)) {
+                FileUtils.chmod (path, 0644);
+                FileUtils.unlink (path);
+            }
+        }
+
+        public void cleanup () {
+            if (prev_layout_dir != null) {
+                Environment.set_variable ("NOGIT_LAYOUT_DIR", prev_layout_dir, true);
+            } else {
+                Environment.unset_variable ("NOGIT_LAYOUT_DIR");
+            }
+            if (prev_log_path != null) {
+                Environment.set_variable ("NOGIT_LOG_LAYOUT_PATH", prev_log_path, true);
+            } else {
+                Environment.unset_variable ("NOGIT_LOG_LAYOUT_PATH");
+            }
+            remove_recursive (tmp_dir);
+        }
+    }
+
+    private struct ExpectedWidgetSpec {
+        public string id;
+        public GLib.Type gtype;
+
+        public ExpectedWidgetSpec (string id, GLib.Type gtype) {
+            this.id = id;
+            this.gtype = gtype;
+        }
+    }
+
+    private class TrackedWeakRef : GLib.Object {
+        public GLib.WeakRef wref;
+
+        public TrackedWeakRef (GLib.Object obj) {
+            wref = GLib.WeakRef (obj);
+        }
+    }
+
+    private class WeakWindowTracker : GLib.Object {
+        public GLib.WeakRef win_ref;
+        public GLib.WeakRef builder_ref;
+        public Gee.ArrayList<TrackedWeakRef> extra_refs;
+
+        public WeakWindowTracker (Gtk.Window win, Gtk.Builder builder) {
+            win_ref = GLib.WeakRef (win);
+            builder_ref = GLib.WeakRef (builder);
+            extra_refs = new Gee.ArrayList<TrackedWeakRef> ();
+        }
+
+        public void track (GLib.Object? obj) {
+            if (obj != null) {
+                extra_refs.add (new TrackedWeakRef (obj));
+            }
+        }
+
+        public void assert_all_finalized () {
+            assert (builder_ref.get () == null);
+            assert (win_ref.get () == null);
+            foreach (var item in extra_refs) {
+                var obj = item.wref.get ();
+                if (obj != null) {
+                    error ("Tracked object not finalized: %s (ref_count=%u)", obj.get_type ().name (), obj.ref_count);
+                }
+            }
+        }
+    }
+
+    private static string? _cli_bin_path = null;
+    private static Gtk.Application? _test_app = null;
+
+    private static Gtk.Application make_test_app () {
+        if (_test_app == null) {
+            _test_app = new Gtk.Application ("dev.nogit.NoGit.WindowSuiteTest", ApplicationFlags.NON_UNIQUE);
+            try {
+                _test_app.register (null);
+            } catch (GLib.Error e) {
+                error ("Failed to register test Gtk.Application: %s", e.message);
+            }
+        }
+        return _test_app;
+    }
+
+    private static void drain_pending () {
+        var ctx = GLib.MainContext.default ();
+        while (ctx.pending ()) {
+            ctx.iteration (false);
+        }
+    }
+
+    private static void drain_window (Gtk.Window win, int max_ms = 1500, int min_width = 0) {
+        var ctx = GLib.MainContext.default ();
+        win.present ();
+        int default_w;
+        int default_h;
+        win.get_default_size (out default_w, out default_h);
+        int target_w = int.max (min_width, int.max (0, default_w));
+        int64 deadline = GLib.get_monotonic_time () + (int64) max_ms * 1000;
+        while (GLib.get_monotonic_time () < deadline) {
+            while (ctx.pending ()) {
+                ctx.iteration (false);
+            }
+            if (win.get_mapped () && win.get_width () > 0 && win.get_height () > 0 &&
+                (target_w == 0 || win.get_width () >= target_w)) {
+                break;
+            }
+            Thread.usleep (10000);
+        }
+        for (int i = 0; i < 12; i++) {
+            while (ctx.pending ()) {
+                ctx.iteration (false);
+            }
+            Thread.usleep (5000);
+        }
+    }
+
+    private static void assert_non_blank_png (string path, int min_width = 500, int min_height = 350) {
+        assert (FileUtils.test (path, FileTest.IS_REGULAR));
+        try {
+            FileInfo info = File.new_for_path (path).query_info (
+                FileAttribute.STANDARD_SIZE,
+                FileQueryInfoFlags.NONE
+            );
+            assert (info.get_size () > 4096);
+        } catch (GLib.Error e) {
+            error ("Failed to stat PNG '%s': %s", path, e.message);
+        }
+
+        var surface = new Cairo.ImageSurface.from_png (path);
+        assert (surface.status () == Cairo.Status.SUCCESS);
+        int width = surface.get_width ();
+        int height = surface.get_height ();
+        int stride = surface.get_stride ();
+        assert (width >= min_width && height >= min_height);
+
+        unowned uint8[] data = surface.get_data ();
+        var samples = new Gee.HashSet<uint32> ();
+        int step_y = int.max (1, height / 12);
+        int step_x = int.max (1, width / 12);
+        for (int y = 0; y < height; y += step_y) {
+            int row_off = y * stride;
+            for (int x = 0; x < width; x += step_x) {
+                int idx = row_off + x * 4;
+                uint32 b = data[idx];
+                uint32 g = data[idx + 1];
+                uint32 r = data[idx + 2];
+                samples.add ((r << 16) | (g << 8) | b);
+            }
+        }
+        assert (samples.size >= 8);
+    }
+
+    private static void test_registry_covers_all_23_screens () {
+        string[] expected_ids = {
+            "standard_history",
+            "standard_local_files",
+            "standard_agents",
+            "log_window",
+            "working_tree_window",
+            "conflict_solver",
+            "compare_editor",
+            "index_editor",
+            "blame_window",
+            "investigate",
+            "agent_window",
+            "scoped_git_log",
+            "prefs_window",
+            "repo_selection_view",
+            "welcome_wizard",
+            "clone_wizard",
+            "repo_settings",
+            "stage_view",
+            "interactive_rebase",
+            "merge_rebase_cherrypick",
+            "credential_helper",
+            "commit_dialog",
+            "add_branch_dialog"
+        };
+
+        var reg = WindowLoader.SCREEN_REGISTRY;
+        assert (reg.size == 23);
+        assert (WindowLoader.SCREEN_ORDER.length == 23);
+        assert (WindowLoader.LAUNCHER_SPEC.root_id == "launcher_window");
+
+        var seen = new Gee.HashSet<string> ();
+        foreach (string sid in WindowLoader.SCREEN_ORDER) {
+            seen.add (sid);
+        }
+        assert (seen.size == 23);
+
+        foreach (string sid in expected_ids) {
+            assert (reg.has_key (sid));
+            assert (sid in seen);
+            var spec = reg.get (sid);
+            assert (spec != null);
+            assert (spec.ui_file.has_suffix (".ui"));
+            assert (spec.root_id != "");
+            assert (spec.title != "");
+            if (sid.has_prefix ("standard_")) {
+                assert (
+                    spec.mode_page == "page_history" ||
+                    spec.mode_page == "page_local_files" ||
+                    spec.mode_page == "page_agents"
+                );
+            } else {
+                assert (spec.mode_page == null);
+            }
+        }
+    }
+
+    private static void check_ui_specs (string filename, ExpectedWidgetSpec[] specs) {
+        var builder = new Gtk.Builder ();
+        try {
+            builder.add_from_resource ("/dev/nogit/NoGit/ui/" + filename);
+        } catch (GLib.Error e) {
+            error ("Failed to load UI resource '%s': %s", filename, e.message);
+        }
+
+        foreach (var spec in specs) {
+            var obj = builder.get_object (spec.id);
+            if (obj == null) {
+                error ("%s: missing required object ID '%s'", filename, spec.id);
+            }
+            if (!obj.get_type ().is_a (spec.gtype)) {
+                error (
+                    "%s: '%s' expected %s, got %s",
+                    filename,
+                    spec.id,
+                    spec.gtype.name (),
+                    obj.get_type ().name ()
+                );
+            }
+        }
+
+        if (filename == "main_standard_window.ui") {
+            var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
+            assert (stack != null);
+            string[] pages = { "page_history", "page_local_files", "page_agents" };
+            foreach (string page_name in pages) {
+                var child = stack.get_child_by_name (page_name);
+                assert (child != null);
+                assert (child == builder.get_object (page_name));
+            }
+        }
+
+        var windows = new Gee.ArrayList<Gtk.Window> ();
+        foreach (unowned GLib.Object obj in builder.get_objects ()) {
+            var w = obj as Gtk.Window;
+            if (w != null) {
+                windows.add (w);
+            }
+        }
+        foreach (var w in windows) {
+            w.destroy ();
+        }
+    }
+
+    private static Gtk.Widget req_widget (Gtk.Builder builder, string id) {
+        var w = builder.get_object (id) as Gtk.Widget;
+        assert (w != null);
+        return w;
+    }
+
+    private static Gtk.Paned? find_vertical_paned_containing (Gtk.Widget widget) {
+        Gtk.Widget? cur = widget.get_parent ();
+        while (cur != null) {
+            var paned = cur as Gtk.Paned;
+            if (paned != null && paned.get_orientation () == Gtk.Orientation.VERTICAL) {
+                return paned;
+            }
+            cur = cur.get_parent ();
+        }
+        return null;
+    }
+
+    private static void test_all_ui_ids_and_types_present () {
+        Theme.ensure_resources ();
+        try {
+            Theme.apply_dark_theme ();
+        } catch (GLib.Error e) {
+            error ("Failed to apply dark theme: %s", e.message);
+        }
+        Theme.register_icon_theme ();
+
+        check_ui_specs ("main_standard_window.ui", {
+            ExpectedWidgetSpec ("standard_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("standard_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("standard_panels_menu_section", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("standard_mode_local_files_btn", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("standard_mode_history_btn", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("standard_mode_agents_btn", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("std_btn_add_branch", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("main_mode_stack", typeof (Gtk.Stack)),
+            ExpectedWidgetSpec ("page_history", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_workspace_paned", typeof (Gtk.Paned)),
+            ExpectedWidgetSpec ("std_history_panel_sidebar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_panel_graph", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_graph_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_graph_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("std_history_panel_commit", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_panel_files", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_files_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_files_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("std_history_panel_changes", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_changes_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_changes_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("standard_history_branches_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_history_stashes_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_history_reflog_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_history_agents_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_graph_canvas", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("standard_history_commit_header", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("standard_history_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_diff_left", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("standard_diff_right", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("standard_diff_ribbon", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("page_local_files", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_workspace_paned", typeof (Gtk.Paned)),
+            ExpectedWidgetSpec ("std_local_panel_directories", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_panel_files", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_files_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_files_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("std_local_panel_commit", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_commit_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_panel_recent_commits", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_panel_changes", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_changes_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_changes_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("standard_local_dirs_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_local_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_local_staged_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_local_commit_text", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("standard_mini_graph", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("standard_local_diff_left", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("standard_local_diff_right", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("standard_local_diff_ribbon", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("page_agents", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_workspace_paned", typeof (Gtk.Paned)),
+            ExpectedWidgetSpec ("std_agents_panel_sessions", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_panel_conversation", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_conversation_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_composer_sep", typeof (Gtk.Separator)),
+            ExpectedWidgetSpec ("std_agents_panel_composer", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_prompt_scroll", typeof (Gtk.ScrolledWindow)),
+            ExpectedWidgetSpec ("standard_agents_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_agents_log_box", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("standard_agents_prompt_view", typeof (Gtk.TextView))
+        });
+
+        check_ui_specs ("main_log_window.ui", {
+            ExpectedWidgetSpec ("log_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("log_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("log_workspace_paned", typeof (Gtk.Paned)),
+            ExpectedWidgetSpec ("log_panel_repositories", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_panel_branches", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_panel_graph", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_graph_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_graph_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("log_panel_commit", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_panel_files", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_panel_comments", typeof (Gtk.ScrolledWindow)),
+            ExpectedWidgetSpec ("log_panel_changes", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_changes_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_changes_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("log_repos_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("log_branches_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("log_graph_filter_entry", typeof (Gtk.SearchEntry)),
+            ExpectedWidgetSpec ("log_graph_canvas", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("log_commit_header", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook)),
+            ExpectedWidgetSpec ("log_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("log_comments_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("log_diff_left", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("log_diff_right", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("log_diff_ribbon", typeof (Gtk.DrawingArea))
+        });
+
+        check_ui_specs ("main_working_tree_window.ui", {
+            ExpectedWidgetSpec ("working_tree_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("wt_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("wt_workspace_paned", typeof (Gtk.Paned)),
+            ExpectedWidgetSpec ("wt_panel_repositories", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_panel_branches", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_panel_files", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_files_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_files_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("wt_panel_commit", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_commit_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_commit_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("wt_panel_changes", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_changes_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_changes_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("wt_panel_journal", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_journal_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("wt_journal_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("wt_repos_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("wt_branches_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("wt_file_filter_entry", typeof (Gtk.SearchEntry)),
+            ExpectedWidgetSpec ("wt_unstaged_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("wt_staged_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("wt_commit_text", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("wt_diff_left", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("wt_diff_right", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("wt_diff_ribbon", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("wt_journal_canvas", typeof (Gtk.DrawingArea))
+        });
+
+        check_ui_specs ("tool_conflict_solver.ui", {
+            ExpectedWidgetSpec ("conflict_solver_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("conflict_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("conflict_ours_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("conflict_working_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("conflict_theirs_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("conflict_ribbon_left", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("conflict_ribbon_right", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("conflict_overview_stripe", typeof (Gtk.DrawingArea))
+        });
+
+        check_ui_specs ("tool_compare_editor.ui", {
+            ExpectedWidgetSpec ("compare_editor_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("compare_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("compare_left_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("compare_right_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("compare_stripe_left", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("compare_stripe_right", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("compare_ribbon_center", typeof (Gtk.DrawingArea))
+        });
+
+        check_ui_specs ("tool_index_editor.ui", {
+            ExpectedWidgetSpec ("index_editor_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("index_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("index_head_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("index_staged_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("index_wt_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("index_ribbon_left", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("index_ribbon_right", typeof (Gtk.DrawingArea))
+        });
+
+        check_ui_specs ("tool_blame_window.ui", {
+            ExpectedWidgetSpec ("blame_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("blame_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("blame_info_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("blame_code_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("blame_line_history_list", typeof (Gtk.ListBox))
+        });
+
+        check_ui_specs ("tool_investigate.ui", {
+            ExpectedWidgetSpec ("investigate_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("investigate_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("investigate_nav_canvas", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("investigate_blame_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("investigate_candidates_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("investigate_diff_view", typeof (Gtk.TextView))
+        });
+
+        check_ui_specs ("tool_agent_window.ui", {
+            ExpectedWidgetSpec ("agent_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("agent_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("agent_repo_tabs", typeof (Gtk.Notebook)),
+            ExpectedWidgetSpec ("agent_sessions_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("agent_log_box", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("agent_prompt_view", typeof (Gtk.TextView))
+        });
+
+        check_ui_specs ("tool_scoped_git_log.ui", {
+            ExpectedWidgetSpec ("scoped_log_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("scoped_log_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("scoped_log_branches_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("scoped_log_graph_canvas", typeof (Gtk.DrawingArea)),
+            ExpectedWidgetSpec ("scoped_log_commit_header", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("scoped_log_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("scoped_log_diff_left", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("scoped_log_diff_right", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("scoped_log_diff_ribbon", typeof (Gtk.DrawingArea))
+        });
+
+        check_ui_specs ("prefs_window.ui", {
+            ExpectedWidgetSpec ("preferences_window", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("prefs_search_entry", typeof (Gtk.SearchEntry)),
+            ExpectedWidgetSpec ("prefs_category_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("prefs_language_dropdown", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("prefs_theme_dropdown", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("prefs_show_welcome_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_dblclick_changes_radio", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_dblclick_open_radio", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_dblclick_stage_radio", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_match_case_insensitive_radio", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_match_case_sensitive_radio", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_match_smart_radio", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_date_format_dropdown", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("prefs_time_format_dropdown", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("prefs_restore_confirm_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("prefs_cancel_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("prefs_ok_btn", typeof (Gtk.Button))
+        });
+
+        check_ui_specs ("repo_selection_view.ui", {
+            ExpectedWidgetSpec ("repo_selection_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("repo_selection_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("repo_sel_tab_odyssey", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("repo_sel_tab_features", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("repo_sel_tab_add", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("repo_selection_search", typeof (Gtk.SearchEntry)),
+            ExpectedWidgetSpec ("repo_selection_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("repo_sel_open_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("repo_sel_clone_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("repo_sel_init_btn", typeof (Gtk.Button))
+        });
+
+        check_ui_specs ("welcome_wizard.ui", {
+            ExpectedWidgetSpec ("welcome_wizard_window", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("welcome_card_standard", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("welcome_card_log", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("welcome_card_working_tree", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("welcome_theme_dropdown", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("welcome_back_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("welcome_next_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("welcome_finish_btn", typeof (Gtk.Button))
+        });
+
+        check_ui_specs ("dialogs_workflow.ui", {
+            ExpectedWidgetSpec ("dialog_clone_wizard", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("clone_repos_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("clone_submodules_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("clone_fetch_all_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("clone_cred_helper_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("dialog_repo_settings", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("repo_settings_tabs_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("repo_settings_tag_release_pattern", typeof (Gtk.Entry)),
+            ExpectedWidgetSpec ("repo_settings_cred_helper_toggle", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("dialog_stage_view", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("stage_view_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("stage_view_diff_preview", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("dialog_interactive_rebase", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("rebase_commits_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("rebase_message_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("rebase_credit_contributors_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("dialog_merge_rebase_cherrypick", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("mrc_radio_merge_commit", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("mrc_radio_fast_forward", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("mrc_radio_ff_only", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("mrc_merge_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("mrc_continue_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("mrc_skip_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("mrc_abort_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("mrc_conflict_solver_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("dialog_credential_helper", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("cred_url_entry", typeof (Gtk.Entry)),
+            ExpectedWidgetSpec ("cred_provider_dropdown", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("cred_password_entry", typeof (Gtk.Entry)),
+            ExpectedWidgetSpec ("cred_remember_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("cred_auth_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("commit_select_menu", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("add_branch_suggest_menu", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("dialog_commit", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("commit_radio_staged", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("commit_radio_local", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("commit_count_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("commit_info_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("commit_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("commit_select_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("commit_message_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("commit_amend_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("commit_more_options_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("commit_more_options_revealer", typeof (Gtk.Revealer)),
+            ExpectedWidgetSpec ("commit_signoff_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("commit_noverify_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("commit_author_entry", typeof (Gtk.Entry)),
+            ExpectedWidgetSpec ("commit_cancel_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("commit_ok_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("commit_push_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("dialog_add_branch", typeof (Gtk.Window)),
+            ExpectedWidgetSpec ("add_branch_entry", typeof (Gtk.Entry)),
+            ExpectedWidgetSpec ("add_branch_suggestions_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("add_branch_cancel_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("add_branch_create_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("add_branch_checkout_btn", typeof (Gtk.Button))
+        });
+
+        check_ui_specs ("launcher_window.ui", {
+            ExpectedWidgetSpec ("launcher_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("launcher_status_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("btn_open_standard_history", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_standard_local_files", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_standard_agents", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_log_window", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_working_tree_window", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_conflict_solver", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_compare_editor", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_index_editor", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_blame_window", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_investigate", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_agent_window", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_scoped_git_log", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_prefs_window", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_repo_selection_view", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_welcome_wizard", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_clone_wizard", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_repo_settings", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_stage_view", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_interactive_rebase", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_merge_rebase_cherrypick", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_credential_helper", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_commit_dialog", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_add_branch_dialog", typeof (Gtk.Button))
+        });
+
+        // Static Gtk.Paned split checks matching realized main-window proportions
+        var std_builder = new Gtk.Builder ();
+        try {
+            std_builder.add_from_resource ("/dev/nogit/NoGit/ui/main_standard_window.ui");
+            var std_win = std_builder.get_object ("standard_window") as Gtk.Window;
+            assert (std_win != null);
+            drain_window (std_win, 1500, 1600);
+            var hist_paned = find_vertical_paned_containing (req_widget (std_builder, "standard_diff_left"));
+            assert (hist_paned != null);
+            assert (hist_paned.get_position () == 425);
+            assert (hist_paned.get_start_child ().get_height () >= 420);
+            assert (req_widget (std_builder, "standard_graph_canvas").get_height () >= 380);
+            assert (req_widget (std_builder, "standard_diff_left").get_height () >= 180);
+            std_win.close ();
+            drain_pending ();
+
+            var log_builder = new Gtk.Builder ();
+            log_builder.add_from_resource ("/dev/nogit/NoGit/ui/main_log_window.ui");
+            var log_win = log_builder.get_object ("log_window") as Gtk.Window;
+            assert (log_win != null);
+            drain_window (log_win, 1500, 1600);
+            var log_paned = find_vertical_paned_containing (req_widget (log_builder, "log_diff_left"));
+            assert (log_paned != null);
+            assert (log_paned.get_position () == 505);
+            assert (log_paned.get_start_child ().get_height () >= 500);
+            assert (req_widget (log_builder, "log_graph_canvas").get_height () >= 430);
+            assert (req_widget (log_builder, "log_diff_left").get_height () >= 180);
+            log_win.close ();
+            drain_pending ();
+
+            var wt_builder = new Gtk.Builder ();
+            wt_builder.add_from_resource ("/dev/nogit/NoGit/ui/main_working_tree_window.ui");
+            var wt_win = wt_builder.get_object ("working_tree_window") as Gtk.Window;
+            assert (wt_win != null);
+            drain_window (wt_win, 1500, 1600);
+            var wt_paned = find_vertical_paned_containing (req_widget (wt_builder, "wt_diff_left"));
+            assert (wt_paned != null);
+            assert (wt_paned.get_position () == 310);
+            assert (wt_paned.get_start_child ().get_height () >= 305);
+            assert (req_widget (wt_builder, "wt_unstaged_list").get_height () >= 85);
+            assert (req_widget (wt_builder, "wt_staged_list").get_height () >= 85);
+            assert (req_widget (wt_builder, "wt_diff_left").get_height () >= 135);
+            assert (req_widget (wt_builder, "wt_journal_canvas").get_height () >= 180);
+            wt_win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in static Paned layout check: %s", e.message);
+        }
+    }
+
+    private static void test_all_23_screens_build_and_render () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var all_ids = new Gee.ArrayList<string> ();
+            foreach (string sid in WindowLoader.SCREEN_ORDER) {
+                all_ids.add (sid);
+            }
+            all_ids.add ("launcher");
+            assert (all_ids.size == 24);
+
+            foreach (string sid in all_ids) {
+                var win = WindowLoader.build_screen (sid, make_test_app ());
+                assert (win != null);
+                drain_window (win);
+                assert (win.get_display () != null);
+                win.close ();
+                drain_pending ();
+            }
+
+            string[] render_keys = {
+                "standard_history",
+                "log_window",
+                "working_tree_window",
+                "conflict_solver",
+                "prefs_window",
+                "commit_dialog",
+                "add_branch_dialog",
+                "launcher"
+            };
+            foreach (string key in render_keys) {
+                var win = WindowLoader.build_screen (key, make_test_app ());
+                string out_path = Path.build_filename (sandbox.tmp_dir, "%s.png".printf (key));
+                Widgets.render_widget_to_png (win, out_path);
+                if (key == "add_branch_dialog") {
+                    assert_non_blank_png (out_path, 380, 180);
+                } else {
+                    assert_non_blank_png (out_path, 500, 350);
+                }
+                win.close ();
+                drain_pending ();
+            }
+        } catch (GLib.Error e) {
+            error ("Unexpected error in 23-screen build/render test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void check_drawing_areas (string screen_id, string[] area_ids, ref int total) throws GLib.Error {
+        var win = WindowLoader.build_screen (screen_id, make_test_app ());
+        var builder = WindowLoader.get_builder (win);
+        assert (builder != null);
+        foreach (string area_id in area_ids) {
+            var da = builder.get_object (area_id) as Gtk.DrawingArea;
+            assert (da != null);
+            assert (da.get_content_width () > 0 && da.get_content_height () > 0);
+            total++;
+        }
+        win.close ();
+        drain_pending ();
+    }
+
+    private static void test_all_19_drawing_areas_attached () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            int total = 0;
+            check_drawing_areas ("standard_history", {
+                "standard_graph_canvas",
+                "standard_diff_ribbon",
+                "standard_mini_graph",
+                "standard_local_diff_ribbon"
+            }, ref total);
+            check_drawing_areas ("log_window", { "log_graph_canvas", "log_diff_ribbon" }, ref total);
+            check_drawing_areas ("working_tree_window", { "wt_journal_canvas", "wt_diff_ribbon" }, ref total);
+            check_drawing_areas ("conflict_solver", {
+                "conflict_ribbon_left",
+                "conflict_ribbon_right",
+                "conflict_overview_stripe"
+            }, ref total);
+            check_drawing_areas ("compare_editor", {
+                "compare_stripe_left",
+                "compare_stripe_right",
+                "compare_ribbon_center"
+            }, ref total);
+            check_drawing_areas ("index_editor", { "index_ribbon_left", "index_ribbon_right" }, ref total);
+            check_drawing_areas ("investigate", { "investigate_nav_canvas" }, ref total);
+            check_drawing_areas ("scoped_git_log", { "scoped_log_graph_canvas", "scoped_log_diff_ribbon" }, ref total);
+            assert (total == 19);
+        } catch (GLib.Error e) {
+            error ("Unexpected error in drawing areas test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_standard_mode_switcher () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = WindowLoader.build_screen ("standard_history", make_test_app ());
+            var builder = WindowLoader.get_builder (win);
+            assert (builder != null);
+
+            var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
+            var btn_local = builder.get_object ("standard_mode_local_files_btn") as Gtk.ToggleButton;
+            var btn_history = builder.get_object ("standard_mode_history_btn") as Gtk.ToggleButton;
+            var btn_agents = builder.get_object ("standard_mode_agents_btn") as Gtk.ToggleButton;
+            assert (stack != null && btn_local != null && btn_history != null && btn_agents != null);
+
+            assert (stack.get_visible_child_name () == "page_history");
+            assert (btn_history.get_active ());
+
+            btn_local.set_active (true);
+            assert (stack.get_visible_child_name () == "page_local_files");
+
+            btn_agents.set_active (true);
+            assert (stack.get_visible_child_name () == "page_agents");
+
+            btn_history.set_active (true);
+            assert (stack.get_visible_child_name () == "page_history");
+
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in standard mode switcher test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static int count_drawing_areas_in_widget (Gtk.Widget root) {
+        int count = 0;
+        var stack = new Gee.ArrayList<Gtk.Widget> ();
+        stack.add (root);
+        while (stack.size > 0) {
+            var w = stack.remove_at (stack.size - 1);
+            if (w is Gtk.DrawingArea) {
+                count++;
+            }
+            var ch = w.get_first_child ();
+            while (ch != null) {
+                stack.add (ch);
+                ch = ch.get_next_sibling ();
+            }
+        }
+        return count;
+    }
+
+    private static void test_text_tags_and_branch_swatches () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var std_win = WindowLoader.build_screen ("standard_history", make_test_app ());
+            var std_b = WindowLoader.get_builder (std_win);
+            assert (std_b != null);
+            var diff_right = std_b.get_object ("standard_diff_right") as Gtk.TextView;
+            assert (diff_right != null);
+            var tag_table = diff_right.get_buffer ().get_tag_table ();
+            assert (tag_table.lookup ("diff-added") != null);
+            assert (tag_table.lookup ("diff-modified") != null);
+            assert (tag_table.lookup ("diff-added-inline") != null);
+            assert (tag_table.lookup ("diff-modified-inline") != null);
+            assert (tag_table.lookup ("line-no") != null);
+            std_win.close ();
+            drain_pending ();
+
+            var cs_win = WindowLoader.build_screen ("conflict_solver", make_test_app ());
+            var cs_b = WindowLoader.get_builder (cs_win);
+            assert (cs_b != null);
+            var working_view = cs_b.get_object ("conflict_working_view") as Gtk.TextView;
+            assert (working_view != null);
+            var cs_tags = working_view.get_buffer ().get_tag_table ();
+            assert (cs_tags.lookup ("diff-conflict") != null);
+            assert (cs_tags.lookup ("diff-modified") != null);
+            cs_win.close ();
+            drain_pending ();
+
+            var log_win = WindowLoader.build_screen ("log_window", make_test_app ());
+            var log_b = WindowLoader.get_builder (log_win);
+            assert (log_b != null);
+            var branches_list = log_b.get_object ("log_branches_list") as Gtk.ListBox;
+            assert (branches_list != null);
+            int swatches = count_drawing_areas_in_widget (branches_list);
+            assert (swatches >= 4);
+            log_win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in text tags / branch swatches test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_conflict_solver_merge_below () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = WindowLoader.build_screen ("conflict_solver", make_test_app ());
+            var builder = WindowLoader.get_builder (win);
+            assert (builder != null);
+
+            var ours_col = builder.get_object ("conflict_ours_col") as Gtk.Widget;
+            var working_col = builder.get_object ("conflict_working_col") as Gtk.Widget;
+            var theirs_col = builder.get_object ("conflict_theirs_col") as Gtk.Widget;
+            var btn_all = builder.get_object ("conflict_view_all") as Gtk.ToggleButton;
+            var btn_mb = builder.get_object ("conflict_view_merge_below") as Gtk.ToggleButton;
+            assert (ours_col != null && working_col != null && theirs_col != null);
+            assert (btn_all != null && btn_mb != null);
+
+            drain_window (win);
+
+            assert (ours_col.get_visible ());
+            assert (working_col.get_visible ());
+            assert (theirs_col.get_visible ());
+            assert ((ours_col.get_width () - working_col.get_width ()).abs () <= 2);
+
+            btn_mb.set_active (true);
+            for (int i = 0; i < 15; i++) {
+                drain_pending ();
+                Thread.usleep (10000);
+            }
+
+            assert (ours_col.get_visible ());
+            assert (theirs_col.get_visible ());
+            assert (working_col.get_visible ());
+            Graphene.Rect ours_bounds;
+            Graphene.Rect theirs_bounds;
+            Graphene.Rect working_bounds;
+            assert (ours_col.compute_bounds (win, out ours_bounds));
+            assert (theirs_col.compute_bounds (win, out theirs_bounds));
+            assert (working_col.compute_bounds (win, out working_bounds));
+            assert (working_bounds.get_y () >= ours_bounds.get_y () + ours_bounds.get_height ());
+            assert (working_bounds.get_y () >= theirs_bounds.get_y () + theirs_bounds.get_height ());
+            assert (working_bounds.get_width () > ours_bounds.get_width ());
+
+            btn_all.set_active (true);
+            for (int i = 0; i < 15; i++) {
+                drain_pending ();
+                Thread.usleep (10000);
+            }
+
+            assert (ours_col.get_visible ());
+            assert (working_col.get_visible ());
+            assert (theirs_col.get_visible ());
+            assert ((ours_col.get_width () - working_col.get_width ()).abs () <= 2);
+            assert ((working_col.get_width () - theirs_col.get_width ()).abs () <= 2);
+
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in conflict_solver Merge Below test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_launcher_opens_all_23_screens () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var launcher = WindowLoader.build_screen ("launcher", make_test_app ());
+            var builder = WindowLoader.get_builder (launcher);
+            assert (builder != null);
+
+            var opened = new Gee.ArrayList<Gtk.Window> ();
+            WindowLoader.set_open_window_hook (launcher, (child) => {
+                opened.add (child);
+            });
+
+            foreach (string sid in WindowLoader.SCREEN_ORDER) {
+                var btn = builder.get_object ("btn_open_%s".printf (sid)) as Gtk.Button;
+                assert (btn != null);
+                btn.clicked ();
+            }
+
+            assert (opened.size == 23);
+            foreach (var win in opened) {
+                win.close ();
+            }
+            launcher.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in launcher 23-screen test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_cli_list_and_render_all () {
+        assert (_cli_bin_path != null && FileUtils.test (_cli_bin_path, FileTest.IS_EXECUTABLE));
+        var sandbox = new WindowTestSandbox ();
+        try {
+            string[] child_env = Environ.get ();
+            child_env = Environ.set_variable (child_env, "NOGIT_LAYOUT_DIR", sandbox.tmp_dir, true);
+            child_env = Environ.set_variable (
+                child_env,
+                "NOGIT_LOG_LAYOUT_PATH",
+                Path.build_filename (sandbox.tmp_dir, "log_layout.json"),
+                true
+            );
+
+            // 1. --list
+            string list_stdout;
+            string list_stderr;
+            int list_status;
+            Process.spawn_sync (
+                null,
+                { _cli_bin_path, "--list" },
+                child_env,
+                (GLib.SpawnFlags) 0,
+                null,
+                out list_stdout,
+                out list_stderr,
+                out list_status
+            );
+            assert (Process.check_wait_status (list_status));
+            assert ("launcher" in list_stdout);
+            foreach (string sid in WindowLoader.SCREEN_ORDER) {
+                assert (sid in list_stdout);
+            }
+
+            // 2. --screen <invalid> exits non-zero with clear error
+            string bad_stdout;
+            string bad_stderr;
+            int bad_status;
+            Process.spawn_sync (
+                null,
+                { _cli_bin_path, "--screen", "nonexistent_screen_id" },
+                child_env,
+                (GLib.SpawnFlags) 0,
+                null,
+                out bad_stdout,
+                out bad_stderr,
+                out bad_status
+            );
+            int bad_rc = Process.exit_status (bad_status);
+            assert (bad_rc != 0);
+            assert ("Unknown screen ID" in bad_stderr);
+
+            // 3. --render-all produces all 24 PNGs
+            string render_dir = Path.build_filename (sandbox.tmp_dir, "renders");
+            string render_stdout;
+            string render_stderr;
+            int render_status;
+            Process.spawn_sync (
+                null,
+                { _cli_bin_path, "--render-all", render_dir },
+                child_env,
+                (GLib.SpawnFlags) 0,
+                null,
+                out render_stdout,
+                out render_stderr,
+                out render_status
+            );
+            assert (Process.check_wait_status (render_status));
+
+            assert_non_blank_png (Path.build_filename (render_dir, "launcher.png"), 500, 350);
+            foreach (string sid in WindowLoader.SCREEN_ORDER) {
+                string png = Path.build_filename (render_dir, "%s.png".printf (sid));
+                if (sid == "add_branch_dialog") {
+                    assert_non_blank_png (png, 380, 180);
+                } else {
+                    assert_non_blank_png (png, 500, 350);
+                }
+            }
+        } catch (GLib.Error e) {
+            error ("Unexpected error in CLI test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static int count_listbox_rows (Gtk.ListBox listbox) {
+        int count = 0;
+        var row = listbox.get_first_child ();
+        while (row != null) {
+            if (row is Gtk.ListBoxRow) {
+                count++;
+            }
+            row = row.get_next_sibling ();
+        }
+        return count;
+    }
+
+    private static Gee.ArrayList<Gtk.Widget> collect_row_widgets (Gtk.ListBox listbox) {
+        var widgets = new Gee.ArrayList<Gtk.Widget> ();
+        var row = listbox.get_first_child ();
+        while (row != null) {
+            var stack = new Gee.ArrayList<Gtk.Widget> ();
+            stack.add (row);
+            while (stack.size > 0) {
+                var w = stack.remove_at (stack.size - 1);
+                widgets.add (w);
+                var ch = w.get_first_child ();
+                while (ch != null) {
+                    stack.add (ch);
+                    ch = ch.get_next_sibling ();
+                }
+            }
+            row = row.get_next_sibling ();
+        }
+        return widgets;
+    }
+
+    private static Gee.ArrayList<Gtk.CheckButton> collect_row_checkbuttons (Gtk.ListBox listbox) {
+        var checks = new Gee.ArrayList<Gtk.CheckButton> ();
+        foreach (var w in collect_row_widgets (listbox)) {
+            var chk = w as Gtk.CheckButton;
+            if (chk != null) {
+                checks.add (chk);
+            }
+        }
+        return checks;
+    }
+
+    private static int count_commit_file_icons (Gtk.ListBox listbox) {
+        int icons = 0;
+        foreach (var w in collect_row_widgets (listbox)) {
+            var img = w as Gtk.Image;
+            if (img != null && img.has_css_class ("sg-commit-file-icon")) {
+                icons++;
+            }
+        }
+        return icons;
+    }
+
+    private static void test_commit_dialog_interactions () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = WindowLoader.build_screen ("commit_dialog", make_test_app ());
+            var builder = WindowLoader.get_builder (win);
+            assert (builder != null);
+
+            var radio_local = builder.get_object ("commit_radio_local") as Gtk.CheckButton;
+            var radio_staged = builder.get_object ("commit_radio_staged") as Gtk.CheckButton;
+            var count_lbl = builder.get_object ("commit_count_label") as Gtk.Label;
+            var files_list = builder.get_object ("commit_files_list") as Gtk.ListBox;
+            var msg_view = builder.get_object ("commit_message_view") as Gtk.TextView;
+            var ok_btn = builder.get_object ("commit_ok_btn") as Gtk.Button;
+            var push_btn = builder.get_object ("commit_push_btn") as Gtk.Button;
+            var more_chk = builder.get_object ("commit_more_options_check") as Gtk.CheckButton;
+            var more_rev = builder.get_object ("commit_more_options_revealer") as Gtk.Revealer;
+            var info_btn = builder.get_object ("commit_info_btn") as Gtk.MenuButton;
+            assert (radio_local != null && radio_staged != null && count_lbl != null);
+            assert (files_list != null && msg_view != null && ok_btn != null && push_btn != null);
+            assert (more_chk != null && more_rev != null && info_btn != null && info_btn.get_popover () != null);
+
+            // Initially Local Changes: 8 files, all checked, message empty -> buttons disabled
+            assert (radio_local.get_active ());
+            assert (count_lbl.get_text () == "8 files (~8)");
+            assert (count_listbox_rows (files_list) == 8);
+            assert (count_commit_file_icons (files_list) == 8);
+            var checks = collect_row_checkbuttons (files_list);
+            assert (checks.size == 8);
+            foreach (var c in checks) {
+                assert (c.get_active ());
+            }
+            assert (!ok_btn.get_sensitive ());
+            assert (!push_btn.get_sensitive ());
+
+            // Toggle to Staged Changes -> 4 files
+            radio_staged.set_active (true);
+            assert (count_listbox_rows (files_list) == 4);
+            assert (count_commit_file_icons (files_list) == 4);
+            assert (count_lbl.get_text () == "4 files (~4)");
+
+            // Toggle back to Local Changes -> 8 files
+            radio_local.set_active (true);
+            assert (count_listbox_rows (files_list) == 8);
+            assert (count_lbl.get_text () == "8 files (~8)");
+
+            // Select menu actions: Deselect All -> 0 selected, buttons insensitive
+            assert (win.activate_action_variant ("dialog.deselect_all", null));
+            assert (count_lbl.get_text () == "0 of 8 files selected" || count_lbl.get_text () == "0 files (~0)");
+            assert (!ok_btn.get_sensitive ());
+            assert (!push_btn.get_sensitive ());
+
+            // Enter commit message while 0 files selected -> buttons still insensitive
+            msg_view.get_buffer ().set_text ("Bind Ctrl+Shift+P shortcut preset", -1);
+            assert (!ok_btn.get_sensitive ());
+            assert (!push_btn.get_sensitive ());
+
+            // Select All -> all 8 selected + non-empty message -> buttons sensitive
+            assert (win.activate_action_variant ("dialog.select_all", null));
+            assert (count_lbl.get_text () == "8 files (~8)");
+            assert (ok_btn.get_sensitive ());
+            assert (push_btn.get_sensitive ());
+
+            // Uncheck one file + Invert Selection -> 1 of 8 selected
+            checks = collect_row_checkbuttons (files_list);
+            assert (checks.size == 8);
+            checks.get (0).set_active (false);
+            assert (count_lbl.get_text () == "7 of 8 files selected");
+            assert (ok_btn.get_sensitive ());
+            assert (win.activate_action_variant ("dialog.invert_selection", null));
+            assert (count_lbl.get_text () == "1 of 8 files selected");
+            assert (checks.get (0).get_active ());
+            assert (!checks.get (1).get_active ());
+            assert (ok_btn.get_sensitive ());
+
+            // More Options revealer toggles
+            assert (!more_rev.get_reveal_child ());
+            more_chk.set_active (true);
+            assert (more_rev.get_reveal_child ());
+            more_chk.set_active (false);
+            assert (!more_rev.get_reveal_child ());
+
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in commit dialog test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_add_branch_dialog_interactions () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = WindowLoader.build_screen ("add_branch_dialog", make_test_app ());
+            var builder = WindowLoader.get_builder (win);
+            assert (builder != null);
+
+            var entry = builder.get_object ("add_branch_entry") as Gtk.Entry;
+            var create_btn = builder.get_object ("add_branch_create_btn") as Gtk.Button;
+            var checkout_btn = builder.get_object ("add_branch_checkout_btn") as Gtk.Button;
+            assert (entry != null && create_btn != null && checkout_btn != null);
+
+            assert (!create_btn.get_sensitive ());
+            assert (!checkout_btn.get_sensitive ());
+
+            entry.set_text ("feature/vala-rewrite");
+            assert (create_btn.get_sensitive ());
+            assert (checkout_btn.get_sensitive ());
+
+            entry.set_text ("   ");
+            assert (!create_btn.get_sensitive ());
+            assert (!checkout_btn.get_sensitive ());
+
+            assert (win.activate_action_variant ("dialog.suggest_branch", new GLib.Variant.string ("release/4.2.x")));
+            assert (entry.get_text () == "release/4.2.x");
+            assert (entry.get_position () == "release/4.2.x".length);
+            assert (create_btn.get_sensitive ());
+            assert (checkout_btn.get_sensitive ());
+
+            bool closed = false;
+            win.close_request.connect (() => {
+                closed = true;
+                return false;
+            });
+            drain_window (win);
+            entry.set_text ("   ");
+            GLib.Signal.emit_by_name (entry, "activate");
+            assert (!closed);
+            entry.set_text ("feature/enter-submit");
+            GLib.Signal.emit_by_name (entry, "activate");
+            assert (closed);
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in add branch dialog test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static WeakWindowTracker build_exercise_and_close_dialog (
+        string screen_id,
+        string? click_button_id = null
+    ) throws GLib.Error {
+        var win = WindowLoader.build_screen (screen_id, make_test_app ());
+        var builder = WindowLoader.get_builder (win);
+        assert (builder != null);
+        var tracker = new WeakWindowTracker (win, builder);
+        drain_window (win);
+        if (screen_id == "commit_dialog") {
+            var ctrl = win.get_data<GLib.Object> ("sg-commit-ctrl");
+            var files_list = builder.get_object ("commit_files_list");
+            var more_chk = builder.get_object ("commit_more_options_check");
+            var radio_local = builder.get_object ("commit_radio_local");
+            assert (ctrl != null && files_list != null && more_chk != null && radio_local != null);
+            tracker.track (ctrl);
+            tracker.track (files_list);
+            tracker.track (more_chk);
+            tracker.track (radio_local);
+
+            var msg_view = builder.get_object ("commit_message_view") as Gtk.TextView;
+            assert (msg_view != null);
+            msg_view.get_buffer ().set_text ("Test finalization", -1);
+            win.activate_action_variant ("dialog.deselect_all", null);
+            win.activate_action_variant ("dialog.select_all", null);
+        } else if (screen_id == "add_branch_dialog") {
+            var entry = builder.get_object ("add_branch_entry");
+            var create_btn = builder.get_object ("add_branch_create_btn");
+            assert (entry != null && create_btn != null);
+            tracker.track (entry);
+            tracker.track (create_btn);
+            win.activate_action_variant ("dialog.suggest_branch", new GLib.Variant.string ("feature/"));
+        } else if (screen_id == "standard_history") {
+            var ws = WindowLoader.get_workspace (win);
+            assert (ws != null && ws.frames.size > 0);
+            tracker.track (ws);
+            tracker.track (ws.frames.get (0));
+            tracker.track (builder.get_object ("standard_mode_history_btn"));
+        } else if (screen_id == "conflict_solver") {
+            tracker.track (builder.get_object ("conflict_view_all"));
+            tracker.track (builder.get_object ("conflict_view_merge_below"));
+        } else if (screen_id == "compare_editor") {
+            tracker.track (builder.get_object ("compare_find_toggle"));
+        }
+
+        if (click_button_id != null) {
+            bool closed = false;
+            win.close_request.connect (() => {
+                closed = true;
+                return false;
+            });
+            var btn = builder.get_object (click_button_id) as Gtk.Button;
+            assert (btn != null);
+            assert (btn.get_sensitive ());
+            btn.clicked ();
+            assert (closed);
+        } else {
+            win.close ();
+        }
+        return tracker;
+    }
+
+    private static void test_dialog_weak_ref_finalization () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var t_commit = build_exercise_and_close_dialog ("commit_dialog");
+            drain_pending ();
+            t_commit.assert_all_finalized ();
+
+            var t_commit_cancel = build_exercise_and_close_dialog ("commit_dialog", "commit_cancel_btn");
+            drain_pending ();
+            t_commit_cancel.assert_all_finalized ();
+
+            var t_commit_ok = build_exercise_and_close_dialog ("commit_dialog", "commit_ok_btn");
+            drain_pending ();
+            t_commit_ok.assert_all_finalized ();
+
+            var t_branch = build_exercise_and_close_dialog ("add_branch_dialog");
+            drain_pending ();
+            t_branch.assert_all_finalized ();
+
+            var t_branch_cancel = build_exercise_and_close_dialog ("add_branch_dialog", "add_branch_cancel_btn");
+            drain_pending ();
+            t_branch_cancel.assert_all_finalized ();
+
+            var t_branch_create = build_exercise_and_close_dialog ("add_branch_dialog", "add_branch_create_btn");
+            drain_pending ();
+            t_branch_create.assert_all_finalized ();
+
+            var t_std = build_exercise_and_close_dialog ("standard_history");
+            drain_pending ();
+            t_std.assert_all_finalized ();
+
+            var t_conflict = build_exercise_and_close_dialog ("conflict_solver");
+            drain_pending ();
+            t_conflict.assert_all_finalized ();
+
+            var t_compare = build_exercise_and_close_dialog ("compare_editor");
+            drain_pending ();
+            t_compare.assert_all_finalized ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in dialog finalization test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static WeakWindowTracker trigger_modal_and_close (
+        Gtk.Window parent,
+        string expected_title,
+        bool via_button,
+        string action_name
+    ) {
+        Gtk.Window? modal_win = null;
+        WindowLoader.set_open_window_hook (parent, (child) => {
+            modal_win = child;
+        });
+
+        if (via_button) {
+            var b = WindowLoader.get_builder (parent);
+            assert (b != null);
+            var btn = b.get_object ("std_btn_add_branch") as Gtk.Button;
+            assert (btn != null);
+            btn.clicked ();
+        } else {
+            assert (parent.activate_action_variant (action_name, null));
+        }
+        drain_pending ();
+
+        assert (modal_win != null);
+        assert (modal_win.get_modal ());
+        assert (modal_win.get_transient_for () == parent);
+        assert (modal_win.get_title () == expected_title);
+
+        var modal_builder = WindowLoader.get_builder (modal_win);
+        assert (modal_builder != null);
+        var tracker = new WeakWindowTracker (modal_win, modal_builder);
+        modal_win.close ();
+        modal_win = null;
+        WindowLoader.set_open_window_hook (parent, null);
+        return tracker;
+    }
+
+    private static void test_main_window_triggers () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var app = make_test_app ();
+
+            var wt_win = WindowLoader.build_screen ("working_tree_window", app);
+            drain_window (wt_win);
+            var t_wt_win = trigger_modal_and_close (wt_win, "Commit", false, "win.commit");
+            drain_pending ();
+            assert (t_wt_win.builder_ref.get () == null);
+            assert (t_wt_win.win_ref.get () == null);
+
+            var t_wt_app = trigger_modal_and_close (wt_win, "Commit", false, "app.commit");
+            drain_pending ();
+            assert (t_wt_app.builder_ref.get () == null);
+            assert (t_wt_app.win_ref.get () == null);
+
+            // Even with an unrelated window open and presented, app.commit still prefers working_tree_window
+            var log_win = WindowLoader.build_screen ("log_window", app);
+            drain_window (log_win);
+            var t_wt_pref = trigger_modal_and_close (wt_win, "Commit", false, "app.commit");
+            drain_pending ();
+            t_wt_pref.assert_all_finalized ();
+            log_win.close ();
+            wt_win.close ();
+            drain_pending ();
+
+            var std_win = WindowLoader.build_screen ("standard_history", app);
+            drain_window (std_win);
+            var t_std_btn = trigger_modal_and_close (std_win, "Add Branch", true, "");
+            drain_pending ();
+            assert (t_std_btn.builder_ref.get () == null);
+            assert (t_std_btn.win_ref.get () == null);
+
+            var t_std_win = trigger_modal_and_close (std_win, "Add Branch", false, "win.add_branch");
+            drain_pending ();
+            assert (t_std_win.builder_ref.get () == null);
+            assert (t_std_win.win_ref.get () == null);
+
+            var t_std_app = trigger_modal_and_close (std_win, "Add Branch", false, "app.add_branch");
+            drain_pending ();
+            assert (t_std_app.builder_ref.get () == null);
+            assert (t_std_app.win_ref.get () == null);
+            std_win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in main window trigger test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_ui_resources_gtk4_and_no_gtk3_classes () {
+        Theme.ensure_resources ();
+        try {
+            Theme.apply_dark_theme ();
+        } catch (GLib.Error e) {
+            error ("Failed to apply dark theme: %s", e.message);
+        }
+        var icon_theme = Theme.register_icon_theme ();
+
+        try {
+            string[] children = GLib.resources_enumerate_children (
+                "/dev/nogit/NoGit/ui",
+                GLib.ResourceLookupFlags.NONE
+            );
+            int ui_count = 0;
+            string[] forbidden_classes = {
+                "GtkMenuBar",
+                "GtkToolbar",
+                "GtkTreeView",
+                "GtkRadioButton"
+            };
+            var icon_re = new GLib.Regex (
+                "<property[^>]*name=[\"']icon-name[\"'][^>]*>([^<]+)</property>"
+            );
+            int checked_icons = 0;
+
+            foreach (string filename in children) {
+                if (!filename.has_suffix (".ui")) {
+                    continue;
+                }
+                ui_count++;
+                var bytes = GLib.resources_lookup_data (
+                    "/dev/nogit/NoGit/ui/" + filename,
+                    GLib.ResourceLookupFlags.NONE
+                );
+                unowned uint8[] data = bytes.get_data ();
+                var buf = new uint8[data.length + 1];
+                Memory.copy (buf, data, data.length);
+                buf[data.length] = 0;
+                string xml = (string) buf;
+
+                assert ("lib=\"gtk\"" in xml);
+                assert ("version=\"4.0\"" in xml);
+
+                foreach (string cls in forbidden_classes) {
+                    if (cls in xml) {
+                        error ("%s: contains forbidden GTK 3 class '%s'", filename, cls);
+                    }
+                }
+
+                GLib.MatchInfo match_info;
+                if (icon_re.match (xml, 0, out match_info)) {
+                    do {
+                        string icon_name = match_info.fetch (1).strip ();
+                        if (icon_name.has_prefix ("sg-")) {
+                            if (!icon_theme.has_icon (icon_name)) {
+                                error ("%s: icon-name '%s' does not resolve in Gtk.IconTheme", filename, icon_name);
+                            }
+                            checked_icons++;
+                        }
+                    } while (match_info.next ());
+                }
+            }
+
+            assert (ui_count == 15);
+            assert (checked_icons > 0);
+        } catch (GLib.Error e) {
+            error ("Failed to scan GResource .ui files: %s", e.message);
+        }
+    }
+
+    public static int main (string[] args) {
+        Gtk.init ();
+        Test.init (ref args);
+
+        if (args.length > 0 && args[0] != "") {
+            string dir = Path.get_dirname (args[0]);
+            _cli_bin_path = Path.build_filename (Path.get_dirname (dir), "nogit");
+        }
+
+        Test.add_func ("/windows/registry_covers_all_23_screens", test_registry_covers_all_23_screens);
+        Test.add_func ("/windows/ui_resources_gtk4_and_no_gtk3_classes", test_ui_resources_gtk4_and_no_gtk3_classes);
+        Test.add_func ("/windows/all_ui_ids_and_types_present", test_all_ui_ids_and_types_present);
+        Test.add_func ("/windows/all_23_screens_build_and_render", test_all_23_screens_build_and_render);
+        Test.add_func ("/windows/all_19_drawing_areas_attached", test_all_19_drawing_areas_attached);
+        Test.add_func ("/windows/standard_mode_switcher", test_standard_mode_switcher);
+        Test.add_func ("/windows/text_tags_and_branch_swatches", test_text_tags_and_branch_swatches);
+        Test.add_func ("/windows/conflict_solver_merge_below", test_conflict_solver_merge_below);
+        Test.add_func ("/windows/launcher_opens_all_23_screens", test_launcher_opens_all_23_screens);
+        Test.add_func ("/windows/cli_list_and_render_all", test_cli_list_and_render_all);
+        Test.add_func ("/dialogs/commit_dialog_interactions", test_commit_dialog_interactions);
+        Test.add_func ("/dialogs/add_branch_dialog_interactions", test_add_branch_dialog_interactions);
+        Test.add_func ("/dialogs/dialog_weak_ref_finalization", test_dialog_weak_ref_finalization);
+        Test.add_func ("/dialogs/main_window_triggers", test_main_window_triggers);
+
+        return Test.run ();
+    }
+}

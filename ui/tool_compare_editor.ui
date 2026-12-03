@@ -1,0 +1,546 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+
+  <!-- Top Menubar Model -->
+  <menu id="compare_menu_model">
+    <submenu>
+      <attribute name="label">File</attribute>
+      <item><attribute name="label">Save</attribute><attribute name="action">app.save</attribute></item>
+      <item><attribute name="label">Reload</attribute><attribute name="action">app.reload</attribute></item>
+      <item><attribute name="label">Close</attribute><attribute name="action">app.close</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Edit</attribute>
+      <item><attribute name="label">Undo</attribute><attribute name="action">app.undo</attribute></item>
+      <item><attribute name="label">Redo</attribute><attribute name="action">app.redo</attribute></item>
+      <item><attribute name="label">Find &amp; Replace...</attribute><attribute name="action">app.find_replace</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">View</attribute>
+      <item><attribute name="label">Unified</attribute><attribute name="action">app.view_unified</attribute></item>
+      <item><attribute name="label">Side by Side</attribute><attribute name="action">app.view_side_by_side</attribute></item>
+      <item><attribute name="label">Compact</attribute><attribute name="action">app.view_compact</attribute></item>
+      <item><attribute name="label">Word-Wrap</attribute><attribute name="action">app.word_wrap</attribute></item>
+      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">app.ignore_ws</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Go To</attribute>
+      <item><attribute name="label">Prev. Change</attribute><attribute name="action">app.prev_change</attribute></item>
+      <item><attribute name="label">Next Change</attribute><attribute name="action">app.next_change</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Window</attribute>
+      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+    </submenu>
+  </menu>
+
+  <!-- Equal-Width Pane & Aligned Header SizeGroups -->
+  <object class="GtkSizeGroup" id="compare_pane_width_group">
+    <property name="mode">horizontal</property>
+    <widgets>
+      <widget name="compare_left_col"/>
+      <widget name="compare_right_col"/>
+    </widgets>
+  </object>
+  <object class="GtkSizeGroup" id="compare_header_height_group">
+    <property name="mode">vertical</property>
+    <widgets>
+      <widget name="compare_stripe_left_hdr"/>
+      <widget name="compare_left_hdr"/>
+      <widget name="compare_ribbon_center_hdr"/>
+      <widget name="compare_right_hdr"/>
+      <widget name="compare_stripe_right_hdr"/>
+    </widgets>
+  </object>
+
+  <object class="GtkApplicationWindow" id="compare_editor_window">
+    <property name="title">Compare — propulsion.html</property>
+    <property name="default-width">1440</property>
+    <property name="default-height">840</property>
+    <style>
+      <class name="sg-window"/>
+    </style>
+
+    <child type="titlebar">
+      <object class="GtkHeaderBar">
+        <property name="show-title-buttons">true</property>
+        <property name="title-widget">
+          <object class="GtkLabel">
+            <property name="label">Compare — propulsion.html</property>
+            <style><class name="title"/></style>
+          </object>
+        </property>
+      </object>
+    </child>
+
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+
+        <!-- Menubar -->
+        <child>
+          <object class="GtkPopoverMenuBar" id="compare_menubar">
+            <property name="menu-model">compare_menu_model</property>
+            <style><class name="sg-menubar"/></style>
+          </object>
+        </child>
+
+        <!-- Compare Toolbar -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">2</property>
+            <style><class name="sg-toolbar"/></style>
+
+            <child>
+              <object class="GtkButton" id="compare_save_btn">
+                <property name="tooltip-text">Save editable right-hand Working Tree file</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-save-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Save</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkButton" id="compare_prev_change_btn">
+                <property name="tooltip-text">Jump to previous diff hunk</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Prev. Change</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="compare_next_change_btn">
+                <property name="tooltip-text">Jump to next diff hunk</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Next Change</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkToggleButton" id="compare_mode_unified">
+                <property name="tooltip-text">Unified single-pane diff</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-continuous-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Unified</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="compare_mode_side">
+                <property name="group">compare_mode_unified</property>
+                <property name="active">true</property>
+                <property name="tooltip-text">Side by Side diff</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-dual-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Side by Side</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkToggleButton" id="compare_compact_btn">
+                <property name="tooltip-text">Collapse unchanged context lines</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-paged-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Compact</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="compare_wrap_btn">
+                <property name="tooltip-text">Toggle soft word wrapping</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-wrapped-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Word-Wrap</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="compare_ignore_ws_btn">
+                <property name="tooltip-text">Ignore whitespace differences</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">format-indent-more-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Ignore WS</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkToggleButton" id="compare_find_toggle">
+                <property name="active">true</property>
+                <property name="tooltip-text">Toggle inline Find &amp; Replace bar</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">edit-find-replace-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Find &amp; Replace</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">+3 ~3</property>
+                <property name="valign">center</property>
+                <style><class name="sg-badge-pass"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- Inline Find & Replace Bar -->
+        <child>
+          <object class="GtkBox" id="compare_find_bar">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">6</property>
+            <style><class name="sg-toolbar"/><class name="sg-action-bar"/></style>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Find:</property>
+                <style><class name="sg-secondary"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkSearchEntry" id="compare_find_entry">
+                <property name="placeholder-text">Text to Find</property>
+                <property name="width-chars">22</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Replace:</property>
+                <style><class name="sg-secondary"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="compare_replace_entry">
+                <property name="placeholder-text">Replace With</property>
+                <property name="width-chars">20</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="compare_find_case">
+                <property name="label">Case-sensitive</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="compare_find_regex">
+                <property name="label">Regex</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="compare_find_prev_btn">
+                <property name="label">&lt; Find</property>
+                <property name="tooltip-text">Find previous match</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="compare_find_next_btn">
+                <property name="label">Find &gt;</property>
+                <property name="tooltip-text">Find next match</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="compare_replace_btn">
+                <property name="label">Replace</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="compare_replace_all_btn">
+                <property name="label">Replace All</property>
+              </object>
+            </child>
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">2 matches</property>
+                <style><class name="sg-muted"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- 2-Pane Compare Workspace: Left Stripe | Left Pane | Center Ribbon | Right Pane | Right Stripe -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+
+            <!-- Left Overview Stripe -->
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkBox" id="compare_stripe_left_hdr">
+                    <style><class name="sg-gutter"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="compare_stripe_left">
+                    <property name="width-request">12</property>
+                    <property name="content-width">12</property>
+                    <property name="content-height">140</property>
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Left Pane: HEAD: 4e1167f1 -->
+            <child>
+              <object class="GtkBox" id="compare_left_col">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style><class name="sg-pane"/></style>
+                <child>
+                  <object class="GtkBox" id="compare_left_hdr">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/></style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">HEAD: 4e1167f1</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">console/web/templates/propulsion.html</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                        <property name="ellipsize">middle</property>
+                        <style><class name="sg-muted"/></style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Read-Only</property>
+                        <style><class name="sg-muted"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="compare_left_view">
+                        <property name="editable">false</property>
+                        <property name="monospace">true</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                        <style><class name="sg-code-view"/></style>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text">  1  &lt;section class="propulsion-panel" data-stage="main"&gt;
+  2    &lt;header class="panel-title"&gt;
+  3      &lt;h2&gt;Propulsion &amp;amp; Throttle Control&lt;/h2&gt;
+  4      &lt;span class="badge"&gt;Manual Mode&lt;/span&gt;
+  5    &lt;/header&gt;
+  6    &lt;div class="throttle-row"&gt;
+  7      &lt;label for="throttle"&gt;Main Throttle (%)&lt;/label&gt;
+  8      &lt;input id="throttle" type="range" min="0" max="100" value="72" /&gt;
+  9    &lt;/div&gt;
+ 10    &lt;div class="telemetry-grid"&gt;
+ 11      &lt;div class="metric"&gt;Chamber: 24.8 MPa&lt;/div&gt;
+ 12      &lt;div class="metric"&gt;Nozzle Temp: 1,420 K&lt;/div&gt;
+ 13  
+ 14  
+ 15  
+ 16    &lt;/div&gt;
+ 17  &lt;/section&gt;</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Center Diff Connector Ribbon -->
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkBox" id="compare_ribbon_center_hdr">
+                    <style><class name="sg-panel-header"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="compare_ribbon_center">
+                    <property name="width-request">28</property>
+                    <property name="content-width">28</property>
+                    <property name="content-height">140</property>
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Right Pane: Working Tree (Editable) -->
+            <child>
+              <object class="GtkBox" id="compare_right_col">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style><class name="sg-pane"/></style>
+                <child>
+                  <object class="GtkBox" id="compare_right_hdr">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/><class name="active"/></style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Working Tree (Editable)</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">console/web/templates/propulsion.html</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                        <property name="ellipsize">middle</property>
+                        <style><class name="sg-muted"/></style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">UTF-8 · Unix (LF)</property>
+                        <style><class name="sg-muted"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="compare_right_view">
+                        <property name="editable">true</property>
+                        <property name="monospace">true</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                        <style><class name="sg-code-view"/></style>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text">  1  &lt;section class="propulsion-panel" data-stage="main"&gt;
+  2    &lt;header class="panel-title"&gt;
+  3      &lt;h2&gt;Propulsion &amp;amp; Throttle Control&lt;/h2&gt;
+  4      &lt;span class="badge shortcut" data-shortcut="Ctrl+Shift+P"&gt;Preset Mode&lt;/span&gt;
+  5    &lt;/header&gt;
+  6    &lt;div class="throttle-row"&gt;
+  7      &lt;label for="throttle"&gt;Main Throttle (%) &lt;kbd&gt;Ctrl+Shift+P&lt;/kbd&gt;&lt;/label&gt;
+  8      &lt;input id="throttle" type="range" min="0" max="100" step="2" value="76" /&gt;
+  9    &lt;/div&gt;
+ 10    &lt;div class="telemetry-grid"&gt;
+ 11      &lt;div class="metric"&gt;Chamber: 24.8 MPa&lt;/div&gt;
+ 12      &lt;div class="metric"&gt;Nozzle Temp: 1,420 K&lt;/div&gt;
+ 13      &lt;div class="metric shortcut-hint"&gt;Arm Preset: Ctrl+Shift+P&lt;/div&gt;
+ 14      &lt;div class="metric guard-status"&gt;Abort Guard: Armed (RCS Ready)&lt;/div&gt;
+ 15      &lt;div class="metric thermal-margin"&gt;Thermal Margin: +180 K&lt;/div&gt;
+ 16    &lt;/div&gt;
+ 17  &lt;/section&gt;</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Right Overview Stripe -->
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkBox" id="compare_stripe_right_hdr">
+                    <style><class name="sg-gutter"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="compare_stripe_right">
+                    <property name="width-request">12</property>
+                    <property name="content-width">12</property>
+                    <property name="content-height">140</property>
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- Status Bar -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <style><class name="sg-status-bar"/></style>
+            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+            <child><object class="GtkLabel"><property name="label">7:18</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+            <child><object class="GtkLabel"><property name="label">3 changes (+3 ~3)</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child><object class="GtkLabel"><property name="label">propulsion.html · HEAD (4e1167f1) vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+</interface>

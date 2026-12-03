@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/dev/nogit/NoGit">
+    <file>styles/nogit-dark.css</file>
+    <file>ui/dialogs_workflow.ui</file>
+    <file>ui/launcher_window.ui</file>
+    <file>ui/main_log_window.ui</file>
+    <file>ui/main_standard_window.ui</file>
+    <file>ui/main_working_tree_window.ui</file>
+    <file>ui/prefs_window.ui</file>
+    <file>ui/repo_selection_view.ui</file>
+    <file>ui/tool_agent_window.ui</file>
+    <file>ui/tool_blame_window.ui</file>
+    <file>ui/tool_compare_editor.ui</file>
+    <file>ui/tool_conflict_solver.ui</file>
+    <file>ui/tool_index_editor.ui</file>
+    <file>ui/tool_investigate.ui</file>
+    <file>ui/tool_scoped_git_log.ui</file>
+    <file>ui/welcome_wizard.ui</file>
+    <file>icons/hicolor/index.theme</file>
+    <file>icons/hicolor/scalable/actions/sg-agents-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-ai-sparkle-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-apply-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-blame-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-branch-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-cherry-pick-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-commit-dialog-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-delete-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-discard-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-discover-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-file-added-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-file-conflict-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-file-modified-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-file-removed-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-file-untracked-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-folder-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-git-flow-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-history-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-index-editor-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-investigate-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-local-files-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-merge-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-pull-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-push-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-rebase-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-repo-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-revert-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-save-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-stage-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-stash-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-sync-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-tag-symbolic.svg</file>
+    <file>icons/hicolor/scalable/actions/sg-unstage-symbolic.svg</file>
+  </gresource>
+</gresources>

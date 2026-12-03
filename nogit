@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -f "${ROOT}/build/build.ninja" ]]; then
+  meson setup "${ROOT}/build" "${ROOT}" >/dev/null
+fi
+meson compile -C "${ROOT}/build" >/dev/null
+exec "${ROOT}/build/nogit" "$@"

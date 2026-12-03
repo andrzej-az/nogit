@@ -1,0 +1,493 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+
+  <!-- Top Menubar Model -->
+  <menu id="investigate_menu_model">
+    <submenu>
+      <attribute name="label">File</attribute>
+      <item><attribute name="label">Open...</attribute><attribute name="action">app.open</attribute></item>
+      <item><attribute name="label">Reload</attribute><attribute name="action">app.reload</attribute></item>
+      <item><attribute name="label">Close</attribute><attribute name="action">app.close</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Edit</attribute>
+      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">app.copy_sha</attribute></item>
+      <item><attribute name="label">Find...</attribute><attribute name="action">app.find</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">View</attribute>
+      <item><attribute name="label">Blame</attribute><attribute name="action">app.persp_blame</attribute></item>
+      <item><attribute name="label">Blame+Origins</attribute><attribute name="action">app.persp_blame_origins</attribute></item>
+      <item><attribute name="label">Origins</attribute><attribute name="action">app.persp_origins</attribute></item>
+      <item><attribute name="label">Diff</attribute><attribute name="action">app.persp_diff</attribute></item>
+      <item><attribute name="label">Log</attribute><attribute name="action">app.persp_log</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Investigate</attribute>
+      <item><attribute name="label">Blame (go deeper)</attribute><attribute name="action">app.blame_deeper</attribute></item>
+      <item><attribute name="label">Follow Renames</attribute><attribute name="action">app.follow_renames</attribute></item>
+      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">app.ignore_ws</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Window</attribute>
+      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label">Blame Window</attribute><attribute name="action">app.open_blame</attribute></item>
+    </submenu>
+  </menu>
+
+  <object class="GtkApplicationWindow" id="investigate_window">
+    <property name="title">Investigate — propulsion.html (Blame+Origins)</property>
+    <property name="default-width">1520</property>
+    <property name="default-height">840</property>
+    <style>
+      <class name="sg-window"/>
+    </style>
+
+    <child type="titlebar">
+      <object class="GtkHeaderBar">
+        <property name="show-title-buttons">true</property>
+        <property name="title-widget">
+          <object class="GtkLabel">
+            <property name="label">Investigate — propulsion.html (Blame+Origins)</property>
+            <style><class name="title"/></style>
+          </object>
+        </property>
+      </object>
+    </child>
+
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+
+        <!-- Menubar -->
+        <child>
+          <object class="GtkPopoverMenuBar" id="investigate_menubar">
+            <property name="menu-model">investigate_menu_model</property>
+            <style><class name="sg-menubar"/></style>
+          </object>
+        </child>
+
+        <!-- Investigate Toolbar + Perspective Switcher -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">4</property>
+            <style><class name="sg-toolbar"/></style>
+
+            <child>
+              <object class="GtkButton" id="investigate_open_btn">
+                <property name="tooltip-text">Open file or repository for origin investigation</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">document-open-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Open</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="investigate_deeper_btn">
+                <property name="tooltip-text">Step deeper into the origin commit of selected lines</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-blame-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Blame (go deeper)</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkToggleButton" id="investigate_follow_renames_btn">
+                <property name="active">true</property>
+                <property name="tooltip-text">Follow file renames and code moves across commits</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-branch-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Follow Renames</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="investigate_ignore_ws_btn">
+                <property name="tooltip-text">Ignore whitespace differences when matching origins</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">format-indent-more-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Ignore Whitespace</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <!-- Perspective Switcher -->
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Perspective:</property>
+                <property name="valign">center</property>
+                <style><class name="sg-muted"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="investigate_persp_blame">
+                <property name="label">Blame</property>
+                <style><class name="sg-mode-tab"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="investigate_persp_blame_origins">
+                <property name="label">Blame+Origins</property>
+                <property name="group">investigate_persp_blame</property>
+                <property name="active">true</property>
+                <style><class name="sg-mode-tab"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="investigate_persp_origins">
+                <property name="label">Origins</property>
+                <property name="group">investigate_persp_blame</property>
+                <style><class name="sg-mode-tab"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="investigate_persp_diff">
+                <property name="label">Diff</property>
+                <property name="group">investigate_persp_blame</property>
+                <style><class name="sg-mode-tab"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="investigate_persp_log">
+                <property name="label">Log</property>
+                <property name="group">investigate_persp_blame</property>
+                <style><class name="sg-mode-tab"/></style>
+              </object>
+            </child>
+
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">4 candidates · 94% top match</property>
+                <property name="valign">center</property>
+                <style><class name="sg-badge-pass"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- Main Horizontal Paned: Left Navigation | Right Split (Blame over Candidates + Diff) -->
+        <child>
+          <object class="GtkPaned" id="investigate_main_hpaned">
+            <property name="orientation">horizontal</property>
+            <property name="position">320</property>
+            <property name="vexpand">true</property>
+            <property name="resize-start-child">false</property>
+            <property name="shrink-start-child">false</property>
+            <property name="resize-end-child">true</property>
+            <property name="shrink-end-child">false</property>
+
+            <!-- Left Navigation Pane -->
+            <property name="start-child">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="width-request">280</property>
+                <style><class name="sg-sidebar"/></style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property><property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/></style>
+                    <child><object class="GtkLabel"><property name="label">Navigation</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                    <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property><property name="spacing">6</property>
+                    <style><class name="sg-pane-recessed"/></style>
+                    <child><object class="GtkLabel"><property name="label">propulsion.html ← controls.html</property><property name="margin-top">4</property><property name="margin-bottom">4</property><property name="margin-start">8</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="vexpand">true</property>
+                    <property name="hexpand">true</property>
+                    <property name="child">
+                      <object class="GtkDrawingArea" id="investigate_nav_canvas">
+                        <property name="content-width">300</property>
+                        <property name="content-height">140</property>
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+
+            <!-- Right Vertical Paned: Top Blame | Bottom (Origin Candidates | Diff / Origins) -->
+            <property name="end-child">
+              <object class="GtkPaned" id="investigate_right_vpaned">
+                <property name="orientation">vertical</property>
+                <property name="position">380</property>
+                <property name="vexpand">true</property>
+                <property name="resize-start-child">true</property>
+                <property name="shrink-start-child">false</property>
+                <property name="resize-end-child">true</property>
+                <property name="shrink-end-child">false</property>
+
+                <!-- Top-Right Blame Pane -->
+                <property name="start-child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <style><class name="sg-pane"/></style>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">horizontal</property><property name="spacing">8</property>
+                        <style><class name="sg-panel-header"/><class name="active"/></style>
+                        <child><object class="GtkLabel"><property name="label">Blame — console/web/templates/propulsion.html</property></object></child>
+                        <child><object class="GtkLabel"><property name="label">4e1167f1</property><style><class name="sg-pill-head"/></style></object></child>
+                        <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+                        <child><object class="GtkLabel"><property name="label">Selected block: lines 11–15</property><style><class name="sg-badge-ahead"/></style></object></child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkScrolledWindow">
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                        <property name="child">
+                          <object class="GtkTextView" id="investigate_blame_view">
+                            <property name="editable">false</property>
+                            <property name="cursor-visible">false</property>
+                            <property name="monospace">true</property>
+                            <property name="left-margin">8</property>
+                            <property name="right-margin">8</property>
+                            <property name="top-margin">6</property>
+                            <property name="bottom-margin">6</property>
+                            <style><class name="sg-code-view"/></style>
+                            <property name="buffer">
+                              <object class="GtkTextBuffer">
+                                <property name="text">21d0c4a7  Daria Novak     11d  |   1  &lt;section class="propulsion-panel" data-stage="main"&gt;
+0a7e4f20  Henrik Lind     18d  |   2    &lt;header class="panel-title"&gt;
+01c9d311  Stuart Corrans  21d  |   3      &lt;h2&gt;Propulsion &amp;amp; Throttle Control&lt;/h2&gt;
+4e1167f1  Stuart Corrans   2h  |   4      &lt;span class="badge shortcut" data-shortcut="Ctrl+Shift+P"&gt;Preset Mode&lt;/span&gt;
+0a7e4f20  Henrik Lind     18d  |   5    &lt;/header&gt;
+21d0c4a7  Daria Novak     11d  |   6    &lt;div class="throttle-row"&gt;
+4e1167f1  Stuart Corrans   2h  |   7      &lt;label for="throttle"&gt;Main Throttle (%) &lt;kbd&gt;Ctrl+Shift+P&lt;/kbd&gt;&lt;/label&gt;
+9f31be04  Clara Lindqvist  1d  |   8      &lt;input id="throttle" type="range" min="0" max="100" step="2" value="76" /&gt;
+21d0c4a7  Daria Novak     11d  |   9    &lt;/div&gt;
+52a7d91c  Henrik Lind      5d  |  10    &lt;div class="telemetry-grid"&gt;
+52a7d91c  Henrik Lind      5d  |  11      &lt;div class="metric"&gt;Chamber: 24.8 MPa&lt;/div&gt;
+52a7d91c  Henrik Lind      5d  |  12      &lt;div class="metric"&gt;Nozzle Temp: 1,420 K&lt;/div&gt;
+4e1167f1  Stuart Corrans   2h  |  13      &lt;div class="metric shortcut-hint"&gt;Arm Preset: Ctrl+Shift+P&lt;/div&gt;
+38b4e109  Clara Lindqvist  6d  |  14      &lt;div class="metric guard-status"&gt;Abort Guard: Armed (RCS Ready)&lt;/div&gt;
+d30e54a1  Maya Singh       1d  |  15      &lt;div class="metric thermal-margin"&gt;Thermal Margin: +180 K&lt;/div&gt;
+21d0c4a7  Daria Novak     11d  |  16    &lt;/div&gt;</property>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+
+                <!-- Bottom-Right Horizontal Split: Origin Candidates | Diff / Origins -->
+                <property name="end-child">
+                  <object class="GtkPaned" id="investigate_bottom_hpaned">
+                    <property name="orientation">horizontal</property>
+                    <property name="position">520</property>
+                    <property name="vexpand">true</property>
+                    <property name="resize-start-child">false</property>
+                    <property name="shrink-start-child">false</property>
+                    <property name="resize-end-child">true</property>
+                    <property name="shrink-end-child">false</property>
+
+                    <!-- Origin Candidates List -->
+                    <property name="start-child">
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="width-request">420</property>
+                        <style><class name="sg-pane"/></style>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">horizontal</property><property name="spacing">6</property>
+                            <style><class name="sg-panel-header"/></style>
+                            <child><object class="GtkLabel"><property name="label">Origin Candidates</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                            <child><object class="GtkLabel"><property name="label">4 matches</property><style><class name="sg-muted"/></style></object></child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkScrolledWindow">
+                            <property name="vexpand">true</property>
+                            <property name="child">
+                              <object class="GtkListBox" id="investigate_candidates_list">
+                                <property name="selection-mode">single</property>
+                                <child>
+                                  <object class="GtkListBoxRow">
+                                    <style><class name="sg-card"/><class name="selected"/></style>
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property><property name="spacing">3</property>
+                                        <child>
+                                          <object class="GtkBox">
+                                            <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                            <child><object class="GtkLabel"><property name="label">94%</property><style><class name="sg-badge-pass"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label">21d0c4a7</property><style><class name="sg-pill-local"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label">console/web/templates/controls.html</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label">11d ago</property><style><class name="sg-muted"/></style></object></child>
+                                          </object>
+                                        </child>
+                                        <child><object class="GtkLabel"><property name="label">Daria Novak · lines 18–26 · Archive legacy controls.html markup into propulsion template</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-secondary"/></style></object></child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkListBoxRow">
+                                    <style><class name="sg-row-alt"/></style>
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property><property name="spacing">3</property>
+                                        <child>
+                                          <object class="GtkBox">
+                                            <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                            <child><object class="GtkLabel"><property name="label">78%</property><style><class name="sg-badge-ahead"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label">38b4e109</property><style><class name="sg-pill-remote"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label">flight/burn_panel.html</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label">6d ago</property><style><class name="sg-muted"/></style></object></child>
+                                          </object>
+                                        </child>
+                                        <child><object class="GtkLabel"><property name="label">Clara Lindqvist · lines 42–49 · Integrate orbital burn abort guardrails</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkListBoxRow">
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property><property name="spacing">3</property>
+                                        <child>
+                                          <object class="GtkBox">
+                                            <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                            <child><object class="GtkLabel"><property name="label">61%</property><style><class name="sg-badge-ahead"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label">61e02c88</property><style><class name="sg-pill-remote"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label">sim/throttle_widget.html</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label">3d ago</property><style><class name="sg-muted"/></style></object></child>
+                                          </object>
+                                        </child>
+                                        <child><object class="GtkLabel"><property name="label">Stuart Corrans · lines 9–15 · Wire command palette action IDs</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkListBoxRow">
+                                    <style><class name="sg-row-alt"/></style>
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property><property name="spacing">3</property>
+                                        <child>
+                                          <object class="GtkBox">
+                                            <property name="orientation">horizontal</property><property name="spacing">6</property>
+                                            <child><object class="GtkLabel"><property name="label">45%</property><style><class name="sg-pill-remote"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label">01c9d311</property><style><class name="sg-pill-remote"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label">console/docs/console.md</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label">21d ago</property><style><class name="sg-muted"/></style></object></child>
+                                          </object>
+                                        </child>
+                                        <child><object class="GtkLabel"><property name="label">Stuart Corrans · lines 3–10 · Initialize Odyssey flight console propulsion module</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+
+                    <!-- Diff / Origins Comparison -->
+                    <property name="end-child">
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <style><class name="sg-pane"/></style>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">horizontal</property><property name="spacing">8</property>
+                            <style><class name="sg-panel-header"/><class name="active"/></style>
+                            <child><object class="GtkLabel"><property name="label">Diff / Origins</property></object></child>
+                            <child><object class="GtkLabel"><property name="label">controls.html (21d0c4a7) → propulsion.html (52a7d91c)</property><style><class name="sg-secondary"/></style></object></child>
+                            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+                            <child><object class="GtkLabel"><property name="label">94% similarity</property><style><class name="sg-badge-pass"/></style></object></child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkScrolledWindow">
+                            <property name="hexpand">true</property>
+                            <property name="vexpand">true</property>
+                            <property name="child">
+                              <object class="GtkTextView" id="investigate_diff_view">
+                                <property name="editable">false</property>
+                                <property name="cursor-visible">false</property>
+                                <property name="monospace">true</property>
+                                <property name="left-margin">8</property>
+                                <property name="right-margin">8</property>
+                                <property name="top-margin">6</property>
+                                <property name="bottom-margin">6</property>
+                                <style><class name="sg-code-view"/></style>
+                                <property name="buffer">
+                                  <object class="GtkTextBuffer">
+                                    <property name="text">--- a/console/web/templates/controls.html  (21d0c4a7, lines 18–26)
++++ b/console/web/templates/propulsion.html (52a7d91c, lines 10–16)
+@@ -18,5 +10,7 @@
+   &lt;div class="telemetry-grid"&gt;
+-    &lt;div class="metric"&gt;Chamber: 24.5 MPa&lt;/div&gt;
+-    &lt;div class="metric"&gt;Nozzle Temp: 1,390 K&lt;/div&gt;
++    &lt;div class="metric"&gt;Chamber: 24.8 MPa&lt;/div&gt;
++    &lt;div class="metric"&gt;Nozzle Temp: 1,420 K&lt;/div&gt;
++    &lt;div class="metric shortcut-hint"&gt;Arm Preset: Ctrl+Shift+P&lt;/div&gt;
++    &lt;div class="metric guard-status"&gt;Abort Guard: Armed (RCS Ready)&lt;/div&gt;
++    &lt;div class="metric thermal-margin"&gt;Thermal Margin: +180 K&lt;/div&gt;
+   &lt;/div&gt;</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </child>
+
+        <!-- Bottom Status Bar -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property><property name="spacing">8</property>
+            <style><class name="sg-status-bar"/></style>
+            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+            <child><object class="GtkLabel"><property name="label">Investigate · Follow Renames: On</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child><object class="GtkLabel"><property name="label">Origin: 21d0c4a7 (controls.html, 94% match)</property><style><class name="sg-muted"/></style></object></child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+</interface>

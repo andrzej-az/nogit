@@ -1,0 +1,965 @@
+/* NoGit Dark Theme CSS for GTK 4 */
+
+/* Core NoGit Dark Palette */
+@define-color sg_bg_app #1e1e21;
+@define-color sg_bg_recessed #17171a;
+@define-color sg_bg_toolbar #27272b;
+@define-color sg_bg_titlebar #2e2e33;
+@define-color sg_bg_row_alt #212124;
+@define-color sg_bg_selection #434e90;
+@define-color sg_border_subtle #353535;
+@define-color sg_border_control #515259;
+@define-color sg_text_primary #e0e0e0;
+@define-color sg_text_secondary #cfcfcf;
+@define-color sg_text_muted #a0a0a0;
+@define-color sg_accent_primary #2b72d6;
+@define-color sg_ref_head #b95835;
+@define-color sg_ref_local #3b4b6b;
+@define-color sg_ref_remote #2b2b30;
+@define-color sg_ref_tag #3a382c;
+@define-color sg_status_ahead #e07b39;
+@define-color sg_status_incoming #4ea854;
+@define-color sg_status_conflict #d94a38;
+@define-color sg_diff_added_bg #364736;
+@define-color sg_diff_modified_bg #3a3428;
+@define-color sg_diff_conflict_bg #80200d;
+
+/* Derived / Supporting Palette Tokens */
+@define-color sg_header_active #3c3c3c;
+@define-color sg_hover_bg #2a2b32;
+@define-color sg_diff_added_inline #006600;
+@define-color sg_diff_modified_inline #805500;
+@define-color sg_accent_hover #357ee3;
+@define-color sg_accent_border #4a8ae2;
+
+/* Global Window & Base Typography */
+window,
+window.sg-window,
+dialog {
+    background-color: @sg_bg_app;
+    color: @sg_text_primary;
+    font-family: "Noto Sans", sans-serif;
+    font-size: 12px;
+}
+
+headerbar,
+headerbar.titlebar {
+    background-color: @sg_bg_titlebar;
+    background-image: none;
+    color: @sg_text_primary;
+    border-bottom: 1px solid @sg_border_subtle;
+    min-height: 34px;
+    padding: 0 8px;
+}
+
+headerbar title,
+headerbar .title {
+    color: @sg_text_primary;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+headerbar windowcontrols button {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    color: @sg_text_secondary;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 2px;
+}
+
+headerbar windowcontrols button:hover {
+    background-color: @sg_hover_bg;
+    background-image: none;
+    color: @sg_text_primary;
+}
+
+/* Symbolic Icon Palette */
+image {
+    -gtk-icon-palette: success @sg_status_incoming, warning @sg_status_ahead, error @sg_status_conflict;
+}
+
+/* Base Controls (placed BEFORE specialized classes so overrides win cleanly) */
+button,
+togglebutton {
+    background-color: @sg_bg_toolbar;
+    background-image: none;
+    color: @sg_text_primary;
+    border: 1px solid @sg_border_control;
+    border-radius: 3px;
+    padding: 4px 10px;
+    min-height: 26px;
+    font-size: 12px;
+}
+
+button:hover,
+togglebutton:hover {
+    background-color: @sg_bg_titlebar;
+    background-image: none;
+    border-color: #6a6c75;
+}
+
+button:active,
+togglebutton:active {
+    background-color: @sg_bg_selection;
+    background-image: none;
+}
+
+button:disabled,
+togglebutton:disabled {
+    background-color: @sg_bg_recessed;
+    background-image: none;
+    color: @sg_text_muted;
+    border-color: @sg_border_subtle;
+}
+
+button.flat,
+togglebutton.flat {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+}
+
+button.flat:hover,
+togglebutton.flat:hover {
+    background-color: @sg_hover_bg;
+    background-image: none;
+    border-color: @sg_border_subtle;
+}
+
+button.flat:checked,
+togglebutton.flat:checked {
+    background-color: @sg_bg_titlebar;
+    background-image: none;
+    color: @sg_text_primary;
+    border-color: @sg_border_control;
+}
+
+textview {
+    background-color: @sg_bg_recessed;
+    color: @sg_text_primary;
+}
+
+textview text {
+    background-color: @sg_bg_recessed;
+    color: @sg_text_primary;
+}
+
+entry,
+searchentry,
+spinbutton {
+    background-color: @sg_bg_recessed;
+    background-image: none;
+    color: @sg_text_primary;
+    border: 1px solid @sg_border_control;
+    border-radius: 3px;
+    min-height: 26px;
+    padding: 2px 6px;
+    caret-color: @sg_text_primary;
+}
+
+entry:focus-within,
+searchentry:focus-within,
+spinbutton:focus-within {
+    border-color: @sg_accent_primary;
+}
+
+dropdown > button,
+combobox > box > button {
+    background-color: @sg_bg_recessed;
+    background-image: none;
+    color: @sg_text_primary;
+    border: 1px solid @sg_border_control;
+    border-radius: 3px;
+    padding: 2px 8px;
+    min-height: 26px;
+}
+
+dropdown > button:hover,
+combobox > box > button:hover {
+    background-color: @sg_bg_toolbar;
+    background-image: none;
+    border-color: #6a6c75;
+}
+
+checkbutton {
+    color: @sg_text_primary;
+    padding: 2px 0;
+}
+
+checkbutton check {
+    background-color: @sg_bg_recessed;
+    border: 1px solid @sg_border_control;
+    border-radius: 3px;
+    min-width: 14px;
+    min-height: 14px;
+}
+
+checkbutton check:checked {
+    background-color: @sg_accent_primary;
+    border-color: @sg_accent_border;
+    color: #ffffff;
+}
+
+checkbutton radio {
+    background-color: @sg_bg_recessed;
+    border: 1px solid @sg_border_control;
+    border-radius: 9999px;
+    min-width: 14px;
+    min-height: 14px;
+}
+
+checkbutton radio:checked {
+    background-color: @sg_accent_primary;
+    border-color: @sg_accent_border;
+    color: #ffffff;
+}
+
+/* Menubar & Toolbars */
+.sg-menubar,
+menubar.sg-menubar {
+    background-color: @sg_bg_titlebar;
+    color: @sg_text_primary;
+    border-bottom: 1px solid @sg_border_subtle;
+    padding: 1px 6px;
+    min-height: 26px;
+    font-size: 12px;
+}
+
+.sg-menubar > item,
+menubar.sg-menubar > item {
+    color: @sg_text_primary;
+    padding: 3px 8px;
+    border-radius: 3px;
+}
+
+.sg-menubar > item:hover,
+.sg-menubar > item:selected,
+menubar.sg-menubar > item:hover,
+menubar.sg-menubar > item:selected {
+    background-color: @sg_bg_selection;
+    color: #ffffff;
+}
+
+.sg-toolbar {
+    background-color: @sg_bg_toolbar;
+    color: @sg_text_primary;
+    border-bottom: 1px solid @sg_border_subtle;
+    padding: 4px 6px;
+    min-height: 38px;
+}
+
+.sg-toolbar button,
+.sg-toolbar togglebutton,
+.sg-toolbar menubutton > button {
+    background-color: transparent;
+    background-image: none;
+    color: @sg_text_secondary;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    padding: 3px 7px;
+    min-height: 28px;
+    font-size: 11px;
+}
+
+.sg-toolbar button:hover,
+.sg-toolbar togglebutton:hover,
+.sg-toolbar menubutton > button:hover {
+    background-color: @sg_hover_bg;
+    background-image: none;
+    color: @sg_text_primary;
+    border-color: @sg_border_control;
+}
+
+.sg-toolbar button.toggle:checked,
+.sg-toolbar togglebutton:checked,
+.sg-toolbar button.active {
+    background-color: @sg_bg_selection;
+    background-image: none;
+    color: #ffffff;
+    border-color: @sg_accent_border;
+}
+
+.sg-toolbar button.flat:checked,
+.sg-toolbar togglebutton.flat:checked {
+    background-color: @sg_bg_titlebar;
+    background-image: none;
+    color: @sg_text_primary;
+    border-color: @sg_border_control;
+}
+
+/* Action Bars & Dialog Footers (keep crisp bordered secondary buttons inside .sg-toolbar) */
+.sg-toolbar.sg-action-bar button,
+.sg-toolbar.sg-action-bar togglebutton {
+    background-color: @sg_bg_titlebar;
+    background-image: none;
+    color: @sg_text_primary;
+    border: 1px solid @sg_border_control;
+    border-radius: 3px;
+    padding: 4px 10px;
+    min-height: 26px;
+    font-size: 12px;
+}
+
+.sg-toolbar.sg-action-bar button:hover,
+.sg-toolbar.sg-action-bar togglebutton:hover {
+    background-color: #36363c;
+    background-image: none;
+    border-color: #6a6c75;
+}
+
+/* Repository & Mode Tabs */
+.sg-repo-tabs {
+    background-color: @sg_bg_recessed;
+    border-bottom: 1px solid @sg_border_subtle;
+    padding: 2px 6px 0 6px;
+}
+
+.sg-repo-tab {
+    background-color: @sg_bg_toolbar;
+    background-image: none;
+    color: @sg_text_secondary;
+    border: 1px solid @sg_border_subtle;
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    padding: 4px 10px;
+    min-height: 26px;
+    font-size: 12px;
+}
+
+.sg-repo-tab:hover {
+    background-color: @sg_hover_bg;
+    background-image: none;
+    color: @sg_text_primary;
+}
+
+.sg-repo-tab:checked,
+.sg-repo-tab.active {
+    background-color: @sg_bg_titlebar;
+    background-image: none;
+    color: @sg_text_primary;
+    border-color: @sg_border_control;
+    font-weight: 600;
+}
+
+.sg-mode-tab,
+button.sg-mode-tab,
+button.toggle.sg-mode-tab,
+togglebutton.sg-mode-tab,
+.sg-toolbar .sg-mode-tab,
+.sg-toolbar button.sg-mode-tab,
+.sg-toolbar button.toggle.sg-mode-tab,
+.sg-toolbar togglebutton.sg-mode-tab {
+    background-color: transparent;
+    background-image: none;
+    color: @sg_text_secondary;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 6px 12px;
+    min-height: 30px;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+.sg-mode-tab:hover,
+button.sg-mode-tab:hover,
+button.toggle.sg-mode-tab:hover,
+togglebutton.sg-mode-tab:hover,
+.sg-toolbar .sg-mode-tab:hover,
+.sg-toolbar button.sg-mode-tab:hover,
+.sg-toolbar button.toggle.sg-mode-tab:hover,
+.sg-toolbar togglebutton.sg-mode-tab:hover {
+    background-color: @sg_bg_row_alt;
+    background-image: none;
+    color: @sg_text_primary;
+    border: none;
+    border-bottom: 2px solid transparent;
+}
+
+.sg-mode-tab:checked,
+.sg-mode-tab.active,
+button.sg-mode-tab:checked,
+button.sg-mode-tab.active,
+button.toggle.sg-mode-tab:checked,
+button.toggle.sg-mode-tab.active,
+togglebutton.sg-mode-tab:checked,
+togglebutton.sg-mode-tab.active,
+.sg-toolbar .sg-mode-tab:checked,
+.sg-toolbar .sg-mode-tab.active,
+.sg-toolbar button.sg-mode-tab:checked,
+.sg-toolbar button.sg-mode-tab.active,
+.sg-toolbar button.toggle.sg-mode-tab:checked,
+.sg-toolbar button.toggle.sg-mode-tab.active,
+.sg-toolbar togglebutton.sg-mode-tab:checked,
+.sg-toolbar togglebutton.sg-mode-tab.active {
+    background-color: @sg_bg_titlebar;
+    background-image: none;
+    color: @sg_text_primary;
+    border: none;
+    border-bottom: 2px solid @sg_accent_primary;
+}
+
+/* Primary & Danger Action Buttons */
+.sg-primary-btn,
+button.sg-primary-btn,
+.sg-toolbar button.sg-primary-btn,
+.sg-toolbar.sg-action-bar button.sg-primary-btn,
+button.suggested-action {
+    background-color: @sg_accent_primary;
+    background-image: none;
+    color: #ffffff;
+    border: 1px solid @sg_accent_border;
+    border-radius: 3px;
+    padding: 4px 12px;
+    min-height: 26px;
+    font-weight: 600;
+}
+
+.sg-primary-btn:hover,
+button.sg-primary-btn:hover,
+.sg-toolbar button.sg-primary-btn:hover,
+.sg-toolbar.sg-action-bar button.sg-primary-btn:hover,
+button.suggested-action:hover {
+    background-color: @sg_accent_hover;
+    background-image: none;
+    border-color: #639ef0;
+}
+
+.sg-primary-btn:active,
+button.sg-primary-btn:active,
+.sg-toolbar button.sg-primary-btn:active,
+.sg-toolbar.sg-action-bar button.sg-primary-btn:active,
+button.suggested-action:active {
+    background-color: #2460b8;
+    background-image: none;
+}
+
+.sg-primary-btn:disabled,
+button.sg-primary-btn:disabled,
+.sg-toolbar button.sg-primary-btn:disabled,
+.sg-toolbar.sg-action-bar button.sg-primary-btn:disabled,
+button.suggested-action:disabled {
+    background-color: #1f3c66;
+    background-image: none;
+    color: @sg_text_muted;
+    border-color: #2f558c;
+}
+
+.sg-danger-btn,
+button.sg-danger-btn,
+.sg-toolbar button.sg-danger-btn,
+.sg-toolbar.sg-action-bar button.sg-danger-btn,
+button.destructive-action {
+    background-color: @sg_status_conflict;
+    background-image: none;
+    color: #ffffff;
+    border: 1px solid #eb6b5b;
+    border-radius: 3px;
+    padding: 4px 12px;
+    min-height: 26px;
+    font-weight: 600;
+}
+
+.sg-danger-btn:hover,
+button.sg-danger-btn:hover,
+.sg-toolbar button.sg-danger-btn:hover,
+.sg-toolbar.sg-action-bar button.sg-danger-btn:hover,
+button.destructive-action:hover {
+    background-color: #e45c4b;
+    background-image: none;
+    border-color: #f38274;
+}
+
+.sg-danger-btn:active,
+button.sg-danger-btn:active,
+.sg-toolbar button.sg-danger-btn:active,
+.sg-toolbar.sg-action-bar button.sg-danger-btn:active,
+button.destructive-action:active {
+    background-color: #b53b2b;
+    background-image: none;
+}
+
+.sg-danger-btn:disabled,
+button.sg-danger-btn:disabled,
+.sg-toolbar button.sg-danger-btn:disabled,
+.sg-toolbar.sg-action-bar button.sg-danger-btn:disabled,
+button.destructive-action:disabled {
+    background-color: #4d1914;
+    background-image: none;
+    color: @sg_text_muted;
+    border-color: #6b2922;
+}
+
+/* Panels, Sidebars, Headers & Paned Separators */
+.sg-panel-header {
+    background-color: @sg_bg_toolbar;
+    color: @sg_text_primary;
+    border-bottom: 1px solid @sg_border_subtle;
+    padding: 4px 8px;
+    min-height: 26px;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+.sg-panel-header.active {
+    background-color: @sg_header_active;
+}
+
+.sg-sidebar {
+    background-color: @sg_bg_recessed;
+    color: @sg_text_primary;
+    border-right: 1px solid @sg_border_subtle;
+}
+
+.sg-pane {
+    background-color: @sg_bg_app;
+    color: @sg_text_primary;
+}
+
+.sg-pane-recessed {
+    background-color: @sg_bg_recessed;
+    color: @sg_text_primary;
+}
+
+paned > separator {
+    background-color: #353535;
+    min-width: 1px;
+    min-height: 1px;
+}
+
+separator {
+    background-color: @sg_border_subtle;
+    min-width: 1px;
+    min-height: 1px;
+}
+
+.sg-status-bar {
+    background-color: @sg_bg_toolbar;
+    color: @sg_text_secondary;
+    border-top: 1px solid @sg_border_subtle;
+    padding: 3px 8px;
+    min-height: 24px;
+    font-size: 11px;
+}
+
+/* Code, Diff & Blame Text Views (after base textview) */
+.sg-code-view,
+textview.sg-code-view {
+    background-color: @sg_bg_app;
+    color: @sg_text_primary;
+    font-family: "JetBrains Mono", "Noto Sans Mono", monospace;
+    font-size: 12px;
+}
+
+.sg-code-view text,
+textview.sg-code-view text {
+    background-color: @sg_bg_app;
+    color: @sg_text_primary;
+    font-family: "JetBrains Mono", "Noto Sans Mono", monospace;
+    font-size: 12px;
+}
+
+.sg-gutter {
+    background-color: @sg_bg_recessed;
+    color: @sg_text_muted;
+    border-right: 1px solid @sg_border_subtle;
+    font-family: "JetBrains Mono", "Noto Sans Mono", monospace;
+    font-size: 11px;
+}
+
+/* Diff Highlight Blocks */
+.sg-diff-added {
+    background-color: @sg_diff_added_bg;
+    color: @sg_text_primary;
+}
+
+.sg-diff-added-inline {
+    background-color: @sg_diff_added_inline;
+    color: #ffffff;
+}
+
+.sg-diff-modified {
+    background-color: @sg_diff_modified_bg;
+    color: @sg_text_primary;
+}
+
+.sg-diff-modified-inline {
+    background-color: @sg_diff_modified_inline;
+    color: #ffffff;
+}
+
+.sg-diff-conflict {
+    background-color: @sg_diff_conflict_bg;
+    color: #ffffff;
+}
+
+/* Ref Pills & Status Badges */
+.sg-pill-head {
+    background-color: @sg_ref_head;
+    color: #ffffff;
+    border: 1px solid #d1704d;
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.sg-pill-local {
+    background-color: @sg_ref_local;
+    color: @sg_text_primary;
+    border: 1px solid #536994;
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.sg-pill-remote {
+    background-color: @sg_ref_remote;
+    color: @sg_text_secondary;
+    border: 1px solid @sg_border_control;
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-size: 11px;
+}
+
+.sg-pill-tag {
+    background-color: @sg_ref_tag;
+    color: #e6dba8;
+    border: 1px solid #6b664b;
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-size: 11px;
+}
+
+.sg-badge-pass {
+    background-color: #1f4722;
+    color: @sg_status_incoming;
+    border: 1px solid @sg_status_incoming;
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.sg-badge-ahead {
+    background-color: #4a2a15;
+    color: @sg_status_ahead;
+    border: 1px solid @sg_status_ahead;
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.sg-badge-conflict {
+    background-color: #4d1914;
+    color: @sg_status_conflict;
+    border: 1px solid @sg_status_conflict;
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.sg-avatar {
+    background-color: @sg_ref_local;
+    color: #ffffff;
+    border: 1px solid @sg_border_control;
+    border-radius: 9999px;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 2px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* Lists, Expanders & Notebooks */
+listbox,
+listview,
+columnview {
+    background-color: transparent;
+    color: @sg_text_primary;
+}
+
+listbox > row,
+listview > row,
+columnview > listview > row {
+    padding: 3px 8px;
+    min-height: 22px;
+    border-bottom: 1px solid transparent;
+}
+
+listbox > row:hover,
+listview > row:hover,
+columnview > listview > row:hover {
+    background-color: @sg_hover_bg;
+}
+
+listbox > row:selected,
+listview > row:selected,
+columnview > listview > row:selected {
+    background-color: @sg_bg_selection;
+    color: #ffffff;
+}
+
+.sg-row-alt {
+    background-color: @sg_bg_row_alt;
+}
+
+expander > title {
+    background-color: @sg_bg_toolbar;
+    color: @sg_text_primary;
+    border-top: 1px solid @sg_border_subtle;
+    border-bottom: 1px solid @sg_border_subtle;
+    padding: 4px 8px;
+    min-height: 26px;
+    font-weight: 600;
+}
+
+expander > title:hover {
+    background-color: @sg_bg_titlebar;
+}
+
+notebook > header {
+    background-color: @sg_bg_toolbar;
+    border-bottom: 1px solid @sg_border_subtle;
+}
+
+notebook > header > tabs > tab {
+    background-color: transparent;
+    color: @sg_text_secondary;
+    border-bottom: 2px solid transparent;
+    padding: 5px 12px;
+    min-height: 26px;
+}
+
+notebook > header > tabs > tab:hover {
+    color: @sg_text_primary;
+    background-color: @sg_hover_bg;
+}
+
+notebook > header > tabs > tab:checked {
+    background-color: @sg_bg_titlebar;
+    color: @sg_text_primary;
+    border-bottom: 2px solid @sg_accent_primary;
+    font-weight: 600;
+}
+
+/* Popovers, Menus, Tooltips & Scrollbars */
+popover > contents {
+    background-color: @sg_bg_titlebar;
+    color: @sg_text_primary;
+    border: 1px solid @sg_border_control;
+    border-radius: 4px;
+    padding: 4px;
+}
+
+popover modelbutton {
+    color: @sg_text_primary;
+    padding: 4px 10px;
+    border-radius: 3px;
+}
+
+popover modelbutton:hover {
+    background-color: @sg_bg_selection;
+    color: #ffffff;
+}
+
+tooltip,
+tooltip.background {
+    background-color: @sg_bg_titlebar;
+    color: @sg_text_primary;
+    border: 1px solid @sg_border_control;
+    border-radius: 3px;
+    padding: 4px 8px;
+    font-size: 11px;
+}
+
+scrollbar {
+    background-color: @sg_bg_recessed;
+}
+
+scrollbar slider {
+    background-color: @sg_border_control;
+    border-radius: 4px;
+    min-width: 7px;
+    min-height: 7px;
+}
+
+scrollbar slider:hover {
+    background-color: @sg_text_muted;
+}
+
+/* Utility & Specialized Surfaces */
+.sg-muted {
+    color: @sg_text_muted;
+}
+
+.sg-secondary {
+    color: @sg_text_secondary;
+}
+
+.sg-card,
+button.sg-card {
+    background-color: @sg_bg_toolbar;
+    background-image: none;
+    border: 1px solid @sg_border_control;
+    border-radius: 4px;
+    padding: 10px;
+}
+
+.sg-card:hover,
+button.sg-card:hover {
+    background-color: @sg_bg_titlebar;
+    background-image: none;
+}
+
+.sg-card:checked,
+.sg-card.selected,
+button.sg-card:checked,
+button.sg-card.selected {
+    background-color: #27324b;
+    background-image: none;
+    border-color: @sg_accent_primary;
+}
+
+.sg-banner-warning {
+    background-color: #4d3018;
+    color: #ffd4b3;
+    border: 1px solid @sg_status_ahead;
+    border-radius: 3px;
+    padding: 6px 10px;
+}
+
+.sg-banner-info {
+    background-color: #1f334d;
+    color: #d8e8ff;
+    border: 1px solid @sg_accent_primary;
+    border-radius: 3px;
+    padding: 6px 10px;
+}
+
+frame,
+frame > border {
+    border: 1px solid @sg_border_subtle;
+    border-radius: 3px;
+}
+
+/* Dockable LogWindow Frames, Draggable Tabs & Drop Preview */
+.sg-dock-frame {
+    background-color: @sg_bg_app;
+    border: 1px solid @sg_border_subtle;
+}
+
+.sg-dock-tabbar {
+    background-color: @sg_bg_toolbar;
+    border-bottom: 1px solid @sg_border_subtle;
+    min-height: 28px;
+    padding: 0 2px;
+}
+
+.sg-dock-tab {
+    background-color: transparent;
+    background-image: none;
+    color: @sg_text_secondary;
+    border-right: 1px solid @sg_border_subtle;
+    border-bottom: 2px solid transparent;
+    padding: 2px 6px 2px 10px;
+    min-height: 26px;
+    font-size: 12px;
+}
+
+.sg-dock-tab:hover {
+    background-color: @sg_hover_bg;
+    color: @sg_text_primary;
+}
+
+.sg-dock-tab.active {
+    background-color: @sg_bg_titlebar;
+    color: @sg_text_primary;
+    border-bottom: 2px solid @sg_accent_primary;
+    font-weight: 600;
+}
+
+.sg-dock-tab-close,
+button.sg-dock-tab-close {
+    background-color: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    color: @sg_text_muted;
+    min-width: 18px;
+    min-height: 18px;
+    padding: 0 2px;
+}
+
+.sg-dock-tab-close:hover,
+button.sg-dock-tab-close:hover {
+    background-color: @sg_hover_bg;
+    color: @sg_text_primary;
+    border-color: @sg_border_control;
+}
+
+.sg-dock-subtoolbar {
+    min-height: 30px;
+    padding: 3px 6px;
+}
+
+.sg-dock-drop-preview {
+    background-color: rgba(43, 114, 214, 0.24);
+    border: 2px solid @sg_accent_border;
+    border-radius: 3px;
+}
+
+.sg-dock-empty-state {
+    background-color: @sg_bg_recessed;
+    color: @sg_text_secondary;
+    padding: 24px;
+}
+
+/* Workflow Modal Dialogs (Commit & Add Branch) */
+.sg-dialog-banner-title {
+    font-weight: 700;
+    font-size: 13px;
+    color: @sg_text_primary;
+}
+
+.sg-icon-commit-dialog {
+    color: #e89c80;
+}
+
+.sg-icon-add-branch {
+    color: #46c858;
+}
+
+.sg-commit-file-icon {
+    color: #e09c96;
+}
+
+.sg-combo-entry {
+    background-color: @sg_bg_app;
+    border: 1px solid @sg_border_control;
+    border-radius: 3px;
+}
+
+.sg-combo-entry:focus-within {
+    border-color: @sg_accent_primary;
+}
+
+.sg-combo-entry entry {
+    border: none;
+    background-color: transparent;
+    box-shadow: none;
+    min-height: 28px;
+}
+
+.sg-combo-entry button {
+    border: none;
+    border-left: 1px solid @sg_border_subtle;
+    border-radius: 0 2px 2px 0;
+    min-width: 26px;
+    padding: 0 6px;
+}

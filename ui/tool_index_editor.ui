@@ -1,0 +1,494 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+
+  <!-- Top Menubar Model -->
+  <menu id="index_menu_model">
+    <submenu>
+      <attribute name="label">File</attribute>
+      <item><attribute name="label">Save</attribute><attribute name="action">app.save</attribute></item>
+      <item><attribute name="label">Save and Close</attribute><attribute name="action">app.save_close</attribute></item>
+      <item><attribute name="label">Reload</attribute><attribute name="action">app.reload</attribute></item>
+      <item><attribute name="label">Close</attribute><attribute name="action">app.close</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Edit</attribute>
+      <item><attribute name="label">Undo</attribute><attribute name="action">app.undo</attribute></item>
+      <item><attribute name="label">Redo</attribute><attribute name="action">app.redo</attribute></item>
+      <item><attribute name="label">Find &amp; Replace...</attribute><attribute name="action">app.find_replace</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">View</attribute>
+      <item><attribute name="label">Word-Wrap</attribute><attribute name="action">app.word_wrap</attribute></item>
+      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">app.ignore_ws</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Index</attribute>
+      <item><attribute name="label">Stage Hunk &gt;&gt;</attribute><attribute name="action">app.stage_hunk</attribute></item>
+      <item><attribute name="label">Unstage Hunk &lt;&lt;</attribute><attribute name="action">app.unstage_hunk</attribute></item>
+      <item><attribute name="label">Revert Hunk ×</attribute><attribute name="action">app.revert_hunk</attribute></item>
+      <item><attribute name="label">Stage All</attribute><attribute name="action">app.stage_all</attribute></item>
+      <item><attribute name="label">Unstage All</attribute><attribute name="action">app.unstage_all</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Go To</attribute>
+      <item><attribute name="label">Prev. Change</attribute><attribute name="action">app.prev_change</attribute></item>
+      <item><attribute name="label">Next Change</attribute><attribute name="action">app.next_change</attribute></item>
+    </submenu>
+    <submenu>
+      <attribute name="label">Window</attribute>
+      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+    </submenu>
+  </menu>
+
+  <!-- Equal-Width Pane & Aligned Header SizeGroups -->
+  <object class="GtkSizeGroup" id="index_pane_width_group">
+    <property name="mode">horizontal</property>
+    <widgets>
+      <widget name="index_head_col"/>
+      <widget name="index_staged_col"/>
+      <widget name="index_wt_col"/>
+    </widgets>
+  </object>
+  <object class="GtkSizeGroup" id="index_header_height_group">
+    <property name="mode">vertical</property>
+    <widgets>
+      <widget name="index_head_hdr"/>
+      <widget name="index_ribbon_left_hdr"/>
+      <widget name="index_staged_hdr"/>
+      <widget name="index_ribbon_right_hdr"/>
+      <widget name="index_wt_hdr"/>
+    </widgets>
+  </object>
+
+  <object class="GtkApplicationWindow" id="index_editor_window">
+    <property name="title">Index Editor — propulsion.html</property>
+    <property name="default-width">1520</property>
+    <property name="default-height">780</property>
+    <style>
+      <class name="sg-window"/>
+    </style>
+
+    <child type="titlebar">
+      <object class="GtkHeaderBar">
+        <property name="show-title-buttons">true</property>
+        <property name="title-widget">
+          <object class="GtkLabel">
+            <property name="label">Index Editor — propulsion.html</property>
+            <style><class name="title"/></style>
+          </object>
+        </property>
+      </object>
+    </child>
+
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+
+        <!-- Menubar -->
+        <child>
+          <object class="GtkPopoverMenuBar" id="index_menubar">
+            <property name="menu-model">index_menu_model</property>
+            <style><class name="sg-menubar"/></style>
+          </object>
+        </child>
+
+        <!-- Index Editor Toolbar -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">2</property>
+            <style><class name="sg-toolbar"/></style>
+
+            <child>
+              <object class="GtkButton" id="index_save_btn">
+                <property name="tooltip-text">Save changes to Index and Working Tree</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-save-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Save</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkButton" id="index_prev_change_btn">
+                <property name="tooltip-text">Jump to previous change hunk</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Prev. Change</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="index_next_change_btn">
+                <property name="tooltip-text">Jump to next change hunk</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Next Change</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkButton" id="index_stage_hunk_btn">
+                <property name="tooltip-text">Stage current hunk from Working Tree into Index</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-stage-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Stage Hunk &gt;&gt;</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="index_unstage_hunk_btn">
+                <property name="tooltip-text">Unstage current hunk from Index</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-unstage-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Unstage Hunk &lt;&lt;</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="index_revert_hunk_btn">
+                <property name="tooltip-text">Revert current Working Tree hunk to Index state</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-revert-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Revert Hunk ×</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+
+            <child>
+              <object class="GtkToggleButton" id="index_wrap_btn">
+                <property name="tooltip-text">Toggle soft word wrapping</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">view-wrapped-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Word-Wrap</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="index_ignore_ws_btn">
+                <property name="tooltip-text">Ignore whitespace differences</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">format-indent-more-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">Ignore WS</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">2 staged · 1 unstaged hunk</property>
+                <property name="valign">center</property>
+                <style><class name="sg-badge-pass"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- 3-Pane Index Editor: HEAD (Read-Only) | Ribbon | Index (Staged, Editable) | Ribbon | Working Tree (Editable) -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+
+            <!-- Left Pane: Repository (HEAD, Read-Only) -->
+            <child>
+              <object class="GtkBox" id="index_head_col">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style><class name="sg-pane"/></style>
+                <child>
+                  <object class="GtkBox" id="index_head_hdr">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/></style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Repository (HEAD, Read-Only)</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">4e1167f1</property>
+                        <style><class name="sg-pill-head"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="index_head_view">
+                        <property name="editable">false</property>
+                        <property name="monospace">true</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                        <style><class name="sg-code-view"/></style>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text">  1  &lt;section class="propulsion-panel" data-stage="main"&gt;
+  2    &lt;header class="panel-title"&gt;
+  3      &lt;h2&gt;Propulsion &amp;amp; Throttle Control&lt;/h2&gt;
+  4      &lt;span class="badge"&gt;Manual Mode&lt;/span&gt;
+  5    &lt;/header&gt;
+  6    &lt;div class="throttle-row"&gt;
+  7      &lt;label for="throttle"&gt;Main Throttle (%)&lt;/label&gt;
+  8      &lt;input id="throttle" type="range" min="0" max="100" value="72" /&gt;
+  9    &lt;/div&gt;
+ 10    &lt;div class="telemetry-grid"&gt;
+ 11      &lt;div class="metric"&gt;Chamber: 24.8 MPa&lt;/div&gt;
+ 12      &lt;div class="metric"&gt;Nozzle Temp: 1,420 K&lt;/div&gt;
+ 13  
+ 14  
+ 15  
+ 16    &lt;/div&gt;
+ 17  &lt;/section&gt;</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Left Connector Ribbon (HEAD <-> Index) -->
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkBox" id="index_ribbon_left_hdr">
+                    <style><class name="sg-panel-header"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="index_ribbon_left">
+                    <property name="width-request">28</property>
+                    <property name="content-width">28</property>
+                    <property name="content-height">140</property>
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Center Pane: Index (Staged, Editable) -->
+            <child>
+              <object class="GtkBox" id="index_staged_col">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style><class name="sg-pane"/></style>
+                <child>
+                  <object class="GtkBox" id="index_staged_hdr">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/><class name="active"/></style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Index (Staged, Editable)</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Staged</property>
+                        <style><class name="sg-badge-pass"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="index_staged_view">
+                        <property name="editable">true</property>
+                        <property name="monospace">true</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                        <style><class name="sg-code-view"/></style>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text">  1  &lt;section class="propulsion-panel" data-stage="main"&gt;
+  2    &lt;header class="panel-title"&gt;
+  3      &lt;h2&gt;Propulsion &amp;amp; Throttle Control&lt;/h2&gt;
+  4      &lt;span class="badge shortcut" data-shortcut="Ctrl+Shift+P"&gt;Preset Mode&lt;/span&gt;
+  5    &lt;/header&gt;
+  6    &lt;div class="throttle-row"&gt;
+  7      &lt;label for="throttle"&gt;Main Throttle (%) &lt;kbd&gt;Ctrl+Shift+P&lt;/kbd&gt;&lt;/label&gt;
+  8      &lt;input id="throttle" type="range" min="0" max="100" step="2" value="76" /&gt;
+  9    &lt;/div&gt;
+ 10    &lt;div class="telemetry-grid"&gt;
+ 11      &lt;div class="metric"&gt;Chamber: 24.8 MPa&lt;/div&gt;
+ 12      &lt;div class="metric"&gt;Nozzle Temp: 1,420 K&lt;/div&gt;
+ 13  
+ 14  
+ 15  
+ 16    &lt;/div&gt;
+ 17  &lt;/section&gt;</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Right Connector Ribbon (Index <-> Working Tree) -->
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">false</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkBox" id="index_ribbon_right_hdr">
+                    <style><class name="sg-panel-header"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="index_ribbon_right">
+                    <property name="width-request">28</property>
+                    <property name="content-width">28</property>
+                    <property name="content-height">140</property>
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Right Pane: Working Tree (Editable) -->
+            <child>
+              <object class="GtkBox" id="index_wt_col">
+                <property name="orientation">vertical</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style><class name="sg-pane"/></style>
+                <child>
+                  <object class="GtkBox" id="index_wt_hdr">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <style><class name="sg-panel-header"/></style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Working Tree (Editable)</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Modified</property>
+                        <style><class name="sg-badge-ahead"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="index_wt_view">
+                        <property name="editable">true</property>
+                        <property name="monospace">true</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                        <style><class name="sg-code-view"/></style>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text">  1  &lt;section class="propulsion-panel" data-stage="main"&gt;
+  2    &lt;header class="panel-title"&gt;
+  3      &lt;h2&gt;Propulsion &amp;amp; Throttle Control&lt;/h2&gt;
+  4      &lt;span class="badge shortcut" data-shortcut="Ctrl+Shift+P"&gt;Preset Mode&lt;/span&gt;
+  5    &lt;/header&gt;
+  6    &lt;div class="throttle-row"&gt;
+  7      &lt;label for="throttle"&gt;Main Throttle (%) &lt;kbd&gt;Ctrl+Shift+P&lt;/kbd&gt;&lt;/label&gt;
+  8      &lt;input id="throttle" type="range" min="0" max="100" step="2" value="76" /&gt;
+  9    &lt;/div&gt;
+ 10    &lt;div class="telemetry-grid"&gt;
+ 11      &lt;div class="metric"&gt;Chamber: 24.8 MPa&lt;/div&gt;
+ 12      &lt;div class="metric"&gt;Nozzle Temp: 1,420 K&lt;/div&gt;
+ 13      &lt;div class="metric shortcut-hint"&gt;Arm Preset: Ctrl+Shift+P&lt;/div&gt;
+ 14      &lt;div class="metric guard-status"&gt;Abort Guard: Armed (RCS Ready)&lt;/div&gt;
+ 15      &lt;div class="metric thermal-margin"&gt;Thermal Margin: +180 K&lt;/div&gt;
+ 16    &lt;/div&gt;
+ 17  &lt;/section&gt;</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- Status Bar -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <style><class name="sg-status-bar"/></style>
+            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+            <child><object class="GtkLabel"><property name="label">8:24</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
+            <child><object class="GtkLabel"><property name="label">Index Editor · HEAD vs. Index vs. Working Tree</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child><object class="GtkLabel"><property name="label">console/web/templates/propulsion.html · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+</interface>

@@ -1,0 +1,11 @@
+[Icon Theme]
+Name=Hicolor
+Comment=NoGit GTK 4 Symbolic Icon Theme
+Directories=scalable/actions
+
+[scalable/actions]
+Size=16
+Type=Scalable
+MinSize=8
+MaxSize=512
+Context=Actions
