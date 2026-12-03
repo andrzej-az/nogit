@@ -29,6 +29,25 @@ nogit_deps = [
   m_dep,
 ]
 
+# Dependencies planned for later stages of git-backend.md. Checked now so a missing
+# package fails at configure time; they are linked once code starts using them.
+gtksourceview_dep = dependency('gtksourceview-5', version: '>= 5.0')   # Stage 4: diff/blame views
+libsecret_dep = dependency('libsecret-1', version: '>= 0.20')          # Stage 6: credentials
+libgit2_dep = dependency('libgit2', version: '>= 1.5', required: get_option('libgit2'))  # Stage 9 (optional)
+
+# Runtime: the git backend drives the git CLI (porcelain v2, NUL-separated formats).
+git_prog = find_program('git', version: '>= 2.38')
+
+if get_option('demo')
+  add_project_arguments('--define=NOGIT_DEMO', language: 'vala')
+endif
+if libgit2_dep.found()
+  add_project_arguments('--define=NOGIT_LIBGIT2', language: 'vala')
+endif
+if get_option('fatal_vala_warnings')
+  add_project_arguments('--fatal-warnings', language: 'vala')
+endif
+
 nogit_resources = gnome.compile_resources(
   'nogit-resources',
   'resources/nogit.gresource.xml',

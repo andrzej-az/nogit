@@ -1,9 +1,10 @@
 # Meson build output
-build/
+/build/
+/build-ci/
 
-# Rendered screenshots / scratch output
+# Logs / scratch output
+/.weston-ci.log
 /render/
-*.png.tmp
 
 # Editor / OS
 .vscode/

@@ -1,0 +1,14 @@
+option('demo',
+  type: 'boolean',
+  value: true,
+  description: 'Build the sample-data demo mode (defines NOGIT_DEMO for Vala)')
+
+option('libgit2',
+  type: 'feature',
+  value: 'disabled',
+  description: 'Optional libgit2 read adapter (Stage 9 of git-backend.md; defines NOGIT_LIBGIT2)')
+
+option('fatal_vala_warnings',
+  type: 'boolean',
+  value: false,
+  description: 'Treat Vala compiler warnings as errors (enabled by ci.sh)')

@@ -292,14 +292,14 @@ Each stage ends green: `meson test -C build` passes, `G_DEBUG=fatal-warnings` cl
 
 Goal: a safe baseline to refactor against.
 
-- [ ] `git init`; `.gitignore` (`build/`, `*.png` render output, `.cache/`); first commit of the mockup as-is.
-- [x] Product name / app ID / resource prefix decided and applied: NoGit, `dev.nogit.NoGit` (see branding note). Record in `README.md`.
+- [x] `git init` (branch `main`), `.gitignore` (`/build/`, `/build-ci/`, logs, editor files); first commit of the mockup as-is.
+- [x] Product name / app ID / resource prefix decided and applied: NoGit, `dev.nogit.NoGit` (see branding note); recorded in `README.md`.
 - [ ] Optional: rename internal `sg-`/`sg_` CSS-class, colour and icon prefixes to `ng-`/`ng_` (one mechanical pass across `ui/`, `styles/`, `icons/`, `src/`, `tests/`).
-- [ ] Capture **visual baseline**: `./nogit --render-all tests/baseline/` (commit PNGs or keep under `tests/data/` via Git LFS); add a `tests/ui/visual_diff` helper (per-pixel tolerance) to compare later renders.
-- [ ] Add `meson_options.txt` (`demo`, `libgit2`), set `-Dwerror` for Vala in CI, add a `ci.sh` (setup, compile, test with `xvfb-run`/`GDK_BACKEND=broadway` or headless `GSK_RENDERER=cairo`).
-- [ ] Add dependency checks for `gtksourceview-5`, `libsecret-1`, and `git >= 2.38` (porcelain v2 + `--format` features used).
+- [x] **Visual baseline**: 24 PNGs in `tests/baseline/` (plain git, 3.4 MB, no LFS needed) rendered with default dock layouts; `tests/test_visual_baseline.vala` (suite `visual`) compares each screen with per-channel tolerance (24) and a 0.2 % differing-pixel limit, writing renders and red diff images to `build/tests/visual-out/`; refresh with `meson compile -C build update-baseline`.
+- [x] `meson_options.txt` (`demo`, `libgit2`, `fatal_vala_warnings`); `ci.sh` builds in `build-ci/` with Vala warnings fatal, runs all suites under `G_DEBUG=fatal-warnings`, smoke-tests the CLI, and starts a headless Weston (2560×1440 output) when there is no display or with `--headless`.
+- [x] Configure-time checks for `gtksourceview-5`, `libsecret-1`, optional `libgit2`, and `git >= 2.38`.
 
-Exit: repo exists, CI script runs, baseline PNGs stored.
+Exit: repo exists, CI script runs, baseline PNGs stored. **Status: done 2026-12-03** (only the optional prefix rename is open).
 
 ### Stage 1 — Structural refactor, no behaviour change (3–4 days)
 
