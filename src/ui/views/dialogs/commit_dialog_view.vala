@@ -1,3 +1,4 @@
+using NoGit.Core;
 using NoGit.Fixtures;
 using NoGit.ViewModels;
 
@@ -12,8 +13,8 @@ namespace NoGit.UI {
 
         protected override void configure () {
             view_model = new CommitDialogViewModel (
-                SampleData.commit_local_files (),
-                SampleData.commit_staged_files ()
+                SampleRepository.commit_local_entries (),
+                SampleRepository.commit_staged_entries ()
             );
             bind_widgets (builder, window, view_model);
         }
@@ -118,7 +119,7 @@ namespace NoGit.UI {
             );
             box.append (chk);
 
-            string icon_name = (item.icon_name != "") ? item.icon_name : Widgets.state_icon_name (item.state);
+            string icon_name = icon_for_status (item.status);
             var img = new Gtk.Image.from_icon_name (icon_name);
             img.set_pixel_size (14);
             img.add_css_class ("sg-commit-file-icon");
@@ -131,6 +132,22 @@ namespace NoGit.UI {
 
             row.set_child (box);
             return row;
+        }
+
+        private static string icon_for_status (FileStatus status) {
+            switch (status) {
+                case FileStatus.ADDED:
+                    return "sg-file-added-symbolic";
+                case FileStatus.UNTRACKED:
+                    return "sg-file-untracked-symbolic";
+                case FileStatus.DELETED:
+                case FileStatus.RENAMED:
+                    return "sg-file-removed-symbolic";
+                case FileStatus.UNMERGED:
+                    return "sg-file-conflict-symbolic";
+                default:
+                    return "sg-file-modified-symbolic";
+            }
         }
     }
 }

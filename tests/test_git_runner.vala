@@ -1,0 +1,471 @@
+using NoGit.Core;
+using NoGit.Git;
+
+namespace NoGitTests {
+
+    private static string make_temp_dir (string prefix) {
+        try {
+            return GLib.DirUtils.make_tmp (prefix + "-XXXXXX");
+        } catch (GLib.FileError e) {
+            error ("Failed to make temp dir: %s", e.message);
+        }
+    }
+
+    private static void rm_rf (string path) {
+        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
+            FileUtils.chmod (path, 0755);
+            try {
+                var dir = Dir.open (path);
+                string? name;
+                while ((name = dir.read_name ()) != null) {
+                    rm_rf (Path.build_filename (path, name));
+                }
+            } catch (GLib.FileError e) {
+                // ignore
+            }
+            DirUtils.remove (path);
+        } else if (FileUtils.test (path, FileTest.EXISTS)) {
+            FileUtils.chmod (path, 0644);
+            FileUtils.unlink (path);
+        }
+    }
+
+    private static string run_sync_git (string cwd, string[] args) {
+        var launcher = new GLib.SubprocessLauncher (
+            GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
+        );
+        launcher.set_cwd (cwd);
+        launcher.unsetenv ("GIT_DIR");
+        launcher.unsetenv ("GIT_WORK_TREE");
+        launcher.setenv ("HOME", cwd, true);
+        launcher.setenv ("GIT_CONFIG_GLOBAL", "/dev/null", true);
+        launcher.setenv ("GIT_CONFIG_NOSYSTEM", "1", true);
+        launcher.setenv ("GIT_AUTHOR_NAME", "Tester", true);
+        launcher.setenv ("GIT_AUTHOR_EMAIL", "tester@example.com", true);
+        launcher.setenv ("GIT_COMMITTER_NAME", "Tester", true);
+        launcher.setenv ("GIT_COMMITTER_EMAIL", "tester@example.com", true);
+        launcher.setenv ("LC_ALL", "C", true);
+        var argv = new string[1 + args.length];
+        argv[0] = "git";
+        for (int i = 0; i < args.length; i++) {
+            argv[1 + i] = args[i];
+        }
+        try {
+            var proc = launcher.spawnv (argv);
+            string stdout_buf;
+            string stderr_buf;
+            proc.communicate_utf8 (null, null, out stdout_buf, out stderr_buf);
+            if (!proc.get_successful ()) {
+                error ("git %s failed: %s", string.joinv (" ", args), stderr_buf);
+            }
+            return stdout_buf;
+        } catch (GLib.Error e) {
+            error ("Failed to run git: %s", e.message);
+        }
+    }
+
+    private class CollectSink : GLib.Object, RecordSink {
+        public Gee.ArrayList<string> items = new Gee.ArrayList<string> ();
+        public int batch_count = 0;
+
+        public void records (string[] batch) throws GitError {
+            batch_count++;
+            foreach (unowned string rec in batch) {
+                items.add (rec);
+            }
+        }
+    }
+
+    private class ThrowingSink : GLib.Object, RecordSink {
+        public int calls = 0;
+
+        public void records (string[] batch) throws GitError {
+            calls++;
+            throw new GitError.PARSE ("sink rejects the batch");
+        }
+    }
+
+    /* Regression: when the sink throws, stream() used to stop reading stdout without stopping
+       git, which then blocked on the full pipe forever. */
+    private static void test_stream_sink_error_stops_git () {
+        string tmp = make_temp_dir ("nogit-runner-sinkerr");
+        try {
+            string script = Path.build_filename (tmp, "fake-git");
+            // ~600 KB of output: far more than a pipe buffer.
+            FileUtils.set_contents (script, """#!/bin/sh
+awk 'BEGIN { for (i = 0; i < 50000; i++) printf "record-%06d%c", i, 0 }'
+""");
+            FileUtils.chmod (script, 0755);
+            var runner = new GitRunner (script);
+            var sink = new ThrowingSink ();
+            int64 t0 = GLib.get_monotonic_time ();
+            TestAsync.run ((done) => {
+                runner.stream.begin (null, { "anything" }, 0, sink, null, null, (o, r) => {
+                    try {
+                        runner.stream.end (r);
+                        error ("Expected the sink's PARSE error");
+                    } catch (GLib.Error e) {
+                        assert (e is GitError.PARSE);
+                        done ();
+                    }
+                });
+            }, 10000);
+            assert (sink.calls == 1);
+            assert ((GLib.get_monotonic_time () - t0) < 5 * 1000000);
+        } catch (GLib.Error e) {
+            error ("sink error test failed: %s", e.message);
+        } finally {
+            rm_rf (tmp);
+        }
+    }
+
+    private static void test_error_mapper () {
+        var e1 = ErrorMapper.map (128, "fatal: not a git repository (or any of the parent directories): .git", { "status" });
+        assert (e1 is GitError.NOT_A_REPOSITORY);
+
+        var e2 = ErrorMapper.map (128, "fatal: this operation must be run in a work tree", { "status" });
+        assert (e2 is GitError.BARE_REPOSITORY);
+
+        var e3 = ErrorMapper.map (128, "fatal: ambiguous argument 'nope': unknown revision or path not in the working tree.", { "log" });
+        assert (e3 is GitError.NOT_FOUND);
+
+        var e4 = ErrorMapper.map (128, "fatal: bad revision 'xyz'", { "log" });
+        assert (e4 is GitError.NOT_FOUND);
+
+        var e5 = ErrorMapper.map (128, "fatal: path 'foo' does not exist in 'HEAD'", { "show" });
+        assert (e5 is GitError.NOT_FOUND);
+
+        var e6 = ErrorMapper.map (128, "fatal: Not a valid object name HEAD:missing", { "cat-file" });
+        assert (e6 is GitError.NOT_FOUND);
+
+        var e7 = ErrorMapper.map (128, "fatal: Unable to create '/tmp/r/.git/index.lock': File exists.", { "add" });
+        assert (e7 is GitError.LOCKED);
+
+        var e8 = ErrorMapper.map (128, "error: cannot lock ref 'refs/heads/main': is at abc", { "update-ref" });
+        assert (e8 is GitError.LOCKED);
+
+        var e9 = ErrorMapper.map (128, "fatal: Authentication failed for 'https://example.com/'", { "fetch" });
+        assert (e9 is GitError.AUTH_FAILED);
+
+        var e10 = ErrorMapper.map (128, "fatal: could not read Username for 'https://example.com': terminal prompts disabled", { "fetch" });
+        assert (e10 is GitError.AUTH_FAILED);
+
+        var e11 = ErrorMapper.map (128, "Permission denied (publickey).", { "fetch" });
+        assert (e11 is GitError.AUTH_FAILED);
+
+        var e12 = ErrorMapper.map (128, "fatal: unable to access 'https://example.com/': Could not resolve host: example.com", { "fetch" });
+        assert (e12 is GitError.NETWORK);
+
+        var e13 = ErrorMapper.map (128, "fatal: Connection timed out", { "fetch" });
+        assert (e13 is GitError.NETWORK);
+
+        var e14 = ErrorMapper.map (1, "some weird error\nline2", { "foo", "bar" });
+        assert (e14 is GitError.FAILED);
+        assert ("some weird error" in e14.message);
+        assert ("foo bar" in e14.message);
+    }
+
+    private static void test_version_and_missing_git () {
+        var runner = new GitRunner ();
+        TestAsync.run ((done) => {
+            runner.ensure_supported.begin (null, (o, r) => {
+                try {
+                    runner.ensure_supported.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+
+        // Missing executable -> GIT_NOT_FOUND
+        var missing_runner = new GitRunner ("/nonexistent/path/to/nogit-missing-git");
+        TestAsync.run ((done) => {
+            missing_runner.version.begin (null, (o, r) => {
+                try {
+                    missing_runner.version.end (r);
+                    error ("Expected GIT_NOT_FOUND");
+                } catch (GLib.Error e) {
+                    assert (e is GitError.GIT_NOT_FOUND);
+                    done ();
+                }
+            });
+        });
+
+        // Fake old git script -> UNSUPPORTED_VERSION
+        string tmp = make_temp_dir ("nogit-oldgit");
+        try {
+            string script = Path.build_filename (tmp, "git");
+            FileUtils.set_contents (script, "#!/bin/sh\necho 'git version 2.30.0'\n");
+            FileUtils.chmod (script, 0755);
+            var old_runner = new GitRunner (script);
+            TestAsync.run ((done) => {
+                old_runner.ensure_supported.begin (null, (o, r) => {
+                    try {
+                        old_runner.ensure_supported.end (r);
+                        error ("Expected UNSUPPORTED_VERSION");
+                    } catch (GLib.Error e) {
+                        assert (e is GitError.UNSUPPORTED_VERSION);
+                        done ();
+                    }
+                });
+            });
+        } catch (GLib.Error e) {
+            error ("Test setup failed: %s", e.message);
+        } finally {
+            rm_rf (tmp);
+        }
+    }
+
+    private static void test_env_isolation_and_stdin_and_errors () {
+        string tmp = make_temp_dir ("nogit-runner-env");
+        string repo = Path.build_filename (tmp, "repo");
+        string other = Path.build_filename (tmp, "other");
+        DirUtils.create_with_parents (repo, 0755);
+        DirUtils.create_with_parents (other, 0755);
+        try {
+            run_sync_git (repo, { "init", "-b", "main" });
+            FileUtils.set_contents (Path.build_filename (repo, "hello.txt"), "hello world\n");
+            run_sync_git (repo, { "add", "hello.txt" });
+            run_sync_git (repo, { "commit", "-m", "init" });
+            string expected_blob = run_sync_git (repo, { "rev-parse", "HEAD:hello.txt" }).strip ();
+
+            // Poison GIT_DIR and LC_ALL in the parent process; GitRunner must ignore/override them.
+            Environment.set_variable ("GIT_DIR", Path.build_filename (other, ".git"), true);
+            Environment.set_variable ("LC_ALL", "de_DE.UTF-8", true);
+
+            var runner = new GitRunner ();
+            var repo_file = File.new_for_path (repo);
+            TestAsync.run ((done) => {
+                runner.run.begin (repo_file, { "rev-parse", "--show-toplevel" }, null, null, (o, r) => {
+                    try {
+                        var res = runner.run.end (r);
+                        assert (res.stdout_text.strip () == repo);
+                        done ();
+                    } catch (GLib.Error e) {
+                        done (e);
+                    }
+                });
+            });
+
+            // Stdin passed to hash-object --stdin
+            var opts = new RunOptions ();
+            opts.stdin_bytes = new GLib.Bytes ("hello world\n".data);
+            TestAsync.run ((done) => {
+                runner.run.begin (repo_file, { "hash-object", "--stdin" }, opts, null, (o, r) => {
+                    try {
+                        var res = runner.run.end (r);
+                        assert (res.stdout_text.strip () == expected_blob);
+                        done ();
+                    } catch (GLib.Error e) {
+                        done (e);
+                    }
+                });
+            });
+
+            // Non-zero exit mapped through ErrorMapper (with LC_ALL=C English message)
+            TestAsync.run ((done) => {
+                runner.run.begin (File.new_for_path (other), { "status" }, null, null, (o, r) => {
+                    try {
+                        runner.run.end (r);
+                        error ("Expected NOT_A_REPOSITORY");
+                    } catch (GLib.Error e) {
+                        assert (e is GitError.NOT_A_REPOSITORY);
+                        done ();
+                    }
+                });
+            });
+
+            // Output cap -> TOO_LARGE
+            var small_opts = new RunOptions ();
+            small_opts.max_output_bytes = 10;
+            TestAsync.run ((done) => {
+                runner.run.begin (repo_file, { "rev-parse", "HEAD" }, small_opts, null, (o, r) => {
+                    try {
+                        runner.run.end (r);
+                        error ("Expected TOO_LARGE");
+                    } catch (GLib.Error e) {
+                        assert (e is GitError.TOO_LARGE);
+                        done ();
+                    }
+                });
+            });
+        } catch (GLib.Error e) {
+            error ("Test failed: %s", e.message);
+        } finally {
+            Environment.unset_variable ("GIT_DIR");
+            Environment.set_variable ("LC_ALL", "C", true);
+            rm_rf (tmp);
+        }
+    }
+
+    private static void test_streaming_50k_and_cancellation () {
+        string tmp = make_temp_dir ("nogit-runner-stream");
+        try {
+            // Use a fast helper script acting as git for deterministic 50,000-record streaming
+            // and slow-stream cancellation without creating 50,000 commits on disk.
+            string script = Path.build_filename (tmp, "fake-git");
+            FileUtils.set_contents (script, """#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    stream50k)
+      awk 'BEGIN { for (i = 0; i < 50000; i++) printf "rec-%05d%c", i, 0 }'
+      exit 0
+      ;;
+    slow)
+      i=0
+      while [ "$i" -lt 1000 ]; do
+        printf "line-%d\n" "$i"
+        sleep 0.1
+        i=$((i + 1))
+      done
+      exit 0
+      ;;
+  esac
+done
+exit 1
+""");
+            FileUtils.chmod (script, 0755);
+
+            var runner = new GitRunner (script);
+            var sink = new CollectSink ();
+            TestAsync.run ((done) => {
+                runner.stream.begin (null, { "stream50k" }, 0, sink, null, null, (o, r) => {
+                    try {
+                        runner.stream.end (r);
+                        done ();
+                    } catch (GLib.Error e) {
+                        done (e);
+                    }
+                });
+            });
+
+            assert (sink.items.size == 50000);
+            assert (sink.batch_count > 1);
+            for (int i = 0; i < 50000; i++) {
+                assert (sink.items.get (i) == "rec-%05d".printf (i));
+            }
+
+            // Cancellation stops slow stream within 3s and throws CANCELLED.
+            var cancellable = new GLib.Cancellable ();
+            var slow_sink = new CollectSink ();
+            int64 t0 = GLib.get_monotonic_time ();
+            GLib.Timeout.add (100, () => {
+                cancellable.cancel ();
+                return GLib.Source.REMOVE;
+            });
+            TestAsync.run ((done) => {
+                runner.stream.begin (null, { "slow" }, '\n', slow_sink, null, cancellable, (o, r) => {
+                    try {
+                        runner.stream.end (r);
+                        error ("Expected CANCELLED");
+                    } catch (GLib.Error e) {
+                        assert (e is GLib.IOError.CANCELLED);
+                        int64 elapsed_ms = (GLib.get_monotonic_time () - t0) / 1000;
+                        assert (elapsed_ms < 3000);
+                        done ();
+                    }
+                });
+            });
+        } catch (GLib.Error e) {
+            error ("Streaming test failed: %s", e.message);
+        } finally {
+            rm_rf (tmp);
+        }
+    }
+
+    private static void test_batch_reader () {
+        string tmp = make_temp_dir ("nogit-runner-batch");
+        try {
+            run_sync_git (tmp, { "init", "-b", "main" });
+            FileUtils.set_contents (Path.build_filename (tmp, "a.txt"), "alpha content\n");
+            uint8[] bin_data = {
+                (uint8) 'b', (uint8) 'e', (uint8) 't', (uint8) 'a',
+                0,
+                (uint8) 'b', (uint8) 'i', (uint8) 'n', (uint8) 'a', (uint8) 'r', (uint8) 'y'
+            };
+            FileUtils.set_data (Path.build_filename (tmp, "b.bin"), bin_data);
+            run_sync_git (tmp, { "add", "." });
+            run_sync_git (tmp, { "commit", "-m", "blobs" });
+
+            var runner = new GitRunner ();
+            var batch = runner.open_batch (File.new_for_path (tmp));
+
+            TestAsync.run ((done) => {
+                int pending = 3;
+                string? a_text = null;
+                GLib.Bytes? b_bytes = null;
+                bool missing_ok = false;
+
+                batch.read_object.begin ("HEAD:a.txt", null, (o, r) => {
+                    try {
+                        var bytes = batch.read_object.end (r);
+                        a_text = (string) bytes.get_data ();
+                        assert (bytes.get_size () == "alpha content\n".length);
+                    } catch (GLib.Error e) {
+                        done (e);
+                        return;
+                    }
+                    if (--pending == 0) {
+                        assert (a_text.has_prefix ("alpha content\n"));
+                        assert (b_bytes != null && b_bytes.get_size () == 11);
+                        assert (missing_ok);
+                        done ();
+                    }
+                });
+
+                batch.read_object.begin ("HEAD:b.bin", null, (o, r) => {
+                    try {
+                        b_bytes = batch.read_object.end (r);
+                    } catch (GLib.Error e) {
+                        done (e);
+                        return;
+                    }
+                    if (--pending == 0) {
+                        assert (a_text != null);
+                        assert (b_bytes.get_size () == 11);
+                        assert (missing_ok);
+                        done ();
+                    }
+                });
+
+                batch.read_object.begin ("HEAD:missing.txt", null, (o, r) => {
+                    try {
+                        batch.read_object.end (r);
+                        done (new GitError.FAILED ("Expected NOT_FOUND"));
+                        return;
+                    } catch (GLib.Error e) {
+                        assert (e is GitError.NOT_FOUND);
+                        missing_ok = true;
+                    }
+                    if (--pending == 0) {
+                        assert (a_text != null);
+                        assert (b_bytes != null && b_bytes.get_size () == 11);
+                        assert (missing_ok);
+                        done ();
+                    }
+                });
+            });
+
+            batch.close ();
+            assert (!batch.is_open);
+        } catch (GLib.Error e) {
+            error ("BatchReader test failed: %s", e.message);
+        } finally {
+            rm_rf (tmp);
+        }
+    }
+
+    public static int main (string[] args) {
+        Test.init (ref args);
+
+        Test.add_func ("/git/error_mapper", test_error_mapper);
+        Test.add_func ("/git/version_and_missing", test_version_and_missing_git);
+        Test.add_func ("/git/env_stdin_errors_cap", test_env_isolation_and_stdin_and_errors);
+        Test.add_func ("/git/streaming_50k_and_cancel", test_streaming_50k_and_cancellation);
+        Test.add_func ("/git/batch_reader", test_batch_reader);
+        Test.add_func ("/git/stream_sink_error_stops_git", test_stream_sink_error_stops_git);
+
+        return Test.run ();
+    }
+}

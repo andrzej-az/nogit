@@ -1,3 +1,199 @@
+t_core_models = executable(
+  'test-core-models',
+  ['test_core_models.vala'],
+  dependencies: [nogit_core_dep],
+  vala_args: nogit_vala_args,
+)
+test('core_models', t_core_models, suite: 'unit')
+
+t_core_utils = executable(
+  'test-core-utils',
+  ['test_core_utils.vala'],
+  dependencies: [nogit_core_dep],
+  vala_args: nogit_vala_args,
+)
+test('core_utils', t_core_utils, suite: 'unit')
+
+t_settings = executable(
+  'test-settings',
+  ['test_settings.vala'],
+  dependencies: [nogit_services_dep],
+  vala_args: nogit_vala_args,
+)
+test('settings', t_settings, suite: 'unit',
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SELF_BIN': t_settings.full_path(),
+  },
+  depends: [compiled_schemas],
+)
+
+t_git_parsers = executable(
+  'test-git-parsers',
+  ['test_git_parsers.vala'],
+  dependencies: [nogit_git_dep],
+  vala_args: nogit_vala_args,
+)
+test('git_parsers', t_git_parsers, suite: 'unit')
+
+t_graph_layout = executable(
+  'test-graph-layout',
+  ['test_graph_layout.vala'],
+  dependencies: [nogit_git_dep],
+  vala_args: nogit_vala_args,
+)
+test('graph_layout', t_graph_layout, suite: 'unit')
+
+t_git_runner = executable(
+  'test-git-runner',
+  ['support/test_async.vala', 'test_git_runner.vala'],
+  dependencies: [nogit_git_dep],
+  vala_args: nogit_vala_args,
+)
+test('git_runner', t_git_runner, suite: 'git')
+
+t_cli_backend = executable(
+  'test-cli-backend',
+  ['support/test_async.vala', 'support/repo_builder.vala', 'test_cli_backend.vala'],
+  dependencies: [nogit_git_dep],
+  vala_args: nogit_vala_args,
+)
+test('cli_backend', t_cli_backend, suite: 'git', timeout: 60)
+
+t_fake_backend = executable(
+  'test-fake-backend',
+  ['support/test_async.vala', 'test_fake_backend.vala'],
+  dependencies: [nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('fake_backend', t_fake_backend, suite: 'unit')
+
+t_jobs = executable(
+  'test-jobs',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'test_jobs.vala'],
+  dependencies: [nogit_services_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('jobs', t_jobs, suite: 'unit')
+
+t_session = executable(
+  'test-session',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'test_session.vala'],
+  dependencies: [nogit_services_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('session', t_session, suite: 'unit')
+
+t_watcher = executable(
+  'test-watcher',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_watcher.vala'],
+  dependencies: [nogit_services_dep],
+  vala_args: nogit_vala_args,
+)
+test('watcher', t_watcher, suite: 'git', timeout: 60)
+
+t_registry = executable(
+  'test-registry',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_registry.vala'],
+  dependencies: [nogit_services_dep],
+  vala_args: nogit_vala_args,
+)
+test('registry', t_registry, suite: 'unit')
+
+t_cached_backend = executable(
+  'test-cached-backend',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'test_cached_backend.vala'],
+  dependencies: [nogit_services_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('cached_backend', t_cached_backend, suite: 'unit')
+
+t_services_regressions = executable(
+  'test-services-regressions',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_services_regressions.vala'],
+  dependencies: [nogit_services_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('services_regressions', t_services_regressions, suite: 'git', timeout: 90,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+  },
+  depends: [compiled_schemas],
+)
+
+t_services_integration = executable(
+  'test-services-integration',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_services_integration.vala'],
+  dependencies: [nogit_services_dep],
+  vala_args: nogit_vala_args,
+)
+test('services_integration', t_services_integration, suite: 'git', timeout: 60,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+  },
+  depends: [compiled_schemas],
+)
+
+t_layering = executable(
+  'test-layering',
+  ['test_layering.vala'],
+  dependencies: [nogit_core_dep],
+  vala_args: nogit_vala_args,
+)
+t_viewmodels = executable(
+  'test-viewmodels',
+  ['test_viewmodels.vala'],
+  dependencies: [nogit_viewmodels_dep],
+  vala_args: nogit_vala_args,
+)
+test('viewmodels', t_viewmodels, suite: 'unit')
+
+headless_bins = ':'.join([
+  t_core_models.full_path(),
+  t_core_utils.full_path(),
+  t_settings.full_path(),
+  t_git_parsers.full_path(),
+  t_graph_layout.full_path(),
+  t_git_runner.full_path(),
+  t_cli_backend.full_path(),
+  t_fake_backend.full_path(),
+  t_jobs.full_path(),
+  t_session.full_path(),
+  t_watcher.full_path(),
+  t_registry.full_path(),
+  t_cached_backend.full_path(),
+  t_services_integration.full_path(),
+  t_services_regressions.full_path(),
+  t_viewmodels.full_path(),
+])
+headless_libs = ':'.join([
+  nogit_core_lib.full_path(),
+  nogit_git_lib.full_path(),
+  nogit_services_lib.full_path(),
+  nogit_fixtures_lib.full_path(),
+  nogit_viewmodels_lib.full_path(),
+])
+test('layering', t_layering, suite: 'unit',
+  env: {
+    'NOGIT_HEADLESS_BINS': headless_bins,
+    'NOGIT_HEADLESS_LIBS': headless_libs,
+  },
+  depends: [
+    t_core_models, t_core_utils, t_settings,
+    t_git_parsers, t_graph_layout, t_git_runner, t_cli_backend, t_fake_backend,
+    t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions,
+    t_viewmodels,
+    nogit_core_lib, nogit_git_lib, nogit_services_lib,
+    nogit_fixtures_lib, nogit_viewmodels_lib,
+  ],
+)
+
 t_theme = executable(
   'test-theme-and-icons',
   ['test_theme_and_icons.vala'],

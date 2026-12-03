@@ -1,0 +1,692 @@
+using NoGit.Core;
+using NoGit.Git;
+
+namespace NoGitTests {
+
+    private class CommitCollector : GLib.Object, CommitSink {
+        public Gee.ArrayList<Commit> items = new Gee.ArrayList<Commit> ();
+
+        public void commits (Gee.List<Commit> batch) {
+            items.add_all (batch);
+        }
+    }
+
+    private static RepoBuilder builder;
+    private static CliBackend backend;
+
+    private static RepoInfo open_sync (string path) {
+        RepoInfo? res = null;
+        TestAsync.run ((done) => {
+            backend.open.begin (File.new_for_path (path), null, (o, r) => {
+                try {
+                    res = backend.open.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static HeadInfo head_sync (RepoInfo info) {
+        HeadInfo? res = null;
+        TestAsync.run ((done) => {
+            backend.head.begin (info, null, (o, r) => {
+                try {
+                    res = backend.head.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static RepoState state_sync (RepoInfo info) {
+        RepoState res = RepoState.CLEAN;
+        TestAsync.run ((done) => {
+            backend.state.begin (info, null, (o, r) => {
+                try {
+                    res = backend.state.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static StatusSnapshot status_sync (RepoInfo info, StatusOptions? opts = null) {
+        StatusSnapshot? res = null;
+        StatusOptions effective = opts ?? new StatusOptions ();
+        TestAsync.run ((done) => {
+            backend.status.begin (info, effective, null, (o, r) => {
+                try {
+                    res = backend.status.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static Gee.List<Ref> refs_sync (RepoInfo info) {
+        Gee.List<Ref>? res = null;
+        TestAsync.run ((done) => {
+            backend.refs.begin (info, null, (o, r) => {
+                try {
+                    res = backend.refs.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static Gee.List<Commit> log_sync (RepoInfo info, LogQuery? q = null) {
+        var collector = new CommitCollector ();
+        LogQuery effective = q ?? new LogQuery ();
+        TestAsync.run ((done) => {
+            backend.log.begin (info, effective, collector, null, (o, r) => {
+                try {
+                    backend.log.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return collector.items;
+    }
+
+    private static CommitDetails details_sync (RepoInfo info, Oid id) {
+        CommitDetails? res = null;
+        TestAsync.run ((done) => {
+            backend.commit_details.begin (info, id, null, (o, r) => {
+                try {
+                    res = backend.commit_details.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static Gee.List<FileDiff> diff_sync (RepoInfo info, DiffSpec spec) {
+        Gee.List<FileDiff>? res = null;
+        TestAsync.run ((done) => {
+            backend.diff.begin (info, spec, null, (o, r) => {
+                try {
+                    res = backend.diff.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static BlameResult blame_sync (RepoInfo info, BlameQuery q) {
+        BlameResult? res = null;
+        TestAsync.run ((done) => {
+            backend.blame.begin (info, q, null, (o, r) => {
+                try {
+                    res = backend.blame.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static GLib.Bytes blob_sync (RepoInfo info, BlobSpec spec) {
+        GLib.Bytes? res = null;
+        TestAsync.run ((done) => {
+            backend.read_blob.begin (info, spec, null, (o, r) => {
+                try {
+                    res = backend.read_blob.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static StatusEntry? find_status (StatusSnapshot snap, string path) {
+        foreach (var e in snap.entries) {
+            if (e.path == path) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    private static void test_empty_and_not_a_repo () {
+        string empty = builder.build_empty ();
+        var info = open_sync (empty);
+        assert (!info.is_bare);
+        assert (info.object_format == "sha1");
+        var head = head_sync (info);
+        assert (head.unborn && !head.detached && head.oid == null && head.branch == "main");
+        assert (state_sync (info) == RepoState.CLEAN);
+        var snap = status_sync (info);
+        assert (snap.entries.size == 0);
+        assert (refs_sync (info).size == 0);
+        assert (log_sync (info).size == 0);
+
+        string not_repo = builder.build_not_a_repo ();
+        TestAsync.run ((done) => {
+            backend.open.begin (File.new_for_path (not_repo), null, (o, r) => {
+                try {
+                    backend.open.end (r);
+                    error ("Expected NOT_A_REPOSITORY");
+                } catch (GLib.Error e) {
+                    assert (e is GitError.NOT_A_REPOSITORY);
+                    done ();
+                }
+            });
+        });
+    }
+
+    private static void test_linear_and_branches_merge () {
+        string linear = builder.build_linear ();
+        var info = open_sync (linear);
+        var commits = log_sync (info);
+        assert (commits.size == 5);
+        assert (commits.get (0).subject == "Commit 5");
+        assert (commits.get (4).subject == "Commit 1");
+        assert (commits.get (4).parents.size == 0);
+
+        var d0 = details_sync (info, commits.get (0).oid);
+        assert (d0.body == "Body for commit 5.");
+        assert (d0.diff_parent != null);
+        assert (d0.changes.size == 1);
+        assert (d0.changes.get (0).path == "file.txt");
+
+        var root_det = details_sync (info, commits.get (4).oid);
+        assert (root_det.diff_parent == null);
+        assert (root_det.changes.size == 1);
+        assert (root_det.changes.get (0).kind == ChangeKind.ADDED);
+
+        var commit_diff = new DiffSpec ();
+        commit_diff.kind = DiffKind.COMMIT;
+        commit_diff.oid_a = commits.get (0).oid;
+        var diffs = diff_sync (info, commit_diff);
+        assert (diffs.size == 1 && diffs.get (0).hunks.size == 1);
+
+        var root_diff = new DiffSpec ();
+        root_diff.kind = DiffKind.COMMIT;
+        root_diff.oid_a = commits.get (4).oid;
+        var rdiffs = diff_sync (info, root_diff);
+        assert (rdiffs.size == 1 && rdiffs.get (0).kind == ChangeKind.ADDED);
+
+        // branches_merge
+        string bm = builder.build_branches_merge ();
+        var bm_info = open_sync (bm);
+        var bm_refs = refs_sync (bm_info);
+        bool saw_main = false;
+        bool saw_tag_v1 = false;
+        bool saw_tag_v01 = false;
+        bool saw_remote_topic = false;
+        foreach (var r in bm_refs) {
+            if (r.kind == RefKind.LOCAL_BRANCH && r.short_name == "main") {
+                saw_main = true;
+                assert (r.is_head);
+            } else if (r.kind == RefKind.TAG && r.short_name == "v1.0") {
+                saw_tag_v1 = true;
+                assert (!Oid.equal (r.target, r.peeled));
+            } else if (r.kind == RefKind.TAG && r.short_name == "v0.1") {
+                saw_tag_v01 = true;
+                assert (Oid.equal (r.target, r.peeled));
+            } else if (r.kind == RefKind.REMOTE_BRANCH && r.short_name == "origin/topic") {
+                saw_remote_topic = true;
+                assert (r.remote_name == "origin");
+            }
+        }
+        assert (saw_main && saw_tag_v1 && saw_tag_v01 && saw_remote_topic);
+        var bm_commits = log_sync (bm_info);
+        assert (bm_commits.get (0).is_merge);
+
+        // Regression: a merge commit's COMMIT diff is against its first parent (was empty).
+        var merge_diff = new DiffSpec ();
+        merge_diff.kind = DiffKind.COMMIT;
+        merge_diff.oid_a = bm_commits.get (0).oid;
+        var merge_files = diff_sync (bm_info, merge_diff);
+        assert (merge_files.size == 1);
+        assert (merge_files.get (0).new_path == "feat.txt");
+        assert (merge_files.get (0).kind == ChangeKind.ADDED);
+        assert (merge_files.get (0).hunks.size == 1);
+    }
+
+    private static void test_worktree_changes () {
+        string r = builder.build_worktree_changes ();
+        var info = open_sync (r);
+        var opts = new StatusOptions ();
+        opts.ignored = true;
+        opts.untracked = UntrackedMode.ALL;
+        var snap = status_sync (info, opts);
+
+        var mod_wt = find_status (snap, "modified_wt.txt");
+        assert (mod_wt != null && mod_wt.worktree_status == FileStatus.MODIFIED && !mod_wt.staged);
+        var mod_st = find_status (snap, "modified_staged.txt");
+        assert (mod_st != null && mod_st.index_status == FileStatus.MODIFIED && mod_st.staged && !mod_st.unstaged);
+        var both = find_status (snap, "both.txt");
+        assert (both != null && both.index_status == FileStatus.MODIFIED && both.worktree_status == FileStatus.MODIFIED);
+        var del_wt = find_status (snap, "deleted_wt.txt");
+        assert (del_wt != null && del_wt.worktree_status == FileStatus.DELETED);
+        var del_st = find_status (snap, "deleted_staged.txt");
+        assert (del_st != null && del_st.index_status == FileStatus.DELETED);
+        var ren = find_status (snap, "rename_dst.txt");
+        assert (ren != null && ren.index_status == FileStatus.RENAMED && ren.orig_path == "rename_src.txt");
+        var tc = find_status (snap, "type_chg.txt");
+        assert (tc != null && tc.worktree_status == FileStatus.TYPE_CHANGED);
+        var unt = find_status (snap, "untracked.txt");
+        assert (unt != null && unt.worktree_status == FileStatus.UNTRACKED);
+        var ign = find_status (snap, "skip.ignored");
+        assert (ign != null && ign.worktree_status == FileStatus.IGNORED);
+
+        var wt_diff = new DiffSpec ();
+        wt_diff.kind = DiffKind.WORKTREE_VS_INDEX;
+        var wt_list = diff_sync (info, wt_diff);
+        assert (wt_list.size >= 3);
+
+        var idx_diff = new DiffSpec ();
+        idx_diff.kind = DiffKind.INDEX_VS_HEAD;
+        var idx_list = diff_sync (info, idx_diff);
+        assert (idx_list.size >= 3);
+    }
+
+    private static void test_special_paths_and_binary_large () {
+        string sp = builder.build_special_paths ();
+        var info = open_sync (sp);
+        var snap = status_sync (info);
+        assert (find_status (snap, "žluťoučký.txt") != null);
+        assert (find_status (snap, "-leading-dash.txt") != null);
+        assert (find_status (snap, "has\"quote.txt") != null);
+
+        StatusEntry? latin1 = null;
+        foreach (var e in snap.entries) {
+            if (e.path_bytes != null) {
+                latin1 = e;
+            }
+        }
+        assert (latin1 != null);
+
+        // Log and diff filtered by leading-dash path and unicode path
+        var lq = new LogQuery ();
+        lq.paths.add ("-leading-dash.txt");
+        lq.paths.add ("žluťoučký.txt");
+        assert (log_sync (info, lq).size == 1);
+
+        var ds = new DiffSpec ();
+        ds.kind = DiffKind.WORKTREE_VS_INDEX;
+        ds.paths.add ("-leading-dash.txt");
+        var d_list = diff_sync (info, ds);
+        assert (d_list.size == 1 && d_list.get (0).new_path == "-leading-dash.txt");
+
+        // Regression: blob reads with special paths. A newline in a path used to split one
+        // request into two and shift every later response by one (wrong contents returned).
+        assert (blob_text (info, "has\nnewline.txt") == "nl\n");
+        assert (blob_text (info, "has\ttab.txt") == "tab\n");
+        assert (blob_text (info, "dir with spaces/file name.txt") == "spaces\n");
+        try_missing_blob (info, "no\nsuch.txt");
+        assert (blob_text (info, "has\"quote.txt") == "quote\n");
+        assert (blob_text (info, "a/b/c/d/deep.txt") == "deep\n");
+
+        // Regression: non-UTF-8 paths and contents keep their exact bytes in diffs.
+        uint8[] latin1_line = { 'c', 'a', 'f', 0xe9, ' ', 'a', 'u', ' ', 'l', 'a', 'i', 't', '\n' };
+        try {
+            FileUtils.set_data (Path.build_filename (sp, "a/b/c/d/deep.txt"), latin1_line);
+        } catch (GLib.FileError e) {
+            error ("write latin1 content failed: %s", e.message);
+        }
+        var wt_all = new DiffSpec ();
+        wt_all.kind = DiffKind.WORKTREE_VS_INDEX;
+        bool saw_latin1_path = false;
+        bool saw_latin1_line = false;
+        foreach (var fd in diff_sync (info, wt_all)) {
+            if (fd.new_path_bytes != null) {
+                saw_latin1_path = true;
+                unowned uint8[] pb = fd.new_path_bytes.get_data ();
+                assert (pb.length == 8 && pb[3] == 0xe9);
+                assert (fd.new_path.validate ());
+            }
+            foreach (var h in fd.hunks) {
+                foreach (var ln in h.lines) {
+                    assert (ln.text.validate ());
+                    if (ln.kind == DiffLineKind.ADDED && ln.text_bytes != null) {
+                        saw_latin1_line = true;
+                        unowned uint8[] tb = ln.text_bytes.get_data ();
+                        assert (tb.length == latin1_line.length - 1 && tb[3] == 0xe9);
+                    }
+                }
+            }
+        }
+        assert (saw_latin1_path && saw_latin1_line);
+
+        // binary_and_large
+        string bl = builder.build_binary_and_large ();
+        var bl_info = open_sync (bl);
+        var bl_commits = log_sync (bl_info);
+        var bl_det = details_sync (bl_info, bl_commits.get (0).oid);
+        bool saw_bin = false;
+        foreach (var ch in bl_det.changes) {
+            if (ch.path == "image.png") {
+                saw_bin = true;
+                assert (ch.binary && ch.additions == -1 && ch.deletions == -1);
+            }
+        }
+        assert (saw_bin);
+
+        var wt_ds = new DiffSpec ();
+        wt_ds.kind = DiffKind.WORKTREE_VS_INDEX;
+        var wt_diffs = diff_sync (bl_info, wt_ds);
+        bool saw_no_nl = false;
+        bool saw_cr = false;
+        foreach (var fd in wt_diffs) {
+            foreach (var h in fd.hunks) {
+                foreach (var ln in h.lines) {
+                    if (ln.kind == DiffLineKind.NO_NEWLINE_MARKER) {
+                        saw_no_nl = true;
+                    }
+                    if (ln.text.has_suffix ("\r")) {
+                        saw_cr = true;
+                    }
+                }
+            }
+        }
+        assert (saw_no_nl && saw_cr);
+
+        // Over the size cap a diff is truncated (not an error): earlier files are complete,
+        // the last one is marked truncated.
+        var full = new DiffSpec ();
+        full.kind = DiffKind.COMMIT;
+        full.oid_a = bl_commits.get (0).oid;
+        var full_diffs = diff_sync (bl_info, full);
+        foreach (var fd in full_diffs) {
+            assert (!fd.truncated);
+        }
+        var small_cap = new DiffSpec ();
+        small_cap.kind = DiffKind.COMMIT;
+        small_cap.oid_a = bl_commits.get (0).oid;
+        small_cap.max_bytes = 512;
+        var cut = diff_sync (bl_info, small_cap);
+        assert (cut.size >= 1 && cut.size <= full_diffs.size);
+        for (int i = 0; i < cut.size - 1; i++) {
+            assert (!cut.get (i).truncated);
+        }
+        assert (cut.get (cut.size - 1).truncated);
+
+        // Option-like revisions are rejected, never executed as options.
+        string out_file = Path.build_filename (bl, "injected.txt");
+        var evil_log = new LogQuery ();
+        evil_log.revisions.add ("--output=" + out_file);
+        expect_failure ((done) => {
+            backend.log.begin (bl_info, evil_log, new NullCommitSink (), null, (o, r) => {
+                try {
+                    backend.log.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        assert (!FileUtils.test (out_file, FileTest.EXISTS));
+        var evil_blame = new BlameQuery ("crlf.txt");
+        evil_blame.revision = "--output=" + out_file;
+        expect_failure ((done) => {
+            backend.blame.begin (bl_info, evil_blame, null, (o, r) => {
+                try {
+                    backend.blame.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        assert (!FileUtils.test (out_file, FileTest.EXISTS));
+    }
+
+    private class NullCommitSink : GLib.Object, CommitSink {
+        public void commits (Gee.List<Commit> batch) {
+        }
+    }
+
+    /* Runs an async call that must fail with a GitError. */
+    private static void expect_failure (owned AsyncStarter start) {
+        bool failed = false;
+        TestAsync.run ((done) => {
+            start ((err) => {
+                failed = err != null && err is GitError;
+                done ();
+            });
+        });
+        assert (failed);
+    }
+
+    private static string blob_text (RepoInfo info, string path) {
+        var b = blob_sync (info, new BlobSpec (BlobKind.REVISION, path, "HEAD"));
+        return ((string) b.get_data ()).make_valid ((ssize_t) b.get_size ());
+    }
+
+    private static void try_missing_blob (RepoInfo info, string path) {
+        TestAsync.run ((done) => {
+            backend.read_blob.begin (info, new BlobSpec (BlobKind.REVISION, path, "HEAD"), null, (o, r) => {
+                try {
+                    backend.read_blob.end (r);
+                    error ("Expected NOT_FOUND for %s", path);
+                } catch (GLib.Error e) {
+                    assert (e is GitError.NOT_FOUND);
+                    done ();
+                }
+            });
+        });
+    }
+
+    private static void test_upstream_and_detached_and_stash_and_reflog () {
+        string up = builder.build_upstream ();
+        var up_info = open_sync (up);
+        var up_snap = status_sync (up_info);
+        assert (up_snap.branch.ahead == 2 && up_snap.branch.behind == 1);
+        var up_refs = refs_sync (up_info);
+        bool saw_gone = false;
+        foreach (var r in up_refs) {
+            if (r.short_name == "gone-branch") {
+                assert (r.upstream != null && r.upstream.gone);
+                saw_gone = true;
+            }
+        }
+        assert (saw_gone);
+
+        // detached
+        string det = builder.build_detached ();
+        var det_info = open_sync (det);
+        var det_head = head_sync (det_info);
+        assert (det_head.detached && det_head.branch == null && det_head.oid != null);
+        var det_snap = status_sync (det_info);
+        assert (det_snap.branch.head == null);
+
+        // stash
+        string st = builder.build_stash ();
+        var st_info = open_sync (st);
+        Gee.List<StashEntry>? stashes = null;
+        TestAsync.run ((done) => {
+            backend.stashes.begin (st_info, null, (o, r) => {
+                try {
+                    stashes = backend.stashes.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        assert (stashes.size == 3);
+        assert (stashes.get (0).index == 0 && "third stash" in stashes.get (0).message);
+        assert (stashes.get (2).index == 2 && "first stash" in stashes.get (2).message);
+
+        // reflog
+        string rl = builder.build_reflog ();
+        var rl_info = open_sync (rl);
+        Gee.List<ReflogEntry>? reflogs = null;
+        TestAsync.run ((done) => {
+            backend.reflog.begin (rl_info, "HEAD", 10, null, (o, r) => {
+                try {
+                    reflogs = backend.reflog.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        assert (reflogs.size >= 3);
+        assert (reflogs.get (0).selector == "HEAD@{0}");
+        assert (reflogs.get (0).old_oid != null);
+    }
+
+    private static void test_states_and_conflicts () {
+        string cm = builder.build_conflict_merge ();
+        var cm_info = open_sync (cm);
+        assert (state_sync (cm_info) == RepoState.MERGING);
+        var cm_snap = status_sync (cm_info);
+        assert (find_status (cm_snap, "uu.txt").conflict == ConflictKind.BOTH_MODIFIED);
+        assert (find_status (cm_snap, "aa.txt").conflict == ConflictKind.BOTH_ADDED);
+        assert (find_status (cm_snap, "du.txt").conflict == ConflictKind.DELETED_BY_US);
+
+        ConflictSet? cset = null;
+        TestAsync.run ((done) => {
+            backend.conflicts.begin (cm_info, null, (o, r) => {
+                try {
+                    cset = backend.conflicts.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        assert (cset.entries.size == 3);
+
+        var b1 = blob_sync (cm_info, new BlobSpec (BlobKind.INDEX_STAGE, "uu.txt", null, 1));
+        var b2 = blob_sync (cm_info, new BlobSpec (BlobKind.INDEX_STAGE, "uu.txt", null, 2));
+        var b3 = blob_sync (cm_info, new BlobSpec (BlobKind.INDEX_STAGE, "uu.txt", null, 3));
+        assert (((string) b1.get_data ()).has_prefix ("base\n"));
+        assert (((string) b2.get_data ()).has_prefix ("ours\n"));
+        assert (((string) b3.get_data ()).has_prefix ("theirs\n"));
+
+        string rb_int;
+        string rb_plain;
+        builder.build_rebase_in_progress (out rb_int, out rb_plain);
+        assert (state_sync (open_sync (rb_int)) == RepoState.REBASE_INTERACTIVE);
+        assert (state_sync (open_sync (rb_plain)) == RepoState.REBASING);
+
+        string cp;
+        string rev;
+        builder.build_cherry_pick_and_revert (out cp, out rev);
+        assert (state_sync (open_sync (cp)) == RepoState.CHERRY_PICKING);
+        assert (state_sync (open_sync (rev)) == RepoState.REVERTING);
+    }
+
+    private static void test_bare_worktree_submodule_sha256_blame_config () {
+        // bare
+        string bare = builder.build_bare ();
+        var bare_info = open_sync (bare);
+        assert (bare_info.is_bare && bare_info.work_tree == null);
+        assert (log_sync (bare_info).size == 5);
+        TestAsync.run ((done) => {
+            backend.status.begin (bare_info, new StatusOptions (), null, (o, r) => {
+                try {
+                    backend.status.end (r);
+                    error ("Expected BARE_REPOSITORY");
+                } catch (GLib.Error e) {
+                    assert (e is GitError.BARE_REPOSITORY);
+                    done ();
+                }
+            });
+        });
+
+        // linked_worktree
+        string main_r;
+        string wt_dir;
+        builder.build_linked_worktree (out main_r, out wt_dir);
+        var main_info = open_sync (main_r);
+        var wt_info = open_sync (wt_dir);
+        assert (!main_info.is_worktree);
+        assert (wt_info.is_worktree);
+        assert (wt_info.common_dir.equal (main_info.git_dir));
+
+        // submodule
+        string sub = builder.build_submodule ();
+        var sub_info = open_sync (sub);
+        var sub_snap = status_sync (sub_info);
+        var sub_entry = find_status (sub_snap, "deps/sub");
+        assert (sub_entry != null && sub_entry.is_submodule);
+
+        // sha256
+        string s256 = builder.build_sha256 ();
+        var s256_info = open_sync (s256);
+        assert (s256_info.object_format == "sha256");
+        var s256_commits = log_sync (s256_info);
+        assert (s256_commits.size == 2);
+        assert (s256_commits.get (0).oid.hex.length == 64);
+
+        // blame + config
+        string bl = builder.build_blame ();
+        var bl_info = open_sync (bl);
+        var bq = new BlameQuery ("main.txt");
+        bq.detect_moves = true;
+        bq.detect_copies = 3;
+        var br = blame_sync (bl_info, bq);
+        assert (br.lines.size == 11);
+        assert (br.hunks.size >= 3);
+
+        ConfigSnapshot? cfg = null;
+        TestAsync.run ((done) => {
+            backend.config.begin (bl_info, null, (o, r) => {
+                try {
+                    cfg = backend.config.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        assert (cfg.entries.size > 0);
+        assert (cfg.get_bool ("core.bare", true) == false);
+    }
+
+    public static int main (string[] args) {
+        builder = new RepoBuilder ();
+        Environment.set_variable ("HOME", builder.home_dir, true);
+        Environment.set_variable ("GIT_CONFIG_GLOBAL", "/dev/null", true);
+        Environment.set_variable ("GIT_CONFIG_NOSYSTEM", "1", true);
+
+        backend = new CliBackend ();
+        Test.init (ref args);
+
+        Test.add_func ("/cli/empty_and_not_a_repo", test_empty_and_not_a_repo);
+        Test.add_func ("/cli/linear_and_branches_merge", test_linear_and_branches_merge);
+        Test.add_func ("/cli/worktree_changes", test_worktree_changes);
+        Test.add_func ("/cli/special_paths_and_binary_large", test_special_paths_and_binary_large);
+        Test.add_func ("/cli/upstream_detached_stash_reflog", test_upstream_and_detached_and_stash_and_reflog);
+        Test.add_func ("/cli/states_and_conflicts", test_states_and_conflicts);
+        Test.add_func ("/cli/bare_worktree_sub_sha256_blame", test_bare_worktree_submodule_sha256_blame_config);
+
+        int rc = Test.run ();
+        backend.close_all_batches ();
+        builder.cleanup ();
+        return rc;
+    }
+}

@@ -1,0 +1,313 @@
+using NoGit.Core;
+using NoGit.Git;
+using NoGit.Services;
+
+namespace NoGitTests {
+
+    private static SessionManager make_manager (CliBackend backend,
+                                              JobQueue queue,
+                                              int budget_override = -1) {
+        var mgr = new SessionManager (backend, queue, backend.runner, 0, true);
+        mgr.watch_debounce_ms = 60;
+        mgr.watch_max_delay_ms = 250;
+        mgr.watch_budget_override = budget_override;
+        return mgr;
+    }
+
+    private static void sync_initial (RepositorySession session) {
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.ALL, (o, r) => {
+                session.refresh_now.end (r);
+                done ();
+            });
+        });
+        WatchHelpers.settle (150);
+    }
+
+    private static bool status_has_path (StatusSnapshot? snap, string path) {
+        if (snap == null) return false;
+        foreach (var e in snap.entries) {
+            if (e.path == path) return true;
+        }
+        return false;
+    }
+
+    private static bool refs_has_name (Gee.List<Ref>? list, string full_name) {
+        if (list == null) return false;
+        foreach (var r in list) {
+            if (r.full_name == full_name) return true;
+        }
+        return false;
+    }
+
+    private static void test_watcher_file_events_and_ignore () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        rb.write_text (repo, ".gitignore", "*.log\nignored_dir/\n");
+        rb.commit_file (repo, ".gitignore", "*.log\nignored_dir/\n", "Add gitignore");
+
+        var repo_file = GLib.File.new_for_path (repo);
+        var backend = new CliBackend ();
+        var queue = new JobQueue ();
+        var mgr = make_manager (backend, queue);
+
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            mgr.acquire.begin (repo_file, null, (o, r) => {
+                try { session = mgr.acquire.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        sync_initial (session);
+
+        int status_fires = 0;
+        session.status_changed.connect (() => { status_fires++; });
+
+        // 1. Tracked file modification -> status_changed.
+        rb.write_text (repo, "README.md", "edited on disk\n");
+        assert (WatchHelpers.wait_until (() => {
+            return status_fires >= 1 && status_has_path (session.status, "README.md");
+        }, 3000));
+
+        // 2. Untracked non-ignored file -> status_changed.
+        int prev_fires = status_fires;
+        rb.write_text (repo, "fresh_untracked.txt", "hello\n");
+        assert (WatchHelpers.wait_until (() => {
+            return status_fires > prev_fires && status_has_path (session.status, "fresh_untracked.txt");
+        }, 3000));
+
+        // 3. Ignored file and ignored directory -> no refresh fired.
+        prev_fires = status_fires;
+        rb.write_text (repo, "debug.log", "ignored log\n");
+        var ignored_dir = repo_file.get_child ("ignored_dir");
+        try { ignored_dir.make_directory_with_parents (null); } catch (GLib.Error e) {}
+        rb.write_text (repo, "ignored_dir/cache.bin", "nope\n");
+        WatchHelpers.settle (250);
+        assert (status_fires == prev_fires);
+
+        // 4. .lock file in .git -> no refresh fired.
+        int refs_fires = 0;
+        session.refs_changed.connect (() => { refs_fires++; });
+        var lock_file = session.info.git_dir.get_child ("index.lock");
+        try {
+            GLib.FileUtils.set_contents (lock_file.get_path (), "lock");
+        } catch (GLib.Error e) { error (e.message); }
+        WatchHelpers.settle (250);
+        try { lock_file.delete (null); } catch (GLib.Error e) {}
+        WatchHelpers.settle (150);
+        assert (refs_fires == 0);
+
+        // 5. New subdirectory + file inside it -> picked up cleanly.
+        prev_fires = status_fires;
+        rb.write_text (repo, "deep/sub/module.txt", "nested\n");
+        assert (WatchHelpers.wait_until (() => {
+            return status_fires > prev_fires && status_has_path (session.status, "deep/sub/module.txt");
+        }, 3000));
+
+        // 6. .gitignore edit unignores *.log -> rebuilt & status picks up debug.log.
+        prev_fires = status_fires;
+        rb.write_text (repo, ".gitignore", "ignored_dir/\n");
+        assert (WatchHelpers.wait_until (() => {
+            return status_fires > prev_fires && status_has_path (session.status, "debug.log");
+        }, 3000));
+
+        mgr.close_all ();
+        rb.cleanup ();
+    }
+
+    private static void test_watcher_git_cli_refs_stash_conflict () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        var backend = new CliBackend ();
+        var queue = new JobQueue ();
+        var mgr = make_manager (backend, queue);
+
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            mgr.acquire.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = mgr.acquire.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        sync_initial (session);
+
+        // External commit updates HEAD & refs.
+        Oid old_head = session.head.oid;
+        int head_fires = 0;
+        int refs_fires = 0;
+        session.head_changed.connect (() => { head_fires++; });
+        session.refs_changed.connect (() => { refs_fires++; });
+
+        rb.commit_file (repo, "ext.txt", "external", "External commit");
+        assert (WatchHelpers.wait_until (() => {
+            return head_fires >= 1 && refs_fires >= 1 && !Oid.equal (session.head.oid, old_head);
+        }, 3000));
+
+        // External branch creation updates refs_changed.
+        int prev_refs = refs_fires;
+        rb.git (repo, { "branch", "watcher-branch" });
+        assert (WatchHelpers.wait_until (() => {
+            return refs_fires > prev_refs && refs_has_name (session.refs, "refs/heads/watcher-branch");
+        }, 3000));
+
+        // External stash push updates stashes_changed.
+        int stash_fires = 0;
+        session.stashes_changed.connect (() => { stash_fires++; });
+        rb.write_text (repo, "stash_untracked.txt", "stashable change\n");
+        WatchHelpers.settle (120);
+        rb.git (repo, { "stash", "push", "-u", "-m", "watched stash" });
+        assert (WatchHelpers.wait_until (() => {
+            return stash_fires >= 1 && session.stashes != null && session.stashes.size == 1;
+        }, 3000));
+
+        // Conflict repo: MERGING state detected & aborting returns to CLEAN.
+        string conflict_repo = rb.build_conflict_merge ();
+        RepositorySession? c_sess = null;
+        TestAsync.run ((done) => {
+            mgr.acquire.begin (GLib.File.new_for_path (conflict_repo), null, (o, r) => {
+                try { c_sess = mgr.acquire.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        sync_initial (c_sess);
+        assert (c_sess.state == RepoState.MERGING);
+
+        int state_fires = 0;
+        c_sess.state_changed.connect (() => { state_fires++; });
+        rb.git (conflict_repo, { "merge", "--abort" });
+        assert (WatchHelpers.wait_until (() => {
+            return state_fires >= 1 && c_sess.state == RepoState.CLEAN;
+        }, 3000));
+
+        mgr.close_all ();
+        rb.cleanup ();
+    }
+
+    private static void test_watcher_linked_worktree_shared_refs () {
+        var rb = new RepoBuilder ();
+        string main_repo;
+        string wt_repo;
+        rb.build_linked_worktree (out main_repo, out wt_repo);
+
+        var backend = new CliBackend ();
+        var queue = new JobQueue ();
+        var mgr = make_manager (backend, queue);
+
+        RepositorySession? wt_session = null;
+        TestAsync.run ((done) => {
+            mgr.acquire.begin (GLib.File.new_for_path (wt_repo), null, (o, r) => {
+                try { wt_session = mgr.acquire.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        sync_initial (wt_session);
+
+        int refs_fires = 0;
+        wt_session.refs_changed.connect (() => { refs_fires++; });
+
+        rb.git (main_repo, { "branch", "shared-from-main" });
+        assert (WatchHelpers.wait_until (() => {
+            return refs_fires >= 1 && refs_has_name (wt_session.refs, "refs/heads/shared-from-main");
+        }, 3000));
+
+        mgr.close_all ();
+        rb.cleanup ();
+    }
+
+    private static void test_watcher_budget_fallback_and_suspend_resume () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        rb.write_text (repo, "d1/a.txt", "1");
+        rb.write_text (repo, "d2/b.txt", "2");
+        rb.write_text (repo, "d3/c.txt", "3");
+        rb.commit_file (repo, "d4/d.txt", "4", "Nested dirs");
+
+        var repo_file = GLib.File.new_for_path (repo);
+        var backend = new CliBackend ();
+        var queue = new JobQueue ();
+        var mgr = make_manager (backend, queue, 2);
+
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            mgr.acquire.begin (repo_file, null, (o, r) => {
+                try { session = mgr.acquire.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        sync_initial (session);
+
+        var tm = session.get_watcher ().tree_monitor;
+        assert (tm != null);
+        assert (WatchHelpers.wait_until (() => tm.mode == WatchMode.POLLING, 2000));
+
+        tm.poll_interval_override_ms = 80;
+        tm.active = false;
+        tm.active = true;
+        int refreshes = 0;
+        session.refreshed.connect (() => { refreshes++; });
+        assert (WatchHelpers.wait_until (() => refreshes >= 1, 2000));
+
+        mgr.close_all ();
+
+        // Suspend/resume around a write job suppresses noise and triggers one refresh after.
+        var mgr2 = make_manager (backend, queue);
+        RepositorySession? sess2 = null;
+        TestAsync.run ((done) => {
+            mgr2.acquire.begin (repo_file, null, (o, r) => {
+                try { sess2 = mgr2.acquire.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        sync_initial (sess2);
+
+        int r_count = 0;
+        sess2.refreshed.connect (() => { r_count++; });
+
+        var write_job = new SuspendedWriteJob (sess2.repo_key, repo_file);
+        queue.submit (write_job, sess2);
+
+        WatchHelpers.settle (150);
+        // While write_job is running (300ms total), watcher must remain quiet.
+        assert (write_job.state == JobState.RUNNING);
+        assert (r_count == 0);
+
+        assert (WatchHelpers.wait_until (() => write_job.state == JobState.COMPLETED, 2000));
+        assert (WatchHelpers.wait_until (() => r_count == 1, 2000));
+        assert (status_has_path (sess2.status, "written_during_job.txt"));
+
+        mgr2.close_all ();
+        rb.cleanup ();
+    }
+
+    private class SuspendedWriteJob : Job {
+        private GLib.File repo;
+
+        public SuspendedWriteJob (string repo_key, GLib.File repo) {
+            base ("write-touch", JobKind.WRITE, repo_key, true);
+            this.repo = repo;
+            this.refresh_after = RefreshScope.STATUS;
+        }
+
+        public override async void run (JobContext ctx) throws GLib.Error {
+            GLib.FileUtils.set_contents (repo.get_child ("written_during_job.txt").get_path (), "ok");
+            var w = new SimpleDelay (300);
+            yield w.wait_async ();
+        }
+
+        private class SimpleDelay : GLib.Object {
+            private uint ms;
+            public SimpleDelay (uint ms) { this.ms = ms; }
+            public async void wait_async () {
+                GLib.SourceFunc cb = wait_async.callback;
+                GLib.Timeout.add (ms, () => {
+                    cb ();
+                    return GLib.Source.REMOVE;
+                });
+                yield;
+            }
+        }
+    }
+
+    public static int main (string[] args) {
+        Test.init (ref args);
+        Test.add_func ("/services/watcher/file_events_and_ignore", test_watcher_file_events_and_ignore);
+        Test.add_func ("/services/watcher/git_cli_refs_stash_conflict", test_watcher_git_cli_refs_stash_conflict);
+        Test.add_func ("/services/watcher/linked_worktree_shared_refs", test_watcher_linked_worktree_shared_refs);
+        Test.add_func ("/services/watcher/budget_fallback_and_suspend_resume", test_watcher_budget_fallback_and_suspend_resume);
+        return Test.run ();
+    }
+}

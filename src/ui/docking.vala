@@ -2177,45 +2177,17 @@ namespace NoGit.UI {
 
         public static DockLayoutState load_layout (string? path, DockProfile profile) {
             string target = resolve_layout_path (profile, path);
-            try {
-                if (!FileUtils.test (target, FileTest.IS_REGULAR)) {
-                    return default_layout_state (profile);
-                }
-                uint8[] contents;
-                GLib.File.new_for_path (target).load_contents (null, out contents, null);
-                var parser = new Json.Parser ();
-                parser.load_from_data ((string) contents, (ssize_t) contents.length);
-                return layout_from_json (parser.get_root (), profile);
-            } catch (GLib.Error e) {
-                GLib.debug ("Failed to load layout file %s (%s); using default.", target, e.message);
+            Json.Node? root_node = NoGit.Core.JsonStore.load_or_backup (target);
+            if (root_node == null) {
                 return default_layout_state (profile);
             }
+            return layout_from_json (root_node, profile);
         }
 
         public static string? save_layout (DockLayoutState state, string? path = null) {
             string target = resolve_layout_path (state.profile, path);
-            var gen = new Json.Generator ();
-            gen.pretty = true;
-            gen.indent = 2;
-            gen.set_root (layout_to_json (state));
-            string payload = gen.to_data (null);
-
-            string parent_dir = Path.get_dirname (target);
-            if (DirUtils.create_with_parents (parent_dir, 0755) != 0) {
-                GLib.debug ("Unable to create layout directory %s", parent_dir);
-                return null;
-            }
-
             try {
-                var file = GLib.File.new_for_path (target);
-                file.replace_contents (
-                    payload.data,
-                    null,
-                    false,
-                    GLib.FileCreateFlags.REPLACE_DESTINATION,
-                    null,
-                    null
-                );
+                NoGit.Core.JsonStore.save_atomic (target, layout_to_json (state));
                 return target;
             } catch (GLib.Error e) {
                 GLib.debug ("Unable to save %s layout to %s: %s", state.profile.screen_id, target, e.message);

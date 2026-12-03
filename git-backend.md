@@ -365,7 +365,9 @@ Deviations and lessons:
   static methods, one helper per closure when a closure captures a view model; view models connect
   method handlers only. The finalization tests (window, builder, view, view model) enforce this.
 
-### Stage 2 — Core models + git CLI backend, read-only (4–5 days)
+### Stage 2 — Core models + git CLI backend, read-only (4–5 days) — ✅ DONE 2026-12-03
+
+Detailed implementation plan: [docs/plans/stage-2-core-and-git-read.md](docs/plans/stage-2-core-and-git-read.md).
 
 Goal: read any real repository from code, fully tested, no UI changes yet.
 
@@ -409,33 +411,37 @@ Exit: integration tests read every fixture repo correctly; parser coverage for e
 (paths with spaces/newlines/unicode, renames, copies, mode changes, binary, empty repo, detached HEAD,
 unborn branch).
 
-### Stage 3 — Services layer (3 days)
+**Result (2026-12-03):** all 43 tests across `ui`, `unit`, `git`, `integration`, and `visual` pass on desktop and headless (`./ci.sh`, Vala warnings and GLib/GTK warnings fatal); visual baseline unchanged.
 
-Goal: a living model of an open repository.
+- [x] `NoGit.Core`: `GitError`, `Oid` (SHA-1 and SHA-256), `GitVersion`, `PathUtil`, `AsyncUtil`, and immutable GObject models (`RepoInfo`, `HeadInfo`, `RepoState`, `Signature`, `Ref`, `Commit`, `CommitDetails`, `FileChange`, `StatusSnapshot`, `FileDiff`, `BlameResult`, `StashEntry`, `ReflogEntry`, `ConfigSnapshot`, `ConflictSet`).
+- [x] `NoGit.Git`: `GitRunner` (env isolation, `LC_ALL=C`, `GIT_OPTIONAL_LOCKS=0`, chunked NUL/LF `RecordReader` streaming in batches of 512, SIGTERM → `force_exit` cancellation, `max_output_bytes` cap), `ErrorMapper`, long-lived `BatchReader` (`cat-file --batch` with 30 s idle close), all 11 read parsers, `GitBackend`, `GitOperations` (interface stub), and `CliBackend`.
+- [x] `NoGit.Git.GraphLayout`: incremental O(commits × active lanes) lane allocator (~41 ms for 100k commits in debug builds) with empty-lane reuse preventing merge-lane drift.
+- [x] `NoGit.Fixtures`: `SampleRepository` and `FakeGitBackend` implementing `GitBackend` over `SampleData`; `CommitDialogViewModel` switched to `NoGit.Core.StatusEntry` and `viewmodels → fixtures` dependency removed.
+- [x] Tests: `test_core_models`, `test_git_parsers`, `test_graph_layout`, `test_git_runner`, `test_cli_backend` (19 `RepoBuilder` real-git scenarios), `test_fake_backend`, and `test_layering` (verifies zero GTK linkage/symbols in `core`, `git`, `services`, `fixtures`, `viewmodels`).
+- [x] Review fixes (2026-12-03), each with a regression test:
+  - blob reads use `cat-file --batch -Z`: a newline in a path split one request into two and
+    shifted every later response (wrong file contents returned);
+  - `GitRunner` kills git and stops waiting on its pipes when stdout handling fails (sink error,
+    output cap, truncation); `stream()` used to hang forever when the sink threw;
+  - merge-commit diffs use `diff-tree --diff-merges=first-parent` (was empty);
+  - diff and blame are parsed from raw bytes: non-UTF-8 paths keep `*_path_bytes`, non-UTF-8 diff
+    lines keep `DiffLine.text_bytes` (needed for Stage 5 patches);
+  - diffs over `DiffSpec.max_bytes` return a partial result with the last file `truncated`
+    (`RunOptions.truncate_at_limit`) instead of failing;
+  - user revisions go after `--end-of-options` (log, reflog) or are rejected when option-like (blame);
+  - commit dialog shows the index status for files changed only in the index;
+  - `GraphLayout` reuses a merge node's freed lane for its second parent.
 
-1. **`RepositorySession`** — holds `RepoInfo`, `refs`, `head`, `status`, `state` (merge/rebase/cherry-pick/
-   revert/bisect in progress, read from `.git/MERGE_HEAD`, `rebase-merge/`, …), `config`.
-   Signals: `refs_changed`, `status_changed`, `head_changed`, `state_changed`, `config_changed`.
-   `refresh(RefreshScope)` coalesces requests (refs | status | all).
-2. **`SessionManager`** — opening the same path twice returns the same session (ref-counted;
-   closed when the last window releases it).
-3. **`RepositoryWatcher`** — `GFileMonitor` on `.git/` (HEAD, index, refs/, packed-refs, *_HEAD,
-   rebase dirs) and recursively on the worktree (respecting `.gitignore` via `git check-ignore --stdin`
-   batch; fall back to polling on inotify limit). Debounced 300 ms → `session.refresh(scope)`.
-   Suppressed while our own Job is running (Job triggers its own refresh at the end).
-4. **`JobQueue`** — per-repo serial queue for mutating jobs, parallel for read jobs. `Job` has
-   `title`, `progress (0..1 | indeterminate)`, `phase`, `cancel()`, `result`. Feeds the status bar and a
-   jobs popover. Failure → structured `GitError` → ViewModel shows an error banner/dialog.
-5. **`RepositoryRegistry`** — known repositories, groups, favourites, recent; persisted to
-   `$XDG_CONFIG_HOME/<app>/repositories.json` (atomic write, same pattern as layout persistence);
-   background "discover repositories" scan (`Discover` button in repo selection).
-6. **`SettingsService`** — GSettings schema (`data/*.gschema.xml`): git executable path, diff context,
-   ignore whitespace, word wrap, tab width, auto-fetch interval, default pull strategy, sign commits,
-   theme, recent commit messages. Compiled schema in build dir for tests (`GSETTINGS_SCHEMA_DIR`).
-7. **`CommitCache`** — LRU for commit details and diffs by oid (immutable → safe to cache).
+### Stage 3 — Services layer — ✅ DONE (2026-12-03)
 
-Exit: headless tests — open fixture repo, modify a file on disk, assert `status_changed` fires once
-with the right entry; run concurrent jobs and assert serialisation and cancellation.
+Detailed implementation plan: [docs/plans/stage-3-services.md](docs/plans/stage-3-services.md).
+
+- [x] `NoGit.Core` utilities & equality: `LruCache<K,V>` (entries + byte-cost cap, `remove_where`), `JsonStore` (`load_or_backup`, `save_atomic`), `Debouncer` (`delay_ms`, `max_delay_ms`, `flush`), `PathUtil.canonical_path` / `split_nul`, and `equal_to()` on core snapshot models; `Docking` switched to `JsonStore`.
+- [x] `GitBackend.close(RepoInfo)` + `CliBackend.set_git_path()` + `FakeGitBackend` counters, per-method delays, `fail_next`, and mutable snapshot state.
+- [x] `SettingsService` + `data/dev.nogit.NoGit.gschema.xml`: typed properties & `notify` signals, enum bindings, `MemorySettingsBackend` support, and graceful fallback to schema defaults when no compiled schema is available.
+- [x] Sessions, watcher & jobs (`NoGit.Services`): `RefreshScope` with `for_git_path()` mapping, coalesced generation-checked parallel refreshes in `RepositorySession`, ref-counted `SessionManager` with grace-period eviction and concurrent-open coalescing, `RepositoryWatcher` (`git_dir` / `common_dir` / `refs/` / `logs/refs/stash`, `DirectoryTreeMonitor` + batched `IgnoreFilter`, inotify budget + polling fallback, write suspend/resume), and `Job` / `JobQueue` / `JobCenter` / `RefreshJob` (per-repo serial writes + write barrier, bounded parallel reads, queued/running cancellation, 50-item history).
+- [x] Registry, discovery & cache: `RepositoryEntry` / `RepositoryGroup` / `RepositoryRegistry` (JSON persistence preserving unknown fields, canonical-path dedup, debounced save, async missing-path check), threaded `RepositoryDiscovery` (worktrees, submodules, skipped build/vendor trees, symlink cycle protection), `CachedGitBackend` (2000 / 64 MB LRU + in-flight request deduplication), and `AppServices` + `--demo` CLI flag wired into `Application`.
+- [x] Headless tests (`test_core_utils`, `test_settings`, `test_jobs`, `test_session`, `test_watcher`, `test_registry`, `test_cached_backend`, `test_services_integration`) and extended `test_layering`; zero GTK linkage in non-GTK layers/tests.
 
 ### Stage 4 — ViewModels + bind read-only screens (6–8 days)
 

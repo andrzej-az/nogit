@@ -1,0 +1,476 @@
+using NoGit.Core;
+
+namespace NoGit.Git {
+
+    /**
+     * GitBackend implementation backed by the `git` CLI via GitRunner.
+     */
+    public class CliBackend : GLib.Object, GitBackend {
+        public GitRunner runner { get; private set; }
+        private Gee.HashMap<string, BatchReader> batch_readers = new Gee.HashMap<string, BatchReader> ();
+
+        public CliBackend (GitRunner? runner = null) {
+            this.runner = runner ?? new GitRunner ();
+        }
+
+        ~CliBackend () {
+            close_all_batches ();
+        }
+
+        public void close (RepoInfo r) {
+            string key = r.git_dir.get_path () ?? r.git_dir.get_uri ();
+            BatchReader? reader = batch_readers.get (key);
+            if (reader != null) {
+                reader.close ();
+                batch_readers.unset (key);
+            }
+        }
+
+        public void set_git_path (string? git_path) {
+            close_all_batches ();
+            runner = new GitRunner (git_path);
+        }
+
+        public void close_all_batches () {
+            foreach (var br in batch_readers.values) {
+                br.close ();
+            }
+            batch_readers.clear ();
+        }
+
+        private static void reject_option_like (string revision) throws GitError {
+            if (revision.has_prefix ("-")) {
+                throw new GitError.NOT_FOUND ("Invalid revision '%s'", revision);
+            }
+        }
+
+        private static GLib.File repo_cwd (RepoInfo r) {
+            return r.work_tree ?? r.git_dir;
+        }
+
+        private BatchReader get_batch_reader (RepoInfo r) throws GitError {
+            string key = r.git_dir.get_path () ?? r.git_dir.get_uri ();
+            BatchReader? reader = batch_readers.get (key);
+            if (reader == null) {
+                reader = runner.open_batch (repo_cwd (r));
+                batch_readers.set (key, reader);
+            }
+            return reader;
+        }
+
+        public async RepoInfo open (GLib.File path, GLib.Cancellable? c = null) throws Error {
+            GLib.File target_dir = path;
+            if (!target_dir.query_exists (c)) {
+                throw new GitError.NOT_A_REPOSITORY ("Path does not exist: %s", target_dir.get_path () ?? "");
+            }
+            if (target_dir.query_file_type (GLib.FileQueryInfoFlags.NONE, c) != GLib.FileType.DIRECTORY) {
+                GLib.File? parent = target_dir.get_parent ();
+                if (parent != null) {
+                    target_dir = parent;
+                }
+            }
+
+            var res = yield runner.run (
+                target_dir,
+                {
+                    "rev-parse",
+                    "--path-format=absolute",
+                    "--git-dir",
+                    "--git-common-dir",
+                    "--is-bare-repository",
+                    "--show-object-format"
+                },
+                null,
+                c
+            );
+
+            string[] lines = ParserUtil.split_lines_preserve_cr (res.stdout_text.strip ());
+            if (lines.length != 4) {
+                throw new GitError.PARSE ("Unexpected rev-parse output line count: %d", lines.length);
+            }
+            GLib.File? work_tree = null;
+            if (lines[2].strip () == "false") {
+                var wt_res = yield runner.run (
+                    target_dir,
+                    { "rev-parse", "--path-format=absolute", "--show-toplevel" },
+                    null,
+                    c
+                );
+                work_tree = GLib.File.new_for_path (wt_res.stdout_text.strip ());
+            }
+            return RepoInfoParser.parse (res.stdout_text, work_tree);
+        }
+
+        public async HeadInfo head (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            var cwd = repo_cwd (r);
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1 };
+
+            var sym_res = yield runner.run (cwd, { "symbolic-ref", "-q", "HEAD" }, opts, c);
+            string? sym = (sym_res.exit_status == 0) ? sym_res.stdout_text : null;
+
+            var oid_res = yield runner.run (cwd, { "rev-parse", "-q", "--verify", "HEAD^{commit}" }, opts, c);
+            string? oid_str = (oid_res.exit_status == 0) ? oid_res.stdout_text : null;
+
+            return RepoInfoParser.parse_head (sym, oid_str);
+        }
+
+        public async RepoState state (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            GLib.File git_dir = r.git_dir;
+            return yield AsyncUtil.run_in_thread<RepoState> (() => {
+                return RepoInfoParser.detect_state (git_dir);
+            }, c);
+        }
+
+        public async StatusSnapshot status (RepoInfo r, StatusOptions o, GLib.Cancellable? c = null) throws Error {
+            var args = new Gee.ArrayList<string> ();
+            args.add ("status");
+            args.add ("--porcelain=v2");
+            args.add ("-z");
+            args.add ("--branch");
+            if (o.show_stash) {
+                args.add ("--show-stash");
+            }
+            switch (o.untracked) {
+                case UntrackedMode.NONE:
+                    args.add ("--untracked-files=no");
+                    break;
+                case UntrackedMode.NORMAL:
+                    args.add ("--untracked-files=normal");
+                    break;
+                default:
+                    args.add ("--untracked-files=all");
+                    break;
+            }
+            if (o.ignored) {
+                args.add ("--ignored=matching");
+            }
+
+            var res = yield runner.run (repo_cwd (r), args.to_array (), null, c);
+            return StatusV2Parser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async Gee.List<Ref> refs (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            var res = yield runner.run (
+                repo_cwd (r),
+                {
+                    "for-each-ref",
+                    "--format=%(refname)%00%(objectname)%00%(objecttype)%00%(*objectname)%00%(upstream)%00%(upstream:track,nobracket)%00%(HEAD)%00%(symref)"
+                },
+                null,
+                c
+            );
+            return RefsParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async void log (RepoInfo r, LogQuery q, CommitSink sink, GLib.Cancellable? c = null) throws Error {
+            var cwd = repo_cwd (r);
+            var args = new Gee.ArrayList<string> ();
+            args.add ("log");
+            args.add ("-z");
+            args.add ("--encoding=UTF-8");
+            args.add (q.order == LogOrder.TOPO ? "--topo-order" : "--date-order");
+            args.add ("--format=" + LogParser.LOG_FORMAT);
+            args.add ("--date=iso-strict");
+
+            if (q.max_count >= 0) {
+                args.add ("--max-count=%d".printf (q.max_count));
+            }
+            if (q.skip > 0) {
+                args.add ("--skip=%d".printf (q.skip));
+            }
+            if (q.first_parent) {
+                args.add ("--first-parent");
+            }
+            if (q.follow) {
+                args.add ("--follow");
+            }
+            if (q.author != null && q.author != "") {
+                args.add ("--author=" + q.author);
+            }
+            if (q.grep != null && q.grep != "") {
+                args.add ("--grep=" + q.grep);
+            }
+            if (q.since != null) {
+                args.add ("--since=" + q.since.format_iso8601 ());
+            }
+            if (q.until != null) {
+                args.add ("--until=" + q.until.format_iso8601 ());
+            }
+
+            if (q.revisions.size > 0) {
+                // Revisions may come from user input: never let one be parsed as an option.
+                args.add ("--end-of-options");
+                foreach (string rev in q.revisions) {
+                    args.add (rev);
+                }
+            } else {
+                args.add ("--branches");
+                args.add ("--remotes");
+                args.add ("--tags");
+                var opts = new RunOptions ();
+                opts.ok_exit_codes = { 0, 1 };
+                var head_chk = yield runner.run (cwd, { "rev-parse", "-q", "--verify", "HEAD^{commit}" }, opts, c);
+                if (head_chk.exit_status == 0) {
+                    args.add ("HEAD");
+                }
+            }
+
+            if (q.paths.size > 0) {
+                args.add ("--");
+                foreach (string p in q.paths) {
+                    args.add (p);
+                }
+            }
+
+            var adapter = new LogParser.StreamAdapter (sink);
+            yield runner.stream (cwd, args.to_array (), 0, adapter, null, c);
+            adapter.finish ();
+        }
+
+        public async CommitDetails commit_details (RepoInfo r, Oid id, GLib.Cancellable? c = null) throws Error {
+            var cwd = repo_cwd (r);
+            var show_res = yield runner.run (
+                cwd,
+                {
+                    "show",
+                    "-s",
+                    "-z",
+                    "--encoding=UTF-8",
+                    "--format=" + LogParser.SHOW_FORMAT,
+                    "--date=iso-strict",
+                    id.hex
+                },
+                null,
+                c
+            );
+            Commit commit;
+            string message;
+            string body;
+            LogParser.parse_show_header (show_res.stdout_bytes, out commit, out message, out body);
+
+            Oid? diff_parent = null;
+            if (commit.parents.size > 0) {
+                diff_parent = commit.parents.get (0);
+            }
+            var dt_args = new Gee.ArrayList<string> ();
+            dt_args.add ("diff-tree");
+            dt_args.add ("-z");
+            dt_args.add ("-r");
+            dt_args.add ("-M");
+            dt_args.add ("--no-commit-id");
+            dt_args.add ("--raw");
+            dt_args.add ("--numstat");
+            if (diff_parent != null) {
+                dt_args.add (diff_parent.hex);
+                dt_args.add (id.hex);
+            } else {
+                dt_args.add ("--root");
+                dt_args.add (id.hex);
+            }
+
+            var dt_res = yield runner.run (cwd, dt_args.to_array (), null, c);
+            var changes = DiffTreeParser.parse_bytes (dt_res.stdout_bytes);
+            return new CommitDetails (commit, message, body, changes, diff_parent);
+        }
+
+        public async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, GLib.Cancellable? c = null) throws Error {
+            var cwd = repo_cwd (r);
+            var args = new Gee.ArrayList<string> ();
+
+            if (spec.kind == DiffKind.COMMIT) {
+                if (spec.oid_a == null) {
+                    throw new GitError.NOT_FOUND ("DiffSpec.oid_a is required for COMMIT diff");
+                }
+                // Merge commits: diff against the first parent. Plain `diff-tree -p` prints
+                // nothing for a merge, `-m` prints one diff per parent, and `--first-parent` is
+                // a revision-walk option diff-tree ignores; `--diff-merges` (git 2.31) is right.
+                args.add ("diff-tree");
+                args.add ("-p");
+                args.add ("--diff-merges=first-parent");
+                args.add ("--root");
+                args.add ("--no-commit-id");
+            } else {
+                args.add ("diff");
+            }
+
+            args.add ("--no-color");
+            args.add ("--no-ext-diff");
+            args.add ("--no-textconv");
+            args.add ("--src-prefix=a/");
+            args.add ("--dst-prefix=b/");
+            args.add ("--no-relative");
+            args.add ("-U%d".printf (spec.context_lines));
+
+            if (spec.find_renames) {
+                args.add ("-M");
+            }
+            switch (spec.whitespace) {
+                case DiffWhitespace.IGNORE_ALL:
+                    args.add ("-w");
+                    break;
+                case DiffWhitespace.IGNORE_CHANGE:
+                    args.add ("-b");
+                    break;
+                case DiffWhitespace.IGNORE_EOL:
+                    args.add ("--ignore-space-at-eol");
+                    break;
+                default:
+                    break;
+            }
+
+            switch (spec.kind) {
+                case DiffKind.WORKTREE_VS_INDEX:
+                    break;
+                case DiffKind.INDEX_VS_HEAD:
+                    args.add ("--cached");
+                    break;
+                case DiffKind.WORKTREE_VS_HEAD:
+                    args.add ("HEAD");
+                    break;
+                case DiffKind.COMMIT:
+                    args.add (spec.oid_a.hex);
+                    break;
+                case DiffKind.RANGE:
+                    if (spec.oid_a == null || spec.oid_b == null) {
+                        throw new GitError.NOT_FOUND ("DiffSpec.oid_a and oid_b are required for RANGE diff");
+                    }
+                    args.add (spec.oid_a.hex);
+                    args.add (spec.oid_b.hex);
+                    break;
+            }
+
+            if (spec.paths.size > 0) {
+                args.add ("--");
+                foreach (string p in spec.paths) {
+                    args.add (p);
+                }
+            }
+
+            var opts = new RunOptions ();
+            opts.max_output_bytes = spec.max_bytes;
+            opts.truncate_at_limit = true;
+            var res = yield runner.run (cwd, args.to_array (), opts, c);
+            GLib.Bytes diff_bytes = res.stdout_bytes;
+            bool truncated = res.truncated;
+            return yield AsyncUtil.run_in_thread<Gee.List<FileDiff>> (() => {
+                return DiffParser.parse_bytes (diff_bytes, truncated);
+            }, c);
+        }
+
+        public async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error {
+            var args = new Gee.ArrayList<string> ();
+            args.add ("blame");
+            args.add ("--porcelain");
+            if (q.ignore_whitespace) {
+                args.add ("-w");
+            }
+            if (q.detect_moves) {
+                args.add ("-M");
+            }
+            int copies = int.min (3, int.max (0, q.detect_copies));
+            for (int i = 0; i < copies; i++) {
+                args.add ("-C");
+            }
+            if (q.start_line > 0) {
+                args.add ("-L");
+                if (q.end_line >= q.start_line) {
+                    args.add ("%d,%d".printf (q.start_line, q.end_line));
+                } else {
+                    args.add ("%d,".printf (q.start_line));
+                }
+            }
+            if (q.revision != null && q.revision != "") {
+                // blame mis-parses --end-of-options, so reject option-like revisions instead.
+                reject_option_like (q.revision);
+                args.add (q.revision);
+            }
+            args.add ("--");
+            args.add (q.path);
+
+            var res = yield runner.run (repo_cwd (r), args.to_array (), null, c);
+            return BlameParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async GLib.Bytes read_blob (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws Error {
+            if (spec.kind == BlobKind.WORKTREE) {
+                if (r.work_tree == null) {
+                    throw new GitError.BARE_REPOSITORY ("Cannot read worktree file in a bare repository");
+                }
+                if (spec.path.length == 0) {
+                    throw new GitError.NOT_FOUND ("Empty path for worktree blob read");
+                }
+                var file = r.work_tree.resolve_relative_path (spec.path);
+                try {
+                    return yield file.load_bytes_async (c, null);
+                } catch (GLib.IOError.NOT_FOUND e) {
+                    throw new GitError.NOT_FOUND ("Worktree file not found: %s", spec.path);
+                }
+            }
+
+            string rev_spec;
+            switch (spec.kind) {
+                case BlobKind.INDEX:
+                    rev_spec = ":0:%s".printf (spec.path);
+                    break;
+                case BlobKind.INDEX_STAGE:
+                    rev_spec = ":%d:%s".printf (spec.stage, spec.path);
+                    break;
+                case BlobKind.REVISION:
+                default:
+                    string rev = (spec.revision != null && spec.revision != "") ? spec.revision : "HEAD";
+                    rev_spec = "%s:%s".printf (rev, spec.path);
+                    break;
+            }
+            var reader = get_batch_reader (r);
+            return yield reader.read_object (rev_spec, c);
+        }
+
+        public async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            var res = yield runner.run (
+                repo_cwd (r),
+                { "stash", "list", "-z", "--format=%gd%x00%H%x00%gs%x00%ct" },
+                null,
+                c
+            );
+            return StashParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async Gee.List<ReflogEntry> reflog (
+            RepoInfo r,
+            string refname,
+            int max,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            var args = new Gee.ArrayList<string> ();
+            args.add ("log");
+            args.add ("-g");
+            args.add ("-z");
+            args.add ("--encoding=UTF-8");
+            args.add ("--format=%H%x00%gd%x00%gs%x00%cn%x00%ce%x00%ct");
+            if (max > 0) {
+                args.add ("--max-count=%d".printf (max));
+            }
+            args.add ("--end-of-options");
+            args.add (refname);
+
+            var res = yield runner.run (repo_cwd (r), args.to_array (), null, c);
+            return ReflogParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            var res = yield runner.run (repo_cwd (r), { "ls-files", "-u", "-z" }, null, c);
+            return ConflictParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async ConfigSnapshot config (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            var res = yield runner.run (
+                repo_cwd (r),
+                { "config", "-z", "--list", "--show-origin", "--show-scope" },
+                null,
+                c
+            );
+            return ConfigParser.parse_bytes (res.stdout_bytes);
+        }
+    }
+}

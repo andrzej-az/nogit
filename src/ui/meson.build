@@ -24,11 +24,11 @@ nogit_ui_lib = static_library('nogit_ui',
     'views/dialogs/commit_dialog_view.vala',
     'views/dialogs/add_branch_dialog_view.vala',
   ) + nogit_resources,
-  dependencies: [nogit_viewmodels_dep, nogit_gtk_deps],
+  dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep, nogit_gtk_deps],
   vala_args: nogit_vala_args,
 )
 nogit_ui_dep = declare_dependency(
   link_with: nogit_ui_lib,
-  dependencies: [nogit_viewmodels_dep, nogit_gtk_deps],
+  dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep, nogit_gtk_deps],
   include_directories: include_directories('.'),
 )

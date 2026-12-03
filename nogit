@@ -5,4 +5,5 @@ if [[ ! -f "${ROOT}/build/build.ninja" ]]; then
   meson setup "${ROOT}/build" "${ROOT}" >/dev/null
 fi
 meson compile -C "${ROOT}/build" >/dev/null
+export GSETTINGS_SCHEMA_DIR="${GSETTINGS_SCHEMA_DIR:-${ROOT}/build/data}"
 exec "${ROOT}/build/src/app/nogit" "$@"

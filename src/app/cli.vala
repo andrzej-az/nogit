@@ -6,12 +6,13 @@ namespace NoGit.App {
     public class Cli : GLib.Object {
 
         internal static void print_usage () {
-            stdout.printf ("Usage: nogit [--list | --screen ID | --gallery | --render-all OUT_DIR | --help]\n\n");
+            stdout.printf ("Usage: nogit [--list | --screen ID | --gallery | --demo | --render-all OUT_DIR | --help]\n\n");
             stdout.printf ("NoGit Dark Theme GTK 4 UI Suite\n\n");
             stdout.printf ("Options:\n");
             stdout.printf ("  --list                 List all NoGit screen IDs and the launcher, then exit.\n");
             stdout.printf ("  --screen ID            Open a specific screen ID (default: %s).\n", Application.DEFAULT_SCREEN);
             stdout.printf ("  --gallery              Open the developer gallery of all screens (same as --screen launcher).\n");
+            stdout.printf ("  --demo                 Use in-memory FakeGitBackend with sample data instead of git CLI.\n");
             stdout.printf ("  --render-all OUT_DIR   Render all screens and launcher to PNG files inside OUT_DIR.\n");
             stdout.printf ("  -h, --help             Show this help message and exit.\n");
         }
@@ -66,6 +67,7 @@ namespace NoGit.App {
 
         public static int main_cli (string[] args) {
             bool do_list = false;
+            bool demo_mode = false;
             string? screen_arg = null;
             string? render_dir = null;
 
@@ -76,6 +78,8 @@ namespace NoGit.App {
                     return 0;
                 } else if (arg == "--list") {
                     do_list = true;
+                } else if (arg == "--demo") {
+                    demo_mode = true;
                 } else if (arg == "--gallery") {
                     screen_arg = ScreenRegistry.LAUNCHER_ID;
                 } else if (arg == "--screen") {
@@ -126,7 +130,7 @@ namespace NoGit.App {
                 return 2;
             }
 
-            var app = new Application (screen_id);
+            var app = new Application (screen_id, demo_mode);
             int app_rc = app.run ({});
             return (app.launch_rc != 0) ? app.launch_rc : app_rc;
         }

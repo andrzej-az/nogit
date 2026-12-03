@@ -1,0 +1,549 @@
+using NoGit.Core;
+using NoGit.Git;
+
+namespace NoGitTests {
+
+    private static GLib.Bytes bytes_from_parts (string[] parts, uint8 sep = 0, bool trailing_sep = true) {
+        var ba = new GLib.ByteArray ();
+        for (int i = 0; i < parts.length; i++) {
+            ba.append (parts[i].data);
+            if (i + 1 < parts.length || trailing_sep) {
+                ba.append ({ sep });
+            }
+        }
+        return GLib.ByteArray.free_to_bytes ((owned) ba);
+    }
+
+    private static void test_repo_info_parser () {
+        try {
+            var info = RepoInfoParser.parse (
+                "/repo/.git\n/repo/.git\nfalse\nsha1\n",
+                File.new_for_path ("/repo")
+            );
+            assert (!info.is_bare);
+            assert (!info.is_worktree);
+            assert (info.object_format == "sha1");
+            assert (info.work_tree.get_path () == "/repo");
+            assert (info.git_dir.get_path () == "/repo/.git");
+
+            var wt_info = RepoInfoParser.parse (
+                "/repo/.git/worktrees/wt1\n/repo/.git\nfalse\nsha256\n",
+                File.new_for_path ("/wt1")
+            );
+            assert (wt_info.is_worktree);
+            assert (wt_info.object_format == "sha256");
+
+            var bare_info = RepoInfoParser.parse (
+                "/bare.git\n/bare.git\ntrue\nsha1\n",
+                null
+            );
+            assert (bare_info.is_bare);
+            assert (bare_info.work_tree == null);
+
+            string oid_hex = string.nfill (40, 'a');
+            var h_branch = RepoInfoParser.parse_head ("refs/heads/feature/x\n", oid_hex + "\n");
+            assert (!h_branch.detached && !h_branch.unborn);
+            assert (h_branch.branch == "feature/x");
+            assert (h_branch.oid.hex == oid_hex);
+
+            var h_det = RepoInfoParser.parse_head (null, oid_hex + "\n");
+            assert (h_det.detached && !h_det.unborn && h_det.branch == null);
+
+            var h_unborn = RepoInfoParser.parse_head ("refs/heads/main\n", null);
+            assert (!h_unborn.detached && h_unborn.unborn && h_unborn.branch == "main" && h_unborn.oid == null);
+        } catch (GLib.Error e) {
+            error ("RepoInfoParser failed: %s", e.message);
+        }
+
+        // Malformed
+        try {
+            RepoInfoParser.parse ("only_one_line\n", null);
+            error ("Expected PARSE");
+        } catch (GitError e) {
+            assert (e is GitError.PARSE);
+        }
+    }
+
+    private static void test_status_v2_parser () {
+        string oid = string.nfill (40, '1');
+        string h1 = string.nfill (40, '2');
+        string h2 = string.nfill (40, '3');
+        var ba = new GLib.ByteArray ();
+        string[] recs = {
+            "# branch.oid " + oid,
+            "# branch.head main",
+            "# branch.upstream origin/main",
+            "# branch.ab +3 -1",
+            "# stash 2",
+            "1 M. N... 100644 100644 100644 " + h1 + " " + h2 + " src/file with spaces.vala",
+            "2 R. N... 100644 100644 100644 " + h1 + " " + h2 + " R100 new/name.txt",
+            "old/name.txt",
+            "u UU N... 100644 100644 100644 100644 " + h1 + " " + h2 + " " + h1 + " README.md",
+            "1 .M S... 160000 160000 160000 " + h1 + " " + h1 + " sub/mod",
+            "? untracked.txt",
+            "! ignored.log"
+        };
+        foreach (string r in recs) {
+            ba.append (r.data);
+            ba.append ({ 0 });
+        }
+        // Append a non-UTF8 path entry
+        ba.append ("? caf".data);
+        ba.append ({ 0xe9, 0 });
+
+        try {
+            var snap = StatusV2Parser.parse_bytes (GLib.ByteArray.free_to_bytes ((owned) ba));
+            assert (snap.branch.oid.hex == oid);
+            assert (snap.branch.head == "main");
+            assert (snap.branch.upstream == "origin/main");
+            assert (snap.branch.ahead == 3);
+            assert (snap.branch.behind == 1);
+            assert (snap.branch.stash_count == 2);
+            assert (snap.entries.size == 7);
+
+            var e0 = snap.entries.get (0);
+            assert (e0.path == "src/file with spaces.vala");
+            assert (e0.index_status == FileStatus.MODIFIED);
+            assert (e0.worktree_status == FileStatus.UNMODIFIED);
+            assert (e0.staged && !e0.unstaged);
+
+            var e1 = snap.entries.get (1);
+            assert (e1.index_status == FileStatus.RENAMED);
+            assert (e1.path == "new/name.txt");
+            assert (e1.orig_path == "old/name.txt");
+            assert (e1.similarity == 100);
+
+            var e2 = snap.entries.get (2);
+            assert (e2.conflict == ConflictKind.BOTH_MODIFIED);
+            assert (e2.index_status == FileStatus.UNMERGED);
+            assert (!e2.staged && e2.unstaged);
+
+            var e3 = snap.entries.get (3);
+            assert (e3.is_submodule);
+
+            var e4 = snap.entries.get (4);
+            assert (e4.worktree_status == FileStatus.UNTRACKED && e4.unstaged);
+
+            var e5 = snap.entries.get (5);
+            assert (e5.worktree_status == FileStatus.IGNORED && !e5.unstaged);
+
+            var e6 = snap.entries.get (6);
+            assert (e6.path_bytes != null);
+            assert (e6.path.validate ());
+        } catch (GLib.Error e) {
+            error ("StatusV2Parser failed: %s", e.message);
+        }
+
+        // Malformed rename missing origPath
+        try {
+            StatusV2Parser.parse_records ({ "2 R. N... 100644 100644 100644 " + h1 + " " + h2 + " R100 new.txt" });
+            error ("Expected PARSE");
+        } catch (GitError e) {
+            assert (e is GitError.PARSE);
+        }
+    }
+
+    private static void append_nul_line (GLib.ByteArray ba, string[] fields) {
+        for (int j = 0; j < fields.length; j++) {
+            ba.append (fields[j].data);
+            if (j + 1 < fields.length) {
+                ba.append ({ 0 });
+            }
+        }
+        ba.append ({ (uint8) '\n' });
+    }
+
+    private static void test_refs_parser () {
+        string c1 = string.nfill (40, 'a');
+        string t1 = string.nfill (40, 'b');
+        string c2 = string.nfill (40, 'c');
+
+        var ba = new GLib.ByteArray ();
+        append_nul_line (ba, { "refs/heads/main", c1, "commit", "", "refs/remotes/origin/main", "ahead 2, behind 1", "*", "" });
+        append_nul_line (ba, { "refs/remotes/origin/main", c2, "commit", "", "", "", " ", "" });
+        append_nul_line (ba, { "refs/remotes/origin/HEAD", c2, "commit", "", "", "", " ", "refs/remotes/origin/main" });
+        append_nul_line (ba, { "refs/tags/v1.0", t1, "tag", c1, "", "", " ", "" });
+        append_nul_line (ba, { "refs/heads/old", c1, "commit", "", "refs/remotes/origin/old", "gone", " ", "" });
+        append_nul_line (ba, { "refs/notes/commits", c1, "commit", "", "", "", " ", "" });
+
+        try {
+            var refs = RefsParser.parse_bytes (GLib.ByteArray.free_to_bytes ((owned) ba));
+            assert (refs.size == 6);
+            assert (refs.get (0).kind == RefKind.LOCAL_BRANCH);
+            assert (refs.get (0).short_name == "main");
+            assert (refs.get (0).is_head);
+            assert (refs.get (0).upstream.ahead == 2);
+            assert (refs.get (0).upstream.behind == 1);
+            assert (!refs.get (0).upstream.gone);
+
+            assert (refs.get (1).kind == RefKind.REMOTE_BRANCH);
+            assert (refs.get (1).remote_name == "origin");
+            assert (refs.get (1).short_name == "origin/main");
+
+            assert (refs.get (2).symref_target == "refs/remotes/origin/main");
+
+            assert (refs.get (3).kind == RefKind.TAG);
+            assert (refs.get (3).target.hex == t1);
+            assert (refs.get (3).peeled.hex == c1);
+
+            assert (refs.get (4).upstream.gone);
+            assert (refs.get (5).kind == RefKind.NOTE);
+        } catch (GLib.Error e) {
+            error ("RefsParser failed: %s", e.message);
+        }
+
+        // Malformed field count
+        try {
+            RefsParser.parse_bytes (new GLib.Bytes ("refs/heads/main\0abc\n".data));
+            error ("Expected PARSE");
+        } catch (GitError e) {
+            assert (e is GitError.PARSE);
+        }
+    }
+
+    private static void test_config_stash_reflog_conflicts () {
+        try {
+            // Config
+            var cfg_bytes = bytes_from_parts ({
+                "global", "file:/home/u/.gitconfig", "user.name\nAlice",
+                "local", "file:.git/config", "core.bare\nfalse",
+                "local", "file:.git/config", "flag.only"
+            });
+            var cfg = ConfigParser.parse_bytes (cfg_bytes);
+            assert (cfg.entries.size == 3);
+            assert (cfg.entries.get (0).scope == ConfigScope.GLOBAL);
+            assert (cfg.get_string ("user.name") == "Alice");
+            assert (cfg.get_bool ("core.bare", true) == false);
+            assert (cfg.get_bool ("flag.only", false) == true);
+
+            // Stash
+            string s1 = string.nfill (40, '1');
+            string s2 = string.nfill (40, '2');
+            var stash_bytes = bytes_from_parts ({
+                "stash@{0}", s1, "WIP on main: wip", "1700000100",
+                "stash@{1}", s2, "On main: saved", "1700000000"
+            });
+            var stashes = StashParser.parse_bytes (stash_bytes);
+            assert (stashes.size == 2);
+            assert (stashes.get (0).index == 0 && stashes.get (0).oid.hex == s1);
+            assert (stashes.get (1).index == 1 && stashes.get (1).message == "On main: saved");
+
+            // Reflog
+            var reflog_bytes = bytes_from_parts ({
+                s1, "HEAD@{0}", "commit: second", "Alice", "a@b.c", "1700000200",
+                s2, "HEAD@{1}", "commit (initial): first", "Alice", "a@b.c", "1700000100"
+            });
+            var reflog = ReflogParser.parse_bytes (reflog_bytes);
+            assert (reflog.size == 2);
+            assert (reflog.get (0).new_oid.hex == s1);
+            assert (reflog.get (0).old_oid.hex == s2);
+            assert (reflog.get (1).new_oid.hex == s2);
+            assert (reflog.get (1).old_oid == null);
+
+            // Conflicts
+            var conf_bytes = bytes_from_parts ({
+                "100644 " + s1 + " 1\tREADME.md",
+                "100644 " + s2 + " 2\tREADME.md",
+                "100644 " + s1 + " 3\tREADME.md"
+            });
+            var conflicts = ConflictParser.parse_bytes (conf_bytes);
+            assert (conflicts.entries.size == 1);
+            var ce = conflicts.entries.get (0);
+            assert (ce.path == "README.md");
+            assert (ce.base_entry.oid.hex == s1);
+            assert (ce.ours.oid.hex == s2);
+            assert (ce.theirs.oid.hex == s1);
+        } catch (GLib.Error e) {
+            error ("Config/Stash/Reflog/Conflict parser failed: %s", e.message);
+        }
+
+        // Malformed config
+        try {
+            ConfigParser.parse_records ({ "local", "file:.git/config" });
+            error ("Expected PARSE");
+        } catch (GitError e) {
+            assert (e is GitError.PARSE);
+        }
+    }
+
+    private class TestCommitCollector : GLib.Object, CommitSink {
+        public Gee.ArrayList<Commit> all = new Gee.ArrayList<Commit> ();
+        public int calls = 0;
+
+        public void commits (Gee.List<Commit> batch) {
+            calls++;
+            all.add_all (batch);
+        }
+    }
+
+    private static void test_log_and_diff_tree_parsers () {
+        string c1 = string.nfill (40, 'a');
+        string c2 = string.nfill (40, 'b');
+        string c3 = string.nfill (40, 'c');
+
+        try {
+            string[] tokens = {
+                c1, c2 + " " + c3, "Alice", "alice@example.com", "1700000100", "2023-11-14T22:15:00+02:00",
+                "Bob", "bob@example.com", "1700000200", "Merge topic",
+                c2, "", "Alice", "alice@example.com", "1700000000", "2023-11-14T22:13:20+00:00",
+                "Alice", "alice@example.com", "1700000000", "Initial commit"
+            };
+            var commits = LogParser.parse_records (tokens);
+            assert (commits.size == 2);
+            assert (commits.get (0).is_merge);
+            assert (commits.get (0).parents.size == 2);
+            assert (commits.get (0).author.when.get_utc_offset () == 2 * GLib.TimeSpan.HOUR);
+            assert (!commits.get (1).is_merge);
+            assert (commits.get (1).parents.size == 0);
+
+            // StreamAdapter across split batch boundaries (7 + 13 tokens)
+            var collector = new TestCommitCollector ();
+            var adapter = new LogParser.StreamAdapter (collector);
+            adapter.records (tokens[0:7]);
+            assert (collector.all.size == 0);
+            adapter.records (tokens[7:20]);
+            adapter.finish ();
+            assert (collector.all.size == 2);
+
+            // Show header
+            var show_bytes = bytes_from_parts ({
+                c1, c2, "Alice", "alice@example.com", "1700000100", "2023-11-14T22:15:00+02:00",
+                "Alice", "alice@example.com", "1700000100", "Subject line",
+                "Subject line\n\nBody paragraph 1.\n"
+            });
+            Commit show_c;
+            string msg;
+            string body;
+            LogParser.parse_show_header (show_bytes, out show_c, out msg, out body);
+            assert (show_c.oid.hex == c1);
+            assert (msg == "Subject line\n\nBody paragraph 1.\n");
+            assert (body == "Body paragraph 1.");
+
+            // DiffTree raw + numstat
+            var dt_bytes = bytes_from_parts ({
+                ":100644 100644 " + c1 + " " + c2 + " R095", "old/a.txt", "new/a.txt",
+                ":000000 100644 " + string.nfill (40, '0') + " " + c3 + " A", "img.png",
+                "12\t3\t", "old/a.txt", "new/a.txt",
+                "-\t-\timg.png"
+            });
+            var changes = DiffTreeParser.parse_bytes (dt_bytes);
+            assert (changes.size == 2);
+            assert (changes.get (0).kind == ChangeKind.RENAMED);
+            assert (changes.get (0).similarity == 95);
+            assert (changes.get (0).old_path == "old/a.txt");
+            assert (changes.get (0).path == "new/a.txt");
+            assert (changes.get (0).additions == 12 && changes.get (0).deletions == 3);
+            assert (changes.get (1).kind == ChangeKind.ADDED);
+            assert (changes.get (1).binary);
+            assert (changes.get (1).additions == -1 && changes.get (1).deletions == -1);
+        } catch (GLib.Error e) {
+            error ("Log/DiffTree parser failed: %s", e.message);
+        }
+
+        // Incomplete stream fails on finish()
+        try {
+            var collector = new TestCommitCollector ();
+            var adapter = new LogParser.StreamAdapter (collector);
+            adapter.records ({ c1, "", "Alice" });
+            adapter.finish ();
+            error ("Expected PARSE");
+        } catch (GitError e) {
+            assert (e is GitError.PARSE);
+        }
+    }
+
+    private static GLib.Bytes bytes_of (string text_with_latin1_marker) {
+        // '~' in the input stands for the Latin-1 byte 0xE9 (invalid as UTF-8).
+        var arr = new GLib.ByteArray ();
+        for (int i = 0; i < text_with_latin1_marker.length; i++) {
+            uint8 c = (uint8) text_with_latin1_marker[i];
+            arr.append ({ c == '~' ? (uint8) 0xe9 : c });
+        }
+        return GLib.ByteArray.free_to_bytes ((owned) arr);
+    }
+
+    /* Regression: diff/blame used to be parsed from text with invalid bytes replaced. */
+    private static void test_diff_and_blame_raw_bytes () {
+        try {
+            var diffs = DiffParser.parse_bytes (bytes_of (
+                "diff --git a/caf~.txt b/caf~.txt\n" +
+                "index 1111111..2222222 100644\n" +
+                "--- a/caf~.txt\n" +
+                "+++ b/caf~.txt\n" +
+                "@@ -1 +1 @@ ctx caf~\n" +
+                "-plain\n" +
+                "+caf~ au lait\n"
+            ));
+            assert (diffs.size == 1);
+            var fd = diffs.get (0);
+            assert (fd.new_path.validate () && fd.new_path_bytes != null);
+            unowned uint8[] pb = fd.new_path_bytes.get_data ();
+            assert (pb.length == 8 && pb[3] == 0xe9);
+            assert (fd.old_path_bytes != null);
+            assert (fd.hunks.get (0).header.validate ());
+            var removed = fd.hunks.get (0).lines.get (0);
+            var added = fd.hunks.get (0).lines.get (1);
+            assert (removed.text == "plain" && removed.text_bytes == null);
+            assert (added.text.validate () && added.text_bytes != null);
+            unowned uint8[] tb = added.text_bytes.get_data ();
+            assert (tb.length == 12 && tb[3] == 0xe9);
+            assert (!fd.truncated);
+
+            // Truncated output: the incomplete last line is dropped, the last file is marked.
+            var cut = DiffParser.parse_bytes (bytes_of (
+                "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n" +
+                "diff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1,2 +1,2 @@\n-x\n+partial-li"
+            ), true);
+            assert (cut.size == 2);
+            assert (!cut.get (0).truncated && cut.get (1).truncated);
+            assert (cut.get (1).hunks.get (0).lines.size == 1);
+
+            var blame = BlameParser.parse_bytes (bytes_of (
+                "%s 1 1 1\n".printf (string.nfill (40, 'a')) +
+                "author Jos~\nauthor-mail <j@x>\nauthor-time 1700000000\nauthor-tz +0100\n" +
+                "committer Jos~\ncommitter-mail <j@x>\ncommitter-time 1700000000\ncommitter-tz +0100\n" +
+                "summary Caf~ fix\nfilename caf~.txt\n\tline caf~\n"
+            ));
+            assert (blame.lines.size == 1 && blame.lines.get (0).validate ());
+            var bc = blame.hunks.get (0).commit;
+            assert (bc.author.name.validate () && bc.summary.validate ());
+            assert (blame.hunks.get (0).orig_path.validate ());
+        } catch (GLib.Error e) {
+            error ("raw byte parsing failed: %s", e.message);
+        }
+    }
+
+    private static void test_diff_and_blame_parsers () {
+        string sample_diff =
+            "diff --git \"a/tab\\there.txt\" \"b/tab\\there.txt\"\n" +
+            "old mode 100644\n" +
+            "new mode 100755\n" +
+            "index 1111111..2222222\n" +
+            "--- \"a/tab\\there.txt\"\n" +
+            "+++ \"b/tab\\there.txt\"\n" +
+            "@@ -1 +1,2 @@ header\n" +
+            "-old\r\n" +
+            "\\ No newline at end of file\n" +
+            "+new\r\n" +
+            "+second\n" +
+            "diff --git a/bin.png b/bin.png\n" +
+            "new file mode 100644\n" +
+            "Binary files /dev/null and b/bin.png differ\n" +
+            "diff --git a/old_name.txt b/new_name.txt\n" +
+            "similarity index 100%\n" +
+            "rename from old_name.txt\n" +
+            "rename to new_name.txt\n";
+
+        try {
+            var diffs = DiffParser.parse (sample_diff);
+            assert (diffs.size == 3);
+
+            var d0 = diffs.get (0);
+            assert (d0.old_path == "tab\there.txt");
+            assert (d0.new_path == "tab\there.txt");
+            assert (d0.old_mode == "100644");
+            assert (d0.new_mode == "100755");
+            assert (d0.hunks.size == 1);
+            var h0 = d0.hunks.get (0);
+            assert (h0.old_start == 1 && h0.old_count == 1);
+            assert (h0.new_start == 1 && h0.new_count == 2);
+            assert (h0.header == "header");
+            assert (h0.lines.size == 4);
+            assert (h0.lines.get (0).kind == DiffLineKind.REMOVED);
+            assert (h0.lines.get (0).text == "old\r");
+            assert (h0.lines.get (1).kind == DiffLineKind.NO_NEWLINE_MARKER);
+            assert (h0.lines.get (2).kind == DiffLineKind.ADDED);
+            assert (h0.lines.get (2).text == "new\r");
+
+            var d1 = diffs.get (1);
+            assert (d1.binary);
+            assert (d1.kind == ChangeKind.ADDED);
+
+            var d2 = diffs.get (2);
+            assert (d2.kind == ChangeKind.RENAMED);
+            assert (d2.similarity == 100);
+            assert (d2.old_path == "old_name.txt");
+            assert (d2.new_path == "new_name.txt");
+        } catch (GLib.Error e) {
+            error ("DiffParser failed: %s", e.message);
+        }
+
+        // Malformed diff
+        try {
+            DiffParser.parse ("diff --git a/a b/a\n@@ bad hunk @@\n");
+            error ("Expected PARSE");
+        } catch (GitError e) {
+            assert (e is GitError.PARSE);
+        }
+
+        // Blame porcelain
+        string b1 = string.nfill (40, 'a');
+        string b2 = string.nfill (40, 'b');
+        string sample_blame =
+            b1 + " 1 1 2\n" +
+            "author Alice\n" +
+            "author-mail <alice@example.com>\n" +
+            "author-time 1700000100\n" +
+            "author-tz +0100\n" +
+            "committer Alice\n" +
+            "committer-mail <alice@example.com>\n" +
+            "committer-time 1700000100\n" +
+            "committer-tz +0100\n" +
+            "summary Initial\n" +
+            "boundary\n" +
+            "filename file.txt\n" +
+            "\tline one\n" +
+            b1 + " 2 2\n" +
+            "\tline two\n" +
+            b2 + " 5 3 1\n" +
+            "author Bob\n" +
+            "author-mail <bob@example.com>\n" +
+            "author-time 1700000200\n" +
+            "author-tz -0500\n" +
+            "committer Bob\n" +
+            "committer-mail <bob@example.com>\n" +
+            "committer-time 1700000200\n" +
+            "committer-tz -0500\n" +
+            "summary Move block\n" +
+            "previous " + b1 + " other.txt\n" +
+            "filename file.txt\n" +
+            "\tline three\n";
+
+        try {
+            var blame = BlameParser.parse (sample_blame);
+            assert (blame.lines.size == 3);
+            assert (blame.lines.get (0) == "line one");
+            assert (blame.lines.get (2) == "line three");
+            assert (blame.hunks.size == 2);
+            assert (blame.hunks.get (0).line_count == 2);
+            assert (blame.hunks.get (0).commit.boundary);
+            assert (blame.hunks.get (0).commit.author.email == "alice@example.com");
+            assert (blame.hunks.get (1).commit.previous_path == "other.txt");
+            assert (blame.hunks.get (1).commit.previous_oid.hex == b1);
+        } catch (GLib.Error e) {
+            error ("BlameParser failed: %s", e.message);
+        }
+
+        // Malformed blame
+        try {
+            BlameParser.parse ("not-an-oid 1 1\n");
+            error ("Expected PARSE");
+        } catch (GitError e) {
+            assert (e is GitError.PARSE);
+        }
+    }
+
+    public static int main (string[] args) {
+        Test.init (ref args);
+
+        Test.add_func ("/parsers/repo_info", test_repo_info_parser);
+        Test.add_func ("/parsers/status_v2", test_status_v2_parser);
+        Test.add_func ("/parsers/refs", test_refs_parser);
+        Test.add_func ("/parsers/config_stash_reflog_conflicts", test_config_stash_reflog_conflicts);
+        Test.add_func ("/parsers/log_and_diff_tree", test_log_and_diff_tree_parsers);
+        Test.add_func ("/parsers/diff_and_blame", test_diff_and_blame_parsers);
+        Test.add_func ("/parsers/diff_and_blame_raw_bytes", test_diff_and_blame_raw_bytes);
+
+        return Test.run ();
+    }
+}

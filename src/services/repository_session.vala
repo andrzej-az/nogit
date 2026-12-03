@@ -1,0 +1,499 @@
+namespace NoGit.Services {
+    using NoGit.Core;
+    using NoGit.Git;
+
+    /**
+     * Live state holder for one open repository. Coalesces refresh requests,
+     * executes the requested backend reads in parallel with generation tracking,
+     * and emits typed change signals only when snapshots meaningfully differ.
+     */
+    public class RepositorySession : GLib.Object {
+        public RepoInfo info { get; construct; }
+        public GitBackend backend { get; construct; }
+        public JobQueue? job_queue { get; construct; }
+        public string repo_key { get; construct; }
+
+        public HeadInfo? head { get; private set; default = null; }
+        public RepoState state { get; private set; default = RepoState.CLEAN; }
+        public StatusSnapshot? status { get; private set; default = null; }
+        public Gee.List<Ref>? refs { get; private set; default = null; }
+        public Gee.List<StashEntry>? stashes { get; private set; default = null; }
+        public ConfigSnapshot? config { get; private set; default = null; }
+        private bool has_state = false;
+
+        public bool broken { get; private set; default = false; }
+        public GLib.Error? broken_error { get; private set; default = null; }
+        /** First error of the last refresh (null when it fully succeeded). Parts that did succeed are applied. */
+        public GLib.Error? last_error { get; private set; default = null; }
+        public bool is_refreshing { get; private set; default = false; }
+        public bool closed { get; private set; default = false; }
+
+        private RefreshScope pending_scope = RefreshScope.NONE;
+        private bool scheduled = false;
+        private bool pass_active = false;
+        private uint64 generation = 0;
+        private GLib.Cancellable session_cancellable;
+        private GLib.Cancellable? active_pass_cancellable = null;
+        private int watcher_suspend_depth = 0;
+        private RepositoryWatcher? watcher = null;
+        private Gee.ArrayList<Waiter> refresh_waiters = new Gee.ArrayList<Waiter> ();
+
+        public signal void state_changed (RepoState state);
+        public signal void head_changed (HeadInfo head);
+        public signal void refs_changed (Gee.List<Ref> refs);
+        public signal void stashes_changed (Gee.List<StashEntry> stashes);
+        public signal void status_changed (StatusSnapshot status);
+        public signal void config_changed (ConfigSnapshot config);
+        public signal void refreshed (RefreshScope scope);
+        public signal void session_broken (GLib.Error error);
+        /** A refresh completed with an error in at least one part (see last_error). */
+        public signal void refresh_failed (GLib.Error error);
+
+        public RepositorySession (RepoInfo info,
+                                  GitBackend backend,
+                                  JobQueue? job_queue = null,
+                                  string? repo_key = null) {
+            string key = (repo_key != null && repo_key != "") ? repo_key : info.git_dir.get_path ();
+            Object (
+                info: info,
+                backend: backend,
+                job_queue: job_queue,
+                repo_key: key
+            );
+        }
+
+        construct {
+            session_cancellable = new GLib.Cancellable ();
+        }
+
+        internal void attach_watcher (RepositoryWatcher? w) {
+            if (watcher != null) {
+                watcher.stop ();
+            }
+            watcher = w;
+            if (watcher != null) {
+                watcher.changed.connect ((scope) => {
+                    request_refresh (scope);
+                });
+                for (int i = 0; i < watcher_suspend_depth; i++) {
+                    watcher.suspend ();
+                }
+            }
+        }
+
+        public RepositoryWatcher? get_watcher () {
+            return watcher;
+        }
+
+        public void suspend_watcher () {
+            watcher_suspend_depth++;
+            if (watcher != null) {
+                watcher.suspend ();
+            }
+        }
+
+        public void resume_watcher (RefreshScope scope = RefreshScope.ALL) {
+            if (watcher_suspend_depth > 0) {
+                watcher_suspend_depth--;
+            }
+            if (watcher != null) {
+                watcher.resume (scope);
+            } else if (watcher_suspend_depth == 0 && scope != RefreshScope.NONE) {
+                request_refresh (scope);
+            }
+        }
+
+        /**
+         * Requests a coalesced asynchronous refresh of {@link scope}.
+         */
+        public void request_refresh (RefreshScope scope = RefreshScope.ALL) {
+            if (closed || scope == RefreshScope.NONE) {
+                return;
+            }
+            pending_scope |= scope;
+            if (!scheduled && !pass_active) {
+                scheduled = true;
+                GLib.Idle.add (() => {
+                    scheduled = false;
+                    drain_pending ();
+                    return GLib.Source.REMOVE;
+                });
+            }
+        }
+
+        /**
+         * Requests {@link scope} to be refreshed and suspends until the pass covering it finishes.
+         */
+        public async void refresh_now (RefreshScope scope = RefreshScope.ALL) {
+            if (closed || scope == RefreshScope.NONE) {
+                return;
+            }
+            var waiter = new Waiter ();
+            refresh_waiters.add (waiter);
+            request_refresh (scope);
+            yield waiter.wait_async ();
+        }
+
+        private void drain_pending () {
+            if (closed || pass_active || pending_scope == RefreshScope.NONE) {
+                if (pending_scope == RefreshScope.NONE && !pass_active) {
+                    notify_waiters ();
+                }
+                return;
+            }
+
+            var scope = pending_scope;
+            pending_scope = RefreshScope.NONE;
+            pass_active = true;
+            is_refreshing = true;
+
+            if (job_queue != null) {
+                var job = new RefreshJob (this, scope);
+                var runner = new QueuedRefreshRunner (this, job);
+                runner.run.begin ();
+            } else {
+                var runner = new DirectRefreshRunner (this, scope);
+                runner.run.begin ();
+            }
+        }
+
+        private class QueuedRefreshRunner : GLib.Object {
+            private RepositorySession session;
+            private RefreshJob job;
+
+            public QueuedRefreshRunner (RepositorySession session, RefreshJob job) {
+                this.session = session;
+                this.job = job;
+            }
+
+            public async void run () {
+                try {
+                    yield session.job_queue.submit_and_wait (job, session);
+                } catch (GLib.Error e) {
+                    GLib.debug ("RefreshJob finished with: %s", e.message);
+                }
+                session.on_pass_completed ();
+            }
+        }
+
+        private class DirectRefreshRunner : GLib.Object {
+            private RepositorySession session;
+            private RefreshScope scope;
+
+            public DirectRefreshRunner (RepositorySession session, RefreshScope scope) {
+                this.session = session;
+                this.scope = scope;
+            }
+
+            public async void run () {
+                try {
+                    yield session.perform_refresh_pass (scope, null);
+                } catch (GLib.Error e) {
+                    GLib.debug ("Direct refresh finished with: %s", e.message);
+                }
+                session.on_pass_completed ();
+            }
+        }
+
+        private void on_pass_completed () {
+            pass_active = false;
+            if (!closed && pending_scope != RefreshScope.NONE) {
+                drain_pending ();
+            } else {
+                is_refreshing = false;
+                notify_waiters ();
+            }
+        }
+
+        private void notify_waiters () {
+            if (refresh_waiters.size == 0) {
+                return;
+            }
+            var copy = new Gee.ArrayList<Waiter> ();
+            copy.add_all (refresh_waiters);
+            refresh_waiters.clear ();
+            foreach (var w in copy) {
+                w.resolve ();
+            }
+        }
+
+        private class Waiter : GLib.Object {
+            private GLib.SourceFunc? cb = null;
+            private bool resolved = false;
+
+            public async void wait_async () {
+                if (resolved) {
+                    return;
+                }
+                cb = wait_async.callback;
+                yield;
+            }
+
+            public void resolve () {
+                resolved = true;
+                if (cb != null) {
+                    var fn = (owned) cb;
+                    cb = null;
+                    fn ();
+                }
+            }
+        }
+
+        /**
+         * Cancels any in-flight refresh batch and closes the attached watcher and backend handle.
+         */
+        public void close_session () {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            pending_scope = RefreshScope.NONE;
+            generation++;
+            session_cancellable.cancel ();
+            if (active_pass_cancellable != null) {
+                active_pass_cancellable.cancel ();
+                active_pass_cancellable = null;
+            }
+            if (watcher != null) {
+                watcher.stop ();
+                watcher = null;
+            }
+            backend.close (info);
+            notify_waiters ();
+        }
+
+        /**
+         * Executes one backend read pass for {@link scope}, applying snapshots only if
+         * {@link generation} has not been superseded before completion.
+         */
+        internal async void perform_refresh_pass (RefreshScope scope,
+                                                  GLib.Cancellable? job_cancel) throws GLib.Error {
+            if (closed || scope == RefreshScope.NONE) {
+                return;
+            }
+
+            generation++;
+            uint64 my_gen = generation;
+
+            var linked = new GLib.Cancellable ();
+            ulong s1 = session_cancellable.cancelled.connect (() => {
+                GLib.Idle.add (() => {
+                    linked.cancel ();
+                    return GLib.Source.REMOVE;
+                });
+            });
+            ulong s2 = 0;
+            if (job_cancel != null) {
+                s2 = job_cancel.cancelled.connect (() => {
+                    GLib.Idle.add (() => {
+                        linked.cancel ();
+                        return GLib.Source.REMOVE;
+                    });
+                });
+            }
+            if (session_cancellable.is_cancelled () || (job_cancel != null && job_cancel.is_cancelled ())) {
+                linked.cancel ();
+            }
+            active_pass_cancellable = linked;
+
+            var batch = new RefreshBatch (this, scope, linked);
+            try {
+                yield batch.run_all ();
+            } finally {
+                if (active_pass_cancellable == linked) {
+                    active_pass_cancellable = null;
+                }
+                session_cancellable.disconnect (s1);
+                if (s2 != 0 && job_cancel != null) {
+                    job_cancel.disconnect (s2);
+                }
+            }
+
+            if (closed || my_gen != generation || linked.is_cancelled ()) {
+                return;
+            }
+
+            // A refresh error is session state, not a job failure: the parts that succeeded are
+            // applied, last_error / refresh_failed report the rest, and only a vanished repository
+            // marks the session broken. (Throwing here made every failed refresh a failed job.)
+            last_error = batch.fatal_error;
+            if (batch.fatal_error != null && batch.fatal_error is GitError.NOT_A_REPOSITORY) {
+                if (!broken) {
+                    broken = true;
+                    broken_error = batch.fatal_error;
+                    session_broken (batch.fatal_error);
+                }
+                refresh_failed (batch.fatal_error);
+                refreshed (scope);
+                return;
+            }
+            if (broken && batch.fatal_error == null) {
+                broken = false;
+                broken_error = null;
+            }
+
+            if (batch.new_state != null && (!has_state || state != batch.new_state)) {
+                has_state = true;
+                state = batch.new_state;
+                state_changed (state);
+            }
+            if (batch.new_head != null && (head == null || !head.equal_to (batch.new_head))) {
+                head = batch.new_head;
+                head_changed (head);
+            }
+            if (batch.new_refs != null && (refs == null || !Ref.list_equal (refs, batch.new_refs))) {
+                refs = batch.new_refs;
+                refs_changed (refs);
+            }
+            if (batch.new_stashes != null &&
+                (stashes == null || !StashEntry.list_equal (stashes, batch.new_stashes))) {
+                stashes = batch.new_stashes;
+                stashes_changed (stashes);
+            }
+            if (batch.new_status != null && (status == null || !status.equal_to (batch.new_status))) {
+                status = batch.new_status;
+                status_changed (status);
+            }
+            if (batch.new_config != null && (config == null || !config.equal_to (batch.new_config))) {
+                config = batch.new_config;
+                config_changed (config);
+            }
+
+            if (batch.fatal_error != null) {
+                refresh_failed (batch.fatal_error);
+            }
+            refreshed (scope);
+        }
+
+        private class RefreshBatch : GLib.Object {
+            private RepositorySession session;
+            private RefreshScope scope;
+            private GLib.Cancellable cancellable;
+
+            public RepoState? new_state = null;
+            public HeadInfo? new_head = null;
+            public Gee.List<Ref>? new_refs = null;
+            public Gee.List<StashEntry>? new_stashes = null;
+            public StatusSnapshot? new_status = null;
+            public ConfigSnapshot? new_config = null;
+            public GLib.Error? fatal_error = null;
+
+            private int remaining = 0;
+            private GLib.SourceFunc? done_cb = null;
+
+            public RefreshBatch (RepositorySession session, RefreshScope scope, GLib.Cancellable cancellable) {
+                this.session = session;
+                // Bare repositories have no work tree: `git status` and `git stash list` fail
+                // there every time. They have no stashes, so report an empty list instead.
+                if (session.info.is_bare || session.info.work_tree == null) {
+                    if ((scope & RefreshScope.STASHES) != 0) {
+                        new_stashes = new Gee.ArrayList<StashEntry> ().read_only_view;
+                    }
+                    this.scope = scope & ~(RefreshScope.STATUS | RefreshScope.STASHES);
+                } else {
+                    this.scope = scope;
+                }
+                this.cancellable = cancellable;
+            }
+
+            public async void run_all () {
+                if ((scope & RefreshScope.STATE) != 0) remaining++;
+                if ((scope & RefreshScope.HEAD) != 0) remaining++;
+                if ((scope & RefreshScope.REFS) != 0) remaining++;
+                if ((scope & RefreshScope.STASHES) != 0) remaining++;
+                if ((scope & RefreshScope.STATUS) != 0) remaining++;
+                if ((scope & RefreshScope.CONFIG) != 0) remaining++;
+
+                if (remaining == 0) {
+                    return;
+                }
+
+                done_cb = run_all.callback;
+
+                if ((scope & RefreshScope.STATE) != 0) fetch_state.begin ();
+                if ((scope & RefreshScope.HEAD) != 0) fetch_head.begin ();
+                if ((scope & RefreshScope.REFS) != 0) fetch_refs.begin ();
+                if ((scope & RefreshScope.STASHES) != 0) fetch_stashes.begin ();
+                if ((scope & RefreshScope.STATUS) != 0) fetch_status.begin ();
+                if ((scope & RefreshScope.CONFIG) != 0) fetch_config.begin ();
+
+                if (remaining > 0) {
+                    yield;
+                }
+            }
+
+            private void task_finished (GLib.Error? err = null) {
+                if (err != null && fatal_error == null) {
+                    fatal_error = err;
+                }
+                remaining--;
+                if (remaining == 0 && done_cb != null) {
+                    var cb = (owned) done_cb;
+                    done_cb = null;
+                    cb ();
+                }
+            }
+
+            private async void fetch_state () {
+                GLib.Error? err = null;
+                try {
+                    new_state = yield session.backend.state (session.info, cancellable);
+                } catch (GLib.Error e) {
+                    err = e;
+                }
+                task_finished (err);
+            }
+
+            private async void fetch_head () {
+                GLib.Error? err = null;
+                try {
+                    new_head = yield session.backend.head (session.info, cancellable);
+                } catch (GLib.Error e) {
+                    err = e;
+                }
+                task_finished (err);
+            }
+
+            private async void fetch_refs () {
+                GLib.Error? err = null;
+                try {
+                    new_refs = yield session.backend.refs (session.info, cancellable);
+                } catch (GLib.Error e) {
+                    err = e;
+                }
+                task_finished (err);
+            }
+
+            private async void fetch_stashes () {
+                GLib.Error? err = null;
+                try {
+                    new_stashes = yield session.backend.stashes (session.info, cancellable);
+                } catch (GLib.Error e) {
+                    err = e;
+                }
+                task_finished (err);
+            }
+
+            private async void fetch_status () {
+                GLib.Error? err = null;
+                try {
+                    var opts = new StatusOptions ();
+                    new_status = yield session.backend.status (session.info, opts, cancellable);
+                } catch (GLib.Error e) {
+                    err = e;
+                }
+                task_finished (err);
+            }
+
+            private async void fetch_config () {
+                GLib.Error? err = null;
+                try {
+                    new_config = yield session.backend.config (session.info, cancellable);
+                } catch (GLib.Error e) {
+                    err = e;
+                }
+                task_finished (err);
+            }
+        }
+    }
+}

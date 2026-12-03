@@ -1,0 +1,156 @@
+using NoGit.Core;
+using NoGit.Git;
+
+namespace NoGit.Services {
+
+    public enum PullStrategy {
+        MERGE,
+        REBASE,
+        FF_ONLY
+    }
+
+    /**
+     * Application settings backed by GSettings (`dev.nogit.NoGit`), with safe fallback
+     * to in-memory defaults when the schema is not installed or unavailable.
+     */
+    public class SettingsService : GLib.Object {
+        public const int MAX_RECENT_MESSAGES = 20;
+
+        public string git_path { get; set; default = ""; }
+        public int diff_context_lines { get; set; default = 3; }
+        public DiffWhitespace diff_whitespace { get; set; default = DiffWhitespace.NONE; }
+        public bool diff_word_wrap { get; set; default = false; }
+        public int tab_width { get; set; default = 4; }
+        public int max_diff_bytes { get; set; default = 16777216; }
+        public LogOrder log_order { get; set; default = LogOrder.TOPO; }
+        public UntrackedMode show_untracked { get; set; default = UntrackedMode.ALL; }
+        public PullStrategy pull_strategy { get; set; default = PullStrategy.MERGE; }
+        public int auto_fetch_minutes { get; set; default = 0; }
+        public bool confirm_destructive { get; set; default = true; }
+        public bool reopen_last_repositories { get; set; default = true; }
+        public string window_theme { get; set; default = "dark"; }
+
+        private Gee.ArrayList<string> _recent_commit_messages = new Gee.ArrayList<string> ();
+        public Gee.List<string> recent_commit_messages {
+            owned get { return _recent_commit_messages.read_only_view; }
+        }
+
+        public bool using_fallback { get; private set; default = false; }
+        private GLib.Settings? gsettings = null;
+        private bool syncing_messages = false;
+
+        public signal void changed (string key);
+
+        public SettingsService (string? schema_dir = null, GLib.SettingsBackend? backend = null) {
+            GLib.SettingsSchema? schema = lookup_schema (schema_dir);
+            if (schema == null) {
+                using_fallback = true;
+                GLib.message (
+                    "GSettings schema '%s' not found; using in-memory defaults",
+                    NoGit.Core.APP_ID
+                );
+                connect_fallback_notifications ();
+                return;
+            }
+
+            gsettings = new GLib.Settings.full (schema, backend, null);
+            bind_all ();
+            load_recent_messages ();
+            gsettings.changed.connect (on_gsettings_changed);
+        }
+
+        private static GLib.SettingsSchema? lookup_schema (string? explicit_dir) {
+            string? dir = explicit_dir;
+            if (dir == null || dir == "") {
+                dir = GLib.Environment.get_variable ("NOGIT_SCHEMA_DIR");
+            }
+            if (dir != null && dir != "") {
+                var from_dir = try_schema_from_dir (dir);
+                if (from_dir != null) {
+                    return from_dir;
+                }
+            }
+
+            unowned GLib.SettingsSchemaSource? def_src = GLib.SettingsSchemaSource.get_default ();
+            if (def_src != null) {
+                var found = def_src.lookup (NoGit.Core.APP_ID, true);
+                if (found != null) {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        private static GLib.SettingsSchema? try_schema_from_dir (string dir) {
+            if (!GLib.FileUtils.test (dir, GLib.FileTest.IS_DIR)) {
+                return null;
+            }
+            try {
+                var src = new GLib.SettingsSchemaSource.from_directory (dir, null, false);
+                return src.lookup (NoGit.Core.APP_ID, false);
+            } catch (GLib.Error e) {
+                return null;
+            }
+        }
+
+        private void bind_all () {
+            gsettings.bind ("git-path", this, "git-path", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("diff-context-lines", this, "diff-context-lines", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("diff-whitespace", this, "diff-whitespace", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("diff-word-wrap", this, "diff-word-wrap", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("tab-width", this, "tab-width", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("max-diff-bytes", this, "max-diff-bytes", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("log-order", this, "log-order", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("show-untracked", this, "show-untracked", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("pull-strategy", this, "pull-strategy", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("auto-fetch-minutes", this, "auto-fetch-minutes", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("confirm-destructive", this, "confirm-destructive", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("reopen-last-repositories", this, "reopen-last-repositories", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("window-theme", this, "window-theme", GLib.SettingsBindFlags.DEFAULT);
+        }
+
+        private void connect_fallback_notifications () {
+            notify.connect ((pspec) => {
+                changed (pspec.name);
+            });
+        }
+
+        private void on_gsettings_changed (string key) {
+            if (key == "recent-commit-messages" && !syncing_messages) {
+                load_recent_messages ();
+            }
+            changed (key);
+        }
+
+        private void load_recent_messages () {
+            _recent_commit_messages.clear ();
+            if (gsettings == null) {
+                return;
+            }
+            string[] arr = gsettings.get_strv ("recent-commit-messages");
+            foreach (unowned string s in arr) {
+                _recent_commit_messages.add (s);
+            }
+        }
+
+        public void add_commit_message (string message) {
+            string trimmed = message.strip ();
+            if (trimmed.length == 0) {
+                return;
+            }
+            _recent_commit_messages.remove (trimmed);
+            _recent_commit_messages.insert (0, trimmed);
+            while (_recent_commit_messages.size > MAX_RECENT_MESSAGES) {
+                _recent_commit_messages.remove_at (_recent_commit_messages.size - 1);
+            }
+            if (gsettings != null) {
+                syncing_messages = true;
+                gsettings.set_strv ("recent-commit-messages", _recent_commit_messages.to_array ());
+                syncing_messages = false;
+            } else {
+                changed ("recent-commit-messages");
+            }
+        }
+    }
+}

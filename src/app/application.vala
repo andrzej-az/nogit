@@ -1,4 +1,7 @@
 using NoGit.UI;
+using NoGit.Git;
+using NoGit.Services;
+using NoGit.Fixtures;
 
 namespace NoGit.App {
 
@@ -14,20 +17,28 @@ namespace NoGit.App {
         public const string DEFAULT_SCREEN = "standard_history";
 
         public string start_screen { get; construct; }
+        public bool demo_mode { get; construct; default = false; }
+        public AppServices? services { get; private set; default = null; }
 
         /** Non-zero when the start screen failed to build. */
         public int launch_rc { get; private set; default = 0; }
 
-        public Application (string start_screen = DEFAULT_SCREEN) {
+        public Application (string start_screen = DEFAULT_SCREEN, bool demo_mode = false) {
             Object (
                 application_id: NoGit.Core.APP_ID,
                 flags: GLib.ApplicationFlags.NON_UNIQUE,
-                start_screen: start_screen
+                start_screen: start_screen,
+                demo_mode: demo_mode
             );
         }
 
         protected override void startup () {
             base.startup ();
+            GitBackend raw = demo_mode
+                ? (GitBackend) new FakeGitBackend ()
+                : (GitBackend) new CliBackend ();
+            services = new AppServices (raw);
+
             Theme.ensure_resources ();
             try {
                 Theme.ensure_applied ();
@@ -40,6 +51,13 @@ namespace NoGit.App {
             quit_action.activate.connect (on_quit);
             add_action (quit_action);
             set_accels_for_action ("app.quit", { "<Control>q" });
+        }
+
+        protected override void shutdown () {
+            if (services != null) {
+                services.shutdown ();
+            }
+            base.shutdown ();
         }
 
         protected override void activate () {

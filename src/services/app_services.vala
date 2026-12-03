@@ -1,0 +1,96 @@
+namespace NoGit.Services {
+    using NoGit.Core;
+    using NoGit.Git;
+
+    /**
+     * Root application services container wiring {@link SettingsService},
+     * {@link CachedGitBackend}, {@link JobQueue}, {@link JobCenter},
+     * {@link SessionManager}, and {@link RepositoryRegistry}.
+     */
+    public class AppServices : GLib.Object {
+        public SettingsService settings { get; private set; }
+        public GitBackend raw_backend { get; private set; }
+        public CachedGitBackend backend { get; private set; }
+        public JobQueue jobs { get; private set; }
+        public JobCenter job_center { get; private set; }
+        public SessionManager sessions { get; private set; }
+        public RepositoryRegistry registry { get; private set; }
+
+        private ulong git_path_sig = 0;
+
+        public AppServices (GitBackend? raw_backend = null,
+                            SettingsService? settings = null,
+                            string? config_dir = null,
+                            uint release_grace_ms = 5000,
+                            bool watch_enabled = true) {
+            this.settings = settings ?? new SettingsService ();
+            this.raw_backend = raw_backend ?? new CliBackend ();
+            this.backend = new CachedGitBackend (this.raw_backend);
+            this.jobs = new JobQueue ();
+            this.job_center = new JobCenter (this.jobs);
+
+            GitRunner? cli_runner = null;
+            if (this.raw_backend is CliBackend) {
+                var cli = (CliBackend) this.raw_backend;
+                // Only a configured git path replaces the backend's runner, so a backend passed in
+                // with its own runner keeps it while the setting is empty.
+                if (this.settings.git_path.strip () != "") {
+                    apply_git_path (cli);
+                }
+                cli_runner = cli.runner;
+                git_path_sig = this.settings.notify["git-path"].connect (() => {
+                    apply_git_path (cli);
+                    sessions.runner = cli.runner;
+                });
+            }
+
+            this.sessions = new SessionManager (
+                this.backend,
+                this.jobs,
+                cli_runner,
+                release_grace_ms,
+                watch_enabled
+            );
+            this.registry = new RepositoryRegistry (config_dir);
+        }
+
+        /**
+         * Opens a session for {@link directory}, records it in {@link registry},
+         * and returns the acquired session after kicking off an initial refresh.
+         */
+        public async RepositorySession open_repository (GLib.File directory,
+                                                         GLib.Cancellable? cancellable = null) throws GLib.Error {
+            var session = yield sessions.acquire (directory, cancellable);
+            var root = session.info.work_tree ?? session.info.git_dir;
+            string? path = root.get_path ();
+            if (path != null && GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
+                var entry = registry.add (path);
+                registry.touch_opened (entry, session.head != null ? session.head.branch : null);
+            }
+            session.request_refresh (RefreshScope.ALL);
+            return session;
+        }
+
+        /**
+         * Flushes pending state, cancels active jobs, closes all open repository sessions,
+         * and tears down persistent git batch helpers.
+         */
+        public void shutdown () {
+            if (git_path_sig != 0) {
+                settings.disconnect (git_path_sig);
+                git_path_sig = 0;
+            }
+            registry.flush_save ();
+            jobs.cancel_all ();
+            sessions.close_all ();
+            if (raw_backend is CliBackend) {
+                ((CliBackend) raw_backend).close_all_batches ();
+            }
+        }
+
+        private void apply_git_path (CliBackend cli) {
+            string p = settings.git_path.strip ();
+            cli.set_git_path (p != "" ? p : null);
+        }
+    }
+}

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="dev.nogit.NoGit.DiffWhitespace">
+    <value nick="none" value="0"/>
+    <value nick="ignore-all" value="1"/>
+    <value nick="ignore-change" value="2"/>
+    <value nick="ignore-eol" value="3"/>
+  </enum>
+
+  <enum id="dev.nogit.NoGit.LogOrder">
+    <value nick="topo" value="0"/>
+    <value nick="date" value="1"/>
+  </enum>
+
+  <enum id="dev.nogit.NoGit.UntrackedMode">
+    <value nick="none" value="0"/>
+    <value nick="normal" value="1"/>
+    <value nick="all" value="2"/>
+  </enum>
+
+  <enum id="dev.nogit.NoGit.PullStrategy">
+    <value nick="merge" value="0"/>
+    <value nick="rebase" value="1"/>
+    <value nick="ff-only" value="2"/>
+  </enum>
+
+  <schema id="dev.nogit.NoGit" path="/dev/nogit/NoGit/">
+    <key name="git-path" type="s">
+      <default>""</default>
+      <summary>Git executable path</summary>
+      <description>Path to the git binary, or empty to search PATH.</description>
+    </key>
+
+    <key name="diff-context-lines" type="i">
+      <range min="0" max="50"/>
+      <default>3</default>
+      <summary>Diff context lines</summary>
+    </key>
+
+    <key name="diff-whitespace" enum="dev.nogit.NoGit.DiffWhitespace">
+      <default>'none'</default>
+      <summary>Diff whitespace handling</summary>
+    </key>
+
+    <key name="diff-word-wrap" type="b">
+      <default>false</default>
+      <summary>Wrap lines in diff views</summary>
+    </key>
+
+    <key name="tab-width" type="i">
+      <range min="1" max="16"/>
+      <default>4</default>
+      <summary>Editor tab width</summary>
+    </key>
+
+    <key name="max-diff-bytes" type="i">
+      <range min="1024" max="2147483647"/>
+      <default>16777216</default>
+      <summary>Maximum diff output size in bytes</summary>
+    </key>
+
+    <key name="log-order" enum="dev.nogit.NoGit.LogOrder">
+      <default>'topo'</default>
+      <summary>Commit graph ordering</summary>
+    </key>
+
+    <key name="show-untracked" enum="dev.nogit.NoGit.UntrackedMode">
+      <default>'all'</default>
+      <summary>Untracked file visibility in status</summary>
+    </key>
+
+    <key name="pull-strategy" enum="dev.nogit.NoGit.PullStrategy">
+      <default>'merge'</default>
+      <summary>Default pull integration strategy</summary>
+    </key>
+
+    <key name="auto-fetch-minutes" type="i">
+      <range min="0" max="1440"/>
+      <default>0</default>
+      <summary>Automatic background fetch interval in minutes (0 disables)</summary>
+    </key>
+
+    <key name="confirm-destructive" type="b">
+      <default>true</default>
+      <summary>Confirm destructive operations</summary>
+    </key>
+
+    <key name="recent-commit-messages" type="as">
+      <default>[]</default>
+      <summary>Recent commit messages</summary>
+    </key>
+
+    <key name="reopen-last-repositories" type="b">
+      <default>true</default>
+      <summary>Reopen last repositories on startup</summary>
+    </key>
+
+    <key name="window-theme" type="s">
+      <default>'dark'</default>
+      <summary>Window colour theme</summary>
+    </key>
+  </schema>
+</schemalist>

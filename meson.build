@@ -47,6 +47,10 @@ nogit_resources = gnome.compile_resources(
   source_dir: meson.project_source_root(),
 )
 
+subdir('data')
+nogit_schema_dir = meson.project_build_root() / 'data'
+gnome.post_install(glib_compile_schemas: true)
+
 # Layer libraries, each linking only the layers below it (see git-backend.md §1.1):
 #   core <- git <- services <- viewmodels <- ui <- app;  fixtures (sample data) <- viewmodels
 subdir('src/core')

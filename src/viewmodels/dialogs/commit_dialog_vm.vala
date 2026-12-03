@@ -1,25 +1,30 @@
-using NoGit.Fixtures;
+using NoGit.Core;
 
 namespace NoGit.ViewModels {
 
     /** One row of the commit dialog's file checklist. */
     public class CommitFileItem : GLib.Object {
+        public string path { get; construct; }
         public string name { get; construct; }
         public string relative_dir { get; construct; }
-        public string state { get; construct; }
-        public string icon_name { get; construct; }
+        public FileStatus status { get; construct; }
         /** Position in the list (used by the view for alternating row colours). */
         public uint position { get; construct; }
         public bool checked { get; set; }
 
-        public CommitFileItem (CommitDialogFile file, uint position) {
+        public CommitFileItem (
+            StatusEntry entry,
+            FileStatus status,
+            uint position,
+            bool initially_checked = true
+        ) {
             Object (
-                name: file.name,
-                relative_dir: file.relative_dir,
-                state: file.state,
-                icon_name: file.icon_name,
+                path: entry.path,
+                name: GLib.Path.get_basename (entry.path),
+                relative_dir: GLib.Path.get_dirname (entry.path),
+                status: status,
                 position: position,
-                checked: file.checked
+                checked: initially_checked
             );
         }
     }
@@ -28,13 +33,11 @@ namespace NoGit.ViewModels {
      * Commit dialog: choose local vs staged changes, pick files, write a message.
      *
      * Commands (insert `actions` as "dialog"): select_all, deselect_all, invert_selection.
-     *
-     * Stage 1 note: file lists come from fixtures (CommitDialogFile); Stage 5 replaces them with
-     * the repository session's status and adds the commit / commit & push commands.
      */
     public class CommitDialogViewModel : ViewModel {
-        private Gee.List<CommitDialogFile> local_files;
-        private Gee.List<CommitDialogFile> staged_files;
+        private Gee.List<StatusEntry> local_files;
+        private Gee.List<StatusEntry> staged_files;
+        private Gee.Set<string> unchecked_paths;
         private bool bulk_update = false;
 
         /** CommitFileItem rows for the current mode. */
@@ -51,9 +54,14 @@ namespace NoGit.ViewModels {
         public string summary_text { get; private set; default = ""; }
         public bool can_commit { get; private set; default = false; }
 
-        public CommitDialogViewModel (Gee.List<CommitDialogFile> local_files, Gee.List<CommitDialogFile> staged_files) {
+        public CommitDialogViewModel (
+            Gee.List<StatusEntry> local_files,
+            Gee.List<StatusEntry> staged_files,
+            Gee.Set<string>? unchecked_paths = null
+        ) {
             this.local_files = local_files;
             this.staged_files = staged_files;
+            this.unchecked_paths = unchecked_paths ?? new Gee.HashSet<string> ();
             files = new GLib.ListStore (typeof (CommitFileItem));
 
             add_command ("select_all").activate.connect (on_select_all);
@@ -91,7 +99,14 @@ namespace NoGit.ViewModels {
             var source = staged_mode ? staged_files : local_files;
             var items = new GLib.Object[source.size];
             for (int i = 0; i < source.size; i++) {
-                var item = new CommitFileItem (source.get (i), (uint) i);
+                var entry = source.get (i);
+                // Local changes include staged ones: a file changed only in the index (e.g. a
+                // newly added file) shows its index status instead of "unmodified".
+                FileStatus st = staged_mode || entry.worktree_status == FileStatus.UNMODIFIED
+                    ? entry.index_status
+                    : entry.worktree_status;
+                bool init_checked = !unchecked_paths.contains (entry.path);
+                var item = new CommitFileItem (entry, st, (uint) i, init_checked);
                 item.notify["checked"].connect (on_item_checked);
                 items[i] = item;
             }

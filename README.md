@@ -15,7 +15,8 @@ the refactor and the integration is in [git-backend.md](git-backend.md).
 | GResource prefix | `/dev/nogit/NoGit` |
 | Vala namespace | `NoGit` |
 | Executable | `nogit` |
-| Config directory | `$XDG_CONFIG_HOME/nogit` (dock layouts) |
+| GSettings schema | `dev.nogit.NoGit` (`data/dev.nogit.NoGit.gschema.xml`) |
+| Config directory | `$NOGIT_CONFIG_DIR` or `$XDG_CONFIG_HOME/nogit` (dock layouts, `repositories.json`) |
 
 ## Requirements
 
@@ -51,6 +52,15 @@ Useful flags:
 `--gallery` opens the developer launcher with one button per screen.
 
 ```bash
+./nogit --demo
+```
+
+`--demo` backs `AppServices` with `FakeGitBackend` sample data instead of spawning git.
+When running `build/src/app/nogit` directly without the `./nogit` wrapper, set
+`GSETTINGS_SCHEMA_DIR=build/data` (or `NOGIT_SCHEMA_DIR=build/data`) if the schema is not
+installed system-wide.
+
+```bash
 ./nogit --render-all /tmp/nogit-shots
 ```
 
@@ -81,7 +91,8 @@ meson test -C build --print-errorlogs
 | Suite | Contents |
 |---|---|
 | `ui` | `xmllint` and `gtk4-builder-tool validate` for every `.ui` file |
-| `unit` | theme and icons, Cairo renderers, dock layout model and persistence |
+| `unit` | core models, git parsers, graph layout, fake backend, layering, theme/icons, renderers, dock layout |
+| `git` | real `git` CLI runner, streaming, cancellation, error mapping, and `CliBackend` integration scenarios |
 | `integration` | instantiation of all screens, widget IDs, docking in every main window |
 | `visual` | renders every screen and compares it with `tests/baseline/*.png` |
 
@@ -126,11 +137,11 @@ below it, and only `ui` and `app` use GTK. Details and the roadmap: [git-backend
 
 | Layer | Namespace | Contents |
 |---|---|---|
-| `src/core/` | `NoGit.Core` | app identity; domain models and errors from Stage 2 |
-| `src/git/` | `NoGit.Git` | git backend (Stage 2) |
-| `src/services/` | `NoGit.Services` | repository sessions, watcher, jobs (Stage 3) |
-| `src/fixtures/` | `NoGit.Fixtures` | sample data for demo mode and tests |
-| `src/viewmodels/` | `NoGit.ViewModels` | `ViewModel` base, `CommitDialogViewModel` |
+| `src/core/` | `NoGit.Core` | app identity, `GitError`, `Oid`, `GitVersion`, path/async/`LruCache`/`JsonStore`/`Debouncer` utilities, immutable domain models |
+| `src/git/` | `NoGit.Git` | `GitBackend`/`GitOperations` interfaces, `GitRunner`, `BatchReader`, `CliBackend`, parsers, `GraphLayout` |
+| `src/services/` | `NoGit.Services` | `AppServices`, `SettingsService`, `SessionManager`, `RepositorySession`, `RepositoryWatcher`, `JobQueue`/`JobCenter`, `RepositoryRegistry`, `RepositoryDiscovery`, `CachedGitBackend` |
+| `src/fixtures/` | `NoGit.Fixtures` | `SampleData`, `SampleRepository`, `FakeGitBackend` for demo mode and tests |
+| `src/viewmodels/` | `NoGit.ViewModels` | `ViewModel` base, `CommitDialogViewModel` (depends on `services` / `core` only) |
 | `src/ui/` | `NoGit.UI` | theme, renderers, docking, widgets, `View` base and one view per screen |
 | `src/app/` | `NoGit.App` | `Application`, `Navigator`, `ScreenRegistry`, `Cli`, gallery, `main.vala` |
 
@@ -146,6 +157,7 @@ tests fail if a window, builder, view or view model is leaked.
 
 ```text
 src/        layer libraries (see Architecture)
+data/       GSettings schema (`dev.nogit.NoGit.gschema.xml`)
 ui/         GtkBuilder .ui files, one per window family
 styles/     nogit-dark.css
 icons/      symbolic action and status icons (hicolor theme)

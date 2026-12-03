@@ -1,0 +1,309 @@
+namespace NoGit.Services {
+    using NoGit.Core;
+
+    /**
+     * Persists the user's known repositories and groups to `$NOGIT_CONFIG_DIR/repositories.json`
+     * (default `$XDG_CONFIG_HOME/nogit/repositories.json`), deduplicating by canonical path
+     * and preserving unknown JSON fields.
+     */
+    public class RepositoryRegistry : GLib.Object {
+        public const int SCHEMA_VERSION = 1;
+        public const uint DEFAULT_SAVE_DEBOUNCE_MS = 500;
+
+        public string file_path { get; construct; }
+        public uint save_debounce_ms { get; construct; }
+        public GLib.ListStore entries { get; private set; }
+        public GLib.ListStore groups { get; private set; }
+        public string? last_backup_path { get; private set; default = null; }
+
+        private Debouncer save_debouncer;
+        private Json.Object? unknown_root_fields = null;
+        private bool dirty = false;
+
+        public RepositoryRegistry (string? config_dir = null,
+                                   uint save_debounce_ms = DEFAULT_SAVE_DEBOUNCE_MS) {
+            string dir = resolve_config_dir (config_dir);
+            Object (
+                file_path: GLib.Path.build_filename (dir, "repositories.json"),
+                save_debounce_ms: save_debounce_ms
+            );
+        }
+
+        construct {
+            entries = new GLib.ListStore (typeof (RepositoryEntry));
+            groups = new GLib.ListStore (typeof (RepositoryGroup));
+            save_debouncer = new Debouncer (save_debounce_ms);
+            save_debouncer.triggered.connect (() => {
+                save_now ();
+            });
+            load ();
+        }
+
+        public static string resolve_config_dir (string? override_dir = null) {
+            if (override_dir != null && override_dir != "") {
+                return override_dir;
+            }
+            string? env_dir = GLib.Environment.get_variable ("NOGIT_CONFIG_DIR");
+            if (env_dir != null && env_dir != "") {
+                return env_dir;
+            }
+            return GLib.Path.build_filename (GLib.Environment.get_user_config_dir (), "nogit");
+        }
+
+        /**
+         * Adds {@link path} (deduplicated by canonical path) and returns the resulting entry.
+         */
+        public RepositoryEntry add (string path, string? name = null, string? group_id = null) {
+            string canon = PathUtil.canonical_path (path);
+            uint n = entries.get_n_items ();
+            for (uint i = 0; i < n; i++) {
+                var existing = (RepositoryEntry) entries.get_item (i);
+                if (PathUtil.canonical_path (existing.path) == canon) {
+                    bool updated = false;
+                    if (name != null && name != "" && existing.name != name) {
+                        existing.name = name;
+                        updated = true;
+                    }
+                    if (group_id != null && existing.group_id != group_id) {
+                        existing.group_id = group_id;
+                        updated = true;
+                    }
+                    if (updated) {
+                        schedule_save ();
+                    }
+                    return existing;
+                }
+            }
+
+            var entry = new RepositoryEntry (GLib.Uuid.string_random (), canon, name, group_id);
+            entries.append (entry);
+            schedule_save ();
+            return entry;
+        }
+
+        /**
+         * Removes an entry matching either {@link id_or_path} as ID or canonical path.
+         */
+        public bool remove (string id_or_path) {
+            string canon = PathUtil.canonical_path (id_or_path);
+            uint n = entries.get_n_items ();
+            for (uint i = 0; i < n; i++) {
+                var entry = (RepositoryEntry) entries.get_item (i);
+                if (entry.id == id_or_path || entry.path == id_or_path ||
+                    PathUtil.canonical_path (entry.path) == canon) {
+                    entries.remove (i);
+                    schedule_save ();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public RepositoryEntry? find_by_path (string path) {
+            string canon = PathUtil.canonical_path (path);
+            uint n = entries.get_n_items ();
+            for (uint i = 0; i < n; i++) {
+                var entry = (RepositoryEntry) entries.get_item (i);
+                if (PathUtil.canonical_path (entry.path) == canon) {
+                    return entry;
+                }
+            }
+            return null;
+        }
+
+        public void touch_opened (RepositoryEntry entry, string? branch = null) {
+            entry.last_opened = new GLib.DateTime.now_utc ();
+            if (branch != null) {
+                entry.last_branch = branch;
+            }
+            entry.missing = false;
+            schedule_save ();
+        }
+
+        public Gee.List<RepositoryEntry> recent (uint limit = 10) {
+            var all = new Gee.ArrayList<RepositoryEntry> ();
+            uint n = entries.get_n_items ();
+            for (uint i = 0; i < n; i++) {
+                all.add ((RepositoryEntry) entries.get_item (i));
+            }
+            all.sort ((a, b) => {
+                if (a.last_opened == null && b.last_opened == null) return 0;
+                if (a.last_opened == null) return 1;
+                if (b.last_opened == null) return -1;
+                return b.last_opened.compare (a.last_opened);
+            });
+            if (all.size > (int) limit) {
+                var trimmed = new Gee.ArrayList<RepositoryEntry> ();
+                for (int i = 0; i < (int) limit; i++) {
+                    trimmed.add (all.get (i));
+                }
+                return trimmed;
+            }
+            return all;
+        }
+
+        public RepositoryGroup create_group (string name, string? id = null) {
+            string gid = (id != null && id != "") ? id : GLib.Uuid.string_random ();
+            var group = new RepositoryGroup (gid, name);
+            groups.append (group);
+            schedule_save ();
+            return group;
+        }
+
+        public bool remove_group (string group_id) {
+            uint n = groups.get_n_items ();
+            for (uint i = 0; i < n; i++) {
+                var g = (RepositoryGroup) groups.get_item (i);
+                if (g.id == group_id) {
+                    groups.remove (i);
+                    uint m = entries.get_n_items ();
+                    for (uint j = 0; j < m; j++) {
+                        var e = (RepositoryEntry) entries.get_item (j);
+                        if (e.group_id == group_id) {
+                            e.group_id = null;
+                        }
+                    }
+                    schedule_save ();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Updates {@link RepositoryEntry.missing} for all stored repositories using a worker thread.
+         */
+        public async void check_missing_async (GLib.Cancellable? cancellable = null) {
+            var paths = new Gee.ArrayList<string> ();
+            uint n = entries.get_n_items ();
+            for (uint i = 0; i < n; i++) {
+                paths.add (((RepositoryEntry) entries.get_item (i)).path);
+            }
+            if (paths.size == 0) {
+                return;
+            }
+
+            try {
+                var status_map = yield AsyncUtil.run_in_thread<Gee.HashMap<string, bool>> (() => {
+                    var res = new Gee.HashMap<string, bool> ();
+                    foreach (var p in paths) {
+                        bool exists = GLib.FileUtils.test (p, GLib.FileTest.EXISTS);
+                        res.set (p, !exists);
+                    }
+                    return res;
+                }, cancellable);
+
+                uint m = entries.get_n_items ();
+                for (uint i = 0; i < m; i++) {
+                    var e = (RepositoryEntry) entries.get_item (i);
+                    if (status_map.has_key (e.path)) {
+                        bool is_missing = status_map.get (e.path);
+                        if (e.missing != is_missing) {
+                            e.missing = is_missing;
+                        }
+                    }
+                }
+            } catch (GLib.Error e) {
+                GLib.debug ("check_missing_async aborted: %s", e.message);
+            }
+        }
+
+        public void flush_save () {
+            if (save_debouncer.is_pending || dirty) {
+                save_debouncer.cancel ();
+                save_now ();
+            }
+        }
+
+        private void schedule_save () {
+            dirty = true;
+            save_debouncer.trigger ();
+        }
+
+        private void load () {
+            string? backup = null;
+            Json.Node? root = JsonStore.load_or_backup (file_path, out backup);
+            last_backup_path = backup;
+            if (root == null || root.get_node_type () != Json.NodeType.OBJECT) {
+                if (root != null) {
+                    GLib.message ("Unexpected root JSON type in '%s'; starting with empty registry", file_path);
+                }
+                return;
+            }
+
+            var obj = root.get_object ();
+            var extras = new Json.Object ();
+            obj.foreach_member ((o, k, node) => {
+                if (k != "version" && k != "repositories" && k != "groups") {
+                    extras.set_member (k, node.copy ());
+                }
+            });
+            if (extras.get_size () > 0) {
+                unknown_root_fields = extras;
+            }
+
+            if (obj.has_member ("groups") && obj.get_member ("groups").get_node_type () == Json.NodeType.ARRAY) {
+                var arr = obj.get_array_member ("groups");
+                arr.foreach_element ((a, idx, node) => {
+                    if (node.get_node_type () == Json.NodeType.OBJECT) {
+                        var grp = RepositoryGroup.from_json_object (node.get_object ());
+                        if (grp != null) {
+                            groups.append (grp);
+                        }
+                    }
+                });
+            }
+
+            if (obj.has_member ("repositories") && obj.get_member ("repositories").get_node_type () == Json.NodeType.ARRAY) {
+                var seen = new Gee.HashSet<string> ();
+                var arr = obj.get_array_member ("repositories");
+                arr.foreach_element ((a, idx, node) => {
+                    if (node.get_node_type () == Json.NodeType.OBJECT) {
+                        var entry = RepositoryEntry.from_json_object (node.get_object ());
+                        if (entry != null) {
+                            string canon = PathUtil.canonical_path (entry.path);
+                            if (!seen.contains (canon)) {
+                                seen.add (canon);
+                                entries.append (entry);
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        private void save_now () {
+            dirty = false;
+            var obj = new Json.Object ();
+            if (unknown_root_fields != null) {
+                unknown_root_fields.foreach_member ((o, k, node) => {
+                    obj.set_member (k, node.copy ());
+                });
+            }
+            obj.set_int_member ("version", SCHEMA_VERSION);
+
+            var grp_arr = new Json.Array ();
+            uint ng = groups.get_n_items ();
+            for (uint i = 0; i < ng; i++) {
+                grp_arr.add_element (((RepositoryGroup) groups.get_item (i)).to_json_node ());
+            }
+            obj.set_array_member ("groups", grp_arr);
+
+            var rep_arr = new Json.Array ();
+            uint ne = entries.get_n_items ();
+            for (uint i = 0; i < ne; i++) {
+                rep_arr.add_element (((RepositoryEntry) entries.get_item (i)).to_json_node ());
+            }
+            obj.set_array_member ("repositories", rep_arr);
+
+            var root = new Json.Node (Json.NodeType.OBJECT);
+            root.take_object (obj);
+
+            try {
+                JsonStore.save_atomic (file_path, root);
+            } catch (GLib.Error e) {
+                GLib.message ("Failed to save repository registry '%s': %s", file_path, e.message);
+            }
+        }
+    }
+}

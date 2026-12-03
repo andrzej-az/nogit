@@ -1,0 +1,62 @@
+namespace NoGit.Core {
+
+    public enum RepoState {
+        CLEAN,
+        MERGING,
+        REBASING,
+        REBASE_INTERACTIVE,
+        APPLYING_MAILBOX,
+        CHERRY_PICKING,
+        REVERTING,
+        BISECTING
+    }
+
+    public class HeadInfo : GLib.Object {
+        public string? branch { get; construct; }
+        public Oid? oid { get; private set; }
+        public bool detached { get; construct; }
+        public bool unborn { get; construct; }
+
+        public HeadInfo (string? branch, Oid? oid, bool detached, bool unborn) {
+            Object (branch: branch, detached: detached, unborn: unborn);
+            this.oid = oid;
+        }
+
+        public bool equal_to (HeadInfo? other) {
+            if (other == null) {
+                return false;
+            }
+            return branch == other.branch
+                && Oid.equal (oid, other.oid)
+                && detached == other.detached
+                && unborn == other.unborn;
+        }
+    }
+
+    public class RepoInfo : GLib.Object {
+        public GLib.File? work_tree { get; construct; }
+        public GLib.File git_dir { get; construct; }
+        public GLib.File common_dir { get; construct; }
+        public bool is_bare { get; construct; }
+        public string object_format { get; construct; }
+        public bool is_worktree { get; construct; }
+
+        public RepoInfo (
+            GLib.File? work_tree,
+            GLib.File git_dir,
+            GLib.File common_dir,
+            bool is_bare,
+            string object_format,
+            bool is_worktree
+        ) {
+            Object (
+                work_tree: work_tree,
+                git_dir: git_dir,
+                common_dir: common_dir,
+                is_bare: is_bare,
+                object_format: object_format,
+                is_worktree: is_worktree
+            );
+        }
+    }
+}
