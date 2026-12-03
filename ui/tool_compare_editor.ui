@@ -6,28 +6,28 @@
   <menu id="compare_menu_model">
     <submenu>
       <attribute name="label">File</attribute>
-      <item><attribute name="label">Save</attribute><attribute name="action">app.save</attribute></item>
-      <item><attribute name="label">Reload</attribute><attribute name="action">app.reload</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">app.close</attribute></item>
+      <item><attribute name="label">Save</attribute><attribute name="action">view.save</attribute></item>
+      <item><attribute name="label">Reload</attribute><attribute name="action">view.reload</attribute></item>
+      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Undo</attribute><attribute name="action">app.undo</attribute></item>
-      <item><attribute name="label">Redo</attribute><attribute name="action">app.redo</attribute></item>
-      <item><attribute name="label">Find &amp; Replace...</attribute><attribute name="action">app.find_replace</attribute></item>
+      <item><attribute name="label">Undo</attribute><attribute name="action">view.undo</attribute></item>
+      <item><attribute name="label">Redo</attribute><attribute name="action">view.redo</attribute></item>
+      <item><attribute name="label">Find &amp; Replace...</attribute><attribute name="action">view.find_replace</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">View</attribute>
-      <item><attribute name="label">Unified</attribute><attribute name="action">app.view_unified</attribute></item>
-      <item><attribute name="label">Side by Side</attribute><attribute name="action">app.view_side_by_side</attribute></item>
-      <item><attribute name="label">Compact</attribute><attribute name="action">app.view_compact</attribute></item>
-      <item><attribute name="label">Word-Wrap</attribute><attribute name="action">app.word_wrap</attribute></item>
-      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">app.ignore_ws</attribute></item>
+      <item><attribute name="label">Unified</attribute><attribute name="action">view.view_unified</attribute></item>
+      <item><attribute name="label">Side by Side</attribute><attribute name="action">view.view_side_by_side</attribute></item>
+      <item><attribute name="label">Compact</attribute><attribute name="action">view.view_compact</attribute></item>
+      <item><attribute name="label">Word-Wrap</attribute><attribute name="action">view.word_wrap</attribute></item>
+      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Go To</attribute>
-      <item><attribute name="label">Prev. Change</attribute><attribute name="action">app.prev_change</attribute></item>
-      <item><attribute name="label">Next Change</attribute><attribute name="action">app.next_change</attribute></item>
+      <item><attribute name="label">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
+      <item><attribute name="label">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Window</attribute>

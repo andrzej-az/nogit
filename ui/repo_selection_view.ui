@@ -9,7 +9,7 @@
       <item><attribute name="label">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
       <item><attribute name="label">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
       <item><attribute name="label">Init...</attribute><attribute name="action">app.repo_init</attribute></item>
-      <item><attribute name="label">Add Group...</attribute><attribute name="action">app.add_group</attribute></item>
+      <item><attribute name="label">Add Group...</attribute><attribute name="action">view.add_group</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Edit</attribute>
@@ -17,8 +17,8 @@
     </submenu>
     <submenu>
       <attribute name="label">View</attribute>
-      <item><attribute name="label">Favorites Only</attribute><attribute name="action">app.filter_favorites</attribute></item>
-      <item><attribute name="label">Group by Project</attribute><attribute name="action">app.group_project</attribute></item>
+      <item><attribute name="label">Favorites Only</attribute><attribute name="action">view.filter_favorites</attribute></item>
+      <item><attribute name="label">Group by Project</attribute><attribute name="action">view.group_project</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Window</attribute>

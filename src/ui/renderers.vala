@@ -1,4 +1,6 @@
-namespace NoGit {
+using NoGit.Fixtures;
+
+namespace NoGit.UI {
 
     public class Renderers : GLib.Object {
 

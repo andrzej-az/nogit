@@ -1,4 +1,6 @@
-using NoGit;
+using NoGit.UI;
+using NoGit.App;
+using NoGit.Fixtures;
 
 /*
  * Visual regression test: renders every registered screen (plus the launcher) to PNG and
@@ -47,7 +49,7 @@ namespace NoGitTests {
     private void render_screen (string sid, string path) {
         Gtk.Window? win = null;
         try {
-            win = WindowLoader.build_screen (sid);
+            win = Navigator.build_window (sid);
             Widgets.render_widget_to_png (win, path);
         } catch (GLib.Error e) {
             error ("Rendering %s failed: %s", sid, e.message);
@@ -152,7 +154,7 @@ namespace NoGitTests {
     private void test_all_screens () {
         var ids = new Gee.ArrayList<string> ();
         ids.add ("launcher");
-        foreach (string sid in WindowLoader.SCREEN_ORDER) {
+        foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
             ids.add (sid);
         }
         int failed = 0;

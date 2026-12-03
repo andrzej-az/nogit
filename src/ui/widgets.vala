@@ -1,4 +1,6 @@
-namespace NoGit {
+using NoGit.Fixtures;
+
+namespace NoGit.UI {
 
     public delegate void DrawAreaCallback (Gtk.DrawingArea area, Cairo.Context cr, int width, int height);
 

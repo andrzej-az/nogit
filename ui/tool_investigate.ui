@@ -6,34 +6,34 @@
   <menu id="investigate_menu_model">
     <submenu>
       <attribute name="label">File</attribute>
-      <item><attribute name="label">Open...</attribute><attribute name="action">app.open</attribute></item>
-      <item><attribute name="label">Reload</attribute><attribute name="action">app.reload</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">app.close</attribute></item>
+      <item><attribute name="label">Open...</attribute><attribute name="action">view.open</attribute></item>
+      <item><attribute name="label">Reload</attribute><attribute name="action">view.reload</attribute></item>
+      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">app.copy_sha</attribute></item>
-      <item><attribute name="label">Find...</attribute><attribute name="action">app.find</attribute></item>
+      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
+      <item><attribute name="label">Find...</attribute><attribute name="action">view.find</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">View</attribute>
-      <item><attribute name="label">Blame</attribute><attribute name="action">app.persp_blame</attribute></item>
-      <item><attribute name="label">Blame+Origins</attribute><attribute name="action">app.persp_blame_origins</attribute></item>
-      <item><attribute name="label">Origins</attribute><attribute name="action">app.persp_origins</attribute></item>
-      <item><attribute name="label">Diff</attribute><attribute name="action">app.persp_diff</attribute></item>
-      <item><attribute name="label">Log</attribute><attribute name="action">app.persp_log</attribute></item>
+      <item><attribute name="label">Blame</attribute><attribute name="action">view.persp_blame</attribute></item>
+      <item><attribute name="label">Blame+Origins</attribute><attribute name="action">view.persp_blame_origins</attribute></item>
+      <item><attribute name="label">Origins</attribute><attribute name="action">view.persp_origins</attribute></item>
+      <item><attribute name="label">Diff</attribute><attribute name="action">view.persp_diff</attribute></item>
+      <item><attribute name="label">Log</attribute><attribute name="action">view.persp_log</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Investigate</attribute>
-      <item><attribute name="label">Blame (go deeper)</attribute><attribute name="action">app.blame_deeper</attribute></item>
-      <item><attribute name="label">Follow Renames</attribute><attribute name="action">app.follow_renames</attribute></item>
-      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">app.ignore_ws</attribute></item>
+      <item><attribute name="label">Blame (go deeper)</attribute><attribute name="action">view.blame_deeper</attribute></item>
+      <item><attribute name="label">Follow Renames</attribute><attribute name="action">view.follow_renames</attribute></item>
+      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Window</attribute>
       <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
       <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label">Blame Window</attribute><attribute name="action">app.open_blame</attribute></item>
+      <item><attribute name="label">Blame Window</attribute><attribute name="action">repo.open_blame</attribute></item>
     </submenu>
   </menu>
 

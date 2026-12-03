@@ -8,20 +8,20 @@
       <attribute name="label">Repository</attribute>
       <item><attribute name="label">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
       <item><attribute name="label">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
-      <item><attribute name="label">Repository Settings...</attribute><attribute name="action">app.repo_settings</attribute></item>
-      <item><attribute name="label">Refresh</attribute><attribute name="action">app.refresh</attribute></item>
+      <item><attribute name="label">Repository Settings...</attribute><attribute name="action">repo.repo_settings</attribute></item>
+      <item><attribute name="label">Refresh</attribute><attribute name="action">repo.refresh</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Undo</attribute><attribute name="action">app.undo</attribute></item>
-      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">app.copy_sha</attribute></item>
+      <item><attribute name="label">Undo</attribute><attribute name="action">view.undo</attribute></item>
+      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
       <item><attribute name="label">Preferences...</attribute><attribute name="action">app.preferences</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">View</attribute>
-      <item><attribute name="label">Local Files</attribute><attribute name="action">app.mode_local_files</attribute></item>
-      <item><attribute name="label">History</attribute><attribute name="action">app.mode_history</attribute></item>
-      <item><attribute name="label">Agents</attribute><attribute name="action">app.mode_agents</attribute></item>
+      <item><attribute name="label">Local Files</attribute><attribute name="action">win.mode_local_files</attribute></item>
+      <item><attribute name="label">History</attribute><attribute name="action">win.mode_history</attribute></item>
+      <item><attribute name="label">Agents</attribute><attribute name="action">win.mode_agents</attribute></item>
       <section id="standard_panels_menu_section">
         <attribute name="label">Panels</attribute>
       </section>
@@ -31,33 +31,33 @@
     </submenu>
     <submenu>
       <attribute name="label">Remote</attribute>
-      <item><attribute name="label">Pull...</attribute><attribute name="action">app.pull</attribute></item>
-      <item><attribute name="label">Push...</attribute><attribute name="action">app.push</attribute></item>
-      <item><attribute name="label">Fetch...</attribute><attribute name="action">app.fetch</attribute></item>
+      <item><attribute name="label">Pull...</attribute><attribute name="action">repo.pull</attribute></item>
+      <item><attribute name="label">Push...</attribute><attribute name="action">repo.push</attribute></item>
+      <item><attribute name="label">Fetch...</attribute><attribute name="action">repo.fetch</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Local</attribute>
-      <item><attribute name="label">Stage</attribute><attribute name="action">app.stage</attribute></item>
-      <item><attribute name="label">Unstage</attribute><attribute name="action">app.unstage</attribute></item>
-      <item><attribute name="label">Index Editor...</attribute><attribute name="action">app.index_editor</attribute></item>
-      <item><attribute name="label">Conflict Solver...</attribute><attribute name="action">app.conflict_solver</attribute></item>
+      <item><attribute name="label">Stage</attribute><attribute name="action">repo.stage</attribute></item>
+      <item><attribute name="label">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
+      <item><attribute name="label">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
+      <item><attribute name="label">Conflict Solver...</attribute><attribute name="action">repo.conflict_solver</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Branch</attribute>
-      <item><attribute name="label">Add Branch...</attribute><attribute name="action">app.add_branch</attribute></item>
-      <item><attribute name="label">Add Tag...</attribute><attribute name="action">app.add_tag</attribute></item>
-      <item><attribute name="label">Merge...</attribute><attribute name="action">app.merge</attribute></item>
-      <item><attribute name="label">Rebase...</attribute><attribute name="action">app.rebase</attribute></item>
+      <item><attribute name="label">Add Branch...</attribute><attribute name="action">repo.add_branch</attribute></item>
+      <item><attribute name="label">Add Tag...</attribute><attribute name="action">repo.add_tag</attribute></item>
+      <item><attribute name="label">Merge...</attribute><attribute name="action">repo.merge</attribute></item>
+      <item><attribute name="label">Rebase...</attribute><attribute name="action">repo.rebase</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Query</attribute>
-      <item><attribute name="label">Log (Scoped File)...</attribute><attribute name="action">app.scoped_log</attribute></item>
-      <item><attribute name="label">Blame...</attribute><attribute name="action">app.blame</attribute></item>
-      <item><attribute name="label">Investigate...</attribute><attribute name="action">app.investigate</attribute></item>
+      <item><attribute name="label">Log (Scoped File)...</attribute><attribute name="action">repo.scoped_log</attribute></item>
+      <item><attribute name="label">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
+      <item><attribute name="label">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Tools</attribute>
-      <item><attribute name="label">Compare Editor...</attribute><attribute name="action">app.compare</attribute></item>
+      <item><attribute name="label">Compare Editor...</attribute><attribute name="action">repo.compare</attribute></item>
       <item><attribute name="label">AI Agent Window...</attribute><attribute name="action">app.agent_window</attribute></item>
     </submenu>
     <submenu>
@@ -74,13 +74,13 @@
 
   <!-- Dropdown Menus -->
   <menu id="standard_pull_menu">
-    <item><attribute name="label">Pull (Fetch + Rebase/Merge)...</attribute><attribute name="action">app.pull</attribute></item>
-    <item><attribute name="label">Fetch Only</attribute><attribute name="action">app.fetch</attribute></item>
+    <item><attribute name="label">Pull (Fetch + Rebase/Merge)...</attribute><attribute name="action">repo.pull</attribute></item>
+    <item><attribute name="label">Fetch Only</attribute><attribute name="action">repo.fetch</attribute></item>
   </menu>
   <menu id="standard_prompts_menu">
-    <item><attribute name="label">Keyboard shortcut audit</attribute><attribute name="action">app.prompt_audit</attribute></item>
-    <item><attribute name="label">Explain current diff</attribute><attribute name="action">app.prompt_diff</attribute></item>
-    <item><attribute name="label">Generate commit message</attribute><attribute name="action">app.prompt_commit</attribute></item>
+    <item><attribute name="label">Keyboard shortcut audit</attribute><attribute name="action">view.prompt_audit</attribute></item>
+    <item><attribute name="label">Explain current diff</attribute><attribute name="action">view.prompt_diff</attribute></item>
+    <item><attribute name="label">Generate commit message</attribute><attribute name="action">view.prompt_commit</attribute></item>
   </menu>
 
   <object class="GtkApplicationWindow" id="standard_window">

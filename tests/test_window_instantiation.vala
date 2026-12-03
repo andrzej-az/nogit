@@ -1,4 +1,6 @@
-using NoGit;
+using NoGit.UI;
+using NoGit.App;
+using NoGit.Fixtures;
 
 namespace NoGitTests {
 
@@ -215,13 +217,13 @@ namespace NoGitTests {
             "add_branch_dialog"
         };
 
-        var reg = WindowLoader.SCREEN_REGISTRY;
+        var reg = ScreenRegistry.SPECS;
         assert (reg.size == 23);
-        assert (WindowLoader.SCREEN_ORDER.length == 23);
-        assert (WindowLoader.LAUNCHER_SPEC.root_id == "launcher_window");
+        assert (ScreenRegistry.SCREEN_ORDER.length == 23);
+        assert (ScreenRegistry.LAUNCHER_SPEC.root_id == "launcher_window");
 
         var seen = new Gee.HashSet<string> ();
-        foreach (string sid in WindowLoader.SCREEN_ORDER) {
+        foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
             seen.add (sid);
         }
         assert (seen.size == 23);
@@ -697,14 +699,14 @@ namespace NoGitTests {
         var sandbox = new WindowTestSandbox ();
         try {
             var all_ids = new Gee.ArrayList<string> ();
-            foreach (string sid in WindowLoader.SCREEN_ORDER) {
+            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 all_ids.add (sid);
             }
             all_ids.add ("launcher");
             assert (all_ids.size == 24);
 
             foreach (string sid in all_ids) {
-                var win = WindowLoader.build_screen (sid, make_test_app ());
+                var win = Navigator.build_window (sid, make_test_app ());
                 assert (win != null);
                 drain_window (win);
                 assert (win.get_display () != null);
@@ -723,7 +725,7 @@ namespace NoGitTests {
                 "launcher"
             };
             foreach (string key in render_keys) {
-                var win = WindowLoader.build_screen (key, make_test_app ());
+                var win = Navigator.build_window (key, make_test_app ());
                 string out_path = Path.build_filename (sandbox.tmp_dir, "%s.png".printf (key));
                 Widgets.render_widget_to_png (win, out_path);
                 if (key == "add_branch_dialog") {
@@ -742,8 +744,8 @@ namespace NoGitTests {
     }
 
     private static void check_drawing_areas (string screen_id, string[] area_ids, ref int total) throws GLib.Error {
-        var win = WindowLoader.build_screen (screen_id, make_test_app ());
-        var builder = WindowLoader.get_builder (win);
+        var win = Navigator.build_window (screen_id, make_test_app ());
+        var builder = View.builder_of (win);
         assert (builder != null);
         foreach (string area_id in area_ids) {
             var da = builder.get_object (area_id) as Gtk.DrawingArea;
@@ -791,8 +793,8 @@ namespace NoGitTests {
     private static void test_standard_mode_switcher () {
         var sandbox = new WindowTestSandbox ();
         try {
-            var win = WindowLoader.build_screen ("standard_history", make_test_app ());
-            var builder = WindowLoader.get_builder (win);
+            var win = Navigator.build_window ("standard_history", make_test_app ());
+            var builder = View.builder_of (win);
             assert (builder != null);
 
             var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
@@ -843,8 +845,8 @@ namespace NoGitTests {
     private static void test_text_tags_and_branch_swatches () {
         var sandbox = new WindowTestSandbox ();
         try {
-            var std_win = WindowLoader.build_screen ("standard_history", make_test_app ());
-            var std_b = WindowLoader.get_builder (std_win);
+            var std_win = Navigator.build_window ("standard_history", make_test_app ());
+            var std_b = View.builder_of (std_win);
             assert (std_b != null);
             var diff_right = std_b.get_object ("standard_diff_right") as Gtk.TextView;
             assert (diff_right != null);
@@ -857,8 +859,8 @@ namespace NoGitTests {
             std_win.close ();
             drain_pending ();
 
-            var cs_win = WindowLoader.build_screen ("conflict_solver", make_test_app ());
-            var cs_b = WindowLoader.get_builder (cs_win);
+            var cs_win = Navigator.build_window ("conflict_solver", make_test_app ());
+            var cs_b = View.builder_of (cs_win);
             assert (cs_b != null);
             var working_view = cs_b.get_object ("conflict_working_view") as Gtk.TextView;
             assert (working_view != null);
@@ -868,8 +870,8 @@ namespace NoGitTests {
             cs_win.close ();
             drain_pending ();
 
-            var log_win = WindowLoader.build_screen ("log_window", make_test_app ());
-            var log_b = WindowLoader.get_builder (log_win);
+            var log_win = Navigator.build_window ("log_window", make_test_app ());
+            var log_b = View.builder_of (log_win);
             assert (log_b != null);
             var branches_list = log_b.get_object ("log_branches_list") as Gtk.ListBox;
             assert (branches_list != null);
@@ -887,8 +889,8 @@ namespace NoGitTests {
     private static void test_conflict_solver_merge_below () {
         var sandbox = new WindowTestSandbox ();
         try {
-            var win = WindowLoader.build_screen ("conflict_solver", make_test_app ());
-            var builder = WindowLoader.get_builder (win);
+            var win = Navigator.build_window ("conflict_solver", make_test_app ());
+            var builder = View.builder_of (win);
             assert (builder != null);
 
             var ours_col = builder.get_object ("conflict_ours_col") as Gtk.Widget;
@@ -949,16 +951,16 @@ namespace NoGitTests {
     private static void test_launcher_opens_all_23_screens () {
         var sandbox = new WindowTestSandbox ();
         try {
-            var launcher = WindowLoader.build_screen ("launcher", make_test_app ());
-            var builder = WindowLoader.get_builder (launcher);
+            var launcher = Navigator.build_window ("launcher", make_test_app ());
+            var builder = View.builder_of (launcher);
             assert (builder != null);
 
             var opened = new Gee.ArrayList<Gtk.Window> ();
-            WindowLoader.set_open_window_hook (launcher, (child) => {
+            View.set_open_window_hook (launcher, (child) => {
                 opened.add (child);
             });
 
-            foreach (string sid in WindowLoader.SCREEN_ORDER) {
+            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 var btn = builder.get_object ("btn_open_%s".printf (sid)) as Gtk.Button;
                 assert (btn != null);
                 btn.clicked ();
@@ -1006,7 +1008,7 @@ namespace NoGitTests {
             );
             assert (Process.check_wait_status (list_status));
             assert ("launcher" in list_stdout);
-            foreach (string sid in WindowLoader.SCREEN_ORDER) {
+            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 assert (sid in list_stdout);
             }
 
@@ -1046,7 +1048,7 @@ namespace NoGitTests {
             assert (Process.check_wait_status (render_status));
 
             assert_non_blank_png (Path.build_filename (render_dir, "launcher.png"), 500, 350);
-            foreach (string sid in WindowLoader.SCREEN_ORDER) {
+            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 string png = Path.build_filename (render_dir, "%s.png".printf (sid));
                 if (sid == "add_branch_dialog") {
                     assert_non_blank_png (png, 380, 180);
@@ -1118,8 +1120,8 @@ namespace NoGitTests {
     private static void test_commit_dialog_interactions () {
         var sandbox = new WindowTestSandbox ();
         try {
-            var win = WindowLoader.build_screen ("commit_dialog", make_test_app ());
-            var builder = WindowLoader.get_builder (win);
+            var win = Navigator.build_window ("commit_dialog", make_test_app ());
+            var builder = View.builder_of (win);
             assert (builder != null);
 
             var radio_local = builder.get_object ("commit_radio_local") as Gtk.CheckButton;
@@ -1208,8 +1210,8 @@ namespace NoGitTests {
     private static void test_add_branch_dialog_interactions () {
         var sandbox = new WindowTestSandbox ();
         try {
-            var win = WindowLoader.build_screen ("add_branch_dialog", make_test_app ());
-            var builder = WindowLoader.get_builder (win);
+            var win = Navigator.build_window ("add_branch_dialog", make_test_app ());
+            var builder = View.builder_of (win);
             assert (builder != null);
 
             var entry = builder.get_object ("add_branch_entry") as Gtk.Entry;
@@ -1258,13 +1260,16 @@ namespace NoGitTests {
         string screen_id,
         string? click_button_id = null
     ) throws GLib.Error {
-        var win = WindowLoader.build_screen (screen_id, make_test_app ());
-        var builder = WindowLoader.get_builder (win);
+        var win = Navigator.build_window (screen_id, make_test_app ());
+        var builder = View.builder_of (win);
         assert (builder != null);
         var tracker = new WeakWindowTracker (win, builder);
         drain_window (win);
         if (screen_id == "commit_dialog") {
-            var ctrl = win.get_data<GLib.Object> ("sg-commit-ctrl");
+            var commit_view = View.for_window (win) as CommitDialogView;
+            assert (commit_view != null);
+            GLib.Object? ctrl = commit_view.view_model;
+            tracker.track (commit_view);
             var files_list = builder.get_object ("commit_files_list");
             var more_chk = builder.get_object ("commit_more_options_check");
             var radio_local = builder.get_object ("commit_radio_local");
@@ -1287,7 +1292,7 @@ namespace NoGitTests {
             tracker.track (create_btn);
             win.activate_action_variant ("dialog.suggest_branch", new GLib.Variant.string ("feature/"));
         } else if (screen_id == "standard_history") {
-            var ws = WindowLoader.get_workspace (win);
+            var ws = View.workspace_of (win);
             assert (ws != null && ws.frames.size > 0);
             tracker.track (ws);
             tracker.track (ws.frames.get (0));
@@ -1368,12 +1373,12 @@ namespace NoGitTests {
         string action_name
     ) {
         Gtk.Window? modal_win = null;
-        WindowLoader.set_open_window_hook (parent, (child) => {
+        View.set_open_window_hook (parent, (child) => {
             modal_win = child;
         });
 
         if (via_button) {
-            var b = WindowLoader.get_builder (parent);
+            var b = View.builder_of (parent);
             assert (b != null);
             var btn = b.get_object ("std_btn_add_branch") as Gtk.Button;
             assert (btn != null);
@@ -1388,12 +1393,12 @@ namespace NoGitTests {
         assert (modal_win.get_transient_for () == parent);
         assert (modal_win.get_title () == expected_title);
 
-        var modal_builder = WindowLoader.get_builder (modal_win);
+        var modal_builder = View.builder_of (modal_win);
         assert (modal_builder != null);
         var tracker = new WeakWindowTracker (modal_win, modal_builder);
         modal_win.close ();
         modal_win = null;
-        WindowLoader.set_open_window_hook (parent, null);
+        View.set_open_window_hook (parent, null);
         return tracker;
     }
 
@@ -1402,44 +1407,37 @@ namespace NoGitTests {
         try {
             var app = make_test_app ();
 
-            var wt_win = WindowLoader.build_screen ("working_tree_window", app);
+            var wt_win = Navigator.build_window ("working_tree_window", app);
             drain_window (wt_win);
-            var t_wt_win = trigger_modal_and_close (wt_win, "Commit", false, "win.commit");
+            // Repository commands are window-scoped ("repo." group), not app-wide.
+            assert (wt_win.get_application ().lookup_action ("commit") == null);
+            var t_wt_win = trigger_modal_and_close (wt_win, "Commit", false, "repo.commit");
             drain_pending ();
             assert (t_wt_win.builder_ref.get () == null);
             assert (t_wt_win.win_ref.get () == null);
 
-            var t_wt_app = trigger_modal_and_close (wt_win, "Commit", false, "app.commit");
-            drain_pending ();
-            assert (t_wt_app.builder_ref.get () == null);
-            assert (t_wt_app.win_ref.get () == null);
-
-            // Even with an unrelated window open and presented, app.commit still prefers working_tree_window
-            var log_win = WindowLoader.build_screen ("log_window", app);
+            // With another window open, repo.commit still opens the dialog on the window it fired in
+            var log_win = Navigator.build_window ("log_window", app);
             drain_window (log_win);
-            var t_wt_pref = trigger_modal_and_close (wt_win, "Commit", false, "app.commit");
+            var t_wt_again = trigger_modal_and_close (wt_win, "Commit", false, "repo.commit");
             drain_pending ();
-            t_wt_pref.assert_all_finalized ();
+            t_wt_again.assert_all_finalized ();
+            assert (!log_win.activate_action_variant ("repo.commit", null));
             log_win.close ();
             wt_win.close ();
             drain_pending ();
 
-            var std_win = WindowLoader.build_screen ("standard_history", app);
+            var std_win = Navigator.build_window ("standard_history", app);
             drain_window (std_win);
             var t_std_btn = trigger_modal_and_close (std_win, "Add Branch", true, "");
             drain_pending ();
             assert (t_std_btn.builder_ref.get () == null);
             assert (t_std_btn.win_ref.get () == null);
 
-            var t_std_win = trigger_modal_and_close (std_win, "Add Branch", false, "win.add_branch");
+            var t_std_win = trigger_modal_and_close (std_win, "Add Branch", false, "repo.add_branch");
             drain_pending ();
             assert (t_std_win.builder_ref.get () == null);
             assert (t_std_win.win_ref.get () == null);
-
-            var t_std_app = trigger_modal_and_close (std_win, "Add Branch", false, "app.add_branch");
-            drain_pending ();
-            assert (t_std_app.builder_ref.get () == null);
-            assert (t_std_app.win_ref.get () == null);
             std_win.close ();
             drain_pending ();
         } catch (GLib.Error e) {
@@ -1524,10 +1522,8 @@ namespace NoGitTests {
         Gtk.init ();
         Test.init (ref args);
 
-        if (args.length > 0 && args[0] != "") {
-            string dir = Path.get_dirname (args[0]);
-            _cli_bin_path = Path.build_filename (Path.get_dirname (dir), "nogit");
-        }
+        // Set by tests/meson.build to the built nogit executable.
+        _cli_bin_path = Environment.get_variable ("NOGIT_CLI");
 
         Test.add_func ("/windows/registry_covers_all_23_screens", test_registry_covers_all_23_screens);
         Test.add_func ("/windows/ui_resources_gtk4_and_no_gtk3_classes", test_ui_resources_gtk4_and_no_gtk3_classes);

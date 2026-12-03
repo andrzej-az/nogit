@@ -1,4 +1,6 @@
-using NoGit;
+using NoGit.UI;
+using NoGit.App;
+using NoGit.Fixtures;
 
 namespace NoGitTests {
 
@@ -254,13 +256,13 @@ namespace NoGitTests {
     private static void test_log_window_docking_actions_persistence_and_snapshot () {
         var sandbox = new MainDockTestSandbox ();
         try {
-            var win = WindowLoader.build_screen ("log_window", make_test_app ());
-            var ws = WindowLoader.get_workspace (win);
+            var win = Navigator.build_window ("log_window", make_test_app ());
+            var ws = View.workspace_of (win);
             assert (ws != null);
             string layout_file = ws.layout_path;
             assert (Path.get_basename (layout_file) == "log_layout.json");
 
-            var builder = WindowLoader.get_builder (win);
+            var builder = View.builder_of (win);
             assert (builder != null);
             var graph_canvas = builder.get_object ("log_graph_canvas") as Gtk.Widget;
             var diff_left = builder.get_object ("log_diff_left") as Gtk.Widget;
@@ -295,8 +297,8 @@ namespace NoGitTests {
             assert (!ws.has_pending_save);
             assert (FileUtils.test (layout_file, FileTest.IS_REGULAR));
 
-            var win2 = WindowLoader.build_screen ("log_window", make_test_app ());
-            var ws2 = WindowLoader.get_workspace (win2);
+            var win2 = Navigator.build_window ("log_window", make_test_app ());
+            var ws2 = View.workspace_of (win2);
             assert (ws2 != null);
             assert (ws2.find_frame_for_panel ("graph") == ws2.find_frame_for_panel ("changes"));
             var commit_frame = ws2.find_frame_for_panel ("commit");
@@ -322,8 +324,8 @@ namespace NoGitTests {
     private static void test_log_window_close_without_edits_skips_save_and_pending_edit_flushes () {
         var sandbox = new MainDockTestSandbox ();
         try {
-            var win = WindowLoader.build_screen ("log_window", make_test_app ());
-            var ws = WindowLoader.get_workspace (win);
+            var win = Navigator.build_window ("log_window", make_test_app ());
+            var ws = View.workspace_of (win);
             assert (ws != null);
             string layout_file = ws.layout_path;
             assert (!FileUtils.test (layout_file, FileTest.EXISTS));
@@ -333,8 +335,8 @@ namespace NoGitTests {
             drain_pending ();
             assert (!FileUtils.test (layout_file, FileTest.EXISTS));
 
-            var win2 = WindowLoader.build_screen ("log_window", make_test_app ());
-            var ws2 = WindowLoader.get_workspace (win2);
+            var win2 = Navigator.build_window ("log_window", make_test_app ());
+            var ws2 = View.workspace_of (win2);
             assert (ws2 != null);
             drain_window (win2);
             assert (ws2.move_panel ("graph", "changes", DropZone.CENTER));
@@ -356,8 +358,8 @@ namespace NoGitTests {
             string layout_file = Path.build_filename (sandbox.tmp_dir, "working_tree_layout.json");
 
             // Untouched open + close must NOT write layout_file
-            var untouched = WindowLoader.build_screen ("working_tree_window", make_test_app ());
-            var ws0 = WindowLoader.get_workspace (untouched);
+            var untouched = Navigator.build_window ("working_tree_window", make_test_app ());
+            var ws0 = View.workspace_of (untouched);
             assert (ws0 != null);
             assert (ws0.profile == Docking.WORKING_TREE_PROFILE);
             assert (ws0.layout_path == layout_file);
@@ -367,9 +369,9 @@ namespace NoGitTests {
             drain_pending ();
             assert (!FileUtils.test (layout_file, FileTest.EXISTS));
 
-            var win = WindowLoader.build_screen ("working_tree_window", make_test_app ());
-            var ws = WindowLoader.get_workspace (win);
-            var builder = WindowLoader.get_builder (win);
+            var win = Navigator.build_window ("working_tree_window", make_test_app ());
+            var ws = View.workspace_of (win);
+            var builder = View.builder_of (win);
             assert (ws != null && builder != null);
 
             string[] ids = {
@@ -406,8 +408,8 @@ namespace NoGitTests {
             drain_pending ();
             assert (FileUtils.test (layout_file, FileTest.IS_REGULAR));
 
-            var win2 = WindowLoader.build_screen ("working_tree_window", make_test_app ());
-            var ws2 = WindowLoader.get_workspace (win2);
+            var win2 = Navigator.build_window ("working_tree_window", make_test_app ());
+            var ws2 = View.workspace_of (win2);
             assert (ws2 != null);
             assert (ws2.find_frame_for_panel ("files") == ws2.find_frame_for_panel ("journal"));
             assert (ws2.find_frame_for_panel ("commit") != ws2.find_frame_for_panel ("journal"));
@@ -436,19 +438,19 @@ namespace NoGitTests {
         var sandbox = new MainDockTestSandbox ();
         try {
             string layout_file = Path.build_filename (sandbox.tmp_dir, profile.layout_filename);
-            var win = WindowLoader.build_screen (screen_id, make_test_app ());
-            var ws_map = WindowLoader.get_mode_workspaces (win);
+            var win = Navigator.build_window (screen_id, make_test_app ());
+            var ws_map = View.mode_workspaces_of (win);
             assert (ws_map != null);
             assert (ws_map.size == 3);
             assert (ws_map.has_key ("page_history"));
             assert (ws_map.has_key ("page_local_files"));
             assert (ws_map.has_key ("page_agents"));
 
-            var ws = WindowLoader.get_workspace (win);
+            var ws = View.workspace_of (win);
             assert (ws == ws_map.get (page_name));
             assert (ws.profile == profile);
 
-            var builder = WindowLoader.get_builder (win);
+            var builder = View.builder_of (win);
             assert (builder != null);
             var menu_sec = builder.get_object ("standard_panels_menu_section") as GLib.Menu;
             assert (menu_sec != null);
@@ -478,8 +480,8 @@ namespace NoGitTests {
             drain_pending ();
             assert (FileUtils.test (layout_file, FileTest.IS_REGULAR));
 
-            var win2 = WindowLoader.build_screen (screen_id, make_test_app ());
-            var ws2 = WindowLoader.get_workspace (win2);
+            var win2 = Navigator.build_window (screen_id, make_test_app ());
+            var ws2 = View.workspace_of (win2);
             assert (ws2 != null);
             assert (ws2.find_frame_for_panel (p_a) == ws2.find_frame_for_panel (p_b));
             if (split_panel != p_a && split_panel != p_b) {
@@ -531,11 +533,11 @@ namespace NoGitTests {
     private static void test_standard_window_mode_switch_swaps_menu_actions_and_flushes_all_modes () {
         var sandbox = new MainDockTestSandbox ();
         try {
-            var win = WindowLoader.build_screen ("standard_history", make_test_app ());
+            var win = Navigator.build_window ("standard_history", make_test_app ());
             var app_win = win as Gtk.ApplicationWindow;
             assert (app_win != null);
-            var b = WindowLoader.get_builder (win);
-            var ws_map = WindowLoader.get_mode_workspaces (win);
+            var b = View.builder_of (win);
+            var ws_map = View.mode_workspaces_of (win);
             assert (b != null && ws_map != null);
             var menu_sec = b.get_object ("standard_panels_menu_section") as GLib.Menu;
             assert (menu_sec != null);
@@ -549,7 +551,7 @@ namespace NoGitTests {
             var local_btn = b.get_object ("standard_mode_local_files_btn") as Gtk.ToggleButton;
             assert (local_btn != null);
             local_btn.set_active (true);
-            assert (WindowLoader.get_workspace (win) == ws_map.get ("page_local_files"));
+            assert (View.workspace_of (win) == ws_map.get ("page_local_files"));
             assert (app_win.lookup_action ("panel_sidebar") == null);
             assert (app_win.lookup_action ("panel_directories") != null);
             var label_val = menu_sec.get_item_attribute_value (0, "label", GLib.VariantType.STRING);
@@ -574,7 +576,7 @@ namespace NoGitTests {
             var agents_btn = b.get_object ("standard_mode_agents_btn") as Gtk.ToggleButton;
             assert (agents_btn != null);
             agents_btn.set_active (true);
-            assert (WindowLoader.get_workspace (win) == ws_map.get ("page_agents"));
+            assert (View.workspace_of (win) == ws_map.get ("page_agents"));
             assert (app_win.lookup_action ("panel_directories") == null);
             assert (app_win.lookup_action ("panel_sessions") != null);
             assert (menu_sec.get_n_items () == 3);
@@ -615,11 +617,11 @@ namespace NoGitTests {
             Graphene.Point origin = Graphene.Point.zero ();
 
             foreach (string screen_id in screen_ids) {
-                var win = WindowLoader.build_screen (screen_id, make_test_app ());
+                var win = Navigator.build_window (screen_id, make_test_app ());
                 win.set_default_size (1600, 900);
                 drain_window (win);
 
-                var ws = WindowLoader.get_workspace (win);
+                var ws = View.workspace_of (win);
                 assert (ws != null);
                 foreach (string pid in ws.panel_specs.keys) {
                     var frame = ws.find_frame_for_panel (pid);
@@ -635,7 +637,7 @@ namespace NoGitTests {
                 }
 
                 if (screen_id == "standard_local_files") {
-                    var builder = WindowLoader.get_builder (win);
+                    var builder = View.builder_of (win);
                     assert (builder != null);
                     var toolbar = builder.get_object ("std_local_commit_toolbar") as Gtk.Widget;
                     var commit_panel = builder.get_object ("std_local_panel_commit") as Gtk.Widget;
@@ -658,15 +660,15 @@ namespace NoGitTests {
     private static void test_registry_and_launcher_hook () {
         var sandbox = new MainDockTestSandbox ();
         try {
-            assert (WindowLoader.LAUNCHER_SPEC.root_id == "launcher_window");
-            assert (WindowLoader.SCREEN_REGISTRY.size >= 21);
+            assert (ScreenRegistry.LAUNCHER_SPEC.root_id == "launcher_window");
+            assert (ScreenRegistry.SPECS.size >= 21);
 
-            var launcher = WindowLoader.build_screen ("launcher", make_test_app ());
-            var builder = WindowLoader.get_builder (launcher);
+            var launcher = Navigator.build_window ("launcher", make_test_app ());
+            var builder = View.builder_of (launcher);
             assert (builder != null);
 
             Gtk.Window? opened = null;
-            WindowLoader.set_open_window_hook (launcher, (child) => {
+            View.set_open_window_hook (launcher, (child) => {
                 opened = child;
             });
 
@@ -679,15 +681,15 @@ namespace NoGitTests {
             launcher.close ();
             drain_pending ();
 
-            foreach (string sid in WindowLoader.SCREEN_ORDER) {
-                var w = WindowLoader.build_screen (sid, make_test_app ());
-                assert (WindowLoader.get_screen_id (w) == sid);
-                assert (WindowLoader.get_builder (w) != null);
+            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
+                var w = Navigator.build_window (sid, make_test_app ());
+                assert (View.screen_id_of (w) == sid);
+                assert (View.builder_of (w) != null);
                 w.close ();
                 drain_pending ();
             }
 
-            int rc = WindowLoader.main_cli ({ "nogit", "--list" });
+            int rc = Cli.main_cli ({ "nogit", "--list" });
             assert (rc == 0);
         } catch (GLib.Error e) {
             error ("Unexpected error in registry/launcher test: %s", e.message);
@@ -734,17 +736,17 @@ namespace NoGitTests {
     private static WeakWindowTracker build_present_and_close_for_weak_check (
         string screen_id
     ) throws GLib.Error {
-        var win = WindowLoader.build_screen (screen_id, make_test_app ());
-        var builder = WindowLoader.get_builder (win);
+        var win = Navigator.build_window (screen_id, make_test_app ());
+        var builder = View.builder_of (win);
         assert (builder != null);
         var tracker = new WeakWindowTracker (win, builder);
-        var ws = WindowLoader.get_workspace (win);
+        var ws = View.workspace_of (win);
         if (ws != null) {
             tracker.track (ws);
             assert (ws.frames.size > 0);
             tracker.track (ws.frames.get (0));
         }
-        var ws_map = WindowLoader.get_mode_workspaces (win);
+        var ws_map = View.mode_workspaces_of (win);
         if (ws_map != null) {
             foreach (var mws in ws_map.values) {
                 tracker.track (mws);
@@ -787,8 +789,8 @@ namespace NoGitTests {
             t_std.assert_all_finalized ();
 
             // Verify DockFrame replaced during rebuild() also finalizes promptly
-            var win = WindowLoader.build_screen ("log_window", make_test_app ());
-            var ws = WindowLoader.get_workspace (win);
+            var win = Navigator.build_window ("log_window", make_test_app ());
+            var ws = View.workspace_of (win);
             assert (ws != null);
             var old_graph_frame = ws.find_frame_for_panel ("graph");
             assert (old_graph_frame != null);

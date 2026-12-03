@@ -1,4 +1,4 @@
-namespace NoGit {
+namespace NoGit.Fixtures {
 
     public class RepoEntry : GLib.Object {
         public string id { get; private set; }

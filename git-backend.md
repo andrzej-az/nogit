@@ -288,7 +288,7 @@ the Cairo `Renderers` (ribbons, overview stripe, swatches), all `.ui`/CSS/icons,
 Each stage ends green: `meson test -C build` passes, `G_DEBUG=fatal-warnings` clean, and
 `./nogit --render-all <dir> --demo` still renders all screens.
 
-### Stage 0 — Groundwork (½ day)
+### Stage 0 — Groundwork (½ day) — ✅ DONE 2026-12-03
 
 Goal: a safe baseline to refactor against.
 
@@ -301,7 +301,7 @@ Goal: a safe baseline to refactor against.
 
 Exit: repo exists, CI script runs, baseline PNGs stored. **Status: done 2026-12-03** (only the optional prefix rename is open).
 
-### Stage 1 — Structural refactor, no behaviour change (3–4 days)
+### Stage 1 — Structural refactor, no behaviour change (3–4 days) — ✅ DONE 2026-12-03
 
 Goal: the mockup still looks and behaves identically, but the code has the target shape.
 
@@ -327,6 +327,43 @@ Goal: the mockup still looks and behaves identically, but the code has the targe
 
 Exit: all existing tests pass (only mechanical renames), visual diff vs. baseline ≈ 0,
 `window_loader.vala` is gone or < 150 lines of deprecated shims.
+
+**Result (2026-12-03):** all 36 tests pass on the desktop and headless (`./ci.sh`, Vala warnings and
+GLib/GTK warnings fatal); the visual suite shows no difference from the Stage 0 baseline;
+`window_loader.vala` (2 740 lines) is deleted.
+
+- [x] Seven layer libraries (`src/{core,git,services,fixtures,viewmodels,ui,app}/meson.build`), each
+  linking only the layers below; GTK appears only in `ui` and `app`. Namespaces `NoGit.Core`,
+  `NoGit.Git`, `NoGit.Services`, `NoGit.Fixtures`, `NoGit.ViewModels`, `NoGit.UI`, `NoGit.App`.
+  `git` and `services` hold only a constant each until Stages 2–3.
+- [x] `NoGit.App.Application`: theme and icons once in `startup` (`Theme.ensure_applied`, idempotent
+  per display, so windows built without an application still get styled), `app.quit` (Ctrl+Q).
+- [x] `ScreenRegistry` (`app/`), `View` base + 17 view classes (`ui/views/{main,tools,setup,dialogs}/`),
+  `ViewHelpers`, `Navigator` (`app/`, implements the `NoGit.UI.ScreenNavigator` interface so views
+  can open screens without knowing the registry), `Cli`, `LauncherView`.
+- [x] Window state is typed: `View.for_window()`, `builder_of`, `workspace_of`, `mode_workspaces_of`,
+  `screen_id_of`, `set_open_window_hook` replace the `get_data("sg-…")` keys.
+- [x] Menu actions moved to namespaces (49 `app.`, 86 `repo.`, 96 `view.`, `win.`, 6 `window.close`);
+  every window gets `repo` and `view` action groups. `repo.commit` / `repo.add_branch` are
+  window-scoped (the app-wide versions and `resolve_app_parent` are gone). `app.commit_<sha>` →
+  `view.select_commit` with the sha as target.
+- [x] `CommitDialogViewModel` (no GTK; `files` ListStore of `CommitFileItem`, `staged_mode`,
+  `message`, `summary_text`, `can_commit`, `more_options`, `select_all/deselect_all/invert_selection`
+  commands) + `CommitDialogView` (property bindings, `ListBox.bind_model`).
+- [x] `--gallery` opens the launcher; with no arguments the app opens `standard_history`
+  (Stage 4 replaces this with the welcome → repo selection flow). Binary is now `build/src/app/nogit`.
+
+Deviations and lessons:
+- No deprecated `WindowLoader` shims: `[Version (deprecated)]` warnings would break the fatal-warnings
+  CI build, so the tests were migrated in the same stage instead.
+- `open(repository path)` on the Application is deferred to Stage 4 (nothing to open before the backend).
+- `viewmodels` temporarily depends on `fixtures` for `CommitDialogFile`; Stage 2 core models remove this.
+- `View.configure()` replaces the planned `bind(ViewModel)`/`unbind()`; views without a view model
+  still call their moved `configure_*` code, which reads SampleData.
+- **Memory rule found the hard way:** every Vala lambda written in an instance method captures `this`
+  (even unused), and lambdas in one scope share a capture block. Views therefore wire signals in
+  static methods, one helper per closure when a closure captures a view model; view models connect
+  method handlers only. The finalization tests (window, builder, view, view model) enforce this.
 
 ### Stage 2 — Core models + git CLI backend, read-only (4–5 days)
 

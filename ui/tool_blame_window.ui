@@ -6,29 +6,29 @@
   <menu id="blame_menu_model">
     <submenu>
       <attribute name="label">File</attribute>
-      <item><attribute name="label">Open File...</attribute><attribute name="action">app.open</attribute></item>
-      <item><attribute name="label">Reload</attribute><attribute name="action">app.reload</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">app.close</attribute></item>
+      <item><attribute name="label">Open File...</attribute><attribute name="action">view.open</attribute></item>
+      <item><attribute name="label">Reload</attribute><attribute name="action">view.reload</attribute></item>
+      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">app.copy_sha</attribute></item>
-      <item><attribute name="label">Copy Line Annotation</attribute><attribute name="action">app.copy_line</attribute></item>
-      <item><attribute name="label">Find...</attribute><attribute name="action">app.find</attribute></item>
+      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
+      <item><attribute name="label">Copy Line Annotation</attribute><attribute name="action">view.copy_line</attribute></item>
+      <item><attribute name="label">Find...</attribute><attribute name="action">view.find</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">View</attribute>
-      <item><attribute name="label">Highlight: Age (Time)</attribute><attribute name="action">app.hl_age</attribute></item>
-      <item><attribute name="label">Highlight: Author</attribute><attribute name="action">app.hl_author</attribute></item>
-      <item><attribute name="label">Highlight: Changes Since</attribute><attribute name="action">app.hl_changes</attribute></item>
-      <item><attribute name="label">Show Line History</attribute><attribute name="action">app.toggle_line_history</attribute></item>
+      <item><attribute name="label">Highlight: Age (Time)</attribute><attribute name="action">view.hl_age</attribute></item>
+      <item><attribute name="label">Highlight: Author</attribute><attribute name="action">view.hl_author</attribute></item>
+      <item><attribute name="label">Highlight: Changes Since</attribute><attribute name="action">view.hl_changes</attribute></item>
+      <item><attribute name="label">Show Line History</attribute><attribute name="action">view.toggle_line_history</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Go To</attribute>
-      <item><attribute name="label">Prev. Change</attribute><attribute name="action">app.prev_change</attribute></item>
-      <item><attribute name="label">Next Change</attribute><attribute name="action">app.next_change</attribute></item>
-      <item><attribute name="label">Blame Parent Commit</attribute><attribute name="action">app.blame_parent</attribute></item>
-      <item><attribute name="label">Investigate...</attribute><attribute name="action">app.investigate</attribute></item>
+      <item><attribute name="label">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
+      <item><attribute name="label">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
+      <item><attribute name="label">Blame Parent Commit</attribute><attribute name="action">view.blame_parent</attribute></item>
+      <item><attribute name="label">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Window</attribute>
@@ -39,11 +39,11 @@
   </menu>
 
   <menu id="blame_commit_menu">
-    <item><attribute name="label">4e1167f1 — Bind Ctrl+Shift+P to propulsion preset (HEAD)</attribute><attribute name="action">app.commit_4e1167f1</attribute></item>
-    <item><attribute name="label">9f31be04 — Add shortcut overlay tooltips</attribute><attribute name="action">app.commit_9f31be04</attribute></item>
-    <item><attribute name="label">52a7d91c — Stabilize propulsion chamber telemetry schema v4.2</attribute><attribute name="action">app.commit_52a7d91c</attribute></item>
-    <item><attribute name="label">38b4e109 — Integrate orbital burn abort guardrails</attribute><attribute name="action">app.commit_38b4e109</attribute></item>
-    <item><attribute name="label">21d0c4a7 — Archive legacy controls.html markup</attribute><attribute name="action">app.commit_21d0c4a7</attribute></item>
+    <item><attribute name="label">4e1167f1 — Bind Ctrl+Shift+P to propulsion preset (HEAD)</attribute><attribute name="action">view.select_commit</attribute><attribute name="target">4e1167f1</attribute></item>
+    <item><attribute name="label">9f31be04 — Add shortcut overlay tooltips</attribute><attribute name="action">view.select_commit</attribute><attribute name="target">9f31be04</attribute></item>
+    <item><attribute name="label">52a7d91c — Stabilize propulsion chamber telemetry schema v4.2</attribute><attribute name="action">view.select_commit</attribute><attribute name="target">52a7d91c</attribute></item>
+    <item><attribute name="label">38b4e109 — Integrate orbital burn abort guardrails</attribute><attribute name="action">view.select_commit</attribute><attribute name="target">38b4e109</attribute></item>
+    <item><attribute name="label">21d0c4a7 — Archive legacy controls.html markup</attribute><attribute name="action">view.select_commit</attribute><attribute name="target">21d0c4a7</attribute></item>
   </menu>
 
   <object class="GtkApplicationWindow" id="blame_window">

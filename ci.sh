@@ -80,7 +80,7 @@ fi
 G_DEBUG=fatal-warnings meson test -C "${BUILD}" "${test_args[@]}"
 
 step "CLI smoke"
-"${BUILD}/nogit" --list >/dev/null
+"${BUILD}/src/app/nogit" --list >/dev/null
 echo "nogit --list OK"
 
 step "CI passed"

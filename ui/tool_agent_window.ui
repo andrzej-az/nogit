@@ -7,20 +7,20 @@
     <submenu>
       <attribute name="label">Repository</attribute>
       <item><attribute name="label">Open Repository Tab...</attribute><attribute name="action">app.open_repo</attribute></item>
-      <item><attribute name="label">Close Tab</attribute><attribute name="action">app.close_tab</attribute></item>
+      <item><attribute name="label">Close Tab</attribute><attribute name="action">view.close_tab</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Agent</attribute>
-      <item><attribute name="label">New Codex Conversation</attribute><attribute name="action">app.new_codex</attribute></item>
-      <item><attribute name="label">New Claude Conversation</attribute><attribute name="action">app.new_claude</attribute></item>
-      <item><attribute name="label">Steer Agent</attribute><attribute name="action">app.steer</attribute></item>
-      <item><attribute name="label">Stop Agent</attribute><attribute name="action">app.stop</attribute></item>
-      <item><attribute name="label">Resume Conversation</attribute><attribute name="action">app.resume</attribute></item>
+      <item><attribute name="label">New Codex Conversation</attribute><attribute name="action">repo.new_codex</attribute></item>
+      <item><attribute name="label">New Claude Conversation</attribute><attribute name="action">repo.new_claude</attribute></item>
+      <item><attribute name="label">Steer Agent</attribute><attribute name="action">view.steer</attribute></item>
+      <item><attribute name="label">Stop Agent</attribute><attribute name="action">view.stop</attribute></item>
+      <item><attribute name="label">Resume Conversation</attribute><attribute name="action">view.resume</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">View</attribute>
-      <item><attribute name="label">Expand Tool Uses</attribute><attribute name="action">app.expand_tools</attribute></item>
-      <item><attribute name="label">Show Drafts</attribute><attribute name="action">app.show_drafts</attribute></item>
+      <item><attribute name="label">Expand Tool Uses</attribute><attribute name="action">view.expand_tools</attribute></item>
+      <item><attribute name="label">Show Drafts</attribute><attribute name="action">view.show_drafts</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Window</attribute>
@@ -31,9 +31,9 @@
   </menu>
 
   <menu id="agent_prompts_menu">
-    <item><attribute name="label">Keyboard shortcut accessibility audit</attribute><attribute name="action">app.prompt_audit</attribute></item>
-    <item><attribute name="label">Explain current diff</attribute><attribute name="action">app.prompt_diff</attribute></item>
-    <item><attribute name="label">Write boundary tests</attribute><attribute name="action">app.prompt_tests</attribute></item>
+    <item><attribute name="label">Keyboard shortcut accessibility audit</attribute><attribute name="action">view.prompt_audit</attribute></item>
+    <item><attribute name="label">Explain current diff</attribute><attribute name="action">view.prompt_diff</attribute></item>
+    <item><attribute name="label">Write boundary tests</attribute><attribute name="action">view.prompt_tests</attribute></item>
   </menu>
 
   <object class="GtkApplicationWindow" id="agent_window">

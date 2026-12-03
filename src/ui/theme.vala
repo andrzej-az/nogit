@@ -1,4 +1,4 @@
-namespace NoGit {
+namespace NoGit.UI {
 
     public class ThemeLoadResult : GLib.Object {
         public Gtk.CssProvider provider { get; private set; }
@@ -11,6 +11,7 @@ namespace NoGit {
     }
 
     public class Theme : GLib.Object {
+        // Must match NoGit.Core.RESOURCE_BASE (C macros cannot reference constants across layer libraries).
         public const string RESOURCE_PREFIX = "/dev/nogit/NoGit";
         public const string STYLESHEET_RESOURCE = "/dev/nogit/NoGit/styles/nogit-dark.css";
         public const string ICON_RESOURCE_PATH = "/dev/nogit/NoGit/icons/hicolor";
@@ -104,6 +105,20 @@ namespace NoGit {
             if (obj_class.find_property ("gtk-application-prefer-dark-theme") != null) {
                 settings.set_property ("gtk-application-prefer-dark-theme", true);
             }
+        }
+
+        /**
+         * Registers resources, the dark stylesheet and the icon theme once per display.
+         * Called from Application.startup and (for windows built without an application, e.g.
+         * tests and --render-all) by the navigator; repeated calls are no-ops.
+         */
+        public static void ensure_applied (Gdk.Display? display = null) throws GLib.Error {
+            var resolved = resolve_display (display);
+            if (active_providers != null && active_providers.has_key (resolved)) {
+                return;
+            }
+            apply_dark_theme (resolved);
+            register_icon_theme (resolved);
         }
 
         public static ThemeLoadResult apply_dark_theme (Gdk.Display? display = null) throws GLib.Error {

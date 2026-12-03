@@ -1,4 +1,4 @@
-namespace NoGit {
+namespace NoGit.UI {
 
     public enum DropZone {
         LEFT,

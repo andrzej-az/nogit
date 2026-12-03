@@ -32,7 +32,8 @@ the refactor and the integration is in [git-backend.md](git-backend.md).
 ./nogit
 ```
 
-The `nogit` wrapper configures `build/` on first use, recompiles when needed and starts the app.
+The `nogit` wrapper configures `build/` on first use, recompiles when needed and starts the app
+(the binary itself is `build/src/app/nogit`). Without arguments it opens the Standard window.
 Useful flags:
 
 ```bash
@@ -42,6 +43,12 @@ Useful flags:
 ```bash
 ./nogit --screen log_window
 ```
+
+```bash
+./nogit --gallery
+```
+
+`--gallery` opens the developer launcher with one button per screen.
 
 ```bash
 ./nogit --render-all /tmp/nogit-shots
@@ -112,10 +119,33 @@ reuses the existing `build-ci/`.
 | `NOGIT_LAYOUT_DIR` | Directory for saved dock layouts (tests point it at a temp dir) |
 | `NOGIT_LOG_LAYOUT_PATH` | Explicit path for the Log window layout file |
 
+## Architecture
+
+MVVM on top of a layered core; each layer is a Meson static library that links only the layers
+below it, and only `ui` and `app` use GTK. Details and the roadmap: [git-backend.md](git-backend.md).
+
+| Layer | Namespace | Contents |
+|---|---|---|
+| `src/core/` | `NoGit.Core` | app identity; domain models and errors from Stage 2 |
+| `src/git/` | `NoGit.Git` | git backend (Stage 2) |
+| `src/services/` | `NoGit.Services` | repository sessions, watcher, jobs (Stage 3) |
+| `src/fixtures/` | `NoGit.Fixtures` | sample data for demo mode and tests |
+| `src/viewmodels/` | `NoGit.ViewModels` | `ViewModel` base, `CommitDialogViewModel` |
+| `src/ui/` | `NoGit.UI` | theme, renderers, docking, widgets, `View` base and one view per screen |
+| `src/app/` | `NoGit.App` | `Application`, `Navigator`, `ScreenRegistry`, `Cli`, gallery, `main.vala` |
+
+Menu actions use five prefixes: `app.` (application), `win.` (window and dock panels),
+`window.close` (GTK), `repo.` (repository commands, per window) and `view.` (editor/diff commands,
+per window); dialogs add `dialog.`.
+
+When writing views: Vala lambdas inside instance methods capture `this`, so wire signals in static
+methods and hold widgets through weak references (see `src/ui/views/view.vala`). The finalization
+tests fail if a window, builder, view or view model is leaked.
+
 ## Repository layout
 
 ```text
-src/        Vala sources (theme, renderers, docking, widgets, window loader, sample data)
+src/        layer libraries (see Architecture)
 ui/         GtkBuilder .ui files, one per window family
 styles/     nogit-dark.css
 icons/      symbolic action and status icons (hicolor theme)

@@ -6,25 +6,25 @@
   <menu id="scoped_log_menu_model">
     <submenu>
       <attribute name="label">Repository</attribute>
-      <item><attribute name="label">Refresh</attribute><attribute name="action">app.refresh</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">app.close</attribute></item>
+      <item><attribute name="label">Refresh</attribute><attribute name="action">repo.refresh</attribute></item>
+      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">app.copy_sha</attribute></item>
-      <item><attribute name="label">Compare Selected Commits</attribute><attribute name="action">app.compare_commits</attribute></item>
+      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
+      <item><attribute name="label">Compare Selected Commits</attribute><attribute name="action">repo.compare_commits</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">View</attribute>
-      <item><attribute name="label">Follow Renames</attribute><attribute name="action">app.follow_renames</attribute></item>
-      <item><attribute name="label">Show Mapped Refs (~)</attribute><attribute name="action">app.mapped_refs</attribute></item>
-      <item><attribute name="label">Show Same State Tags</attribute><attribute name="action">app.same_state_tags</attribute></item>
+      <item><attribute name="label">Follow Renames</attribute><attribute name="action">view.follow_renames</attribute></item>
+      <item><attribute name="label">Show Mapped Refs (~)</attribute><attribute name="action">view.mapped_refs</attribute></item>
+      <item><attribute name="label">Show Same State Tags</attribute><attribute name="action">view.same_state_tags</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Query</attribute>
-      <item><attribute name="label">Blame...</attribute><attribute name="action">app.blame</attribute></item>
-      <item><attribute name="label">Investigate...</attribute><attribute name="action">app.investigate</attribute></item>
-      <item><attribute name="label">Compare Editor...</attribute><attribute name="action">app.compare</attribute></item>
+      <item><attribute name="label">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
+      <item><attribute name="label">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
+      <item><attribute name="label">Compare Editor...</attribute><attribute name="action">repo.compare</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Window</attribute>

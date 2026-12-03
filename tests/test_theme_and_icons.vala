@@ -1,4 +1,6 @@
-using NoGit;
+using NoGit.UI;
+using NoGit.App;
+using NoGit.Fixtures;
 
 int main (string[] args) {
     Gtk.init ();

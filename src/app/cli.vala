@@ -1,0 +1,134 @@
+using NoGit.UI;
+
+namespace NoGit.App {
+
+    /** Command line entry point: --list, --screen, --gallery, --render-all. */
+    public class Cli : GLib.Object {
+
+        internal static void print_usage () {
+            stdout.printf ("Usage: nogit [--list | --screen ID | --gallery | --render-all OUT_DIR | --help]\n\n");
+            stdout.printf ("NoGit Dark Theme GTK 4 UI Suite\n\n");
+            stdout.printf ("Options:\n");
+            stdout.printf ("  --list                 List all NoGit screen IDs and the launcher, then exit.\n");
+            stdout.printf ("  --screen ID            Open a specific screen ID (default: %s).\n", Application.DEFAULT_SCREEN);
+            stdout.printf ("  --gallery              Open the developer gallery of all screens (same as --screen launcher).\n");
+            stdout.printf ("  --render-all OUT_DIR   Render all screens and launcher to PNG files inside OUT_DIR.\n");
+            stdout.printf ("  -h, --help             Show this help message and exit.\n");
+        }
+
+        internal static void print_screen_list () {
+            stdout.printf ("%-26s %s\n", "launcher", ScreenRegistry.LAUNCHER_SPEC.title);
+            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
+                var spec = ScreenRegistry.SPECS.get (sid);
+                if (spec != null) {
+                    stdout.printf ("%-26s %s\n", sid, spec.title);
+                }
+            }
+        }
+
+        internal static int render_all_screens (string out_dir) {
+            if (!Gtk.is_initialized ()) {
+                Gtk.init ();
+            }
+            if (DirUtils.create_with_parents (out_dir, 0755) != 0) {
+                stderr.printf ("nogit: failed to create output directory '%s'\n", out_dir);
+                return 1;
+            }
+
+            var all_ids = new Gee.ArrayList<string> ();
+            all_ids.add ("launcher");
+            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
+                all_ids.add (sid);
+            }
+
+            foreach (string sid in all_ids) {
+                Gtk.Window? win = null;
+                try {
+                    win = Navigator.build_window (sid);
+                    string out_path = Path.build_filename (out_dir, "%s.png".printf (sid));
+                    Widgets.render_widget_to_png (win, out_path);
+                    FileInfo info = File.new_for_path (out_path).query_info (
+                        FileAttribute.STANDARD_SIZE,
+                        FileQueryInfoFlags.NONE
+                    );
+                    stdout.printf ("%s: %s (%s bytes)\n", sid, out_path, info.get_size ().to_string ());
+                } catch (GLib.Error e) {
+                    stderr.printf ("nogit: failed to render '%s': %s\n", sid, e.message);
+                    if (win != null) {
+                        win.close ();
+                    }
+                    return 1;
+                }
+                win.close ();
+            }
+            return 0;
+        }
+
+        public static int main_cli (string[] args) {
+            bool do_list = false;
+            string? screen_arg = null;
+            string? render_dir = null;
+
+            for (int i = 1; i < args.length; i++) {
+                string arg = args[i];
+                if (arg == "-h" || arg == "--help") {
+                    print_usage ();
+                    return 0;
+                } else if (arg == "--list") {
+                    do_list = true;
+                } else if (arg == "--gallery") {
+                    screen_arg = ScreenRegistry.LAUNCHER_ID;
+                } else if (arg == "--screen") {
+                    if (i + 1 >= args.length) {
+                        stderr.printf ("nogit: --screen requires an argument\n");
+                        return 2;
+                    }
+                    screen_arg = args[++i];
+                } else if (arg.has_prefix ("--screen=")) {
+                    screen_arg = arg.substring ("--screen=".length);
+                } else if (arg == "--render-all") {
+                    if (i + 1 >= args.length) {
+                        stderr.printf ("nogit: --render-all requires a directory argument\n");
+                        return 2;
+                    }
+                    render_dir = args[++i];
+                } else if (arg.has_prefix ("--render-all=")) {
+                    render_dir = arg.substring ("--render-all=".length);
+                } else {
+                    stderr.printf ("nogit: unrecognized argument '%s'\n", arg);
+                    return 2;
+                }
+            }
+
+            int mode_count = (do_list ? 1 : 0) + ((screen_arg != null) ? 1 : 0) + ((render_dir != null) ? 1 : 0);
+            if (mode_count > 1) {
+                stderr.printf ("nogit: --list, --screen/--gallery, and --render-all are mutually exclusive\n");
+                return 2;
+            }
+
+            if (do_list) {
+                print_screen_list ();
+                return 0;
+            }
+
+            if (render_dir != null) {
+                return render_all_screens (render_dir);
+            }
+
+            string screen_id = (screen_arg != null) ? screen_arg : Application.DEFAULT_SCREEN;
+            if (!ScreenRegistry.has_screen (screen_id)) {
+                var valid = new StringBuilder ("launcher");
+                foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
+                    valid.append (", ");
+                    valid.append (sid);
+                }
+                stderr.printf ("nogit: Unknown screen ID '%s'. Valid IDs: %s\n", screen_id, valid.str);
+                return 2;
+            }
+
+            var app = new Application (screen_id);
+            int app_rc = app.run ({});
+            return (app.launch_rc != 0) ? app.launch_rc : app_rc;
+        }
+    }
+}

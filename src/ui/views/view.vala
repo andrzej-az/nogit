@@ -1,0 +1,320 @@
+namespace NoGit.UI {
+
+    /** Static description of a screen: which .ui file, which root object, default title. */
+    public class ScreenSpec : GLib.Object {
+        public string ui_file { get; private set; }
+        public string root_id { get; private set; }
+        public string title { get; private set; }
+        public string? mode_page { get; private set; }
+
+        public ScreenSpec (string ui_file, string root_id, string title, string? mode_page = null) {
+            this.ui_file = ui_file;
+            this.root_id = root_id;
+            this.title = title;
+            this.mode_page = mode_page;
+        }
+    }
+
+    /** Called with every window a view opens, instead of (non-modal) or after (modal) presenting it. */
+    public delegate void OpenWindowHook (Gtk.Window child);
+
+    /**
+     * Builds windows for screen ids. Implemented by the app layer (NoGit.App.Navigator) so that
+     * views can open other screens without depending on the screen registry.
+     */
+    public interface ScreenNavigator : GLib.Object {
+        /** Builds, but does not present, the window for screen_id. */
+        public abstract Gtk.Window build_window_for (string screen_id, Gtk.Application? app) throws GLib.Error;
+    }
+
+    internal class OpenWindowHookBox : GLib.Object {
+        public OpenWindowHook hook;
+
+        public OpenWindowHookBox (owned OpenWindowHook hook) {
+            this.hook = (owned) hook;
+        }
+    }
+
+    public class WeakWindowRef : GLib.Object {
+        private GLib.WeakRef _ref;
+
+        public WeakWindowRef (Gtk.Window window) {
+            _ref = GLib.WeakRef (window);
+        }
+
+        public Gtk.Window? get_window () {
+            return _ref.get () as Gtk.Window;
+        }
+    }
+
+    public class WeakObjectRef : GLib.Object {
+        private GLib.WeakRef _ref;
+
+        public WeakObjectRef (GLib.Object obj) {
+            _ref = GLib.WeakRef (obj);
+        }
+
+        public GLib.Object? get_obj () {
+            return _ref.get ();
+        }
+    }
+
+    internal class PanelMountEntry : GLib.Object {
+        public string panel_id { get; private set; }
+        public string object_id { get; private set; }
+
+        public PanelMountEntry (string panel_id, string object_id) {
+            this.panel_id = panel_id;
+            this.object_id = object_id;
+        }
+    }
+
+    internal class DockMountResult : GLib.Object {
+        public DockWorkspace workspace { get; private set; }
+        public Gee.Map<string, Gtk.Widget> panel_widgets { get; private set; }
+
+        public DockMountResult (DockWorkspace workspace, Gee.Map<string, Gtk.Widget> panel_widgets) {
+            this.workspace = workspace;
+            this.panel_widgets = panel_widgets;
+        }
+    }
+
+    internal class ModePageMeta : GLib.Object {
+        public string page_name { get; private set; }
+        public string button_id { get; private set; }
+        public string label { get; private set; }
+        public string title { get; private set; }
+
+        public ModePageMeta (string page_name, string button_id, string label, string title) {
+            this.page_name = page_name;
+            this.button_id = button_id;
+            this.label = label;
+            this.title = title;
+        }
+    }
+
+    /**
+     * Base class of every screen. A view loads its .ui file, owns the Gtk.Builder, and wires the
+     * widgets in configure(). The window owns the view (one typed link, see for_window()); the view
+     * only holds a weak reference back, so closing the window releases view, builder and widgets.
+     *
+     * Action groups inserted on every window: "repo" (repository commands, repo_actions),
+     * "view" (editor/diff commands, view_actions) and, for dialogs, "dialog". "win" actions come
+     * from Gtk.ApplicationWindow / DockWorkspace, "window.close" from GTK itself, "app" from
+     * NoGit.App.Application.
+     *
+     * Rule for subclasses: signal handlers must not capture `this` (it would keep the view, and
+     * through it the builder, alive). Note that every Vala lambda written inside an instance
+     * method captures `this`, even when it does not use it, so do the wiring in static methods
+     * (as the configure_* functions do) and hold widgets through weak references.
+     */
+    public abstract class View : GLib.Object {
+        private const string WINDOW_KEY = "nogit-view";
+
+        /** Used by open_from() when a window has no view (or its view has no navigator). */
+        public static ScreenNavigator? default_navigator = null;
+
+        public string screen_id { get; private set; }
+        public ScreenSpec? spec { get; private set; }
+        public Gtk.Builder? builder { get; private set; }
+        public DockWorkspace? workspace { get; set; }
+        public Gee.Map<string, DockWorkspace>? mode_workspaces { get; set; }
+        public GLib.SimpleActionGroup repo_actions { get; private set; }
+        /** Editor/diff commands of this window ("view." prefix: next_change, ignore_ws, ...). */
+        public GLib.SimpleActionGroup view_actions { get; private set; }
+        public ScreenNavigator? navigator { get; set; }
+
+        private GLib.WeakRef _window;
+        internal OpenWindowHookBox? open_window_hook = null;
+
+        public Gtk.Window? window {
+            owned get {
+                return _window.get () as Gtk.Window;
+            }
+        }
+
+        construct {
+            repo_actions = new GLib.SimpleActionGroup ();
+            view_actions = new GLib.SimpleActionGroup ();
+        }
+
+        /** Loads the .ui file, attaches this view to the root window and configures it. */
+        public Gtk.Window load (string screen_id, ScreenSpec spec, Gtk.Application? app) throws GLib.Error {
+            this.screen_id = screen_id;
+            this.spec = spec;
+
+            var b = new Gtk.Builder ();
+            b.add_from_resource (Theme.RESOURCE_PREFIX + "/ui/" + spec.ui_file);
+            builder = b;
+
+            var win = b.get_object (spec.root_id) as Gtk.Window;
+            if (win == null) {
+                throw new GLib.IOError.FAILED (
+                    "Object '%s' in %s is not a Gtk.Window", spec.root_id, spec.ui_file
+                );
+            }
+
+            // Destroy sibling top-level windows in multi-window UI files (e.g. dialogs_workflow.ui)
+            var siblings = new Gee.ArrayList<Gtk.Window> ();
+            foreach (unowned GLib.Object obj in b.get_objects ()) {
+                var w = obj as Gtk.Window;
+                if (w != null && w != win) {
+                    siblings.add (w);
+                }
+            }
+            foreach (var sib in siblings) {
+                sib.destroy ();
+            }
+
+            if (app != null) {
+                win.set_application (app);
+            }
+            win.set_title (spec.title);
+            _window = GLib.WeakRef (win);
+            win.set_data<View> (WINDOW_KEY, this);
+            win.insert_action_group ("repo", repo_actions);
+            win.insert_action_group ("view", view_actions);
+
+            configure ();
+
+            // Connected after configure() so DockWorkspace close_request flush handlers run
+            // before the view (and with it the builder) is released.
+            connect_release (win);
+            return win;
+        }
+
+        /** Wires widgets after the .ui file is loaded. */
+        protected abstract void configure ();
+
+        /** Called once when the window closes or is destroyed, before the view is released. */
+        protected virtual void cleanup () {
+        }
+
+        /* Static so the closures do not capture the view (Vala closures in instance methods ref `this`). */
+        private static void connect_release (Gtk.Window win) {
+            var win_ref = new WeakWindowRef (win);
+            win.close_request.connect (() => {
+                var w = win_ref.get_window ();
+                if (w != null && !w.get_hide_on_close ()) {
+                    release (w);
+                }
+                return false;
+            });
+            ((Gtk.Widget) win).destroy.connect (() => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    release (w);
+                }
+            });
+        }
+
+        private static void release (Gtk.Window w) {
+            var view = for_window (w);
+            if (view == null) {
+                return;
+            }
+            view.cleanup ();
+            w.insert_action_group ("dialog", null);
+            w.insert_action_group ("repo", null);
+            w.insert_action_group ("view", null);
+            view.open_window_hook = null;
+            view.workspace = null;
+            view.mode_workspaces = null;
+            w.set_data<View?> (WINDOW_KEY, null);
+        }
+
+        // ---- typed lookups from a window -----------------------------------------------------
+
+        public static unowned View? for_window (Gtk.Window win) {
+            return win.get_data<View> (WINDOW_KEY);
+        }
+
+        public static Gtk.Builder? builder_of (Gtk.Window win) {
+            var v = for_window (win);
+            return (v != null) ? v.builder : null;
+        }
+
+        public static DockWorkspace? workspace_of (Gtk.Window win) {
+            var v = for_window (win);
+            return (v != null) ? v.workspace : null;
+        }
+
+        public static Gee.Map<string, DockWorkspace>? mode_workspaces_of (Gtk.Window win) {
+            var v = for_window (win);
+            return (v != null) ? v.mode_workspaces : null;
+        }
+
+        public static string? screen_id_of (Gtk.Window win) {
+            var v = for_window (win);
+            return (v != null) ? v.screen_id : null;
+        }
+
+        public static GLib.SimpleActionGroup? repo_actions_of (Gtk.Window win) {
+            var v = for_window (win);
+            return (v != null) ? v.repo_actions : null;
+        }
+
+        internal static void set_workspace_for (Gtk.Window win, DockWorkspace ws) {
+            var v = for_window (win);
+            if (v != null) {
+                v.workspace = ws;
+            }
+        }
+
+        internal static void set_mode_workspaces_for (Gtk.Window win, Gee.Map<string, DockWorkspace> map) {
+            var v = for_window (win);
+            if (v != null) {
+                v.mode_workspaces = map;
+            }
+        }
+
+        public static void set_open_window_hook (Gtk.Window win, owned OpenWindowHook? hook) {
+            var v = for_window (win);
+            if (v == null) {
+                return;
+            }
+            v.open_window_hook = (hook == null) ? null : new OpenWindowHookBox ((owned) hook);
+        }
+
+        // ---- navigation ------------------------------------------------------------------------
+
+        /**
+         * Opens screen_id from parent. Modal windows are made transient for parent and presented,
+         * then passed to parent's open-window hook. Non-modal windows go to the hook instead of
+         * being presented (use_hook = false always presents).
+         */
+        public static Gtk.Window? open_from (
+            Gtk.Window parent,
+            string screen_id,
+            bool modal,
+            bool use_hook = true
+        ) {
+            var view = for_window (parent);
+            ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : default_navigator;
+            if (nav == null) {
+                warning ("No ScreenNavigator available to open %s", screen_id);
+                return null;
+            }
+            try {
+                var child = nav.build_window_for (screen_id, parent.get_application ());
+                var hook_box = (use_hook && view != null) ? view.open_window_hook : null;
+                if (modal) {
+                    child.set_modal (true);
+                    child.set_transient_for (parent);
+                    child.present ();
+                    if (hook_box != null) {
+                        hook_box.hook (child);
+                    }
+                } else if (hook_box != null) {
+                    hook_box.hook (child);
+                } else {
+                    child.present ();
+                }
+                return child;
+            } catch (GLib.Error e) {
+                warning ("Failed to open %s: %s", screen_id, e.message);
+                return null;
+            }
+        }
+    }
+}

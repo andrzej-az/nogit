@@ -17,17 +17,10 @@ json_glib_dep = dependency('json-glib-1.0')
 gee_dep = dependency('gee-0.8')
 m_dep = cc.find_library('m', required: false)
 
-nogit_deps = [
-  gtk4_dep,
-  gio_dep,
-  glib_dep,
-  gobject_dep,
-  cairo_dep,
-  pangocairo_dep,
-  json_glib_dep,
-  gee_dep,
-  m_dep,
-]
+# Layers below the UI (core, git, services, fixtures, viewmodels) must not use GTK.
+nogit_base_deps = [glib_dep, gobject_dep, gio_dep, gee_dep, json_glib_dep]
+nogit_gtk_deps = [gtk4_dep, cairo_dep, pangocairo_dep, m_dep]
+nogit_vala_args = ['--target-glib=2.76']
 
 # Dependencies planned for later stages of git-backend.md. Checked now so a missing
 # package fails at configure time; they are linked once code starts using them.
@@ -54,29 +47,15 @@ nogit_resources = gnome.compile_resources(
   source_dir: meson.project_source_root(),
 )
 
-nogit_ui_lib = static_library(
-  'nogit_ui',
-  sources: [
-    'src/theme.vala',
-    'src/sample_data.vala',
-    'src/renderers.vala',
-    'src/docking.vala',
-    'src/widgets.vala',
-    'src/window_loader.vala',
-    nogit_resources,
-  ],
-  dependencies: nogit_deps,
-  vala_args: ['--target-glib=2.76'],
-)
-
-executable(
-  'nogit',
-  ['src/main.vala'],
-  link_with: nogit_ui_lib,
-  dependencies: nogit_deps,
-  vala_args: ['--target-glib=2.76'],
-  install: true,
-)
+# Layer libraries, each linking only the layers below it (see git-backend.md §1.1):
+#   core <- git <- services <- viewmodels <- ui <- app;  fixtures (sample data) <- viewmodels
+subdir('src/core')
+subdir('src/git')
+subdir('src/services')
+subdir('src/fixtures')
+subdir('src/viewmodels')
+subdir('src/ui')
+subdir('src/app')
 
 xmllint = find_program('xmllint', required: true)
 gtk4_builder_tool = find_program('gtk4-builder-tool', required: true)
@@ -105,7 +84,5 @@ foreach ui_rel : ui_files
   test('xmllint_' + slug, xmllint, args: ['--noout', ui_abs], suite: 'ui')
   test('gtk4_builder_' + slug, gtk4_builder_tool, args: ['validate', ui_abs], suite: 'ui')
 endforeach
-
-root_inc = include_directories('.')
 
 subdir('tests')
