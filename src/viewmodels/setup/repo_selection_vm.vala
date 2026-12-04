@@ -1,0 +1,333 @@
+using NoGit.Core;
+using NoGit.Git;
+using NoGit.Services;
+
+namespace NoGit.ViewModels {
+
+    public enum RepoGroupKind { ALL, FAVORITES, GROUP }
+
+    /** One entry of the groups list: "All Repositories", "Favorites", then registry groups. */
+    public class RepoGroupRow : GLib.Object {
+        public RepoGroupKind kind { get; construct; }
+        public string? group_id { get; construct; }
+        public string name { get; construct; }
+        public uint count { get; set; }
+
+        public RepoGroupRow (RepoGroupKind kind, string? group_id, string name) {
+            Object (kind: kind, group_id: group_id, name: name);
+        }
+
+        public bool matches (RepositoryEntry entry) {
+            switch (kind) {
+                case RepoGroupKind.FAVORITES: return entry.favorite;
+                case RepoGroupKind.GROUP: return entry.group_id == group_id;
+                default: return true;
+            }
+        }
+    }
+
+    /**
+     * One repository of the list. Name, path and group come from the registry at once; branch,
+     * ahead/behind and the change summary are loaded lazily from the backend.
+     */
+    public class RepoRow : GLib.Object {
+        public RepositoryEntry entry { get; construct; }
+        public string group_name { get; construct; }
+        public uint position { get; set; }
+
+        public string name { owned get { return entry.name; } }
+        public string path { owned get { return entry.path; } }
+        /** Path with the home directory shortened to "~". */
+        public string display_path { owned get { return Format.display_path (entry.path); } }
+        public bool favorite { get; set; }
+
+        public string branch { get; set; default = ""; }
+        public string ahead_behind { get; set; default = ""; }
+        public string summary { get; set; default = ""; }
+        public bool missing { get; set; default = false; }
+        public bool summary_loaded { get; set; default = false; }
+
+        public RepoRow (RepositoryEntry entry, string group_name) {
+            Object (entry: entry, group_name: group_name);
+        }
+
+        construct {
+            favorite = entry.favorite;
+            branch = entry.last_branch ?? "";
+            missing = entry.missing;
+        }
+    }
+
+    /**
+     * Repository selection screen: groups with counts, filtered repository list, favourites,
+     * open / add / remove. Summaries load lazily, at most MAX_PARALLEL_SUMMARIES at a time.
+     *
+     * Commands ("repo-selection." in the view): open, toggle_favorite, remove.
+     */
+    public class RepoSelectionViewModel : ViewModel {
+        public const int MAX_PARALLEL_SUMMARIES = 4;
+
+        public AppServices services { get; construct; }
+
+        public GLib.ListStore groups { get; private set; }
+        /** RepoRow items of the selected group that match `filter_text`. */
+        public GLib.ListStore repositories { get; private set; }
+        public uint selected_group { get; set; default = 0; }
+        public string filter_text { get; set; default = ""; }
+        public RepoRow? selected { get; set; }
+        public bool can_open { get; private set; default = false; }
+        /** Clone and init arrive in Stages 6 and 5. */
+        public bool can_clone { get; private set; default = false; }
+        public bool can_init { get; private set; default = false; }
+
+        /** The view opens this repository's main window. */
+        public signal void open_requested (string path);
+
+        private Gee.HashMap<string, RepoRow> rows_by_id = new Gee.HashMap<string, RepoRow> ();
+        private Gee.ArrayList<RepoRow> summary_queue = new Gee.ArrayList<RepoRow> ();
+        private int summaries_in_flight = 0;
+
+        public RepoSelectionViewModel (AppServices services) {
+            Object (services: services);
+        }
+
+        construct {
+            groups = new GLib.ListStore (typeof (RepoGroupRow));
+            repositories = new GLib.ListStore (typeof (RepoRow));
+
+            add_command ("open").activate.connect (on_open);
+            add_command ("toggle_favorite").activate.connect (on_toggle_favorite);
+            add_command ("remove").activate.connect (on_remove);
+
+            services.registry.entries.items_changed.connect (on_registry_changed);
+            services.registry.groups.items_changed.connect (on_registry_changed);
+            notify["selected-group"].connect (on_filter_changed);
+            notify["filter-text"].connect (on_filter_changed);
+            notify["selected"].connect (on_selected_changed);
+            rebuild ();
+        }
+
+        public override void dispose_vm () {
+            services.registry.entries.items_changed.disconnect (on_registry_changed);
+            services.registry.groups.items_changed.disconnect (on_registry_changed);
+            summary_queue.clear ();
+            base.dispose_vm ();
+        }
+
+        public void open_selected () {
+            if (selected != null && !selected.missing) {
+                services.registry.touch_opened (selected.entry);
+                open_requested (selected.path);
+            }
+        }
+
+        /** Adds a repository chosen in a folder dialog; returns its row (or null with error_message set). */
+        public async RepoRow? add_existing (string path) {
+            try {
+                var info = yield services.backend.open (GLib.File.new_for_path (path), lifetime);
+                var root = info.work_tree ?? info.git_dir;
+                var entry = services.registry.add (root.get_path () ?? path);
+                error_message = null;
+                selected_group = 0;
+                filter_text = "";
+                return rows_by_id.get (entry.id);
+            } catch (GLib.Error e) {
+                error_message = e.message;
+                return null;
+            }
+        }
+
+        public void toggle_favorite (RepoRow row) {
+            services.registry.set_favorite (row.entry, !row.entry.favorite);
+            row.favorite = row.entry.favorite;
+            update_counts ();
+            if (current_group ().kind == RepoGroupKind.FAVORITES) {
+                apply_filter ();
+            }
+        }
+
+        public void remove (RepoRow row) {
+            services.registry.remove (row.entry.id);
+        }
+
+        // ---- building rows -------------------------------------------------------------------
+
+        private void on_registry_changed () {
+            rebuild ();
+        }
+
+        private void rebuild () {
+            var group_names = new Gee.HashMap<string, string> ();
+            var group_rows = new Gee.ArrayList<GLib.Object> ();
+            group_rows.add (new RepoGroupRow (RepoGroupKind.ALL, null, "All Repositories"));
+            group_rows.add (new RepoGroupRow (RepoGroupKind.FAVORITES, null, "Favorites"));
+            for (uint i = 0; i < services.registry.groups.get_n_items (); i++) {
+                var g = (RepositoryGroup) services.registry.groups.get_item (i);
+                group_names.set (g.id, g.name);
+                group_rows.add (new RepoGroupRow (RepoGroupKind.GROUP, g.id, g.name));
+            }
+            uint keep = selected_group < group_rows.size ? selected_group : 0;
+            groups.splice (0, groups.get_n_items (), group_rows.to_array ());
+
+            var seen = new Gee.HashSet<string> ();
+            for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
+                var entry = (RepositoryEntry) services.registry.entries.get_item (i);
+                seen.add (entry.id);
+                if (!rows_by_id.has_key (entry.id)) {
+                    string gname = (entry.group_id != null && group_names.has_key (entry.group_id))
+                        ? group_names.get (entry.group_id) : "";
+                    var row = new RepoRow (entry, gname);
+                    rows_by_id.set (entry.id, row);
+                    queue_summary (row);
+                }
+            }
+            var gone = new Gee.ArrayList<string> ();
+            foreach (var id in rows_by_id.keys) {
+                if (!seen.contains (id)) {
+                    gone.add (id);
+                }
+            }
+            foreach (var id in gone) {
+                rows_by_id.unset (id);
+            }
+            update_counts ();
+            if (selected_group != keep) {
+                selected_group = keep;   // triggers apply_filter
+            } else {
+                apply_filter ();
+            }
+        }
+
+        private RepoGroupRow current_group () {
+            uint idx = selected_group < groups.get_n_items () ? selected_group : 0;
+            return (RepoGroupRow) groups.get_item (idx);
+        }
+
+        private void update_counts () {
+            for (uint g = 0; g < groups.get_n_items (); g++) {
+                var group = (RepoGroupRow) groups.get_item (g);
+                uint count = 0;
+                for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
+                    if (group.matches ((RepositoryEntry) services.registry.entries.get_item (i))) {
+                        count++;
+                    }
+                }
+                group.count = count;
+            }
+        }
+
+        private void on_filter_changed () {
+            apply_filter ();
+        }
+
+        private void apply_filter () {
+            var group = current_group ();
+            string needle = filter_text.strip ().casefold ();
+            var items = new Gee.ArrayList<GLib.Object> ();
+            for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
+                var entry = (RepositoryEntry) services.registry.entries.get_item (i);
+                var row = rows_by_id.get (entry.id);
+                if (row == null || !group.matches (entry)) {
+                    continue;
+                }
+                if (needle != "" &&
+                    !(needle in entry.name.casefold ()) && !(needle in entry.path.casefold ())) {
+                    continue;
+                }
+                row.position = (uint) items.size;
+                items.add (row);
+            }
+            var keep_selected = selected;
+            repositories.splice (0, repositories.get_n_items (), items.to_array ());
+            if (keep_selected == null || !items.contains (keep_selected)) {
+                selected = items.size > 0 ? (RepoRow) items.get (0) : null;
+            }
+        }
+
+        private void on_selected_changed () {
+            can_open = selected != null && !selected.missing;
+        }
+
+        // ---- lazy summaries --------------------------------------------------------------------
+
+        private void queue_summary (RepoRow row) {
+            summary_queue.add (row);
+            pump_summaries ();
+        }
+
+        private void pump_summaries () {
+            while (summaries_in_flight < MAX_PARALLEL_SUMMARIES && summary_queue.size > 0 && !lifetime.is_cancelled ()) {
+                var row = summary_queue.remove_at (0);
+                summaries_in_flight++;
+                load_summary.begin (row, on_summary_done);
+            }
+        }
+
+        private void on_summary_done (GLib.Object? src, GLib.AsyncResult res) {
+            load_summary.end (res);
+            summaries_in_flight--;
+            pump_summaries ();
+        }
+
+        private async void load_summary (RepoRow row) {
+            // A path that no longer exists comes back as NOT_A_REPOSITORY → "Missing".
+            var dir = GLib.File.new_for_path (row.path);
+            try {
+                var info = yield services.backend.open (dir, lifetime);
+                var head = yield services.backend.head (info, lifetime);
+                row.branch = head.branch ?? (head.oid != null ? head.oid.short_hex () : "");
+                if (!info.is_bare && info.work_tree != null) {
+                    var status = yield services.backend.status (info, new StatusOptions (), lifetime);
+                    row.ahead_behind = Format.ahead_behind (status.branch.ahead, status.branch.behind);
+                    int changes = 0;
+                    foreach (var e in status.entries) {
+                        if (e.worktree_status != FileStatus.IGNORED) {
+                            changes++;
+                        }
+                    }
+                    row.summary = Format.change_summary (changes);
+                } else {
+                    row.summary = "Bare repository";
+                }
+                row.missing = false;
+                row.summary_loaded = true;
+            } catch (GLib.IOError.CANCELLED e) {
+                // view closed
+            } catch (GLib.Error e) {
+                if (e is GitError.NOT_A_REPOSITORY) {
+                    mark_missing (row);
+                } else {
+                    row.summary = e.message;
+                    row.summary_loaded = true;
+                }
+            }
+        }
+
+        private void mark_missing (RepoRow row) {
+            row.missing = true;
+            row.summary = "Missing";
+            row.summary_loaded = true;
+            if (row == selected) {
+                on_selected_changed ();
+            }
+        }
+
+        // ---- commands --------------------------------------------------------------------------
+
+        private void on_open () {
+            open_selected ();
+        }
+
+        private void on_toggle_favorite () {
+            if (selected != null) {
+                toggle_favorite (selected);
+            }
+        }
+
+        private void on_remove () {
+            if (selected != null) {
+                remove (selected);
+            }
+        }
+    }
+}

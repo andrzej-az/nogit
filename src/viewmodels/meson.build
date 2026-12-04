@@ -2,6 +2,13 @@
 nogit_viewmodels_lib = static_library('nogit_viewmodels',
   files(
     'view_model.vala',
+    'repository_view_model.vala',
+    'format.vala',
+    'setup/welcome_wizard_vm.vala',
+    'setup/repo_selection_vm.vala',
+    'panels/branches_panel_vm.vala',
+    'panels/repositories_panel_vm.vala',
+    'panels/graph_panel_vm.vala',
     'dialogs/commit_dialog_vm.vala',
   ),
   dependencies: [nogit_services_dep],

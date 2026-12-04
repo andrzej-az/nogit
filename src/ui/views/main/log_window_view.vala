@@ -1,12 +1,62 @@
 using NoGit.Fixtures;
+using NoGit.ViewModels;
 
 namespace NoGit.UI {
 
-    /** Log window: repositories, branches, graph, commit, files, comments and changes panels. */
+    /**
+     * Log window: repositories, branches, graph, commit, files, comments and changes panels.
+     * Stage 4.3: the repositories and branches panels are bound to view models over the window's
+     * repository session; the other panels still show sample data (Stages 4.4–4.5).
+     */
     public class LogWindowView : View {
+        public RepositoriesPanelViewModel? repositories_vm { get; private set; }
+        public BranchesPanelViewModel? branches_vm { get; private set; }
+        public GraphPanelViewModel? graph_vm { get; private set; }
 
         protected override void configure () {
+            repositories_vm = new RepositoriesPanelViewModel (context.services, context.session);
+            branches_vm = new BranchesPanelViewModel (context.session);
+            PanelRows.bind_repositories (builder.get_object ("log_repos_list") as Gtk.ListBox,
+                                         repositories_vm, window, screen_id);
+            PanelRows.bind_local_branches (builder.get_object ("log_branches_list") as Gtk.ListBox,
+                                           branches_vm, true);
+            graph_vm = new GraphPanelViewModel (context.session, context.services.settings);
+            var canvas = builder.get_object ("log_graph_canvas") as Gtk.DrawingArea;
+            if (canvas != null) {
+                GraphCanvas.attach (canvas, graph_vm);
+            }
+            GraphCanvas.bind_toolbar (builder.get_object ("log_graph_filter_entry") as Gtk.SearchEntry,
+                                      builder.get_object ("log_graph_head_btn") as Gtk.Button, graph_vm);
+            link_branch_visibility (branches_vm, graph_vm);
             configure_log_window (builder, window);
+        }
+
+        /* Branches unchecked in the branches panel are left out of the graph. */
+        private static void link_branch_visibility (BranchesPanelViewModel branches, GraphPanelViewModel graph) {
+            var b_ref = new WeakObjectRef (branches);
+            var g_ref = new WeakObjectRef (graph);
+            branches.graph_visibility_changed.connect (() => {
+                var b = b_ref.get_obj () as BranchesPanelViewModel;
+                var g = g_ref.get_obj () as GraphPanelViewModel;
+                if (b != null && g != null) {
+                    g.set_hidden_branches (b.hidden_branches ());
+                }
+            });
+        }
+
+        protected override void cleanup () {
+            if (repositories_vm != null) {
+                repositories_vm.dispose_vm ();
+                repositories_vm = null;
+            }
+            if (branches_vm != null) {
+                branches_vm.dispose_vm ();
+                branches_vm = null;
+            }
+            if (graph_vm != null) {
+                graph_vm.dispose_vm ();
+                graph_vm = null;
+            }
         }
 
         internal static DockWorkspace? configure_log_window (
@@ -14,31 +64,8 @@ namespace NoGit.UI {
             Gtk.Window? window = null,
             string? layout_path = null
         ) {
-            var repos = SampleData.repositories ();
-            var sub_repos = new Gee.ArrayList<RepoEntry> ();
-            for (int i = 0; i < int.min (4, repos.size); i++) {
-                sub_repos.add (repos.get (i));
-            }
-            Widgets.populate_repo_list (
-                builder.get_object ("log_repos_list") as Gtk.ListBox,
-                sub_repos,
-                "features-odyssey"
-            );
-
-            var branch_tree = SampleData.branch_tree ();
-            var extra = new Gee.ArrayList<ExtraBranchRow> ();
-            extra.add (new ExtraBranchRow ("Recyclable Commits (2)", null, false));
-            Widgets.populate_branch_rows_with_swatches (
-                builder.get_object ("log_branches_list") as Gtk.ListBox,
-                branch_tree.get ("Local Branches"),
-                true,
-                extra
-            );
 
             var graph_commits = SampleData.graph_commits ();
-            Widgets.bind_drawing_area (builder, "log_graph_canvas", (a, cr, w, h) => {
-                Renderers.draw_commit_graph (a, cr, w, h, graph_commits);
-            });
             Widgets.populate_commit_header (
                 builder.get_object ("log_commit_header") as Gtk.Box,
                 graph_commits.get (0),

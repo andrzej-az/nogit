@@ -1,6 +1,7 @@
 using NoGit.Core;
 using NoGit.Git;
 using NoGit.Services;
+using NoGit.ViewModels;
 
 namespace NoGitTests {
 
@@ -99,9 +100,38 @@ namespace NoGitTests {
         }
     }
 
+    /* Stage 4.3: the branches panel follows branch changes made outside NoGit (watcher → session → VM). */
+    private static void test_branches_panel_follows_external_branch () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        var cli = new CliBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (cli, settings, null, 0, true, false);
+        services.sessions.watch_debounce_ms = 60;
+        services.sessions.watch_max_delay_ms = 250;
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.refs != null, 3000));
+        var vm = new BranchesPanelViewModel (session);
+        assert (vm.local_branches.get_n_items () == 1);
+        WatchHelpers.settle (200);
+        rb.git (repo, { "branch", "topic/from-terminal" });
+        assert (WatchHelpers.wait_until (() => vm.local_branches.get_n_items () == 2, 3000));
+        var head = (BranchRow) vm.local_branches.get_item (0);
+        assert (head.is_head && head.name == "main");
+        vm.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/integration/app_services_end_to_end", test_app_services_end_to_end);
+        Test.add_func ("/services/integration/branches_panel_follows_external_branch", test_branches_panel_follows_external_branch);
         return Test.run ();
     }
 }

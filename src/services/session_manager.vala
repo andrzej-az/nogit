@@ -263,6 +263,20 @@ namespace NoGit.Services {
         }
 
         /**
+         * Adds a reference to an already open session (e.g. a dialog opened from a repository
+         * window); balance with release (). Returns false if the session is not managed here.
+         */
+        public bool retain (RepositorySession session) {
+            var entry = by_session.get (session);
+            if (entry == null) {
+                return false;
+            }
+            entry.cancel_grace_timer ();
+            entry.refs++;
+            return true;
+        }
+
+        /**
          * Looks up an open session by path or canonical repository key without altering refcounts.
          */
         public RepositorySession? lookup (string key_or_path) {

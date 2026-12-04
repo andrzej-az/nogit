@@ -182,6 +182,21 @@ namespace NoGit.App {
             }
         }
 
+        /* Screens that show one repository and need a session (the rest are app-level). */
+        private const string[] APP_LEVEL_SCREENS = {
+            "launcher", "prefs_window", "repo_selection_view", "welcome_wizard",
+            "clone_wizard", "credential_helper"
+        };
+
+        public static bool needs_repository (string screen_id) {
+            foreach (unowned string s in APP_LEVEL_SCREENS) {
+                if (s == screen_id) {
+                    return false;
+                }
+            }
+            return has_screen (screen_id);
+        }
+
         public static bool has_screen (string screen_id) {
             return screen_id == LAUNCHER_ID || SPECS.has_key (screen_id);
         }

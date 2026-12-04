@@ -13,31 +13,36 @@ namespace NoGit.App {
      * not here, because several repositories can be open in several windows.
      */
     public class Application : Gtk.Application {
-        /** Screen opened when no --screen/--gallery is given (Stage 4 replaces this with the startup flow). */
-        public const string DEFAULT_SCREEN = "standard_history";
-
-        public string start_screen { get; construct; }
+        /** Screen to open on activate; null runs the start-up flow (see activate). */
+        public string? start_screen { get; construct; }
+        /** Repository given on the command line; opened in the configured main window. */
+        public string? repository_path { get; construct; }
         public bool demo_mode { get; construct; default = false; }
         public AppServices? services { get; private set; default = null; }
+        private PerfMonitor? perf = null;
 
         /** Non-zero when the start screen failed to build. */
         public int launch_rc { get; private set; default = 0; }
 
-        public Application (string start_screen = DEFAULT_SCREEN, bool demo_mode = false) {
+        public Application (string? start_screen = null, bool demo_mode = false, string? repository_path = null) {
             Object (
                 application_id: NoGit.Core.APP_ID,
                 flags: GLib.ApplicationFlags.NON_UNIQUE,
                 start_screen: start_screen,
-                demo_mode: demo_mode
+                demo_mode: demo_mode,
+                repository_path: repository_path
             );
         }
 
         protected override void startup () {
             base.startup ();
-            GitBackend raw = demo_mode
-                ? (GitBackend) new FakeGitBackend ()
-                : (GitBackend) new CliBackend ();
-            services = new AppServices (raw);
+            var navigator = Navigator.get_default ();
+            services = demo_mode ? navigator.demo_services () : new AppServices (new CliBackend ());
+            navigator.services = services;
+            if (PerfMonitor.enabled_by_env ()) {
+                perf = new PerfMonitor ();
+                perf.start ();
+            }
 
             Theme.ensure_resources ();
             try {
@@ -45,8 +50,6 @@ namespace NoGit.App {
             } catch (GLib.Error e) {
                 warning ("Theme setup failed: %s", e.message);
             }
-            Navigator.get_default ();
-
             var quit_action = new GLib.SimpleAction ("quit", null);
             quit_action.activate.connect (on_quit);
             add_action (quit_action);
@@ -54,20 +57,48 @@ namespace NoGit.App {
         }
 
         protected override void shutdown () {
+            if (perf != null) {
+                perf.stop ();
+            }
             if (services != null) {
                 services.shutdown ();
             }
             base.shutdown ();
         }
 
+        /*
+         * - a repository path: open it in the main window chosen in the welcome wizard;
+         * - an explicit screen (--screen / --gallery): that screen;
+         * - otherwise: the welcome wizard on first run, else repository selection.
+         */
         protected override void activate () {
+            if (repository_path != null) {
+                hold ();
+                open_repository_at_start.begin ();
+                return;
+            }
+            string screen = start_screen ?? (services.settings.first_run_completed ? "repo_selection_view" : "welcome_wizard");
             try {
-                Navigator.build_window (start_screen, this).present ();
+                Navigator.build_window (screen, this).present ();
             } catch (GLib.Error e) {
-                stderr.printf ("nogit: failed to build screen '%s': %s\n", start_screen, e.message);
+                stderr.printf ("nogit: failed to build screen '%s': %s\n", screen, e.message);
                 launch_rc = 1;
                 quit ();
             }
+        }
+
+        private async void open_repository_at_start () {
+            string screen = services.settings.main_window_style.screen_id ();
+            try {
+                var win = yield Navigator.get_default ().open_repository (
+                    screen, GLib.File.new_for_commandline_arg (repository_path), this
+                );
+                win.present ();
+            } catch (GLib.Error e) {
+                stderr.printf ("nogit: cannot open '%s': %s\n", repository_path, e.message);
+                launch_rc = 2;
+            }
+            release ();
         }
 
         private void on_quit () {

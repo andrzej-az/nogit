@@ -1,13 +1,24 @@
 using NoGit.UI;
+using NoGit.Services;
 
 namespace NoGit.App {
 
     /**
-     * Opens screens by id: looks up the ScreenSpec, creates the matching View, loads it and
-     * returns the window. Replaces the old static WindowLoader.build_screen switch.
+     * Opens screens by id: looks up the ScreenSpec, creates the matching View with a ViewContext,
+     * loads it and returns the window.
+     *
+     * Services: the application sets `services` at startup. Without them (tests, --render-all,
+     * a gallery started without an application) the navigator uses demo services over sample
+     * data, so every screen still renders through its view model.
      */
     public class Navigator : GLib.Object, ScreenNavigator {
         private static Navigator? _default = null;
+
+        /** The application's services; null until Application.startup sets them. */
+        public AppServices? services { get; set; default = null; }
+
+        private AppServices? _demo_services = null;
+        private RepositorySession? _demo_session = null;
 
         /** The shared navigator; also installed as View.default_navigator. */
         public static Navigator get_default () {
@@ -18,8 +29,59 @@ namespace NoGit.App {
             return _default;
         }
 
+        /** Demo services over sample data, created on first use and shared. */
+        public AppServices demo_services () {
+            if (_demo_services == null) {
+                _demo_services = DemoServices.create ();
+            }
+            return _demo_services;
+        }
+
+        /**
+         * The main sample repository's session, opened and loaded on first use. Uses a nested
+         * main loop (only on the no-repository path; the fake backend answers within a few idle
+         * iterations). The session stays open for the life of the process.
+         */
+        public RepositorySession demo_session_sync () {
+            if (_demo_session != null && !_demo_session.closed) {
+                return _demo_session;
+            }
+            var svc = demo_services ();
+            var loop = new GLib.MainLoop (GLib.MainContext.ref_thread_default (), false);
+            GLib.Error? failure = null;
+            RepositorySession? opened = null;
+            open_and_load.begin (svc, (o, res) => {
+                try {
+                    opened = open_and_load.end (res);
+                } catch (GLib.Error e) {
+                    failure = e;
+                }
+                loop.quit ();
+            });
+            loop.run ();
+            if (opened == null) {
+                error ("Demo repository failed to open: %s", failure != null ? failure.message : "unknown error");
+            }
+            _demo_session = opened;
+            return _demo_session;
+        }
+
+        private static async RepositorySession open_and_load (AppServices svc) throws GLib.Error {
+            var session = yield svc.open_repository (GLib.File.new_for_path (DemoServices.main_repository_path ()));
+            yield session.refresh_now (RefreshScope.ALL);
+            return session;
+        }
+
+        public AppServices current_services () {
+            return services ?? demo_services ();
+        }
+
+        public bool demo_mode {
+            get { return services == null || services == _demo_services; }
+        }
+
         /** Builds the view (and its window) for screen_id; the window is not presented. */
-        public View build (string screen_id, Gtk.Application? app = null) throws GLib.Error {
+        public View build (string screen_id, Gtk.Application? app = null, ViewContext? context = null) throws GLib.Error {
             var spec = ScreenRegistry.spec_for (screen_id);
             if (spec == null) {
                 throw new GLib.IOError.NOT_FOUND ("Unknown NoGit screen_id: '%s'", screen_id);
@@ -29,18 +91,52 @@ namespace NoGit.App {
 
             var view = ScreenRegistry.create_view (screen_id);
             view.navigator = this;
+            ViewContext? ctx = context;
+            if ((ctx == null || ctx.session == null) && ScreenRegistry.needs_repository (screen_id)) {
+                // A repository screen opened without a repository (tests, --render-all, the
+                // gallery or another app-level window): show the demo repository.
+                ctx = new ViewContext (demo_services (), demo_session_sync (), true);
+            }
+            view.context = ctx ?? new ViewContext (current_services (), null, demo_mode);
             view.load (screen_id, spec, app);
             return view;
         }
 
-        public Gtk.Window build_window_for (string screen_id, Gtk.Application? app) throws GLib.Error {
-            var view = build (screen_id, app);
+        public Gtk.Window build_window_for (string screen_id,
+                                            Gtk.Application? app,
+                                            ViewContext? context = null) throws GLib.Error {
+            var view = build (screen_id, app, context);
             return view.window;
         }
 
         /** Convenience for the CLI and tests. */
         public static Gtk.Window build_window (string screen_id, Gtk.Application? app = null) throws GLib.Error {
             return get_default ().build_window_for (screen_id, app);
+        }
+
+        public async Gtk.Window open_repository_window (string screen_id,
+                                                        GLib.File repository,
+                                                        Gtk.Application? app) throws GLib.Error {
+            return yield open_repository (screen_id, repository, app);
+        }
+
+        /**
+         * Opens `repository` and builds `screen_id` for it. The window's context holds one session
+         * reference, released when the window closes.
+         */
+        public async Gtk.Window open_repository (string screen_id,
+                                                 GLib.File repository,
+                                                 Gtk.Application? app,
+                                                 GLib.Cancellable? cancellable = null) throws GLib.Error {
+            var svc = current_services ();
+            var session = yield svc.open_repository (repository, cancellable);
+            var context = new ViewContext (svc, session, demo_mode, true);
+            try {
+                return build_window_for (screen_id, app, context);
+            } catch (GLib.Error e) {
+                context.release ();
+                throw e;
+            }
         }
     }
 }

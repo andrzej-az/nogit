@@ -116,13 +116,63 @@ namespace NoGit.Fixtures {
         public async RepoInfo open (GLib.File path, GLib.Cancellable? c = null) throws Error {
             open_calls++;
             yield async_hop ("open", c);
+            var other = secondary_repo (path.get_basename ());
+            if (other != null) {
+                return new RepoInfo (path, path.get_child (".git"), path.get_child (".git"), false, "sha1", false);
+            }
             return sample.repo_info;
         }
 
         public async HeadInfo head (RepoInfo r, GLib.Cancellable? c = null) throws Error {
             head_calls++;
             yield async_hop ("head", c);
+            var other = secondary_repo_of (r);
+            if (other != null) {
+                return new HeadInfo (other.branch, current_head.oid, false, false);
+            }
             return current_head;
+        }
+
+        /*
+         * The other sample repositories (odyssey, working-tree-odyssey, ...): opening one of them
+         * by folder name gives its own branch, ahead/behind and number of changes, so screens that
+         * list repositories show the sample data's variety. Everything else answers with the main
+         * sample repository.
+         */
+        private static NoGit.Fixtures.RepoEntry? secondary_repo (string? folder_name) {
+            if (folder_name == null) {
+                return null;
+            }
+            bool first = true;
+            foreach (var repo in SampleData.repositories ()) {
+                if (first) {
+                    first = false;   // the main sample repository
+                    continue;
+                }
+                if (repo.name == folder_name) {
+                    return repo;
+                }
+            }
+            return null;
+        }
+
+        private NoGit.Fixtures.RepoEntry? secondary_repo_of (RepoInfo r) {
+            if (r == sample.repo_info || r.work_tree == null) {
+                return null;
+            }
+            return secondary_repo (r.work_tree.get_basename ());
+        }
+
+        private StatusSnapshot secondary_status (NoGit.Fixtures.RepoEntry repo) {
+            int changes = int.parse (repo.status.split (" ")[0]);
+            var entries = new Gee.ArrayList<StatusEntry> ();
+            for (int i = 0; i < changes; i++) {
+                entries.add (new StatusEntry ("change-%d.txt".printf (i + 1), null,
+                                              FileStatus.UNMODIFIED, FileStatus.MODIFIED));
+            }
+            string? upstream = repo.tracking != "" ? repo.tracking : null;
+            var branch = new BranchStatus (current_head.oid, repo.branch, upstream, repo.ahead, repo.behind, 0);
+            return new StatusSnapshot (branch, entries);
         }
 
         public async RepoState state (RepoInfo r, GLib.Cancellable? c = null) throws Error {
@@ -134,6 +184,10 @@ namespace NoGit.Fixtures {
         public async StatusSnapshot status (RepoInfo r, StatusOptions o, GLib.Cancellable? c = null) throws Error {
             status_calls++;
             yield async_hop ("status", c);
+            var other = secondary_repo_of (r);
+            if (other != null) {
+                return secondary_status (other);
+            }
             return current_status;
         }
 

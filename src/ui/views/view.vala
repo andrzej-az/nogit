@@ -23,8 +23,18 @@ namespace NoGit.UI {
      * views can open other screens without depending on the screen registry.
      */
     public interface ScreenNavigator : GLib.Object {
-        /** Builds, but does not present, the window for screen_id. */
-        public abstract Gtk.Window build_window_for (string screen_id, Gtk.Application? app) throws GLib.Error;
+        /**
+         * Builds, but does not present, the window for screen_id. `context` is the view context
+         * to use (a child context of the opening window), or null for the navigator's default.
+         */
+        public abstract Gtk.Window build_window_for (string screen_id,
+                                                     Gtk.Application? app,
+                                                     ViewContext? context = null) throws GLib.Error;
+
+        /** Opens `repository` and builds `screen_id` for it (not presented). */
+        public abstract async Gtk.Window open_repository_window (string screen_id,
+                                                                 GLib.File repository,
+                                                                 Gtk.Application? app) throws GLib.Error;
     }
 
     internal class OpenWindowHookBox : GLib.Object {
@@ -123,6 +133,8 @@ namespace NoGit.UI {
         /** Editor/diff commands of this window ("view." prefix: next_change, ignore_ws, ...). */
         public GLib.SimpleActionGroup view_actions { get; private set; }
         public ScreenNavigator? navigator { get; set; }
+        /** Services and session for this view's view model; set before configure (). */
+        public ViewContext? context { get; set; }
 
         private GLib.WeakRef _window;
         internal OpenWindowHookBox? open_window_hook = null;
@@ -220,6 +232,10 @@ namespace NoGit.UI {
             view.open_window_hook = null;
             view.workspace = null;
             view.mode_workspaces = null;
+            if (view.context != null) {
+                view.context.release ();
+                view.context = null;
+            }
             w.set_data<View?> (WINDOW_KEY, null);
         }
 
@@ -296,7 +312,8 @@ namespace NoGit.UI {
                 return null;
             }
             try {
-                var child = nav.build_window_for (screen_id, parent.get_application ());
+                ViewContext? child_context = (view != null && view.context != null) ? view.context.for_child () : null;
+                var child = nav.build_window_for (screen_id, parent.get_application (), child_context);
                 var hook_box = (use_hook && view != null) ? view.open_window_hook : null;
                 if (modal) {
                     child.set_modal (true);

@@ -6,11 +6,12 @@ namespace NoGit.App {
     public class Cli : GLib.Object {
 
         internal static void print_usage () {
-            stdout.printf ("Usage: nogit [--list | --screen ID | --gallery | --demo | --render-all OUT_DIR | --help]\n\n");
+            stdout.printf ("Usage: nogit [PATH | --list | --screen ID | --gallery | --render-all OUT_DIR | --help] [--demo]\n\n");
             stdout.printf ("NoGit Dark Theme GTK 4 UI Suite\n\n");
             stdout.printf ("Options:\n");
             stdout.printf ("  --list                 List all NoGit screen IDs and the launcher, then exit.\n");
-            stdout.printf ("  --screen ID            Open a specific screen ID (default: %s).\n", Application.DEFAULT_SCREEN);
+            stdout.printf ("  PATH                   Open the repository at PATH in the main window chosen in the welcome wizard.\n");
+            stdout.printf ("  --screen ID            Open a specific screen ID (default: welcome wizard on first run, else repository selection).\n");
             stdout.printf ("  --gallery              Open the developer gallery of all screens (same as --screen launcher).\n");
             stdout.printf ("  --demo                 Use in-memory FakeGitBackend with sample data instead of git CLI.\n");
             stdout.printf ("  --render-all OUT_DIR   Render all screens and launcher to PNG files inside OUT_DIR.\n");
@@ -70,6 +71,7 @@ namespace NoGit.App {
             bool demo_mode = false;
             string? screen_arg = null;
             string? render_dir = null;
+            string? repo_arg = null;
 
             for (int i = 1; i < args.length; i++) {
                 string arg = args[i];
@@ -98,15 +100,18 @@ namespace NoGit.App {
                     render_dir = args[++i];
                 } else if (arg.has_prefix ("--render-all=")) {
                     render_dir = arg.substring ("--render-all=".length);
+                } else if (!arg.has_prefix ("-") && repo_arg == null) {
+                    repo_arg = arg;
                 } else {
                     stderr.printf ("nogit: unrecognized argument '%s'\n", arg);
                     return 2;
                 }
             }
 
-            int mode_count = (do_list ? 1 : 0) + ((screen_arg != null) ? 1 : 0) + ((render_dir != null) ? 1 : 0);
+            int mode_count = (do_list ? 1 : 0) + ((screen_arg != null) ? 1 : 0)
+                + ((render_dir != null) ? 1 : 0) + ((repo_arg != null) ? 1 : 0);
             if (mode_count > 1) {
-                stderr.printf ("nogit: --list, --screen/--gallery, and --render-all are mutually exclusive\n");
+                stderr.printf ("nogit: a repository path, --list, --screen/--gallery, and --render-all are mutually exclusive\n");
                 return 2;
             }
 
@@ -119,7 +124,20 @@ namespace NoGit.App {
                 return render_all_screens (render_dir);
             }
 
-            string screen_id = (screen_arg != null) ? screen_arg : Application.DEFAULT_SCREEN;
+            if (repo_arg != null) {
+                var repo_app = new Application (null, demo_mode, repo_arg);
+                int repo_rc = repo_app.run ({});
+                return (repo_app.launch_rc != 0) ? repo_app.launch_rc : repo_rc;
+            }
+
+            // No screen given: the start-up flow (welcome wizard on first run, else repository selection).
+            if (screen_arg == null) {
+                var flow_app = new Application (null, demo_mode);
+                int flow_rc = flow_app.run ({});
+                return (flow_app.launch_rc != 0) ? flow_app.launch_rc : flow_rc;
+            }
+
+            string screen_id = screen_arg;
             if (!ScreenRegistry.has_screen (screen_id)) {
                 var valid = new StringBuilder ("launcher");
                 foreach (string sid in ScreenRegistry.SCREEN_ORDER) {

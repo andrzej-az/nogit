@@ -245,11 +245,14 @@ bit is part of git status).
 
 ### 6.2 Work-tree directories and ignore rules
 
-- Initial directory set: `git ls-files -z --cached --others --exclude-standard --directory
-  --no-empty-directory` → parent directories of every entry, plus the root. This contains every
-  tracked or untracked-but-not-ignored directory and none of the ignored ones (`node_modules`,
-  `build/`…) without walking them. Nested repositories (submodules, independent repos) are not
-  entered: their contents belong to their own session.
+- Initial directory set: parents of every entry of `git ls-files -z --cached --others
+  --exclude-standard` (files inside untracked directories are listed individually, so their
+  subdirectories are included), plus the `dir/` entries of `git ls-files -z --others
+  --exclude-standard --directory` (untracked roots, including empty ones). Ignored trees
+  (`node_modules`, `build/`…) never appear. git does not list files inside nested repositories,
+  so only `dir/` entries need a `.git` check; their contents belong to their own session.
+  (Review fix: the first implementation used `--directory` alone, which hid the subfolders of
+  untracked folders.)
 - A CREATED/MOVED_IN directory is checked with the ignore filter; if not ignored, it and its
   subdirectories are added (walking at most 2 000 entries per event batch, the rest on the next
   idle).

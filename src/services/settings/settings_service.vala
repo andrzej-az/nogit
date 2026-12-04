@@ -3,6 +3,21 @@ using NoGit.Git;
 
 namespace NoGit.Services {
 
+    /** Main window opened for a repository (chosen in the welcome wizard). */
+    public enum MainWindowStyle {
+        STANDARD,
+        LOG,
+        WORKING_TREE;
+
+        public string screen_id () {
+            switch (this) {
+                case LOG: return "log_window";
+                case WORKING_TREE: return "working_tree_window";
+                default: return "standard_history";
+            }
+        }
+    }
+
     public enum PullStrategy {
         MERGE,
         REBASE,
@@ -29,6 +44,8 @@ namespace NoGit.Services {
         public bool confirm_destructive { get; set; default = true; }
         public bool reopen_last_repositories { get; set; default = true; }
         public string window_theme { get; set; default = "dark"; }
+        public bool first_run_completed { get; set; default = false; }
+        public MainWindowStyle main_window_style { get; set; default = MainWindowStyle.STANDARD; }
 
         private Gee.ArrayList<string> _recent_commit_messages = new Gee.ArrayList<string> ();
         public Gee.List<string> recent_commit_messages {
@@ -108,6 +125,8 @@ namespace NoGit.Services {
             gsettings.bind ("confirm-destructive", this, "confirm-destructive", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("reopen-last-repositories", this, "reopen-last-repositories", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("window-theme", this, "window-theme", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("first-run-completed", this, "first-run-completed", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("main-window-style", this, "main-window-style", GLib.SettingsBindFlags.DEFAULT);
         }
 
         private void connect_fallback_notifications () {

@@ -935,6 +935,13 @@ namespace NoGit.UI {
             double timeout_s = 2.0
         ) {
             var ctx = GLib.MainContext.default ();
+            // Let asynchronous view-model work (e.g. lazily loaded rows) finish before the window
+            // is shown, so its first layout already has the final content. Waiting for extra
+            // frames after showing it instead makes renders depend on when the compositor focuses
+            // the window (focus outlines appear at an unpredictable moment).
+            while (ctx.pending ()) {
+                ctx.iteration (false);
+            }
             int target_w = 0;
             var win = widget as Gtk.Window;
             if (win != null) {

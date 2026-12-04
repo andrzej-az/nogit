@@ -2251,6 +2251,13 @@ namespace NoGit.UI {
                 scrolled.set_child (null);
                 return;
             }
+            // A ScrolledWindow wraps non-scrollable children in a Viewport; a raw unparent ()
+            // would leave the viewport pointing at the widget and detach it again later.
+            var viewport = parent as Gtk.Viewport;
+            if (viewport != null) {
+                viewport.set_child (null);
+                return;
+            }
             var win = parent as Gtk.Window;
             if (win != null) {
                 win.set_child (null);

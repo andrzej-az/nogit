@@ -442,8 +442,24 @@ Detailed implementation plan: [docs/plans/stage-3-services.md](docs/plans/stage-
 - [x] Sessions, watcher & jobs (`NoGit.Services`): `RefreshScope` with `for_git_path()` mapping, coalesced generation-checked parallel refreshes in `RepositorySession`, ref-counted `SessionManager` with grace-period eviction and concurrent-open coalescing, `RepositoryWatcher` (`git_dir` / `common_dir` / `refs/` / `logs/refs/stash`, `DirectoryTreeMonitor` + batched `IgnoreFilter`, inotify budget + polling fallback, write suspend/resume), and `Job` / `JobQueue` / `JobCenter` / `RefreshJob` (per-repo serial writes + write barrier, bounded parallel reads, queued/running cancellation, 50-item history).
 - [x] Registry, discovery & cache: `RepositoryEntry` / `RepositoryGroup` / `RepositoryRegistry` (JSON persistence preserving unknown fields, canonical-path dedup, debounced save, async missing-path check), threaded `RepositoryDiscovery` (worktrees, submodules, skipped build/vendor trees, symlink cycle protection), `CachedGitBackend` (2000 / 64 MB LRU + in-flight request deduplication), and `AppServices` + `--demo` CLI flag wired into `Application`.
 - [x] Headless tests (`test_core_utils`, `test_settings`, `test_jobs`, `test_session`, `test_watcher`, `test_registry`, `test_cached_backend`, `test_services_integration`) and extended `test_layering`; zero GTK linkage in non-GTK layers/tests.
+- [x] Review fixes (2026-12-03), each with a regression test in `tests/test_services_regressions.vala`:
+  - bare repositories load: no `status` / `stash list` (both need a work tree; stashes are an empty list);
+  - a refresh applies every part that succeeded; errors go to `last_error` / `refresh_failed` instead of
+    failing the refresh job, and only `NOT_A_REPOSITORY` marks a session broken;
+  - `SessionManager.acquire` starts the initial load itself;
+  - the watcher keeps changes made just before and during a write job and delivers them on resume;
+  - work-tree directories come from `ls-files` without `--directory` (subfolders of untracked folders are
+    watched) plus one `--directory` call for untracked roots; parents need no disk checks
+    (startup stall on a 30 000-file repository 288 ms → 28 ms);
+  - file events are batched (50 ms) into one `git check-ignore` call, with one call per level when walking
+    new directory trees (300 files: 900 processes → 1);
+  - POLLING mode retries file monitoring every 12 poll ticks and returns to INOTIFY when the tree fits;
+  - `AppServices` only replaces a backend's runner when `git-path` is set;
+  - `meson install` compiles the installed schema (`gnome.post_install`).
 
-### Stage 4 — ViewModels + bind read-only screens (6–8 days)
+### Stage 4 — ViewModels + bind read-only screens (6–8 days) — 🚧 IN PROGRESS
+
+Detailed implementation plan and progress: [docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md) (re-estimated at 7–9 days). Done: 4.1 foundations, 4.2 start-up flow, 4.3 Log window side panels, 4.4 commit graph.
 
 Goal: the app shows real repositories (no writes yet). Each step: VM + VM tests (FakeGitBackend) +
 View binding + `test_window_instantiation` IDs still valid + visual diff in `--demo` mode.

@@ -1402,6 +1402,87 @@ namespace NoGitTests {
         return tracker;
     }
 
+    /* Stage 4 start-up flow: the welcome wizard stores its choice and hands over to repository
+       selection, which lists the (demo) registry with lazily loaded summaries. */
+    private static void test_startup_flow_screens () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var app = make_test_app ();
+            var wizard = Navigator.build_window ("welcome_wizard", app);
+            drain_window (wizard);
+            Gtk.Window? opened = null;
+            View.set_open_window_hook (wizard, (child) => { opened = child; });
+            var builder = View.builder_of (wizard);
+            var log_card = builder.get_object ("welcome_card_log") as Gtk.ToggleButton;
+            var finish = builder.get_object ("welcome_finish_btn") as Gtk.Button;
+            assert (log_card != null && finish != null);
+            log_card.set_active (true);
+            finish.clicked ();
+            drain_pending ();
+            assert (opened != null);
+            assert (opened.get_title () == "Select Repository - NoGit");
+            var settings = Navigator.get_default ().current_services ().settings;
+            assert (settings.first_run_completed);
+            assert (settings.main_window_style == NoGit.Services.MainWindowStyle.LOG);
+
+            drain_window (opened);
+            var sel_builder = View.builder_of (opened);
+            var list = sel_builder.get_object ("repo_selection_list") as Gtk.ListBox;
+            var groups = sel_builder.get_object ("repo_selection_groups_list") as Gtk.ListBox;
+            assert (count_listbox_rows (list) == 6);
+            assert (count_listbox_rows (groups) == 5);
+            var clone = sel_builder.get_object ("repo_sel_clone_btn") as Gtk.Button;
+            assert (!clone.get_sensitive ());
+            var sel_view = View.for_window (opened) as RepoSelectionView;
+            assert (sel_view != null && sel_view.view_model != null);
+            var first = (NoGit.ViewModels.RepoRow) sel_view.view_model.repositories.get_item (0);
+            assert (first.summary_loaded && first.ahead_behind == "+3-1");
+            settings.first_run_completed = false;
+            settings.main_window_style = NoGit.Services.MainWindowStyle.STANDARD;
+            opened.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("start-up flow test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    /* Stage 4.4: the Log window graph is a virtualised canvas over GraphPanelViewModel. */
+    private static void test_log_graph_canvas () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("log_window", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as LogWindowView;
+            assert (view != null && view.graph_vm != null);
+            var vm = view.graph_vm;
+            assert (vm.row_count > 0 && vm.selected_index == vm.head_row ());
+            var canvas = View.builder_of (win).get_object ("log_graph_canvas") as Gtk.DrawingArea;
+            var gc = GraphCanvas.of (canvas);
+            assert (gc != null);
+            assert (gc.adjustment.get_upper () >= vm.row_count * Renderers.GRAPH_ROW_HEIGHT - 0.5
+                    || gc.adjustment.get_upper () >= gc.adjustment.get_page_size ());
+            // Shrink the visible area so the last row is off-screen, then select it.
+            gc.adjustment.set_page_size (Renderers.GRAPH_ROW_HEIGHT * 3);
+            vm.selected_index = vm.row_count - 1;
+            assert (gc.adjustment.get_value () + gc.adjustment.get_page_size ()
+                    >= vm.row_count * Renderers.GRAPH_ROW_HEIGHT - 0.5);
+            // The filter entry narrows the rows.
+            var filter = View.builder_of (win).get_object ("log_graph_filter_entry") as Gtk.SearchEntry;
+            int total = vm.row_count;
+            filter.set_text ("release");
+            filter.search_changed ();
+            assert (vm.filter_active && vm.row_count < total);
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("log graph canvas test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
     private static void test_main_window_triggers () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -1539,6 +1620,8 @@ namespace NoGitTests {
         Test.add_func ("/dialogs/add_branch_dialog_interactions", test_add_branch_dialog_interactions);
         Test.add_func ("/dialogs/dialog_weak_ref_finalization", test_dialog_weak_ref_finalization);
         Test.add_func ("/dialogs/main_window_triggers", test_main_window_triggers);
+        Test.add_func ("/windows/startup_flow_screens", test_startup_flow_screens);
+        Test.add_func ("/windows/log_graph_canvas", test_log_graph_canvas);
 
         return Test.run ();
     }

@@ -15,17 +15,21 @@ namespace NoGit.Services {
         public GLib.ListStore entries { get; private set; }
         public GLib.ListStore groups { get; private set; }
         public string? last_backup_path { get; private set; default = null; }
+        /** In-memory registry (demo mode, tests): nothing is loaded from or saved to disk. */
+        public bool in_memory { get; construct; default = false; }
 
         private Debouncer save_debouncer;
         private Json.Object? unknown_root_fields = null;
         private bool dirty = false;
 
         public RepositoryRegistry (string? config_dir = null,
-                                   uint save_debounce_ms = DEFAULT_SAVE_DEBOUNCE_MS) {
+                                   uint save_debounce_ms = DEFAULT_SAVE_DEBOUNCE_MS,
+                                   bool in_memory = false) {
             string dir = resolve_config_dir (config_dir);
             Object (
                 file_path: GLib.Path.build_filename (dir, "repositories.json"),
-                save_debounce_ms: save_debounce_ms
+                save_debounce_ms: save_debounce_ms,
+                in_memory: in_memory
             );
         }
 
@@ -36,7 +40,9 @@ namespace NoGit.Services {
             save_debouncer.triggered.connect (() => {
                 save_now ();
             });
-            load ();
+            if (!in_memory) {
+                load ();
+            }
         }
 
         public static string resolve_config_dir (string? override_dir = null) {
@@ -118,6 +124,24 @@ namespace NoGit.Services {
             }
             entry.missing = false;
             schedule_save ();
+        }
+
+        public void set_favorite (RepositoryEntry entry, bool favorite) {
+            if (entry.favorite != favorite) {
+                entry.favorite = favorite;
+                schedule_save ();
+            }
+        }
+
+        public RepositoryGroup? find_group (string group_id) {
+            uint n = groups.get_n_items ();
+            for (uint i = 0; i < n; i++) {
+                var g = (RepositoryGroup) groups.get_item (i);
+                if (g.id == group_id) {
+                    return g;
+                }
+            }
+            return null;
         }
 
         public Gee.List<RepositoryEntry> recent (uint limit = 10) {
@@ -216,6 +240,9 @@ namespace NoGit.Services {
         }
 
         private void schedule_save () {
+            if (in_memory) {
+                return;
+            }
             dirty = true;
             save_debouncer.trigger ();
         }

@@ -128,7 +128,7 @@ test('services_regressions', t_services_regressions, suite: 'git', timeout: 90,
 t_services_integration = executable(
   'test-services-integration',
   ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_services_integration.vala'],
-  dependencies: [nogit_services_dep],
+  dependencies: [nogit_viewmodels_dep],
   vala_args: nogit_vala_args,
 )
 test('services_integration', t_services_integration, suite: 'git', timeout: 60,
@@ -149,10 +149,13 @@ t_layering = executable(
 t_viewmodels = executable(
   'test-viewmodels',
   ['test_viewmodels.vala'],
-  dependencies: [nogit_viewmodels_dep],
+  dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
-test('viewmodels', t_viewmodels, suite: 'unit')
+test('viewmodels', t_viewmodels, suite: 'unit',
+  env: {'GSETTINGS_BACKEND': 'memory', 'GSETTINGS_SCHEMA_DIR': nogit_schema_dir, 'NOGIT_SCHEMA_DIR': nogit_schema_dir},
+  depends: [compiled_schemas],
+)
 
 headless_bins = ':'.join([
   t_core_models.full_path(),

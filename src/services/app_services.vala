@@ -22,7 +22,8 @@ namespace NoGit.Services {
                             SettingsService? settings = null,
                             string? config_dir = null,
                             uint release_grace_ms = 5000,
-                            bool watch_enabled = true) {
+                            bool watch_enabled = true,
+                            bool persistent_registry = true) {
             this.settings = settings ?? new SettingsService ();
             this.raw_backend = raw_backend ?? new CliBackend ();
             this.backend = new CachedGitBackend (this.raw_backend);
@@ -51,7 +52,11 @@ namespace NoGit.Services {
                 release_grace_ms,
                 watch_enabled
             );
-            this.registry = new RepositoryRegistry (config_dir);
+            this.registry = new RepositoryRegistry (
+                config_dir,
+                RepositoryRegistry.DEFAULT_SAVE_DEBOUNCE_MS,
+                !persistent_registry
+            );
         }
 
         /**

@@ -1,4 +1,6 @@
 using NoGit.Fixtures;
+using NoGit.ViewModels;
+using NoGit.Git;
 
 namespace NoGit.UI {
 
@@ -447,18 +449,39 @@ namespace NoGit.UI {
             bool is_head,
             bool is_selected
         ) {
+            var labels = new string[refs.size];
+            var kinds = new string[refs.size];
+            for (int i = 0; i < refs.size; i++) {
+                labels[i] = refs.get (i).label;
+                kinds[i] = refs.get (i).kind;
+            }
+            draw_row_pills_and_subject (cr, cursor_x, cy, max_right, labels, kinds, subject, is_head, is_selected);
+        }
+
+        private static void draw_row_pills_and_subject (
+            Cairo.Context cr,
+            double cursor_x,
+            double cy,
+            double max_right,
+            string[] labels,
+            string[] kinds,
+            string subject,
+            bool is_head,
+            bool is_selected
+        ) {
             double cur_x = cursor_x;
             double pill_cap = (max_right - cur_x > 420.0) ? 265.0 : 170.0;
-            foreach (var rpill in refs) {
-                if (rpill.label.length == 0 || cur_x + 36.0 >= max_right) {
+            for (int pi = 0; pi < labels.length; pi++) {
+                unowned string label = labels[pi];
+                if (label.length == 0 || cur_x + 36.0 >= max_right) {
                     break;
                 }
                 string bg, border, fg;
                 bool is_bold;
-                ref_style (rpill.kind, out bg, out border, out fg, out is_bold);
+                ref_style (kinds[pi], out bg, out border, out fg, out is_bold);
                 string short_label = fit_pill_label (
                     cr,
-                    rpill.label,
+                    label,
                     double.min (pill_cap, max_right - cur_x - 16.0),
                     10.0,
                     is_bold
@@ -701,6 +724,133 @@ namespace NoGit.UI {
             }
 
             cr.restore ();
+        }
+
+        public const double GRAPH_ROW_HEIGHT = 26.0;
+
+        /**
+         * Virtualised commit graph: paints only the rows visible at `scroll_y` (pixels from the
+         * top of the full list), using each row's own GraphRow edges, so the cost does not depend
+         * on the length of the history. Same look as draw_commit_graph (bands, lanes, nodes, ref
+         * pills, subject, initials, date). While a text filter is active the lanes are hidden.
+         */
+        public static void draw_graph_rows (
+            Cairo.Context cr,
+            int width,
+            int height,
+            GraphPanelViewModel vm,
+            double scroll_y
+        ) {
+            if (!prepare_context (cr, width, height)) {
+                return;
+            }
+            double w = (double) width;
+            double h = (double) height;
+            set_color (cr, pal ("bg_app", "#1e1e21"));
+            cr.rectangle (0.0, 0.0, w, h);
+            cr.fill ();
+
+            int n = vm.row_count;
+            if (n == 0) {
+                cr.restore ();
+                return;
+            }
+            double row_h = GRAPH_ROW_HEIGHT;
+            double lane_step = 15.0;
+            double left_pad = 16.0;
+            bool show_lanes = !vm.filter_active;
+            int lanes = show_lanes ? vm.max_lanes : 1;
+            double graph_col_w = double.max (46.0, left_pad + lanes * lane_step + 14.0);
+            graph_col_w = double.min (graph_col_w, double.max (46.0, w * 0.45));
+            int first = int.max (0, (int) (scroll_y / row_h));
+            int last = int.min (n - 1, (int) ((scroll_y + h) / row_h));
+            int head_row = vm.head_row ();
+
+            for (int i = first; i <= last; i++) {
+                double ry = i * row_h - scroll_y;
+                string bg_hex = row_bg_color (i == vm.selected_index, i);
+                if (bg_hex != pal ("bg_app", "#1e1e21")) {
+                    set_color (cr, bg_hex);
+                    cr.rectangle (0.0, ry, w, row_h);
+                    cr.fill ();
+                }
+                set_color (cr, pal ("border_subtle", "#353535"), 0.35);
+                cr.set_line_width (1.0);
+                cr.move_to (0.0, ry + row_h - 0.5);
+                cr.line_to (w, ry + row_h - 0.5);
+                cr.stroke ();
+            }
+
+            // Lanes and nodes, clipped to the graph column.
+            cr.save ();
+            cr.rectangle (0.0, 0.0, graph_col_w, h);
+            cr.clip ();
+            if (show_lanes) {
+                for (int i = first; i <= last; i++) {
+                    double ry = i * row_h - scroll_y;
+                    var g = vm.graph_at (i);
+                    foreach (var e in g.edges) {
+                        double x_from = left_pad + e.from_lane * lane_step;
+                        double x_to = left_pad + e.to_lane * lane_step;
+                        string color = GRAPH_LANE_COLORS[e.color.abs () % GRAPH_LANE_COLORS.length];
+                        switch (e.kind) {
+                            case EdgeKind.PASS_THROUGH:
+                                draw_lane_segment (cr, x_from, ry, x_to, ry + row_h, color);
+                                break;
+                            case EdgeKind.INTO_NODE:
+                                draw_lane_segment (cr, x_from, ry, x_to, ry + row_h * 0.5, color);
+                                break;
+                            case EdgeKind.FROM_NODE:
+                                draw_lane_segment (cr, x_from, ry + row_h * 0.5, x_to, ry + row_h, color);
+                                break;
+                        }
+                    }
+                }
+            }
+            for (int i = first; i <= last; i++) {
+                double cy = i * row_h - scroll_y + row_h * 0.5;
+                var g = vm.graph_at (i);
+                double cx = left_pad + (show_lanes ? g.lane : 0) * lane_step;
+                string color = GRAPH_LANE_COLORS[g.color.abs () % GRAPH_LANE_COLORS.length];
+                draw_commit_node (cr, cx, cy, color, i == head_row, g.is_merge,
+                                  row_bg_color (i == vm.selected_index, i));
+            }
+            cr.restore ();
+
+            if (width >= 140) {
+                for (int i = first; i <= last; i++) {
+                    double cy = i * row_h - scroll_y + row_h * 0.5;
+                    var c = vm.commit_at (i);
+                    double cursor_x = graph_col_w + 6.0;
+                    double right_reserve = draw_right_metadata (
+                        cr, w, cy, cursor_x,
+                        Format.relative_date (c.author.when),
+                        Format.initials (c.author.name),
+                        null, true, false
+                    );
+                    string[] labels;
+                    string[] kinds;
+                    vm.pills_at (i, out labels, out kinds);
+                    draw_row_pills_and_subject (cr, cursor_x, cy, w - right_reserve, labels, kinds,
+                                                c.subject, i == head_row, i == vm.selected_index);
+                }
+            }
+            cr.restore ();
+        }
+
+        /* One lane piece within a row: straight when the lane does not change, else an S-curve. */
+        private static void draw_lane_segment (Cairo.Context cr, double x0, double y0, double x1, double y1, string color_hex) {
+            set_color (cr, color_hex);
+            cr.set_line_width (1.9);
+            cr.set_line_cap (Cairo.LineCap.ROUND);
+            cr.move_to (x0, y0);
+            if (Math.fabs (x1 - x0) < 0.5) {
+                cr.line_to (x1, y1);
+            } else {
+                double mid = (y0 + y1) * 0.5;
+                cr.curve_to (x0, mid, x1, mid, x1, y1);
+            }
+            cr.stroke ();
         }
 
         private static string journal_state_color (string state) {

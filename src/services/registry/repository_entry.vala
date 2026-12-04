@@ -65,6 +65,7 @@ namespace NoGit.Services {
         public GLib.DateTime? last_opened { get; set; default = null; }
         public string? last_branch { get; set; default = null; }
         public bool missing { get; set; default = false; }
+        public bool favorite { get; set; default = false; }
         internal Json.Object? extra_json = null;
 
         public RepositoryEntry (string id,
@@ -98,6 +99,9 @@ namespace NoGit.Services {
             if (last_branch != null && last_branch != "") {
                 obj.set_string_member ("last_branch", last_branch);
             }
+            if (favorite) {
+                obj.set_boolean_member ("favorite", true);
+            }
             var n = new Json.Node (Json.NodeType.OBJECT);
             n.take_object (obj);
             return n;
@@ -128,11 +132,14 @@ namespace NoGit.Services {
             if (obj.has_member ("last_branch")) {
                 entry.last_branch = obj.get_string_member ("last_branch");
             }
+            if (obj.has_member ("favorite")) {
+                entry.favorite = obj.get_boolean_member ("favorite");
+            }
 
             var extras = new Json.Object ();
             obj.foreach_member ((o, k, node) => {
                 if (k != "id" && k != "path" && k != "name" &&
-                    k != "group_id" && k != "last_opened" && k != "last_branch") {
+                    k != "group_id" && k != "last_opened" && k != "last_branch" && k != "favorite") {
                     extras.set_member (k, node.copy ());
                 }
             });

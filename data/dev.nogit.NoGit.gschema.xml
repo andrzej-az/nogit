@@ -24,6 +24,12 @@
     <value nick="ff-only" value="2"/>
   </enum>
 
+  <enum id="dev.nogit.NoGit.MainWindowStyle">
+    <value nick="standard" value="0"/>
+    <value nick="log" value="1"/>
+    <value nick="working-tree" value="2"/>
+  </enum>
+
   <schema id="dev.nogit.NoGit" path="/dev/nogit/NoGit/">
     <key name="git-path" type="s">
       <default>""</default>
@@ -98,6 +104,16 @@
     <key name="window-theme" type="s">
       <default>'dark'</default>
       <summary>Window colour theme</summary>
+    </key>
+
+    <key name="first-run-completed" type="b">
+      <default>false</default>
+      <summary>Welcome wizard completed</summary>
+    </key>
+
+    <key name="main-window-style" enum="dev.nogit.NoGit.MainWindowStyle">
+      <default>'standard'</default>
+      <summary>Main window opened for a repository (Standard, Log or Working Tree)</summary>
     </key>
   </schema>
 </schemalist>

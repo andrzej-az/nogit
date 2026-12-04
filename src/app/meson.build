@@ -3,6 +3,8 @@ nogit_app_lib = static_library('nogit_app',
   files(
     'application.vala',
     'navigator.vala',
+    'demo_services.vala',
+    'perf_monitor.vala',
     'screen_registry.vala',
     'launcher_view.vala',
     'cli.vala',

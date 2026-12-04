@@ -34,7 +34,14 @@ the refactor and the integration is in [git-backend.md](git-backend.md).
 ```
 
 The `nogit` wrapper configures `build/` on first use, recompiles when needed and starts the app
-(the binary itself is `build/src/app/nogit`). Without arguments it opens the Standard window.
+(the binary itself is `build/src/app/nogit`). Without arguments it runs the start-up flow: the
+welcome wizard on first run, then repository selection. Pass a path to open a repository directly:
+
+```bash
+./nogit ~/src/some-repository
+```
+
+`--demo` uses sample data instead of git (nothing on disk is read or changed).
 Useful flags:
 
 ```bash

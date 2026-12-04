@@ -1,0 +1,191 @@
+using NoGit.Core;
+using NoGit.Services;
+
+namespace NoGit.ViewModels {
+
+    /** One branch, tag or remote branch in a branches panel. */
+    public class BranchRow : GLib.Object {
+        public Ref git_ref { get; construct; }
+        public uint position { get; construct; }
+        /** Index into the lane palette (the graph assigns real lane colours in Stage 4.4). */
+        public int color_index { get; construct; }
+
+        public string name { owned get { return git_ref.short_name; } }
+        public string full_name { owned get { return git_ref.full_name; } }
+        public bool is_head { get { return git_ref.is_head; } }
+        /** Name shown in the list: "▶ name" for the checked-out branch. */
+        public string display_name { owned get { return is_head ? "▶ " + git_ref.short_name : git_ref.short_name; } }
+        /** "+3-1" when ahead of / behind the upstream, else "". */
+        public string ahead_behind { get; construct; }
+        /** "= origin" when in sync with its upstream, "gone" when the upstream was deleted, else "". */
+        public string tracking_text { get; construct; }
+        /** Shown in the graph (Log window checkboxes; used by the graph filter in Stage 4.4). */
+        public bool visible_in_graph { get; set; default = true; }
+
+        public BranchRow (Ref git_ref, uint position, int color_index) {
+            string ab = "";
+            string tracking = "";
+            var up = git_ref.upstream;
+            if (up != null) {
+                if (up.gone) {
+                    tracking = "gone";
+                } else {
+                    ab = Format.ahead_behind (up.ahead, up.behind);
+                    if (ab == "") {
+                        tracking = "= " + remote_of (up.upstream_ref);
+                    }
+                }
+            }
+            Object (git_ref: git_ref, position: position, color_index: color_index,
+                    ahead_behind: ab, tracking_text: tracking);
+        }
+
+        /* "refs/remotes/origin/develop" → "origin"; anything else → the ref as given. */
+        private static string remote_of (string upstream_ref) {
+            if (upstream_ref.has_prefix ("refs/remotes/")) {
+                string rest = upstream_ref.substring ("refs/remotes/".length);
+                int slash = rest.index_of_char ('/');
+                return slash > 0 ? rest.substring (0, slash) : rest;
+            }
+            return upstream_ref;
+        }
+    }
+
+    /** One stash entry. */
+    public class StashRow : GLib.Object {
+        public StashEntry entry { get; construct; }
+        public string label { owned get { return "stash@{%d}".printf (entry.index); } }
+        public string message { owned get { return entry.message; } }
+
+        public StashRow (StashEntry entry) {
+            Object (entry: entry);
+        }
+    }
+
+    /**
+     * Branches of one repository, split into local branches (checked-out branch first, then by
+     * name), remote branches, tags and stashes. Rebuilt when the session's refs or stashes change;
+     * graph visibility of local branches survives rebuilds.
+     */
+    public class BranchesPanelViewModel : RepositoryViewModel {
+        public GLib.ListStore local_branches { get; private set; }
+        public GLib.ListStore remote_branches { get; private set; }
+        public GLib.ListStore tags { get; private set; }
+        public GLib.ListStore stashes { get; private set; }
+        /** Position of the checked-out branch in local_branches (-1 when detached / unborn). */
+        public int head_position { get; private set; default = -1; }
+
+        /** A local branch was shown or hidden in the graph. */
+        public signal void graph_visibility_changed ();
+
+        private Gee.HashSet<string> hidden_in_graph = new Gee.HashSet<string> ();
+
+        public BranchesPanelViewModel (RepositorySession session) {
+            Object (session: session);
+        }
+
+        construct {
+            local_branches = new GLib.ListStore (typeof (BranchRow));
+            remote_branches = new GLib.ListStore (typeof (BranchRow));
+            tags = new GLib.ListStore (typeof (BranchRow));
+            stashes = new GLib.ListStore (typeof (StashRow));
+            sync_from_session ();
+        }
+
+        /** Full names of local branches currently hidden in the graph. */
+        public Gee.Set<string> hidden_branches () {
+            return hidden_in_graph.read_only_view;
+        }
+
+        protected override void on_refs_changed () {
+            rebuild ();
+        }
+
+        protected override void on_head_changed () {
+            rebuild ();
+        }
+
+        protected override void on_stashes_changed () {
+            var items = new Gee.ArrayList<GLib.Object> ();
+            if (session.stashes != null) {
+                foreach (var st in session.stashes) {
+                    items.add (new StashRow (st));
+                }
+            }
+            stashes.splice (0, stashes.get_n_items (), items.to_array ());
+        }
+
+        private void rebuild () {
+            if (session.refs == null) {
+                return;
+            }
+            var local = new Gee.ArrayList<Ref> ();
+            var remote = new Gee.ArrayList<Ref> ();
+            var tag_refs = new Gee.ArrayList<Ref> ();
+            foreach (var r in session.refs) {
+                switch (r.kind) {
+                    case RefKind.LOCAL_BRANCH: local.add (r); break;
+                    case RefKind.REMOTE_BRANCH:
+                        if (r.symref_target == null) {   // skip origin/HEAD
+                            remote.add (r);
+                        }
+                        break;
+                    case RefKind.TAG: tag_refs.add (r); break;
+                    default: break;
+                }
+            }
+            // Checked-out branch first; git already lists refs by name.
+            local.sort ((a, b) => {
+                if (a.is_head != b.is_head) {
+                    return a.is_head ? -1 : 1;
+                }
+                return strcmp (a.full_name, b.full_name);
+            });
+
+            disconnect_rows (local_branches);
+            var local_rows = new Gee.ArrayList<GLib.Object> ();
+            head_position = -1;
+            for (int i = 0; i < local.size; i++) {
+                var row = new BranchRow (local.get (i), (uint) i, i);
+                row.visible_in_graph = !hidden_in_graph.contains (row.full_name);
+                row.notify["visible-in-graph"].connect (on_row_visibility);
+                if (row.is_head) {
+                    head_position = i;
+                }
+                local_rows.add (row);
+            }
+            local_branches.splice (0, local_branches.get_n_items (), local_rows.to_array ());
+            remote_branches.splice (0, remote_branches.get_n_items (), rows_of (remote));
+            tags.splice (0, tags.get_n_items (), rows_of (tag_refs));
+        }
+
+        private static GLib.Object[] rows_of (Gee.List<Ref> refs) {
+            var items = new GLib.Object[refs.size];
+            for (int i = 0; i < refs.size; i++) {
+                items[i] = new BranchRow (refs.get (i), (uint) i, i);
+            }
+            return items;
+        }
+
+        private void disconnect_rows (GLib.ListStore store) {
+            for (uint i = 0; i < store.get_n_items (); i++) {
+                ((BranchRow) store.get_item (i)).notify["visible-in-graph"].disconnect (on_row_visibility);
+            }
+        }
+
+        private void on_row_visibility (GLib.Object obj, GLib.ParamSpec pspec) {
+            var row = (BranchRow) obj;
+            if (row.visible_in_graph) {
+                hidden_in_graph.remove (row.full_name);
+            } else {
+                hidden_in_graph.add (row.full_name);
+            }
+            graph_visibility_changed ();
+        }
+
+        public override void dispose_vm () {
+            disconnect_rows (local_branches);
+            base.dispose_vm ();
+        }
+    }
+}

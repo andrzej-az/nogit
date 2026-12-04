@@ -26,6 +26,11 @@ namespace NoGit.ViewModels {
             lifetime.cancel ();
         }
 
+        /** Lets the view report a failure of something it did for this view model (e.g. opening a window). */
+        public void report_error (string message) {
+            error_message = message;
+        }
+
         protected GLib.SimpleAction add_command (string name, GLib.VariantType? parameter_type = null) {
             var action = new GLib.SimpleAction (name, parameter_type);
             actions.add_action (action);
