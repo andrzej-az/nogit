@@ -16,6 +16,8 @@ namespace NoGit.UI {
          * the view releases it when its window closes.
          */
         public bool holds_session_ref { get; construct; }
+        /** The file a tool window opens for (Compare, Blame, Index Editor, scoped log). */
+        public NoGit.ViewModels.FileTarget? target { get; set; }
 
         public ViewContext (AppServices services,
                             RepositorySession? session = null,
@@ -30,9 +32,11 @@ namespace NoGit.UI {
         }
 
         /** Context for a window opened from this one: same session, with its own reference. */
-        public ViewContext for_child () {
+        public ViewContext for_child (NoGit.ViewModels.FileTarget? child_target = null) {
             bool retained = session != null && services.sessions.retain (session);
-            return new ViewContext (services, session, demo, retained);
+            var child = new ViewContext (services, session, demo, retained);
+            child.target = child_target;
+            return child;
         }
 
         public void release () {

@@ -2,9 +2,15 @@
 
 A desktop git client for Linux, built with **Vala + GTK 4 + Meson**.
 
-Current status: **UI mockup**. All 23 screens exist with sample data (dockable main windows,
-tool windows, workflow dialogs), but there is no git logic yet. The plan for the backend,
-the refactor and the integration is in [git-backend.md](git-backend.md).
+Current status: **read-only git client** (roadmap Stage 4 done). NoGit opens real repositories
+through the git CLI and shows them live: history graph (virtualised, 100 000+ commits), branches,
+tags, stashes and reflog, commit details, file diffs, working-tree status, the journal of the
+current branch against its upstream, and the Compare, Blame (with line history), Index Editor and
+scoped file log tool windows. The views update when the repository changes on disk. Changing the
+repository (stage, commit, branch, merge, …) starts with Stage 5; the Conflict Solver,
+Investigate, the agents panels and the workflow dialogs still show sample data. The roadmap is in
+[git-backend.md](git-backend.md); the Stage 4 plan and its measurements are in
+[docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md).
 
 ## Identity
 
@@ -22,7 +28,8 @@ the refactor and the integration is in [git-backend.md](git-backend.md).
 
 - Vala ≥ 0.56, Meson ≥ 0.62, a C compiler
 - GTK 4 ≥ 4.12, GLib/GIO, Cairo, Pango, json-glib-1.0, gee-0.8
-- gtksourceview-5 and libsecret-1 (checked at configure time; used by later stages)
+- gtksourceview-5 and libsecret-1 (checked at configure time; syntax highlighting and credentials
+  come in later stages)
 - git ≥ 2.38 (the backend will drive the git CLI)
 - `xmllint` and `gtk4-builder-tool` (UI file validation tests)
 - Optional: libgit2 ≥ 1.5 (`-Dlibgit2=enabled`), Weston (headless CI)
@@ -98,9 +105,9 @@ meson test -C build --print-errorlogs
 | Suite | Contents |
 |---|---|
 | `ui` | `xmllint` and `gtk4-builder-tool validate` for every `.ui` file |
-| `unit` | core models, git parsers, graph layout, fake backend, layering, theme/icons, renderers, dock layout |
-| `git` | real `git` CLI runner, streaming, cancellation, error mapping, and `CliBackend` integration scenarios |
-| `integration` | instantiation of all screens, widget IDs, docking in every main window |
+| `unit` | core models, git parsers, graph layout, fake backend, services, view models (headless, over `FakeGitBackend`), layering, theme/icons, renderers, dock layout |
+| `git` | real `git` CLI runner, streaming, cancellation, error mapping, `CliBackend` scenarios, watcher, and view models over real repositories (`services_integration`) |
+| `integration` | instantiation of all screens, widget IDs, docking in every main window, windows bound to their view models, tool windows opened for the selected file |
 | `visual` | renders every screen and compares it with `tests/baseline/*.png` |
 
 ### Visual baselines
@@ -136,6 +143,7 @@ reuses the existing `build-ci/`.
 |---|---|
 | `NOGIT_LAYOUT_DIR` | Directory for saved dock layouts (tests point it at a temp dir) |
 | `NOGIT_LOG_LAYOUT_PATH` | Explicit path for the Log window layout file |
+| `NOGIT_DEBUG=perf` | Logs every main-loop stall longer than 50 ms (performance checks) |
 
 ## Architecture
 
@@ -148,8 +156,8 @@ below it, and only `ui` and `app` use GTK. Details and the roadmap: [git-backend
 | `src/git/` | `NoGit.Git` | `GitBackend`/`GitOperations` interfaces, `GitRunner`, `BatchReader`, `CliBackend`, parsers, `GraphLayout` |
 | `src/services/` | `NoGit.Services` | `AppServices`, `SettingsService`, `SessionManager`, `RepositorySession`, `RepositoryWatcher`, `JobQueue`/`JobCenter`, `RepositoryRegistry`, `RepositoryDiscovery`, `CachedGitBackend` |
 | `src/fixtures/` | `NoGit.Fixtures` | `SampleData`, `SampleRepository`, `FakeGitBackend` for demo mode and tests |
-| `src/viewmodels/` | `NoGit.ViewModels` | `ViewModel` base, `CommitDialogViewModel` (depends on `services` / `core` only) |
-| `src/ui/` | `NoGit.UI` | theme, renderers, docking, widgets, `View` base and one view per screen |
+| `src/viewmodels/` | `NoGit.ViewModels` | `ViewModel` / `RepositoryViewModel` bases and one view model per panel or window: start-up (wizard, repository selection), side panels (repositories, branches, journal, reflog), graph, commit details, files, changes, working tree, repository status, tools (compare, index editor, blame), commit dialog. No GTK; depends on `services` / `git` / `core` only |
+| `src/ui/` | `NoGit.UI` | theme, renderers, docking, widgets (graph canvas, diff panes, journal canvas), factories that bind lists to view models, `View` / `ViewContext` and one view per screen |
 | `src/app/` | `NoGit.App` | `Application`, `Navigator`, `ScreenRegistry`, `Cli`, gallery, `main.vala` |
 
 Menu actions use five prefixes: `app.` (application), `win.` (window and dock panels),

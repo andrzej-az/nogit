@@ -1,197 +1,297 @@
 using NoGit.Fixtures;
+using NoGit.ViewModels;
 
 namespace NoGit.UI {
 
-    /** Standard window: History, Local Files and Agents modes, each with its own dock workspace. */
+    /**
+     * Standard window: History, Local Files and Agents modes, each with its own dock workspace.
+     * Stage 4.7: History and Local Files are bound to view models over the window's repository
+     * session (read-only); Agents still shows sample sessions (agent integration is later work).
+     */
     public class StandardWindowView : View {
+        protected override bool owns_title { get { return true; } }
+
+        public StandardWindowViewModel? window_vm { get; private set; }
+        public BranchesPanelViewModel? branches_vm { get; private set; }
+        public ReflogListViewModel? reflog_vm { get; private set; }
+        public GraphPanelViewModel? graph_vm { get; private set; }
+        public CommitDetailsViewModel? details_vm { get; private set; }
+        public FilesPanelViewModel? files_vm { get; private set; }
+        public ChangesPanelViewModel? history_changes_vm { get; private set; }
+        public WorkingTreeViewModel? working_tree_vm { get; private set; }
+        public ChangesPanelViewModel? local_changes_vm { get; private set; }
+        public JournalPanelViewModel? journal_vm { get; private set; }
 
         protected override void configure () {
-            configure_standard_window (builder, window, spec.mode_page);
+            var session = context.session;
+            var settings = context.services.settings;
+            window_vm = new StandardWindowViewModel (session);
+            branches_vm = new BranchesPanelViewModel (session);
+            reflog_vm = new ReflogListViewModel (session);
+            graph_vm = new GraphPanelViewModel (session, settings);
+            details_vm = new CommitDetailsViewModel (session);
+            files_vm = new FilesPanelViewModel ();
+            history_changes_vm = new ChangesPanelViewModel (session, settings);
+            working_tree_vm = new WorkingTreeViewModel (session);
+            local_changes_vm = new ChangesPanelViewModel (session, settings);
+            journal_vm = new JournalPanelViewModel (session);
+
+            bind_header (builder, window_vm, working_tree_vm);
+            bind_history (builder, branches_vm, reflog_vm, graph_vm, details_vm, files_vm, history_changes_vm);
+            bind_local_files (builder, window_vm, working_tree_vm, local_changes_vm, journal_vm);
+            install_tools (window, repo_actions, builder.get_object ("main_mode_stack") as Gtk.Stack,
+                           files_vm, working_tree_vm);
+
+            var dir = session.info.work_tree ?? session.info.git_dir;
+            configure_standard_window (builder, window, spec.mode_page, dir.get_basename () ?? "");
+            // After configure: the dock setup renames the changes toolbar titles.
+            DiffPanes.bind_toolbar (history_changes_vm,
+                                    builder.get_object ("std_history_changes_title_label") as Gtk.Label,
+                                    builder.get_object ("standard_diff_mode_unified") as Gtk.ToggleButton,
+                                    builder.get_object ("standard_diff_mode_side") as Gtk.ToggleButton,
+                                    builder.get_object ("standard_diff_ignore_ws") as Gtk.ToggleButton,
+                                    builder.get_object ("standard_diff_prev_btn") as Gtk.Button,
+                                    builder.get_object ("standard_diff_next_btn") as Gtk.Button);
+            DiffPanes.bind_toolbar (local_changes_vm,
+                                    builder.get_object ("std_local_changes_title_label") as Gtk.Label,
+                                    builder.get_object ("standard_local_diff_unified") as Gtk.ToggleButton,
+                                    builder.get_object ("standard_local_diff_side") as Gtk.ToggleButton,
+                                    builder.get_object ("standard_local_diff_ignore_ws") as Gtk.ToggleButton,
+                                    null, null);
+        }
+
+        protected override void cleanup () {
+            ViewModel?[] vms = { window_vm, branches_vm, reflog_vm, graph_vm, details_vm, files_vm,
+                                 history_changes_vm, working_tree_vm, local_changes_vm, journal_vm };
+            foreach (var vm in vms) {
+                if (vm != null) {
+                    vm.dispose_vm ();
+                }
+            }
+            window_vm = null;
+            branches_vm = null;
+            reflog_vm = null;
+            graph_vm = null;
+            details_vm = null;
+            files_vm = null;
+            history_changes_vm = null;
+            working_tree_vm = null;
+            local_changes_vm = null;
+            journal_vm = null;
+        }
+
+        /* Tool windows open for the selected file of the visible mode (History: commit file, Local Files: working file). */
+        private static void install_tools (Gtk.Window window, GLib.SimpleActionGroup group, Gtk.Stack? stack,
+                                           FilesPanelViewModel files, WorkingTreeViewModel wt) {
+            var stack_ref = new WeakObjectRef (stack);
+            var f_ref = new WeakObjectRef (files);
+            var wt_ref = new WeakObjectRef (wt);
+            ToolActions.install (window, group, () => {
+                var st = stack_ref.get_obj () as Gtk.Stack;
+                string page = st != null ? (st.get_visible_child_name () ?? "") : "";
+                if (page == "page_local_files") {
+                    var w = wt_ref.get_obj () as WorkingTreeViewModel;
+                    return (w != null && w.selected != null) ? new FileTarget.from_working_row (w.selected) : null;
+                }
+                var f = f_ref.get_obj () as FilesPanelViewModel;
+                if (page == "page_history" && f != null && f.selected != null && f.commit_oid != null) {
+                    return new FileTarget.from_file_row (f.commit_oid, f.selected);
+                }
+                return null;
+            });
+        }
+
+        // ---- header and status bar ---------------------------------------------------------------
+
+        private static void bind_header (Gtk.Builder builder, StandardWindowViewModel vm, WorkingTreeViewModel wt) {
+            bind_label (builder, "standard_head_pill", vm, "head-pill-text", false);
+            bind_label (builder, "standard_head_ahead_behind", vm, "ahead-behind", true);
+            bind_label (builder, "std_history_push_badge", vm, "push-count-text", true);
+            bind_label (builder, "std_local_push_badge", vm, "push-count-text", true);
+            bind_label (builder, "standard_status_right_label", vm, "status-text", false);
+            bind_label (builder, "std_local_commit_branch_label", vm, "commit-branch", false);
+            // Status bar: "Ready · History mode" (activity of the repository, visible mode).
+            var status = builder.get_object ("standard_status_label") as Gtk.Label;
+            var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
+            if (status != null && stack != null) {
+                var status_ref = new WeakObjectRef (status);
+                var stack_ref = new WeakObjectRef (stack);
+                var vm_ref = new WeakObjectRef (vm);
+                vm.notify["activity-text"].connect (() => {
+                    update_status_label (status_ref, stack_ref, vm_ref);
+                });
+                stack.notify["visible-child-name"].connect (() => {
+                    update_status_label (status_ref, stack_ref, vm_ref);
+                });
+                update_status_label (status_ref, stack_ref, vm_ref);
+            }
+            var badge = builder.get_object ("standard_mode_local_files_badge") as Gtk.Label;
+            if (badge != null) {
+                wt.bind_property ("changed-count", badge, "label", GLib.BindingFlags.SYNC_CREATE, uint_to_text);
+                wt.bind_property ("changed-count", badge, "visible", GLib.BindingFlags.SYNC_CREATE, uint_to_visible);
+            }
+        }
+
+        private static void update_status_label (WeakObjectRef status_ref, WeakObjectRef stack_ref, WeakObjectRef vm_ref) {
+            var label = status_ref.get_obj () as Gtk.Label;
+            var stack = stack_ref.get_obj () as Gtk.Stack;
+            var vm = vm_ref.get_obj () as StandardWindowViewModel;
+            if (label == null || stack == null || vm == null) {
+                return;
+            }
+            string mode;
+            switch (stack.get_visible_child_name () ?? "") {
+                case "page_local_files": mode = "Local Files"; break;
+                case "page_agents": mode = "Agents"; break;
+                default: mode = "History"; break;
+            }
+            label.set_text ("%s · %s mode".printf (vm.activity_text, mode));
+        }
+
+        /* Label text from a string property; `hide_empty` also hides the label while the text is "". */
+        private static void bind_label (Gtk.Builder builder, string id, GLib.Object source, string property, bool hide_empty) {
+            var label = builder.get_object (id) as Gtk.Label;
+            if (label == null) {
+                return;
+            }
+            source.bind_property (property, label, "label", GLib.BindingFlags.SYNC_CREATE);
+            if (hide_empty) {
+                source.bind_property (property, label, "visible", GLib.BindingFlags.SYNC_CREATE, text_to_visible);
+            }
+        }
+
+        private static bool text_to_visible (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
+            unowned string? text = src.get_string ();
+            dst.set_boolean (text != null && text != "");
+            return true;
+        }
+
+        private static bool uint_to_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
+            dst.set_string (src.get_uint ().to_string ());
+            return true;
+        }
+
+        private static bool uint_to_visible (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
+            dst.set_boolean (src.get_uint () > 0);
+            return true;
+        }
+
+        // ---- History mode ------------------------------------------------------------------------
+
+        private static void bind_history (Gtk.Builder builder, BranchesPanelViewModel branches,
+                                          ReflogListViewModel reflog, GraphPanelViewModel graph,
+                                          CommitDetailsViewModel details, FilesPanelViewModel files,
+                                          ChangesPanelViewModel changes) {
+            PanelRows.bind_local_branches (builder.get_object ("standard_history_branches_list") as Gtk.ListBox,
+                                           branches, false);
+            PanelRows.bind_all_refs (builder.get_object ("standard_history_all_refs_list") as Gtk.ListBox, branches);
+            PanelRows.bind_stashes (builder.get_object ("standard_history_stashes_list") as Gtk.ListBox, branches);
+            PanelRows.bind_reflog (builder.get_object ("standard_history_reflog_list") as Gtk.ListBox, reflog);
+
+            var canvas = builder.get_object ("standard_graph_canvas") as Gtk.DrawingArea;
+            if (canvas != null) {
+                GraphCanvas.attach (canvas, graph);
+            }
+            GraphCanvas.bind_toolbar (builder.get_object ("standard_graph_filter_entry") as Gtk.SearchEntry, null, graph);
+
+            CommitPanels.bind (graph, details, files, changes,
+                               builder.get_object ("standard_history_commit_header") as Gtk.Box,
+                               builder.get_object ("standard_history_files_list") as Gtk.ListBox,
+                               null, false);
+            var count = builder.get_object ("std_history_files_count_label") as Gtk.Label;
+            if (count != null) {
+                files.bind_property ("total-count", count, "label", GLib.BindingFlags.SYNC_CREATE, files_count_text);
+            }
+
+            var left = builder.get_object ("standard_diff_left") as Gtk.TextView;
+            var right = builder.get_object ("standard_diff_right") as Gtk.TextView;
+            if (left != null && right != null) {
+                DiffPanes.attach (left, right, builder.get_object ("standard_diff_ribbon") as Gtk.DrawingArea, changes);
+            }
+            // The title already carries the file state ("path (Modified)").
+            var state = builder.get_object ("std_history_changes_state_label") as Gtk.Widget;
+            if (state != null) {
+                state.set_visible (false);
+            }
+            bind_label (builder, "std_history_changes_stats_label", changes, "stats-text", true);
+        }
+
+        private static bool files_count_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
+            uint n = src.get_uint ();
+            dst.set_string (n == 1 ? "1 file" : "%u files".printf (n));
+            return true;
+        }
+
+        // ---- Local Files mode --------------------------------------------------------------------
+
+        private static void bind_local_files (Gtk.Builder builder, StandardWindowViewModel window_vm,
+                                              WorkingTreeViewModel wt, ChangesPanelViewModel changes,
+                                              JournalPanelViewModel journal) {
+            StatusLists.bind_directories (builder.get_object ("standard_local_dirs_list") as Gtk.ListBox, wt);
+            StatusLists.bind (builder.get_object ("standard_local_files_list") as Gtk.ListBox,
+                              builder.get_object ("standard_local_staged_list") as Gtk.ListBox,
+                              builder.get_object ("standard_local_file_filter") as Gtk.SearchEntry,
+                              wt, changes);
+            var count = builder.get_object ("std_local_files_count_label") as Gtk.Label;
+            if (count != null) {
+                var count_ref = new WeakObjectRef (count);
+                var wt_ref = new WeakObjectRef (wt);
+                GLib.ListModel[] models = { wt.unstaged, wt.staged };
+                foreach (var m in models) {
+                    m.items_changed.connect (() => {
+                        update_local_count (count_ref.get_obj () as Gtk.Label, wt_ref.get_obj () as WorkingTreeViewModel);
+                    });
+                }
+                update_local_count (count, wt);
+            }
+
+            var commit_tv = builder.get_object ("standard_local_commit_text") as Gtk.TextView;
+            if (commit_tv != null) {
+                commit_tv.get_buffer ().set_text ("", -1);
+            }
+            var mini = builder.get_object ("standard_mini_graph") as Gtk.DrawingArea;
+            if (mini != null) {
+                JournalCanvas.attach (mini, journal);
+            }
+
+            var left = builder.get_object ("standard_local_diff_left") as Gtk.TextView;
+            var right = builder.get_object ("standard_local_diff_right") as Gtk.TextView;
+            if (left != null && right != null) {
+                DiffPanes.attach (left, right, builder.get_object ("standard_local_diff_ribbon") as Gtk.DrawingArea, changes);
+            }
+            // The title already says which sides are compared.
+            var kind = builder.get_object ("std_local_changes_kind_label") as Gtk.Widget;
+            if (kind != null) {
+                kind.set_visible (false);
+            }
+        }
+
+        private static void update_local_count (Gtk.Label? label, WorkingTreeViewModel? wt) {
+            if (label != null && wt != null) {
+                uint unstaged = wt.unstaged.get_n_items () + wt.unstaged_hidden;
+                uint staged = wt.staged.get_n_items () + wt.staged_hidden;
+                string text = "%u Working Tree · %u Staged".printf (unstaged, staged);
+                label.set_label (wt.hidden_text != "" ? "%s — %s".printf (text, wt.hidden_text) : text);
+            }
         }
 
         internal static void configure_standard_window (
             Gtk.Builder builder,
             Gtk.Window window,
-            string? mode_page
+            string? mode_page,
+            string repo_name
         ) {
-            var branch_tree = SampleData.branch_tree ();
-            var graph_commits = SampleData.graph_commits ();
-            var journal_commits = SampleData.journal_commits ();
-            var local_files = SampleData.local_files ();
-            var diff_left = SampleData.propulsion_diff_left ();
-            var diff_right = SampleData.propulsion_diff_right ();
-            var ribbons = SampleData.propulsion_ribbons ();
             var all_sessions = SampleData.agent_sessions ();
-
             var feat_sessions = new Gee.ArrayList<AgentSession> ();
             foreach (var s in all_sessions) {
                 if (s.repo == "features-odyssey") {
                     feat_sessions.add (s);
                 }
             }
-
-            // History page widgets
-            Widgets.populate_branch_rows_with_swatches (
-                builder.get_object ("standard_history_branches_list") as Gtk.ListBox,
-                branch_tree.get ("My History"),
-                false
-            );
-
-            var all_refs_list = builder.get_object ("standard_history_all_refs_list") as Gtk.ListBox;
-            if (all_refs_list != null) {
-                Widgets.disable_horizontal_scroll (all_refs_list);
-                Widgets.clear_listbox (all_refs_list);
-                string[,] ref_groups = {
-                    { "Local Branches", "sg-pill-local" },
-                    { "origin", "sg-pill-remote" },
-                    { "Tags", "sg-pill-tag" },
-                    { "Other Refs", "sg-pill-remote" }
-                };
-                for (int gi = 0; gi < ref_groups.length[0]; gi++) {
-                    string gname = ref_groups[gi, 0];
-                    string pill_css = ref_groups[gi, 1];
-                    if (!branch_tree.has_key (gname)) {
-                        continue;
-                    }
-                    foreach (var entry in branch_tree.get (gname)) {
-                        var row = new Gtk.ListBoxRow ();
-                        var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-                        string disp = (entry.mapped_tilde != "") ? entry.mapped_tilde : entry.name;
-                        box.append (Widgets.make_label (disp, null, 0.0f, true, Pango.EllipsizeMode.END));
-                        if (entry.sha != "") {
-                            box.append (Widgets.make_pill (entry.sha, pill_css));
-                        }
-                        row.set_child (box);
-                        all_refs_list.append (row);
-                    }
-                }
-            }
-
-            var stashes_list = builder.get_object ("standard_history_stashes_list") as Gtk.ListBox;
-            if (stashes_list != null) {
-                Widgets.disable_horizontal_scroll (stashes_list);
-                Widgets.clear_listbox (stashes_list);
-                foreach (var stash in branch_tree.get ("Stashes")) {
-                    var row = new Gtk.ListBoxRow ();
-                    row.set_child (Widgets.make_label (stash.name, null, 0.0f, false, Pango.EllipsizeMode.END));
-                    stashes_list.append (row);
-                }
-            }
-
-            var reflog_list = builder.get_object ("standard_history_reflog_list") as Gtk.ListBox;
-            if (reflog_list != null) {
-                Widgets.disable_horizontal_scroll (reflog_list);
-                Widgets.clear_listbox (reflog_list);
-                foreach (var item in branch_tree.get ("Reflog")) {
-                    var row = new Gtk.ListBoxRow ();
-                    var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-                    box.append (Widgets.make_pill (item.ref_name, "sg-pill-remote"));
-                    box.append (Widgets.make_label (item.action, null, 0.0f, true, Pango.EllipsizeMode.END));
-                    row.set_child (box);
-                    reflog_list.append (row);
-                }
-            }
-
             Widgets.populate_agent_sessions_list (
                 builder.get_object ("standard_history_agents_list") as Gtk.ListBox,
                 feat_sessions
             );
-
-            Widgets.bind_drawing_area (builder, "standard_graph_canvas", (a, cr, w, h) => {
-                Renderers.draw_commit_graph (a, cr, w, h, graph_commits);
-            });
-            Widgets.populate_commit_header (
-                builder.get_object ("standard_history_commit_header") as Gtk.Box,
-                graph_commits.get (0)
-            );
-            ViewHelpers.populate_commit_files_list (
-                builder.get_object ("standard_history_files_list") as Gtk.ListBox,
-                graph_commits.get (0).files,
-                74,
-                -1,
-                false
-            );
-            Widgets.populate_diff_side (
-                builder.get_object ("standard_diff_left") as Gtk.TextView,
-                diff_left,
-                diff_right,
-                false
-            );
-            Widgets.populate_diff_side (
-                builder.get_object ("standard_diff_right") as Gtk.TextView,
-                diff_right,
-                diff_left,
-                true
-            );
-            Widgets.bind_drawing_area (builder, "standard_diff_ribbon", (a, cr, w, h) => {
-                Renderers.draw_diff_ribbons (a, cr, w, h, ribbons);
-            });
-
-            // Local Files page widgets
-            var dirs_list = builder.get_object ("standard_local_dirs_list") as Gtk.ListBox;
-            if (dirs_list != null) {
-                Widgets.clear_listbox (dirs_list);
-                var seen_dirs = new Gee.ArrayList<string> ();
-                foreach (var f in local_files) {
-                    if (!(f.relative_dir in seen_dirs)) {
-                        seen_dirs.add (f.relative_dir);
-                    }
-                }
-                foreach (string d in seen_dirs) {
-                    var row = new Gtk.ListBoxRow ();
-                    var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-                    var img = new Gtk.Image.from_icon_name ("sg-folder-symbolic");
-                    img.set_pixel_size (14);
-                    box.append (img);
-                    box.append (Widgets.make_label ((d == ".") ? ". (features-odyssey)" : d));
-                    row.set_child (box);
-                    dirs_list.append (row);
-                }
-                Widgets.select_row (dirs_list, 0);
-            }
-
-            var unstaged = new Gee.ArrayList<FileEntry> ();
-            var staged = new Gee.ArrayList<FileEntry> ();
-            foreach (var f in local_files) {
-                if (f.staged) {
-                    staged.add (f);
-                } else {
-                    unstaged.add (f);
-                }
-            }
-
-            ViewHelpers.populate_commit_files_list (
-                builder.get_object ("standard_local_files_list") as Gtk.ListBox,
-                unstaged
-            );
-            ViewHelpers.populate_commit_files_list (
-                builder.get_object ("standard_local_staged_list") as Gtk.ListBox,
-                staged
-            );
-
-            var commit_tv = builder.get_object ("standard_local_commit_text") as Gtk.TextView;
-            if (commit_tv != null) {
-                commit_tv.get_buffer ().set_text (graph_commits.get (0).message, -1);
-            }
-
-            Widgets.bind_drawing_area (builder, "standard_mini_graph", (a, cr, w, h) => {
-                Renderers.draw_journal_graph (a, cr, w, h, journal_commits);
-            });
-            Widgets.populate_diff_side (
-                builder.get_object ("standard_local_diff_left") as Gtk.TextView,
-                diff_left,
-                diff_right,
-                false
-            );
-            Widgets.populate_diff_side (
-                builder.get_object ("standard_local_diff_right") as Gtk.TextView,
-                diff_right,
-                diff_left,
-                true
-            );
-            Widgets.bind_drawing_area (builder, "standard_local_diff_ribbon", (a, cr, w, h) => {
-                Renderers.draw_diff_ribbons (a, cr, w, h, ribbons);
-            });
 
             // Agents page widgets
             Widgets.populate_agent_sessions_list (
@@ -245,7 +345,7 @@ namespace NoGit.UI {
                     builder,
                     "std_history_changes_toolbar",
                     "std_history_changes_title_label",
-                    "propulsion.html",
+                    null,   // bound to the changes view model
                     false
                 );
             }
@@ -281,7 +381,7 @@ namespace NoGit.UI {
                     builder,
                     "std_local_changes_toolbar",
                     "std_local_changes_title_label",
-                    "propulsion.html (EOL: Unix)",
+                    null,   // bound to the changes view model
                     false
                 );
             }
@@ -334,25 +434,24 @@ namespace NoGit.UI {
             });
 
             var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
-            var status_lbl = builder.get_object ("standard_status_label") as Gtk.Label;
             ModePageMeta[] pages = {
                 new ModePageMeta (
                     "page_local_files",
                     "standard_mode_local_files_btn",
                     "Local Files",
-                    "features-odyssey - NoGit (Local Files)"
+                    "%s - NoGit (Local Files)".printf (repo_name)
                 ),
                 new ModePageMeta (
                     "page_history",
                     "standard_mode_history_btn",
                     "History",
-                    "features-odyssey - NoGit (History)"
+                    "%s - NoGit (History)".printf (repo_name)
                 ),
                 new ModePageMeta (
                     "page_agents",
                     "standard_mode_agents_btn",
                     "Agents",
-                    "features-odyssey - NoGit (Agents)"
+                    "%s - NoGit (Agents)".printf (repo_name)
                 )
             };
 
@@ -366,7 +465,6 @@ namespace NoGit.UI {
                 }
 
                 var stack_ref = new WeakObjectRef (stack);
-                var status_ref = (status_lbl != null) ? new WeakObjectRef (status_lbl) : null;
                 var menu_ref = (panels_menu_sec != null) ? new WeakObjectRef (panels_menu_sec) : null;
 
                 foreach (var pm in pages) {
@@ -389,10 +487,6 @@ namespace NoGit.UI {
                             if (w != null) {
                                 w.set_title (pm.title);
                             }
-                            var lbl = (status_ref != null) ? (status_ref.get_obj () as Gtk.Label) : null;
-                            if (lbl != null) {
-                                lbl.set_text ("Ready · %s mode".printf (pm.label));
-                            }
                             if (w != null) {
                                 var mw = View.mode_workspaces_of (w);
                                 var menu = (menu_ref != null) ? (menu_ref.get_obj () as GLib.Menu) : null;
@@ -411,6 +505,7 @@ namespace NoGit.UI {
 
                 stack.set_visible_child_name (target_page);
                 if (target_meta != null) {
+                    window.set_title (target_meta.title);
                     var target_btn = builder.get_object (target_meta.button_id) as Gtk.ToggleButton;
                     if (target_btn != null) {
                         target_btn.set_active (true);

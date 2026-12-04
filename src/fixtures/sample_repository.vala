@@ -89,6 +89,109 @@ namespace NoGit.Fixtures {
             build_all ();
         }
 
+        /*
+         * Commits that only the journal sample shows (the upstream's incoming commit) join the
+         * history, parented on the next shared journal commit and placed just before that parent
+         * so the list stays in topological order. Then the graph and the journal agree.
+         */
+        private void add_journal_only_commits (Gee.ArrayList<Commit> commit_list) {
+            var journal = SampleData.journal_commits ();
+            for (int i = 0; i < journal.size; i++) {
+                var jc = journal.get (i);
+                Oid oid = expand_oid (jc.sha);
+                if (details_by_oid.has_key (oid.hex)) {
+                    continue;
+                }
+                Oid? parent = null;
+                for (int j = i + 1; j < journal.size; j++) {
+                    if (journal.get (j).state == "common") {
+                        parent = expand_oid (journal.get (j).sha);
+                        break;
+                    }
+                }
+                var parents = new Gee.ArrayList<Oid?> ();
+                if (parent != null) {
+                    parents.add (parent);
+                }
+                string email = jc.author.ascii_down ().replace (" ", ".") + "@orbital.example";
+                var sig = new Signature (jc.author, email, parse_relative_time (jc.timestamp));
+                var c = new Commit (oid, parents, sig, sig, jc.subject);
+                int insert_at = commit_list.size;
+                for (int k = 0; k < commit_list.size; k++) {
+                    if (parent != null && Oid.equal (commit_list.get (k).oid, parent)) {
+                        insert_at = k;
+                        break;
+                    }
+                }
+                commit_list.insert (insert_at, c);
+                details_by_oid.set (oid.hex, new CommitDetails (c, jc.subject, "", new Gee.ArrayList<FileChange> (), parent));
+            }
+        }
+
+        /*
+         * Ahead / behind of each local branch counted from the sample commit graph (as git would),
+         * so the branches panel and the journal agree.
+         */
+        private Gee.List<Ref> with_graph_upstream_counts (Gee.List<Ref> refs_list) {
+            var parents_of = new Gee.HashMap<string, Gee.List<Oid?>> ();
+            foreach (var cm in commits) {
+                parents_of.set (cm.oid.hex, cm.parents);
+            }
+            var tips = new Gee.HashMap<string, Oid?> ();
+            foreach (var r in refs_list) {
+                tips.set (r.full_name, r.peeled);
+            }
+            var result = new Gee.ArrayList<Ref> ();
+            foreach (var r in refs_list) {
+                var up = r.upstream;
+                Oid? up_tip = null;
+                if (up != null) {
+                    up_tip = tips.get (up.upstream_ref);
+                }
+                if (r.kind != RefKind.LOCAL_BRANCH || up == null || up_tip == null) {
+                    result.add (r);
+                    continue;
+                }
+                var mine = reachable_in (parents_of, r.peeled);
+                var theirs = reachable_in (parents_of, up_tip);
+                int ahead = 0;
+                foreach (string hex in mine) {
+                    if (!theirs.contains (hex)) {
+                        ahead++;
+                    }
+                }
+                int behind = 0;
+                foreach (string hex in theirs) {
+                    if (!mine.contains (hex)) {
+                        behind++;
+                    }
+                }
+                result.add (new Ref (r.full_name, r.short_name, r.kind, r.target, r.peeled, r.is_head,
+                                     r.symref_target, new UpstreamTrack (up.upstream_ref, ahead, behind, false),
+                                     r.remote_name));
+            }
+            return result.read_only_view;
+        }
+
+        private static Gee.Set<string> reachable_in (Gee.Map<string, Gee.List<Oid?>> parents_of, Oid start) {
+            var seen = new Gee.HashSet<string> ();
+            var queue = new Gee.ArrayQueue<string> ();
+            queue.offer (start.hex);
+            while (!queue.is_empty) {
+                string hex = queue.poll ();
+                if (!seen.add (hex)) {
+                    continue;
+                }
+                var ps = parents_of.get (hex);
+                if (ps != null) {
+                    foreach (var p in ps) {
+                        queue.offer (p.hex);
+                    }
+                }
+            }
+            return seen;
+        }
+
         private void build_all () {
             repo_state = RepoState.CLEAN;
             var tree = SampleData.branch_tree ();
@@ -221,7 +324,9 @@ namespace NoGit.Fixtures {
                 }
                 details_by_oid.set (oid.hex, new CommitDetails (c, gc.message, body, changes, diff_parent));
             }
+            add_journal_only_commits (commit_list);
             commits = commit_list.read_only_view;
+            all_refs = with_graph_upstream_counts (refs_list);
 
             // Stashes
             var stashes = new Gee.ArrayList<StashEntry> ();
@@ -246,7 +351,7 @@ namespace NoGit.Fixtures {
                         old_oid = expand_oid (raw_reflog.get (i + 1).sha);
                     }
                     var committer = new Signature ("Stuart Corrans", "stuart.corrans@orbital.example", reference_now ().add_hours (-i));
-                    reflogs.add (new ReflogEntry (new_oid, old_oid, rl.ref_name, rl.subject, committer));
+                    reflogs.add (new ReflogEntry (new_oid, old_oid, rl.ref_name, rl.action != "" ? rl.action : rl.subject, committer));
                 }
             }
             reflog_entries = reflogs.read_only_view;
@@ -256,12 +361,20 @@ namespace NoGit.Fixtures {
             foreach (var f in SampleData.local_files ()) {
                 entries.add (status_entry_from_file (f.path != "" ? f.path : f.name, f.state, f.staged));
             }
+            int head_ahead = 0;
+            int head_behind = 0;
+            foreach (var r in all_refs) {
+                if (r.is_head && r.upstream != null) {
+                    head_ahead = r.upstream.ahead;
+                    head_behind = r.upstream.behind;
+                }
+            }
             var br_status = new BranchStatus (
                 head_oid,
                 head_branch,
                 "origin/" + (head_branch ?? "main"),
-                3,
-                1,
+                head_ahead,
+                head_behind,
                 stash_entries.size
             );
             status_snapshot = new StatusSnapshot (br_status, entries);

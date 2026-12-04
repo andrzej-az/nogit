@@ -11,12 +11,13 @@ namespace NoGit.UI {
         // ---- repositories panel ------------------------------------------------------------------
 
         public static void bind_repositories (Gtk.ListBox? list, RepositoriesPanelViewModel vm,
-                                              Gtk.Window window, string screen_id) {
+                                              Gtk.Window window, string screen_id, bool show_branch = true) {
             if (list == null) {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
-            list.bind_model (vm.repositories, create_repo_row);
+            list.bind_model (vm.repositories, show_branch ? (Gtk.ListBoxCreateWidgetFunc) create_repo_row
+                                                          : (Gtk.ListBoxCreateWidgetFunc) create_repo_row_plain);
             Widgets.select_row (list, 0);
             var vm_ref = new WeakObjectRef (vm);
             list.row_activated.connect ((row) => {
@@ -62,6 +63,18 @@ namespace NoGit.UI {
             }
         }
 
+        private static Gtk.Widget create_repo_row_plain (GLib.Object obj) {
+            var repo = (RepoListRow) obj;
+            var row = new Gtk.ListBoxRow ();
+            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            var img = new Gtk.Image.from_icon_name ("sg-repo-symbolic");
+            img.set_pixel_size (14);
+            box.append (img);
+            box.append (Widgets.make_label (repo.name));
+            row.set_child (box);
+            return row;
+        }
+
         private static Gtk.Widget create_repo_row (GLib.Object obj) {
             var repo = (RepoListRow) obj;
             var row = new Gtk.ListBoxRow ();
@@ -102,6 +115,41 @@ namespace NoGit.UI {
             });
         }
 
+        /**
+         * Local branches (no check boxes) followed by collapsed group rows ("origin (5)",
+         * "Tags (5)"), as in the Working Tree window.
+         */
+        public static void bind_branches_with_groups (Gtk.ListBox? list, BranchesPanelViewModel vm) {
+            if (list == null) {
+                return;
+            }
+            Widgets.disable_horizontal_scroll (list);
+            var parts = new GLib.ListStore (typeof (GLib.ListModel));
+            parts.append (vm.local_branches);
+            parts.append (vm.group_summaries);
+            list.bind_model (new Gtk.FlattenListModel (parts), create_branch_or_group_row);
+            select_head (list, vm);
+            var list_ref = new WeakObjectRef (list);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.local_branches.items_changed.connect (() => {
+                var l = list_ref.get_obj () as Gtk.ListBox;
+                var v = vm_ref.get_obj () as BranchesPanelViewModel;
+                if (l != null && v != null) {
+                    select_head (l, v);
+                }
+            });
+        }
+
+        private static Gtk.Widget create_branch_or_group_row (GLib.Object obj) {
+            var group = obj as BranchGroupRow;
+            if (group == null) {
+                return make_branch_row ((BranchRow) obj, false);
+            }
+            var row = new Gtk.ListBoxRow ();
+            row.set_child (Widgets.make_label (group.label, "sg-muted", 0.0f, true, Pango.EllipsizeMode.END));
+            return row;
+        }
+
         private static void select_head (Gtk.ListBox list, BranchesPanelViewModel vm) {
             Widgets.select_row (list, vm.head_position >= 0 ? vm.head_position : 0);
         }
@@ -135,6 +183,69 @@ namespace NoGit.UI {
             } else if (branch.tracking_text != "") {
                 box.append (Widgets.make_label (branch.tracking_text, "sg-muted", 1.0f));
             }
+            row.set_child (box);
+            return row;
+        }
+
+        /** Local branches, remote branches and tags in one list, each with its commit id. */
+        public static void bind_all_refs (Gtk.ListBox? list, BranchesPanelViewModel vm) {
+            if (list == null) {
+                return;
+            }
+            Widgets.disable_horizontal_scroll (list);
+            var parts = new GLib.ListStore (typeof (GLib.ListModel));
+            parts.append (vm.local_branches);
+            parts.append (vm.remote_branches);
+            parts.append (vm.tags);
+            list.bind_model (new Gtk.FlattenListModel (parts), create_ref_row);
+        }
+
+        private static Gtk.Widget create_ref_row (GLib.Object obj) {
+            var branch = (BranchRow) obj;
+            string css;
+            switch (branch.git_ref.kind) {
+                case NoGit.Core.RefKind.LOCAL_BRANCH: css = "sg-pill-local"; break;
+                case NoGit.Core.RefKind.TAG: css = "sg-pill-tag"; break;
+                default: css = "sg-pill-remote"; break;
+            }
+            var row = new Gtk.ListBoxRow ();
+            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            box.append (Widgets.make_label (branch.name, null, 0.0f, true, Pango.EllipsizeMode.END));
+            box.append (Widgets.make_pill (branch.git_ref.peeled.short_hex (), css));
+            row.set_child (box);
+            return row;
+        }
+
+        public static void bind_stashes (Gtk.ListBox? list, BranchesPanelViewModel vm) {
+            if (list == null) {
+                return;
+            }
+            Widgets.disable_horizontal_scroll (list);
+            list.bind_model (vm.stashes, create_stash_row);
+        }
+
+        private static Gtk.Widget create_stash_row (GLib.Object obj) {
+            var stash = (StashRow) obj;
+            var row = new Gtk.ListBoxRow ();
+            row.set_child (Widgets.make_label ("%s: %s".printf (stash.label, stash.message), null, 0.0f, false,
+                                               Pango.EllipsizeMode.END));
+            return row;
+        }
+
+        public static void bind_reflog (Gtk.ListBox? list, ReflogListViewModel vm) {
+            if (list == null) {
+                return;
+            }
+            Widgets.disable_horizontal_scroll (list);
+            list.bind_model (vm.rows, create_reflog_row);
+        }
+
+        private static Gtk.Widget create_reflog_row (GLib.Object obj) {
+            var entry = (ReflogRow) obj;
+            var row = new Gtk.ListBoxRow ();
+            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            box.append (Widgets.make_pill (entry.selector, "sg-pill-remote"));
+            box.append (Widgets.make_label (entry.message, null, 0.0f, true, Pango.EllipsizeMode.END));
             row.set_child (box);
             return row;
         }

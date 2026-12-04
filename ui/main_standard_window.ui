@@ -230,7 +230,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="standard_mode_local_files_badge">
                         <property name="label">3</property>
                         <style>
                           <class name="sg-badge-ahead"/>
@@ -289,7 +289,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="standard_mode_agents_badge">
                         <property name="label">2</property>
                         <style>
                           <class name="sg-pill-local"/>
@@ -311,7 +311,7 @@
                 <property name="spacing">6</property>
                 <property name="valign">center</property>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="GtkLabel" id="standard_head_pill">
                     <property name="label">origin = ▶ feature/2284-keyboard-command-shortcuts</property>
                     <style>
                       <class name="sg-pill-head"/>
@@ -319,7 +319,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="GtkLabel" id="standard_head_ahead_behind">
                     <property name="label">+3-1</property>
                     <style>
                       <class name="sg-badge-ahead"/>
@@ -381,7 +381,7 @@
                                     <property name="spacing">3</property>
                                     <property name="halign">center</property>
                                     <child><object class="GtkImage"><property name="icon-name">sg-push-symbolic</property><property name="pixel-size">16</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">3</property><style><class name="sg-badge-ahead"/></style></object></child>
+                                    <child><object class="GtkLabel" id="std_history_push_badge"><property name="label">3</property><style><class name="sg-badge-ahead"/></style></object></child>
                                   </object>
                                 </child>
                                 <child><object class="GtkLabel"><property name="label">Push</property></object></child>
@@ -822,7 +822,7 @@
                                               <class name="sg-panel-header"/>
                                             </style>
                                             <child><object class="GtkLabel" id="std_history_files_title_label"><property name="label">Changed files ▾</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label">2 files</property><style><class name="sg-muted"/></style></object></child>
+                                            <child><object class="GtkLabel" id="std_history_files_count_label"><property name="label">2 files</property><style><class name="sg-muted"/></style></object></child>
                                           </object>
                                         </child>
                                         <child>
@@ -885,16 +885,16 @@
                                   <class name="sg-panel-header"/>
                                 </style>
                                 <child><object class="GtkLabel" id="std_history_changes_title_label"><property name="label">Changes — propulsion.html</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">(Modified)</property><style><class name="sg-muted"/></style></object></child>
-                                <child><object class="GtkLabel"><property name="label">+3 ~3</property><style><class name="sg-badge-pass"/></style></object></child>
+                                <child><object class="GtkLabel" id="std_history_changes_state_label"><property name="label">(Modified)</property><style><class name="sg-muted"/></style></object></child>
+                                <child><object class="GtkLabel" id="std_history_changes_stats_label"><property name="label">+3 ~3</property><style><class name="sg-badge-pass"/></style></object></child>
                                 <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                 <child><object class="GtkToggleButton" id="standard_diff_mode_unified"><property name="label">Unified</property><style><class name="sg-mode-tab"/></style></object></child>
                                 <child><object class="GtkToggleButton" id="standard_diff_mode_side"><property name="label">Side by Side</property><property name="group">standard_diff_mode_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
                                 <child><object class="GtkToggleButton"><property name="label">Compact</property><style><class name="flat"/></style></object></child>
                                 <child><object class="GtkToggleButton"><property name="label">Word-Wrap</property><style><class name="flat"/></style></object></child>
-                                <child><object class="GtkToggleButton"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
-                                <child><object class="GtkButton"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
-                                <child><object class="GtkButton"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
+                                <child><object class="GtkToggleButton" id="standard_diff_ignore_ws"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
+                                <child><object class="GtkButton" id="standard_diff_prev_btn"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
+                                <child><object class="GtkButton" id="standard_diff_next_btn"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                                 <child><object class="GtkButton"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                               </object>
                             </child>
@@ -1006,7 +1006,7 @@
                                     <property name="spacing">3</property>
                                     <property name="halign">center</property>
                                     <child><object class="GtkImage"><property name="icon-name">sg-push-symbolic</property><property name="pixel-size">16</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">3</property><style><class name="sg-badge-ahead"/></style></object></child>
+                                    <child><object class="GtkLabel" id="std_local_push_badge"><property name="label">3</property><style><class name="sg-badge-ahead"/></style></object></child>
                                   </object>
                                 </child>
                                 <child><object class="GtkLabel"><property name="label">Push</property></object></child>
@@ -1041,6 +1041,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
+                            <property name="action-name">repo.index_editor</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -1191,7 +1192,7 @@
                                           <class name="active"/>
                                         </style>
                                         <child><object class="GtkLabel" id="std_local_files_title_label"><property name="label">Changed files ▾</property></object></child>
-                                        <child><object class="GtkLabel"><property name="label">6 Working Tree · 4 Staged</property><style><class name="sg-muted"/></style></object></child>
+                                        <child><object class="GtkLabel" id="std_local_files_count_label"><property name="label">6 Working Tree · 4 Staged</property><style><class name="sg-muted"/></style></object></child>
                                         <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                         <child>
                                           <object class="GtkSearchEntry" id="standard_local_file_filter">
@@ -1329,7 +1330,7 @@
                                             <property name="spacing">6</property>
                                             <style><class name="sg-panel-header"/></style>
                                             <child><object class="GtkLabel"><property name="label">Commit to:</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label">feature/2284-keyboard-command-shortcuts</property><property name="ellipsize">middle</property><property name="max-width-chars">34</property><style><class name="sg-pill-head"/></style></object></child>
+                                            <child><object class="GtkLabel" id="std_local_commit_branch_label"><property name="label">feature/2284-keyboard-command-shortcuts</property><property name="ellipsize">middle</property><property name="max-width-chars">34</property><style><class name="sg-pill-head"/></style></object></child>
                                             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                             <child><object class="GtkButton"><property name="tooltip-text">AI Commit Message</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                                             <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">13</property></object></child>
@@ -1430,7 +1431,7 @@
                                 <property name="spacing">8</property>
                                 <style><class name="sg-panel-header"/></style>
                                 <child><object class="GtkLabel" id="std_local_changes_title_label"><property name="label">Changes — propulsion.html (EOL: Unix)</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Index vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
+                                <child><object class="GtkLabel" id="std_local_changes_kind_label"><property name="label">Index vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
                                 <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                 <child><object class="GtkButton"><property name="label">&gt;&gt; Stage</property><property name="tooltip-text">Stage hunk</property></object></child>
                                 <child><object class="GtkButton"><property name="label">&lt;&lt; Unstage</property><property name="tooltip-text">Unstage hunk</property></object></child>
@@ -1439,7 +1440,7 @@
                                 <child><object class="GtkToggleButton" id="standard_local_diff_side"><property name="label">Side by Side</property><property name="group">standard_local_diff_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
                                 <child><object class="GtkToggleButton"><property name="label">Compact</property><style><class name="flat"/></style></object></child>
                                 <child><object class="GtkToggleButton"><property name="label">Word-Wrap</property><style><class name="flat"/></style></object></child>
-                                <child><object class="GtkToggleButton"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
+                                <child><object class="GtkToggleButton" id="standard_local_diff_ignore_ws"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
                               </object>
                             </child>
                             <child>
@@ -1891,7 +1892,7 @@
             </child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="standard_status_right_label">
                 <property name="label">features-odyssey · HEAD 4e1167f1 · 3 ahead, 1 behind</property>
                 <style><class name="sg-muted"/></style>
               </object>

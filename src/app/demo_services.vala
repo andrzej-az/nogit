@@ -27,6 +27,9 @@ namespace NoGit.App {
         }
 
         /* Group order of the mockup; groups not listed here follow in order of appearance. */
+        /** File the demo tool windows open for (modified in the sample working tree). */
+        public const string TOOL_FILE_PATH = "console/web/templates/propulsion.html";
+
         private const string[] GROUP_ORDER = { "Orbital Systems", "Ground Systems", "Sandbox" };
 
         /* The six sample repositories, their groups and favourites, as the mockup shows them. */

@@ -182,6 +182,9 @@ namespace NoGit.Git {
             if (q.first_parent) {
                 args.add ("--first-parent");
             }
+            if (q.paths.size > 0) {
+                args.add ("--parents");   // rewrite parents to the listed commits (connected graph)
+            }
             if (q.follow) {
                 args.add ("--follow");
             }

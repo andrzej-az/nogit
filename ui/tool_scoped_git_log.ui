@@ -46,7 +46,7 @@
       <object class="GtkHeaderBar">
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="scoped_log_title_label">
             <property name="label">Log — propulsion.html</property>
             <style><class name="title"/></style>
           </object>
@@ -74,7 +74,7 @@
             <style><class name="sg-toolbar"/></style>
 
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="scoped_log_scope_label">
                 <property name="label">Scope: console/web/templates/propulsion.html</property>
                 <property name="valign">center</property>
                 <style><class name="sg-pill-local"/></style>
@@ -141,7 +141,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="scoped_log_count_label">
                 <property name="label">6 commits · 2 selected</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-pass"/></style>
@@ -275,8 +275,8 @@
                             <property name="orientation">horizontal</property><property name="spacing">6</property>
                             <style><class name="sg-panel-header"/><class name="active"/></style>
                             <child><object class="GtkLabel"><property name="label">Graph</property></object></child>
-                            <child><object class="GtkLabel"><property name="label">propulsion.html</property><style><class name="sg-pill-local"/></style></object></child>
-                            <child><object class="GtkLabel"><property name="label">~ release/4.2.0</property><style><class name="sg-pill-tag"/></style></object></child>
+                            <child><object class="GtkLabel" id="scoped_log_graph_file_label"><property name="label">propulsion.html</property><style><class name="sg-pill-local"/></style></object></child>
+                            <child><object class="GtkLabel" id="scoped_log_graph_mapped_label"><property name="label">~ release/4.2.0</property><style><class name="sg-pill-tag"/></style></object></child>
                             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                             <child>
                               <object class="GtkSearchEntry" id="scoped_log_filter_entry">
@@ -389,7 +389,7 @@
                                 <property name="orientation">horizontal</property><property name="spacing">6</property>
                                 <style><class name="sg-panel-header"/></style>
                                 <child><object class="GtkLabel"><property name="label">Files</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">3 entries</property><style><class name="sg-muted"/></style></object></child>
+                                <child><object class="GtkLabel" id="scoped_log_files_count_label"><property name="label">3 entries</property><style><class name="sg-muted"/></style></object></child>
                               </object>
                             </child>
                             <child>
@@ -484,8 +484,8 @@
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property><property name="spacing">8</property>
                     <style><class name="sg-panel-header"/></style>
-                    <child><object class="GtkLabel"><property name="label">Changes of propulsion.html — 21d0c4a7 vs. 4e1167f1</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">2 commits selected</property><style><class name="sg-pill-local"/></style></object></child>
+                    <child><object class="GtkLabel" id="scoped_log_changes_title_label"><property name="label">Changes of propulsion.html — 21d0c4a7 vs. 4e1167f1</property></object></child>
+                    <child><object class="GtkLabel" id="scoped_log_changes_selected_label"><property name="label">2 commits selected</property><style><class name="sg-pill-local"/></style></object></child>
                     <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                     <child><object class="GtkToggleButton" id="scoped_log_diff_unified"><property name="label">Unified</property><style><class name="sg-mode-tab"/></style></object></child>
                     <child><object class="GtkToggleButton" id="scoped_log_diff_side"><property name="label">Side by Side</property><property name="group">scoped_log_diff_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
@@ -571,9 +571,9 @@
             <style><class name="sg-status-bar"/></style>
             <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">Scoped File Log: console/web/templates/propulsion.html</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="scoped_log_status_path_label"><property name="label">Scoped File Log: console/web/templates/propulsion.html</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel"><property name="label">6 commits · ~ release/4.2.0 mapped · Comparing 21d0c4a7 ↔ 4e1167f1</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="scoped_log_status_right_label"><property name="label">6 commits · ~ release/4.2.0 mapped · Comparing 21d0c4a7 ↔ 4e1167f1</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

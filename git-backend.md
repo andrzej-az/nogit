@@ -457,9 +457,9 @@ Detailed implementation plan: [docs/plans/stage-3-services.md](docs/plans/stage-
   - `AppServices` only replaces a backend's runner when `git-path` is set;
   - `meson install` compiles the installed schema (`gnome.post_install`).
 
-### Stage 4 — ViewModels + bind read-only screens (6–8 days) — 🚧 IN PROGRESS
+### Stage 4 — ViewModels + bind read-only screens (6–8 days) — ✅ DONE (2026-12-04)
 
-Detailed implementation plan and progress: [docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md) (re-estimated at 7–9 days). Done: 4.1 foundations, 4.2 start-up flow, 4.3 Log window side panels, 4.4 commit graph.
+Detailed implementation plan, per-step results and measurements: [docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md) (re-estimated at 7–9 days). Steps 4.1–4.10 done; the result is at the end of this section.
 
 Goal: the app shows real repositories (no writes yet). Each step: VM + VM tests (FakeGitBackend) +
 View binding + `test_window_instantiation` IDs still valid + visual diff in `--demo` mode.
@@ -498,7 +498,42 @@ Order (each unlocks the next):
 Exit: open this project itself and a large repo (e.g. a GTK or Linux clone) — browse history,
 branches, diffs, blame; no main-loop stall > 50 ms (measure with `NOGIT_DEBUG=perf` timers).
 
+**Result (2026-12-04):**
+
+- [x] `nogit` runs the start-up flow (welcome wizard on first run, then repository selection);
+  `nogit PATH` opens a repository; `--demo` / tests / `--render-all` use the same view models over
+  `FakeGitBackend`.
+- [x] View models (no GTK) for every read-only screen: repository selection and welcome wizard;
+  repositories, branches (local / remote / tags / stashes, collapsed groups), journal and reflog
+  panels; graph (streamed into plain arrays, ref pills, text filter, hidden branches, path scope with
+  `--follow`); commit details, files, changes (aligned side-by-side + unified, ignore whitespace,
+  previous / next change); working tree (unstaged / staged, directories, filter, 500-row cap);
+  repository status (titles, activity, ahead / behind); compare, index editor (three-way aligned),
+  blame (age / author highlight, blame parent, line history).
+- [x] Windows bound: Log, Working Tree, Standard (History, Local Files), Compare, Blame, Index
+  Editor, scoped log; tool windows open for the selected file (`FileTarget` in `ViewContext`,
+  `repo.blame` / `repo.compare` / `repo.index_editor` / `repo.scoped_log`). Views update live from
+  the Stage 3 watcher (tested with changes made in a terminal).
+- [x] Decision changes: the graph is a virtualised `Gtk.DrawingArea` canvas instead of a
+  `Gtk.ColumnView` (keeps the mockup's look; measured cheap); the Blame info list is a `Gtk.ListView`.
+  Path-limited logs use `--parents` so the graph connects.
+- [x] Measured on generated repositories (100 000 commits + 3021 branches, 20 000 files with 6000
+  changed, a 20 000-line file): graph first rows 384 ms, all rows 1.3 s, longest stall 11 ms;
+  switching commits avg 33 ms (stall 15 ms); status refresh stall 46 ms; blame re-tint 10 ms.
+  Browsing meets the 50 ms criterion.
+- [x] Tests: headless view model tests over `FakeGitBackend`, real-git view model tests
+  (`services_integration`), window binding tests, 24 visual baselines refreshed after inspection;
+  `./ci.sh` green desktop and headless.
+- Still open (moved on): syntax highlighting (needs real `GtkSourceView` widgets in the .ui files —
+  a source buffer in the plain text views broke GTK layout), window-opening costs and virtualised
+  branch / status lists (Stage 9 performance list), repository tabs and graph scope dropdown
+  (unscheduled), Conflict Solver / Investigate / agents / workflow dialogs on sample data
+  (Stages 5–8), editing in Compare and Index Editor (Stage 5).
+
 ### Stage 5 — Local write operations (5–6 days)
+
+Detailed implementation plan: [docs/plans/stage-5-local-writes.md](docs/plans/stage-5-local-writes.md)
+(re-estimated at 8–10 days; steps 5.1–5.11).
 
 Each op = Job in `services/jobs/` + operation in `GitOperations` + command in the relevant VM +
 integration test on a fixture repo.
@@ -592,6 +627,12 @@ Exit: each tool works on a real repo; agent sessions start/stop cleanly and remo
    - log streaming + virtualised graph; `--max-count` paging + lazy loading on scroll;
    - commit-graph file use (`git commit-graph write` hint in repo settings);
    - `status` with `core.fsmonitor`/`core.untrackedCache` when enabled;
+   - **virtualised side lists** (found in Stage 4.9): branch lists are `Gtk.ListBox`es, so a
+     repository with ~3000 local branches adds ~400 ms while a window opens (rows built and measured
+     up front); move them to `Gtk.ListView` like the graph and the Blame list. Same for the status
+     lists, which are capped at 500 rows per list until then;
+   - first window of the process costs ~750 ms (theme, builder, docking) and each main window's first
+     frames ~110–140 ms: profile and trim (lazy panels, cheaper first layout);
    - **optional libgit2 adapter** (`-Dlibgit2=enabled`): minimal hand-written vapi for revwalk, status,
      blob reading — only if profiling shows the CLI is the bottleneck. Same `GitBackend` interface,
      selected per call in `CliBackend` fallback chain.

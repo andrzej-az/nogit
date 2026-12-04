@@ -185,6 +185,7 @@
             </child>
             <child>
               <object class="GtkButton">
+                <property name="action-name">repo.index_editor</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -244,6 +245,7 @@
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child>
               <object class="GtkButton">
+                <property name="action-name">repo.blame</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -605,7 +607,7 @@
                                   <object class="GtkBox">
                                     <property name="orientation">horizontal</property><property name="spacing">4</property>
                                     <style><class name="sg-toolbar"/></style>
-                                    <child><object class="GtkSearchEntry"><property name="placeholder-text">File Filter</property><property name="hexpand">true</property></object></child>
+                                    <child><object class="GtkSearchEntry" id="log_files_filter_entry"><property name="placeholder-text">File Filter</property><property name="hexpand">true</property></object></child>
                                     <child><object class="GtkToggleButton"><property name="active">true</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">sg-file-modified-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                                     <child><object class="GtkToggleButton"><property name="active">true</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">sg-file-added-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                                     <child><object class="GtkToggleButton"><property name="active">true</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">sg-file-removed-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
@@ -702,9 +704,9 @@
                     <child><object class="GtkToggleButton" id="log_diff_side"><property name="label">Side by Side</property><property name="group">log_diff_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
                     <child><object class="GtkToggleButton"><property name="label">Compact</property><style><class name="flat"/></style></object></child>
                     <child><object class="GtkToggleButton"><property name="label">Word-Wrap</property><style><class name="flat"/></style></object></child>
-                    <child><object class="GtkToggleButton"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
-                    <child><object class="GtkButton"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
-                    <child><object class="GtkButton"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
+                    <child><object class="GtkToggleButton" id="log_diff_ignore_ws"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
+                    <child><object class="GtkButton" id="log_diff_prev_btn"><property name="tooltip-text">Previous change</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
+                    <child><object class="GtkButton" id="log_diff_next_btn"><property name="tooltip-text">Next change</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                     <child><object class="GtkButton"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                   </object>
                 </child>
@@ -770,11 +772,11 @@
           <object class="GtkBox">
             <property name="orientation">horizontal</property><property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkLabel" id="log_status_activity_label"><property name="label">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">1 File</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="log_status_files_label"><property name="label">1 File</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel"><property name="label">features-odyssey · 16 commits shown</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="log_status_right_label"><property name="label">features-odyssey · 16 commits shown</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

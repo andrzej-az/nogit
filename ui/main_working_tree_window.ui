@@ -187,6 +187,7 @@
             </child>
             <child>
               <object class="GtkButton">
+                <property name="action-name">repo.index_editor</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -258,6 +259,7 @@
             </child>
             <child>
               <object class="GtkButton">
+                <property name="action-name">repo.blame</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -478,7 +480,7 @@
                                 <property name="orientation">horizontal</property><property name="spacing">6</property>
                                 <style><class name="sg-panel-header"/><class name="active"/></style>
                                 <child><object class="GtkLabel" id="wt_files_title_label"><property name="label">Files</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">196 files hidden</property><style><class name="sg-muted"/></style></object></child>
+                                <child><object class="GtkLabel" id="wt_files_hidden_label"><property name="label">196 files hidden</property><style><class name="sg-muted"/></style></object></child>
                                 <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                 <child>
                                   <object class="GtkSearchEntry" id="wt_file_filter_entry">
@@ -695,7 +697,7 @@
                             <child><object class="GtkToggleButton" id="wt_diff_side"><property name="label">Side by Side</property><property name="group">wt_diff_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
                             <child><object class="GtkToggleButton"><property name="label">Compact</property><style><class name="flat"/></style></object></child>
                             <child><object class="GtkToggleButton"><property name="label">Word-Wrap</property><style><class name="flat"/></style></object></child>
-                            <child><object class="GtkToggleButton"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
+                            <child><object class="GtkToggleButton" id="wt_diff_ignore_ws"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
                           </object>
                         </child>
                         <child>
@@ -791,8 +793,8 @@
                         <property name="orientation">horizontal</property><property name="spacing">8</property>
                         <style><class name="sg-panel-header"/></style>
                         <child><object class="GtkLabel" id="wt_journal_title_label"><property name="label">Journal</property></object></child>
-                        <child><object class="GtkLabel"><property name="label">▶ feature/2284-keyboard-command-shortcuts</property><style><class name="sg-pill-head"/></style></object></child>
-                        <child><object class="GtkLabel"><property name="label">+3 ahead · 1 incoming</property><style><class name="sg-badge-ahead"/></style></object></child>
+                        <child><object class="GtkLabel" id="wt_journal_branch_label"><property name="label">▶ feature/2284-keyboard-command-shortcuts</property><style><class name="sg-pill-head"/></style></object></child>
+                        <child><object class="GtkLabel" id="wt_journal_tracking_label"><property name="label">+3 ahead · 1 incoming</property><style><class name="sg-badge-ahead"/></style></object></child>
                         <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                         <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
                       </object>
@@ -822,11 +824,11 @@
           <object class="GtkBox">
             <property name="orientation">horizontal</property><property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkLabel" id="wt_status_activity_label"><property name="label">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">9 changed files (196 hidden)</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="wt_status_counts_label"><property name="label">9 changed files (196 hidden)</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel"><property name="label">working-tree-odyssey · Index vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="wt_status_right_label"><property name="label">working-tree-odyssey · Index vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

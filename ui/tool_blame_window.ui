@@ -58,7 +58,7 @@
       <object class="GtkHeaderBar">
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="blame_title_label">
             <property name="label">Blame — propulsion.html</property>
             <style><class name="title"/></style>
           </object>
@@ -94,7 +94,7 @@
                     <property name="orientation">horizontal</property>
                     <property name="spacing">6</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-history-symbolic</property><property name="pixel-size">15</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">View Commit: 4e1167f1</property></object></child>
+                    <child><object class="GtkLabel" id="blame_view_commit_label"><property name="label">View Commit: 4e1167f1</property></object></child>
                     <child><object class="GtkLabel"><property name="label">▾</property><style><class name="sg-muted"/></style></object></child>
                   </object>
                 </property>
@@ -191,7 +191,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="blame_summary_label">
                 <property name="label">16 lines · 6 authors</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-pass"/></style>
@@ -221,10 +221,10 @@
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property><property name="spacing">8</property>
                     <style><class name="sg-panel-header"/><class name="active"/></style>
-                    <child><object class="GtkLabel"><property name="label">Document — console/web/templates/propulsion.html</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">4e1167f1</property><style><class name="sg-pill-head"/></style></object></child>
+                    <child><object class="GtkLabel" id="blame_document_label"><property name="label">Document — console/web/templates/propulsion.html</property></object></child>
+                    <child><object class="GtkLabel" id="blame_document_commit_label"><property name="label">4e1167f1</property><style><class name="sg-pill-head"/></style></object></child>
                     <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Line 4 · Stuart Corrans (2h)</property><style><class name="sg-muted"/></style></object></child>
+                    <child><object class="GtkLabel" id="blame_current_line_label"><property name="label">Line 4 · Stuart Corrans (2h)</property><style><class name="sg-muted"/></style></object></child>
                   </object>
                 </child>
 
@@ -259,120 +259,9 @@
                           <object class="GtkScrolledWindow">
                             <property name="vexpand">true</property>
                             <property name="child">
-                              <object class="GtkListBox" id="blame_info_list">
-                                <property name="selection-mode">single</property>
-                                <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">21d0c4a7</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">~</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Daria Novak</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">11d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">1</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><style><class name="sg-row-alt"/></style><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">0a7e4f20</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">M</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Henrik Lind</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">18d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">2</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">01c9d311</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">~</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Stuart Corrans</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">21d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">3</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><style><class name="sg-diff-modified"/></style><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkBox"><property name="width-request">74</property><child><object class="GtkLabel"><property name="label">4e1167f1</property><property name="halign">start</property><property name="valign">center</property><style><class name="sg-pill-head"/></style></object></child></object></child>
-                                  <child><object class="GtkBox"><property name="width-request">44</property><child><object class="GtkLabel"><property name="label">M</property><property name="halign">start</property><property name="valign">center</property><style><class name="sg-badge-ahead"/></style></object></child></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Stuart Corrans</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkBox"><property name="width-request">40</property><property name="hexpand">false</property><child><object class="GtkLabel"><property name="label">2h</property><property name="hexpand">true</property><property name="halign">end</property><property name="valign">center</property><style><class name="sg-badge-ahead"/></style></object></child></object></child>
-                                  <child><object class="GtkLabel"><property name="label">4</property><property name="width-request">36</property><property name="xalign">1</property></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><style><class name="sg-row-alt"/></style><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">0a7e4f20</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">~</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Henrik Lind</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">18d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">5</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">21d0c4a7</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">~</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Daria Novak</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">11d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">6</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><style><class name="sg-row-alt"/></style><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkBox"><property name="width-request">74</property><child><object class="GtkLabel"><property name="label">4e1167f1</property><property name="halign">start</property><property name="valign">center</property><style><class name="sg-badge-ahead"/></style></object></child></object></child>
-                                  <child><object class="GtkBox"><property name="width-request">44</property><child><object class="GtkLabel"><property name="label">M</property><property name="halign">start</property><property name="valign">center</property><style><class name="sg-badge-ahead"/></style></object></child></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Stuart Corrans</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkBox"><property name="width-request">40</property><property name="hexpand">false</property><child><object class="GtkLabel"><property name="label">2h</property><property name="hexpand">true</property><property name="halign">end</property><property name="valign">center</property><style><class name="sg-badge-ahead"/></style></object></child></object></child>
-                                  <child><object class="GtkLabel"><property name="label">7</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">9f31be04</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">M</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Clara Lindqvist</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">1d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">8</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><style><class name="sg-row-alt"/></style><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">21d0c4a7</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">~</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Daria Novak</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">11d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">9</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">52a7d91c</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">~</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Henrik Lind</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">5d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">10</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><style><class name="sg-row-alt"/></style><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">52a7d91c</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">M</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Henrik Lind</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">5d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">11</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">52a7d91c</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">M</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Henrik Lind</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">5d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">12</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><style><class name="sg-row-alt"/></style><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkBox"><property name="width-request">74</property><child><object class="GtkLabel"><property name="label">4e1167f1</property><property name="halign">start</property><property name="valign">center</property><style><class name="sg-badge-ahead"/></style></object></child></object></child>
-                                  <child><object class="GtkBox"><property name="width-request">44</property><child><object class="GtkLabel"><property name="label">M</property><property name="halign">start</property><property name="valign">center</property><style><class name="sg-badge-ahead"/></style></object></child></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Stuart Corrans</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkBox"><property name="width-request">40</property><property name="hexpand">false</property><child><object class="GtkLabel"><property name="label">2h</property><property name="hexpand">true</property><property name="halign">end</property><property name="valign">center</property><style><class name="sg-badge-ahead"/></style></object></child></object></child>
-                                  <child><object class="GtkLabel"><property name="label">13</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">38b4e109</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">M</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Clara Lindqvist</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">6d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">14</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><style><class name="sg-row-alt"/></style><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">d30e54a1</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">M</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Maya Singh</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">1d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">15</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
-                                <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property>
-                                  <child><object class="GtkLabel"><property name="label">21d0c4a7</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">~</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">Daria Novak</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                  <child><object class="GtkLabel"><property name="label">11d</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                  <child><object class="GtkLabel"><property name="label">16</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                </object></property></object></child>
+                              <object class="GtkListView" id="blame_info_list">
+                                <property name="single-click-activate">false</property>
+                                <style><class name="sg-blame-info"/></style>
                               </object>
                             </property>
                           </object>
@@ -448,9 +337,9 @@
                     <property name="orientation">horizontal</property><property name="spacing">8</property>
                     <style><class name="sg-panel-header"/></style>
                     <child><object class="GtkLabel"><property name="label">History of current line</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Line 4</property><style><class name="sg-pill-local"/></style></object></child>
+                    <child><object class="GtkLabel" id="blame_history_line_label"><property name="label">Line 4</property><style><class name="sg-pill-local"/></style></object></child>
                     <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">3 revisions across 21d</property><style><class name="sg-muted"/></style></object></child>
+                    <child><object class="GtkLabel" id="blame_history_summary_label"><property name="label">3 revisions across 21d</property><style><class name="sg-muted"/></style></object></child>
                   </object>
                 </child>
                 <child>
@@ -544,9 +433,9 @@
             <style><class name="sg-status-bar"/></style>
             <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">console/web/templates/propulsion.html</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="blame_status_path_label"><property name="label">console/web/templates/propulsion.html</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel"><property name="label">Line 4 of 16 · Commit 4e1167f1 · Highlight: Age (Time)</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="blame_status_right_label"><property name="label">Line 4 of 16 · Commit 4e1167f1 · Highlight: Age (Time)</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

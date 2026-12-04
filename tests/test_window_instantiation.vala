@@ -479,7 +479,7 @@ namespace NoGitTests {
         check_ui_specs ("tool_blame_window.ui", {
             ExpectedWidgetSpec ("blame_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("blame_menubar", typeof (Gtk.PopoverMenuBar)),
-            ExpectedWidgetSpec ("blame_info_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("blame_info_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("blame_code_view", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("blame_line_history_list", typeof (Gtk.ListBox))
         });
@@ -1436,7 +1436,7 @@ namespace NoGitTests {
             var sel_view = View.for_window (opened) as RepoSelectionView;
             assert (sel_view != null && sel_view.view_model != null);
             var first = (NoGit.ViewModels.RepoRow) sel_view.view_model.repositories.get_item (0);
-            assert (first.summary_loaded && first.ahead_behind == "+3-1");
+            assert (first.summary_loaded && first.ahead_behind == "+5-1");
             settings.first_run_completed = false;
             settings.main_window_style = NoGit.Services.MainWindowStyle.STANDARD;
             opened.close ();
@@ -1478,6 +1478,156 @@ namespace NoGitTests {
             drain_pending ();
         } catch (GLib.Error e) {
             error ("log graph canvas test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    /* Stage 4.6: Working Tree window bound to its view models (demo data). */
+    private static void test_working_tree_bindings () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("working_tree_window", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as WorkingTreeView;
+            assert (view != null && view.working_tree_vm != null && view.journal_vm != null);
+            var b = View.builder_of (win);
+            var unstaged = b.get_object ("wt_unstaged_list") as Gtk.ListBox;
+            var staged = b.get_object ("wt_staged_list") as Gtk.ListBox;
+            assert (count_listbox_rows (unstaged) == 6 && count_listbox_rows (staged) == 4);
+            assert (unstaged.get_selected_row () != null && unstaged.get_selected_row ().get_index () == 0);
+            assert (staged.get_selected_row () == null);
+            assert (((Gtk.Label) b.get_object ("wt_status_counts_label")).get_label () == "10 changed files");
+            assert (((Gtk.Label) b.get_object ("wt_journal_tracking_label")).get_label () == "+5 ahead · 1 incoming");
+            assert (((Gtk.Label) b.get_object ("wt_changes_title_label")).get_label ()
+                    == "Index vs. Working Tree — console/web/templates/propulsion.html");
+            // Branches: 4 local branches, then "origin (5)" and "Tags (5)".
+            assert (count_listbox_rows (b.get_object ("wt_branches_list") as Gtk.ListBox) == 6);
+
+            // Selecting a staged file moves the single selection and the diff.
+            Widgets.select_row (staged, 0);
+            assert (view.working_tree_vm.selected != null && view.working_tree_vm.selected.staged);
+            assert (unstaged.get_selected_row () == null);
+            assert (view.changes_vm.title.has_prefix ("HEAD vs. Index — "));
+
+            var canvas = b.get_object ("wt_journal_canvas") as Gtk.DrawingArea;
+            assert (canvas.get_content_height () >= 180);
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("working tree bindings test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    /* Stage 4.7: Standard window modes bound to their view models (demo data). */
+    private static void test_standard_window_bindings () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("standard_history", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as StandardWindowView;
+            assert (view != null && view.graph_vm != null && view.working_tree_vm != null);
+            var b = View.builder_of (win);
+            assert (((Gtk.Label) b.get_object ("standard_head_ahead_behind")).get_label () == "+5-1");
+            assert (((Gtk.Label) b.get_object ("standard_status_label")).get_label () == "Ready · History mode");
+            assert (win.get_title () == "features-odyssey - NoGit (History)");
+            assert (((Gtk.Label) b.get_object ("standard_mode_local_files_badge")).get_label () == "10");
+            assert (((Gtk.Label) b.get_object ("std_history_push_badge")).get_label () == "5");
+            assert (((Gtk.Label) b.get_object ("standard_status_right_label")).get_label ()
+                    .has_suffix ("HEAD 4e1167f1 · 5 ahead, 1 behind"));
+            // History: branches, all refs (4 local + 5 remote + 5 tags), stashes, reflog, graph, files.
+            assert (count_listbox_rows (b.get_object ("standard_history_branches_list") as Gtk.ListBox) == 4);
+            assert (count_listbox_rows (b.get_object ("standard_history_all_refs_list") as Gtk.ListBox) == 14);
+            assert (count_listbox_rows (b.get_object ("standard_history_stashes_list") as Gtk.ListBox) == 2);
+            assert (count_listbox_rows (b.get_object ("standard_history_reflog_list") as Gtk.ListBox) == 3);
+            assert (view.graph_vm.row_count > 0 && view.details_vm.has_commit);
+            var files = b.get_object ("standard_history_files_list") as Gtk.ListBox;
+            assert (count_listbox_rows (files) == (int) view.files_vm.total_count && view.files_vm.total_count > 0);
+            assert (((Gtk.Label) b.get_object ("std_history_changes_title_label")).get_label ().has_suffix ("(Modified)"));
+            // Local Files: directories, lists, counts, commit branch.
+            assert (count_listbox_rows (b.get_object ("standard_local_dirs_list") as Gtk.ListBox) == 5);
+            assert (count_listbox_rows (b.get_object ("standard_local_files_list") as Gtk.ListBox) == 6);
+            assert (count_listbox_rows (b.get_object ("standard_local_staged_list") as Gtk.ListBox) == 4);
+            assert (((Gtk.Label) b.get_object ("std_local_files_count_label")).get_label () == "6 Working Tree · 4 Staged");
+            assert (((Gtk.Label) b.get_object ("std_local_commit_branch_label")).get_label ()
+                    == "feature/2284-keyboard-command-shortcuts");
+            // Selecting a directory narrows the lists.
+            var dirs = b.get_object ("standard_local_dirs_list") as Gtk.ListBox;
+            Widgets.select_row (dirs, 4);   // sim
+            assert (view.working_tree_vm.directory == "sim");
+            assert (((Gtk.Label) b.get_object ("std_local_files_count_label")).get_label () == "2 Working Tree · 0 Staged");
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("standard window bindings test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    /* Stage 4.8: tool windows open from the main windows for the selected file. */
+    private static void test_tool_windows_open_for_selection () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var app = make_test_app ();
+            var log = Navigator.build_window ("log_window", app);
+            drain_window (log, 1500, 1600);
+            var log_view = View.for_window (log) as LogWindowView;
+            assert (log_view.files_vm.selected != null && log_view.files_vm.commit_oid != null);
+            // Stage 4.9: title and status bar from the view models.
+            var lb = View.builder_of (log);
+            assert (log.get_title () == "features-odyssey - NoGit (Log)");
+            assert (((Gtk.Label) lb.get_object ("log_status_activity_label")).get_label () == "Ready");
+            assert (((Gtk.Label) lb.get_object ("log_status_files_label")).get_label ()
+                    == "%u files".printf (log_view.files_vm.total_count));
+            assert (((Gtk.Label) lb.get_object ("log_status_right_label")).get_label ()
+                    == "features-odyssey · %d commits shown".printf (log_view.graph_vm.row_count));
+            Gtk.Window? opened = null;
+            View.set_open_window_hook (log, (child) => { opened = child; });
+            log.activate_action ("repo.blame", null);
+            assert (opened != null);
+            var blame = View.for_window (opened) as BlameView;
+            assert (blame != null && blame.view_model.target.path == log_view.files_vm.selected.path);
+            assert (NoGit.Core.Oid.equal (blame.view_model.target.commit, log_view.files_vm.commit_oid));
+            drain_window (opened);
+            assert (blame.view_model.lines.get_n_items () > 0);
+            opened.close ();
+            // The Index Editor works on the working tree even when opened from a commit's file.
+            opened = null;
+            log.activate_action ("repo.index_editor", null);
+            var index = View.for_window (opened) as IndexEditorView;
+            assert (index != null && index.view_model.target.commit == null);
+            opened.close ();
+            View.set_open_window_hook (log, null);
+            log.close ();
+            drain_pending ();
+
+            var wt = Navigator.build_window ("working_tree_window", app);
+            drain_window (wt, 1500, 1600);
+            var wt_view = View.for_window (wt) as WorkingTreeView;
+            assert (wt.get_title () == "features-odyssey - NoGit (Working Tree)");
+            opened = null;
+            View.set_open_window_hook (wt, (child) => { opened = child; });
+            wt.activate_action ("repo.compare", null);
+            var compare = View.for_window (opened) as CompareEditorView;
+            assert (compare != null && compare.view_model.target.path == wt_view.working_tree_vm.selected.path);
+            drain_window (opened);
+            assert (compare.view_model.summary_text.has_suffix (")"));
+            var title = View.builder_of (opened).get_object ("compare_title_label") as Gtk.Label;
+            assert (title.get_label () == "Compare — propulsion.html");
+            opened.close ();
+            opened = null;
+            wt.activate_action ("repo.scoped_log", null);
+            var scoped = View.for_window (opened) as ScopedLogView;
+            assert (scoped != null && scoped.graph_vm.scope_path == wt_view.working_tree_vm.selected.path);
+            opened.close ();
+            View.set_open_window_hook (wt, null);
+            wt.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("tool windows test failed: %s", e.message);
         } finally {
             sandbox.cleanup ();
         }
@@ -1622,6 +1772,9 @@ namespace NoGitTests {
         Test.add_func ("/dialogs/main_window_triggers", test_main_window_triggers);
         Test.add_func ("/windows/startup_flow_screens", test_startup_flow_screens);
         Test.add_func ("/windows/log_graph_canvas", test_log_graph_canvas);
+        Test.add_func ("/windows/working_tree_bindings", test_working_tree_bindings);
+        Test.add_func ("/windows/standard_window_bindings", test_standard_window_bindings);
+        Test.add_func ("/windows/tool_windows_open_for_selection", test_tool_windows_open_for_selection);
 
         return Test.run ();
     }

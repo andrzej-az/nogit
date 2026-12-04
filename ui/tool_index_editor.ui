@@ -75,7 +75,7 @@
       <object class="GtkHeaderBar">
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="index_title_label">
             <property name="label">Index Editor — propulsion.html</property>
             <style><class name="title"/></style>
           </object>
@@ -207,7 +207,7 @@
 
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="index_summary_label">
                 <property name="label">2 staged · 1 unstaged hunk</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-pass"/></style>
@@ -243,7 +243,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="index_head_commit_label">
                         <property name="label">4e1167f1</property>
                         <style><class name="sg-pill-head"/></style>
                       </object>
@@ -326,14 +326,14 @@
                     <property name="spacing">6</property>
                     <style><class name="sg-panel-header"/><class name="active"/></style>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="index_staged_title_label">
                         <property name="label">Index (Staged, Editable)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="index_staged_badge_label">
                         <property name="label">Staged</property>
                         <style><class name="sg-badge-pass"/></style>
                       </object>
@@ -416,14 +416,14 @@
                     <property name="spacing">6</property>
                     <style><class name="sg-panel-header"/></style>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="index_wt_title_label">
                         <property name="label">Working Tree (Editable)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="index_wt_badge_label">
                         <property name="label">Modified</property>
                         <style><class name="sg-badge-ahead"/></style>
                       </object>
@@ -481,11 +481,11 @@
             <style><class name="sg-status-bar"/></style>
             <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">8:24</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="index_status_pos_label"><property name="label">8:24</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child><object class="GtkLabel"><property name="label">Index Editor · HEAD vs. Index vs. Working Tree</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel"><property name="label">console/web/templates/propulsion.html · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="index_status_right_label"><property name="label">console/web/templates/propulsion.html · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

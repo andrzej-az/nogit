@@ -178,12 +178,16 @@ namespace NoGitTests {
         var head = (BranchRow) vm.local_branches.get_item (0);
         assert (head.is_head && vm.head_position == 0);
         assert (head.display_name == "▶ feature/2284-keyboard-command-shortcuts");
-        assert (head.ahead_behind == "+3-1" && head.tracking_text == "");
+        // Counted from the sample graph: three own commits plus two merged from docs/thermal-readiness.
+        assert (head.ahead_behind == "+5-1" && head.tracking_text == "");
         var develop = (BranchRow) vm.local_branches.get_item (1);
         assert (develop.name == "develop" && develop.tracking_text == "= origin" && develop.ahead_behind == "");
         assert (vm.remote_branches.get_n_items () == 5);
         assert (vm.tags.get_n_items () == 5);
         assert (vm.stashes.get_n_items () == 2);
+        assert (vm.group_summaries.get_n_items () == 2);
+        assert (((BranchGroupRow) vm.group_summaries.get_item (0)).label == "origin (5)");
+        assert (((BranchGroupRow) vm.group_summaries.get_item (1)).label == "Tags (5)");
 
         int visibility_changes = 0;
         vm.graph_visibility_changed.connect (() => { visibility_changes++; });
@@ -264,8 +268,319 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static void test_commit_files_changes () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var graph = new GraphPanelViewModel (session, services.settings);
+        pump_until (() => !graph.loading && graph.row_count > 0);
+        var head = graph.commit_at (0);
+
+        var details = new CommitDetailsViewModel (session);
+        int header_signals = 0;
+        details.header_changed.connect (() => { header_signals++; });
+        bool loaded = false;
+        details.load_now.begin (head, (o, r) => { details.load_now.end (r); loaded = true; });
+        pump_until (() => loaded);
+        assert (details.has_commit && details.short_id == head.oid.short_hex ());
+        assert (details.parents_text.has_prefix ("parent "));
+        assert (details.message.has_prefix (head.subject) && details.message.length > head.subject.length);
+        assert (details.details != null && details.details.changes.size >= 1);
+        assert (header_signals >= 2);
+
+        var files = new FilesPanelViewModel ();
+        files.show_changes (head.oid, details.details.changes);
+        assert (files.files.get_n_items () == details.details.changes.size);
+        assert (files.selected == files.files.get_item (0));
+        var first = (FileRow) files.files.get_item (0);
+        assert (first.state_text == "Modified" && first.name == GLib.Path.get_basename (first.path));
+        files.filter_text = "no-such-file";
+        assert (files.files.get_n_items () == 0 && files.selected == null);
+        files.filter_text = "";
+        assert (files.selected != null && files.selected.path == first.path);
+
+        var changes = new ChangesPanelViewModel (session, services.settings);
+        int diff_signals = 0;
+        changes.diff_changed.connect (() => { diff_signals++; });
+        changes.show_file (head.oid, files.selected);
+        pump_until (() => !changes.busy && changes.rows.size > 0);
+        assert (changes.title == "%s (Modified)".printf (first.path));
+        assert (changes.notice == null && changes.blocks.size >= 1);
+        assert (changes.unified_text.has_prefix ("@@ "));
+        int modified = 0;
+        foreach (var r in changes.rows) {
+            if (r.kind == DiffRowKind.MODIFIED) {
+                assert (r.left_text != null && r.right_text != null);
+                modified++;
+            }
+            if (r.kind == DiffRowKind.ADDED) {
+                assert (r.left_text == null && r.left_no == -1 && r.right_no > 0);
+            }
+        }
+        assert (modified >= 1);
+        int scrolled_to = -1;
+        changes.scroll_to_row.connect ((row) => { scrolled_to = row; });
+        changes.next_change ();
+        assert (scrolled_to == changes.blocks.get (0).first_row && changes.current_block == 0);
+        changes.prev_change ();
+        assert (changes.current_block == 0);
+
+        // Ignore whitespace goes to the settings and reloads.
+        int before = diff_signals;
+        changes.ignore_whitespace = true;
+        assert (services.settings.diff_whitespace == NoGit.Git.DiffWhitespace.IGNORE_ALL);
+        pump_until (() => diff_signals > before);
+        changes.dispose_vm ();
+        details.dispose_vm ();
+        graph.dispose_vm ();
+        services.shutdown ();
+    }
+
+    /* Stage 4.6: Working Tree lists, filter, selection and the working-file diff. */
+    private static void test_working_tree () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var vm = new WorkingTreeViewModel (session);
+        assert (vm.unstaged.get_n_items () == 6);
+        assert (vm.staged.get_n_items () == 4);
+        assert (vm.changed_count == 10 && vm.staged_count == 4);
+        assert (vm.summary_text == "10 changed files");
+        var first = (WorkingFileRow) vm.unstaged.get_item (0);
+        assert (vm.selected == first && first.path == "console/web/templates/propulsion.html");
+        assert (first.state_text == "Modified" && first.relative_dir == "console/web/templates");
+        var readme = (WorkingFileRow) vm.unstaged.get_item (1);
+        assert (readme.is_conflict && readme.state_text == "Conflict" && readme.relative_dir == ".");
+        assert (((WorkingFileRow) vm.unstaged.get_item (3)).state_text == "Untracked");
+        var staged = (WorkingFileRow) vm.staged.get_item (0);
+        assert (staged.staged && staged.state_text == "Staged");
+
+        // Selection survives a filter that keeps the file, falls back to the first row otherwise.
+        vm.selected = (WorkingFileRow) vm.staged.get_item (1);
+        string kept = vm.selected.path;
+        vm.filter_text = "docs/";
+        assert (vm.selected != null && vm.selected.staged && vm.selected.path == kept);
+        assert (vm.unstaged.get_n_items () == 2 && vm.staged.get_n_items () == 3);
+        assert (vm.changed_count == 10);   // counts ignore the filter
+        vm.filter_text = "no-such-file";
+        assert (vm.selected == null && vm.unstaged.get_n_items () == 0 && vm.staged.get_n_items () == 0);
+        vm.filter_text = "";
+        assert (vm.selected == vm.unstaged.get_item (0));
+
+        // A status refresh rebuilds the rows and keeps the selected file.
+        vm.selected = (WorkingFileRow) vm.unstaged.get_item (2);
+        string selected_path = vm.selected.path;
+        bool refreshed = false;
+        session.refreshed.connect (() => { refreshed = true; });
+        session.request_refresh (RefreshScope.STATUS);
+        pump_until (() => refreshed);
+        assert (vm.selected != null && !vm.selected.staged && vm.selected.path == selected_path);
+
+        var changes = new ChangesPanelViewModel (session, services.settings);
+        changes.show_working_file ((WorkingFileRow) vm.unstaged.get_item (0));
+        pump_until (() => !changes.busy && changes.rows.size > 0);
+        assert (changes.title == "Index vs. Working Tree — console/web/templates/propulsion.html");
+        assert (changes.notice == null && changes.blocks.size >= 1);
+        changes.show_working_file (staged);
+        assert (changes.title == "HEAD vs. Index — " + staged.path);
+        changes.show_working_file (null);
+        assert (!changes.has_file && changes.title == "" && changes.rows.size == 0);
+        changes.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    /* Stage 4.6: the journal of the checked-out branch against its upstream (sample graph). */
+    private static void test_journal_panel () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var vm = new JournalPanelViewModel (session);
+        pump_until (() => !vm.loading && vm.rows.get_n_items () > 0);
+        assert (vm.branch_label == "▶ feature/2284-keyboard-command-shortcuts");
+        assert (vm.ahead == 5 && vm.incoming == 1);
+        assert (vm.tracking_text == "+5 ahead · 1 incoming");
+        var head = (JournalRow) vm.rows.get_item (0);
+        assert (head.is_head && head.state == "ahead");
+        int ahead = 0;
+        int incoming = 0;
+        int common = 0;
+        JournalRow? incoming_row = null;
+        for (uint i = 0; i < vm.rows.get_n_items (); i++) {
+            var row = (JournalRow) vm.rows.get_item (i);
+            switch (row.state) {
+                case "ahead": ahead++; break;
+                case "incoming": incoming++; incoming_row = row; break;
+                default: common++; break;
+            }
+        }
+        assert (ahead == 5 && incoming == 1 && common >= 1);
+        assert (incoming_row.commit.oid.short_hex () == "b720f91a");
+        string[] labels;
+        string[] kinds;
+        vm.pills_for (head, out labels, out kinds);
+        assert (labels.length >= 1 && kinds[0] == "head");
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    /* Stage 4.7: Standard window header, reflog list, directories and diff stats (sample data). */
+    private static void test_standard_window () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var vm = new StandardWindowViewModel (session);
+        assert (vm.head_pill_text == "▶ feature/2284-keyboard-command-shortcuts");
+        assert (vm.ahead_behind == "+5-1" && vm.push_count_text == "5");
+        assert (vm.commit_branch == "feature/2284-keyboard-command-shortcuts");
+        assert (vm.status_text.has_suffix (" · HEAD 4e1167f1 · 5 ahead, 1 behind"));
+
+        var reflog = new ReflogListViewModel (session);
+        pump_until (() => !reflog.loading && reflog.rows.get_n_items () > 0);
+        var first = (ReflogRow) reflog.rows.get_item (0);
+        assert (reflog.rows.get_n_items () == 3 && first.selector == "HEAD@{0}");
+        assert (first.message.has_prefix ("commit: "));
+
+        var wt = new WorkingTreeViewModel (session);
+        assert (wt.directories.get_n_items () == 5);
+        var root = (DirectoryRow) wt.directories.get_item (0);
+        assert (root.path == "" && root.label.has_prefix (". ("));
+        assert (((DirectoryRow) wt.directories.get_item (1)).path == "console/docs");
+        wt.directory = "docs";
+        assert (wt.unstaged.get_n_items () == 1 && wt.staged.get_n_items () == 3);
+        assert (wt.directories.get_n_items () == 5);   // the directory list ignores the filter
+        wt.directory = "console";                       // a parent directory includes its children
+        assert (wt.unstaged.get_n_items () == 2 && wt.staged.get_n_items () == 0);
+        wt.directory = "";
+        assert (wt.unstaged.get_n_items () == 6);
+
+        var changes = new ChangesPanelViewModel (session, services.settings);
+        changes.show_working_file ((WorkingFileRow) wt.unstaged.get_item (0));
+        pump_until (() => !changes.busy && changes.rows.size > 0);
+        assert (changes.stats_text != "" && ("~" in changes.stats_text));
+        changes.show_working_file (null);
+        assert (changes.stats_text == "");
+
+        changes.dispose_vm ();
+        wt.dispose_vm ();
+        reflog.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    /* Stage 4.8: tool window view models on the sample repository. */
+    private static void test_tool_windows () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var target = new FileTarget ("console/web/templates/propulsion.html");
+
+        // Compare: HEAD vs. working tree.
+        var compare = new CompareViewModel (session, services.settings, target);
+        pump_until (() => !compare.changes.busy && compare.changes.rows.size > 0);
+        assert (compare.window_title == "Compare — propulsion.html");
+        assert (compare.left_title == "HEAD: 4e1167f1" && compare.right_title == "Working Tree");
+        assert (compare.summary_text == "3 changes (+3 ~3)");
+        assert (compare.status_text == "propulsion.html · HEAD (4e1167f1) vs. Working Tree");
+        compare.dispose_vm ();
+
+        // Index Editor: nothing staged, three unstaged blocks; HEAD and index aligned with the working tree.
+        var index = new IndexEditorViewModel (session, services.settings, target);
+        pump_until (() => !index.busy && index.rows.size > 0);
+        assert (index.notice == null && index.staged_blocks.size == 0 && index.unstaged_blocks.size == 3);
+        assert (index.summary_text == "0 staged · 3 unstaged hunks");
+        int wt_only = 0;
+        foreach (var r in index.rows) {
+            assert (r.head_text == r.index_text);   // unstaged change: index = HEAD
+            if (r.index_text == null) {
+                assert (r.wt_text != null && r.unstaged_kind == DiffRowKind.ADDED);
+                wt_only++;
+            }
+        }
+        assert (wt_only == 3 && index.rows.size == 17);
+        index.dispose_vm ();
+        var untracked = new IndexEditorViewModel (session, services.settings,
+                                                  new FileTarget ("docs/ground-station-notes.md", null, null, false, true));
+        assert (untracked.notice != null && ("untracked" in untracked.notice));
+        untracked.dispose_vm ();
+
+        // Blame: lines, authors, change navigation, highlight.
+        var blame = new BlameViewModel (session, target);
+        pump_until (() => !blame.loading && blame.lines.get_n_items () > 0);
+        assert (blame.lines.get_n_items () == 16 && blame.selected_line == 1);
+        assert (blame.summary_text == "16 lines · 5 authors");
+        assert (blame.revision_label == "Working Tree" && blame.window_title == "Blame — propulsion.html");
+        var first = (BlameLineRow) blame.lines.get_item (0);
+        assert (first.short_id == "21d0c4a7" && blame.selected_commit_id == "21d0c4a7");
+        assert (blame.current_line_text.has_prefix ("Line 1 · Daria Novak"));
+        blame.next_change ();
+        assert (blame.selected_line == 2);
+        blame.selected_line = 11;   // 52a7d91c block is lines 10-12
+        blame.prev_change ();
+        assert (blame.selected_line == 9);
+        blame.selected_line = 11;
+        blame.next_change ();
+        assert (blame.selected_line == 13);
+        double newest = 1.0;
+        for (uint i = 0; i < blame.lines.get_n_items (); i++) {
+            newest = double.min (newest, ((BlameLineRow) blame.lines.get_item (i)).age);
+        }
+        assert (newest == 0.0);
+        blame.highlight = BlameHighlight.AUTHOR;
+        assert (blame.status_text.has_suffix ("Highlight: Author"));
+        pump_until (() => blame.line_history.get_n_items () > 0);
+        blame.dispose_vm ();
+
+        // Scoped log: only commits touching the file, parents rewritten so the graph connects.
+        var graph = new GraphPanelViewModel (session, services.settings, target.path);
+        pump_until (() => !graph.loading && graph.row_count > 0);
+        assert (graph.row_count == 6);
+        var listed = new Gee.HashSet<string> ();
+        for (int i = 0; i < graph.row_count; i++) {
+            listed.add (graph.commit_at (i).oid.hex);
+        }
+        for (int i = 0; i < graph.row_count; i++) {
+            foreach (var p in graph.commit_at (i).parents) {
+                assert (listed.contains (p.hex));
+            }
+        }
+        graph.dispose_vm ();
+
+        // The files list prefers the scoped file.
+        var files = new FilesPanelViewModel ();
+        files.preferred_path = "console/docs/console.md";
+        var changes = new Gee.ArrayList<FileChange> ();
+        changes.add (new FileChange (ChangeKind.MODIFIED, "console/web/templates/propulsion.html", null, 0, 1, 1, false, "100644", "100644"));
+        changes.add (new FileChange (ChangeKind.MODIFIED, "console/docs/console.md", null, 0, 1, 1, false, "100644", "100644"));
+        files.show_changes (null, changes);
+        assert (files.selected != null && files.selected.path == "console/docs/console.md");
+        services.shutdown ();
+    }
+
+    /* Stage 4.8: Index Editor alignment of HEAD→index and index→working tree rows. */
+    private static void test_index_merge () {
+        var staged = new Gee.ArrayList<DiffRow> ();
+        staged.add (new DiffRow (DiffRowKind.CONTEXT, 1, "a", 1, "a"));
+        staged.add (new DiffRow (DiffRowKind.MODIFIED, 2, "b", 2, "B"));
+        staged.add (new DiffRow (DiffRowKind.REMOVED, 3, "c", -1, null));
+        staged.add (new DiffRow (DiffRowKind.CONTEXT, 4, "d", 3, "d"));
+        var unstaged = new Gee.ArrayList<DiffRow> ();
+        unstaged.add (new DiffRow (DiffRowKind.CONTEXT, 1, "a", 1, "a"));
+        unstaged.add (new DiffRow (DiffRowKind.CONTEXT, 2, "B", 2, "B"));
+        unstaged.add (new DiffRow (DiffRowKind.ADDED, -1, null, 3, "new"));
+        unstaged.add (new DiffRow (DiffRowKind.MODIFIED, 3, "d", 4, "D"));
+        var rows = IndexEditorViewModel.merge (staged, unstaged);
+        assert (rows.size == 5);
+        assert (rows[1].head_text == "b" && rows[1].index_text == "B" && rows[1].wt_text == "B");
+        assert (rows[1].staged_kind == DiffRowKind.MODIFIED && rows[1].unstaged_kind == DiffRowKind.CONTEXT);
+        assert (rows[2].head_text == "c" && rows[2].index_text == null && rows[2].wt_text == null);
+        assert (rows[3].head_text == null && rows[3].index_text == null && rows[3].wt_text == "new");
+        assert (rows[4].head_no == 4 && rows[4].index_no == 3 && rows[4].wt_no == 4 && rows[4].wt_text == "D");
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
+        Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
+        Test.add_func ("/viewmodels/working_tree", test_working_tree);
+        Test.add_func ("/viewmodels/journal_panel", test_journal_panel);
+        Test.add_func ("/viewmodels/standard_window", test_standard_window);
+        Test.add_func ("/viewmodels/tool_windows", test_tool_windows);
+        Test.add_func ("/viewmodels/index_merge", test_index_merge);
         Test.add_func ("/viewmodels/graph_panel", test_graph_panel);
         Test.add_func ("/viewmodels/branches_panel", test_branches_panel);
         Test.add_func ("/viewmodels/repositories_panel", test_repositories_panel);

@@ -9,9 +9,15 @@ namespace NoGit.UI {
      * repository session; the other panels still show sample data (Stages 4.4–4.5).
      */
     public class LogWindowView : View {
+        protected override bool owns_title { get { return true; } }
+
         public RepositoriesPanelViewModel? repositories_vm { get; private set; }
         public BranchesPanelViewModel? branches_vm { get; private set; }
         public GraphPanelViewModel? graph_vm { get; private set; }
+        public CommitDetailsViewModel? details_vm { get; private set; }
+        public FilesPanelViewModel? files_vm { get; private set; }
+        public ChangesPanelViewModel? changes_vm { get; private set; }
+        public RepositoryStatusViewModel? status_vm { get; private set; }
 
         protected override void configure () {
             repositories_vm = new RepositoriesPanelViewModel (context.services, context.session);
@@ -28,11 +34,103 @@ namespace NoGit.UI {
             GraphCanvas.bind_toolbar (builder.get_object ("log_graph_filter_entry") as Gtk.SearchEntry,
                                       builder.get_object ("log_graph_head_btn") as Gtk.Button, graph_vm);
             link_branch_visibility (branches_vm, graph_vm);
+
+            details_vm = new CommitDetailsViewModel (context.session);
+            files_vm = new FilesPanelViewModel ();
+            changes_vm = new ChangesPanelViewModel (context.session, context.services.settings);
+            bind_commit_panels (builder, graph_vm, details_vm, files_vm, changes_vm);
+            install_tools (window, repo_actions, files_vm);
+            status_vm = new RepositoryStatusViewModel (context.session);
+            bind_status_bar (builder, window, status_vm, graph_vm, files_vm);
             configure_log_window (builder, window);
+            // After configure: the dock setup renames the changes toolbar title.
+            DiffPanes.bind_toolbar (changes_vm,
+                                    builder.get_object ("log_changes_title_label") as Gtk.Label,
+                                    builder.get_object ("log_diff_unified") as Gtk.ToggleButton,
+                                    builder.get_object ("log_diff_side") as Gtk.ToggleButton,
+                                    builder.get_object ("log_diff_ignore_ws") as Gtk.ToggleButton,
+                                    builder.get_object ("log_diff_prev_btn") as Gtk.Button,
+                                    builder.get_object ("log_diff_next_btn") as Gtk.Button);
+        }
+
+        private static void bind_commit_panels (Gtk.Builder builder, GraphPanelViewModel graph,
+                                                CommitDetailsViewModel details, FilesPanelViewModel files,
+                                                ChangesPanelViewModel changes) {
+            CommitPanels.bind (graph, details, files, changes,
+                               builder.get_object ("log_commit_header") as Gtk.Box,
+                               builder.get_object ("log_files_list") as Gtk.ListBox,
+                               builder.get_object ("log_files_filter_entry") as Gtk.SearchEntry);
+
+            var comments = builder.get_object ("log_comments_list") as Gtk.ListBox;
+            if (comments != null) {
+                // Review comments need a hosting integration (not part of git); none yet.
+                Widgets.clear_listbox (comments);
+                var row = new Gtk.ListBoxRow ();
+                row.set_child (Widgets.make_label ("No review comments", "sg-muted"));
+                comments.append (row);
+            }
+
+            var left = builder.get_object ("log_diff_left") as Gtk.TextView;
+            var right = builder.get_object ("log_diff_right") as Gtk.TextView;
+            if (left != null && right != null) {
+                DiffPanes.attach (left, right, builder.get_object ("log_diff_ribbon") as Gtk.DrawingArea, changes);
+            }
+        }
+
+        /* Title, activity, the selected commit's file count and how many commits the graph shows. */
+        private static void bind_status_bar (Gtk.Builder builder, Gtk.Window window, RepositoryStatusViewModel status,
+                                             GraphPanelViewModel graph, FilesPanelViewModel files) {
+            window.set_title (status.title_for ("Log"));
+            var activity = builder.get_object ("log_status_activity_label") as Gtk.Label;
+            if (activity != null) {
+                status.bind_property ("activity-text", activity, "label", GLib.BindingFlags.SYNC_CREATE);
+            }
+            var count = builder.get_object ("log_status_files_label") as Gtk.Label;
+            if (count != null) {
+                files.bind_property ("total-count", count, "label", GLib.BindingFlags.SYNC_CREATE, files_text);
+            }
+            var right = builder.get_object ("log_status_right_label") as Gtk.Label;
+            if (right != null) {
+                var right_ref = new WeakObjectRef (right);
+                var g_ref = new WeakObjectRef (graph);
+                string repo = status.repo_name;
+                graph.rows_changed.connect (() => {
+                    update_commit_count (right_ref.get_obj () as Gtk.Label, g_ref.get_obj () as GraphPanelViewModel, repo);
+                });
+                update_commit_count (right, graph, repo);
+            }
+        }
+
+        private static void update_commit_count (Gtk.Label? label, GraphPanelViewModel? graph, string repo) {
+            if (label == null || graph == null) {
+                return;
+            }
+            string shown = graph.filter_active
+                ? "%d of %d commits shown".printf (graph.row_count, graph.commit_count)
+                : (graph.row_count == 1 ? "1 commit shown" : "%d commits shown".printf (graph.row_count));
+            label.set_label ("%s · %s".printf (repo, shown));
+        }
+
+        private static bool files_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
+            uint n = src.get_uint ();
+            dst.set_string (n == 1 ? "1 file" : "%u files".printf (n));
+            return true;
+        }
+
+        /* Tool windows open for the selected file of the selected commit. */
+        private static void install_tools (Gtk.Window window, GLib.SimpleActionGroup group, FilesPanelViewModel files) {
+            var f_ref = new WeakObjectRef (files);
+            ToolActions.install (window, group, () => {
+                var f = f_ref.get_obj () as FilesPanelViewModel;
+                if (f == null || f.selected == null || f.commit_oid == null) {
+                    return null;
+                }
+                return new FileTarget.from_file_row (f.commit_oid, f.selected);
+            });
         }
 
         /* Branches unchecked in the branches panel are left out of the graph. */
-        private static void link_branch_visibility (BranchesPanelViewModel branches, GraphPanelViewModel graph) {
+        internal static void link_branch_visibility (BranchesPanelViewModel branches, GraphPanelViewModel graph) {
             var b_ref = new WeakObjectRef (branches);
             var g_ref = new WeakObjectRef (graph);
             branches.graph_visibility_changed.connect (() => {
@@ -57,6 +155,22 @@ namespace NoGit.UI {
                 graph_vm.dispose_vm ();
                 graph_vm = null;
             }
+            if (details_vm != null) {
+                details_vm.dispose_vm ();
+                details_vm = null;
+            }
+            if (files_vm != null) {
+                files_vm.dispose_vm ();
+                files_vm = null;
+            }
+            if (changes_vm != null) {
+                changes_vm.dispose_vm ();
+                changes_vm = null;
+            }
+            if (status_vm != null) {
+                status_vm.dispose_vm ();
+                status_vm = null;
+            }
         }
 
         internal static DockWorkspace? configure_log_window (
@@ -64,59 +178,6 @@ namespace NoGit.UI {
             Gtk.Window? window = null,
             string? layout_path = null
         ) {
-
-            var graph_commits = SampleData.graph_commits ();
-            Widgets.populate_commit_header (
-                builder.get_object ("log_commit_header") as Gtk.Box,
-                graph_commits.get (0),
-                false
-            );
-            ViewHelpers.populate_commit_files_list (
-                builder.get_object ("log_files_list") as Gtk.ListBox,
-                graph_commits.get (0).files
-            );
-
-            var comments_list = builder.get_object ("log_comments_list") as Gtk.ListBox;
-            if (comments_list != null) {
-                Widgets.clear_listbox (comments_list);
-                string[,] comments = {
-                    {
-                        "PR #419 · Review Comment (Maya Singh)",
-                        "Verified Ctrl+Shift+P shortcut aria-hint on HIL console bench."
-                    },
-                    {
-                        "PR #419 · CI Gate (Odyssey HIL Bench)",
-                        "All 14 keyboard shortcut checks and throttle step transitions passed."
-                    }
-                };
-                for (int i = 0; i < comments.length[0]; i++) {
-                    var row = new Gtk.ListBoxRow ();
-                    var col = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
-                    col.append (Widgets.make_label (comments[i, 0]));
-                    col.append (Widgets.make_label (comments[i, 1], "sg-muted", 0.0f, false, null, true));
-                    row.set_child (col);
-                    comments_list.append (row);
-                }
-            }
-
-            var diff_left = SampleData.propulsion_diff_left ();
-            var diff_right = SampleData.propulsion_diff_right ();
-            var ribbons = SampleData.propulsion_ribbons ();
-            Widgets.populate_diff_side (
-                builder.get_object ("log_diff_left") as Gtk.TextView,
-                diff_left,
-                diff_right,
-                false
-            );
-            Widgets.populate_diff_side (
-                builder.get_object ("log_diff_right") as Gtk.TextView,
-                diff_right,
-                diff_left,
-                true
-            );
-            Widgets.bind_drawing_area (builder, "log_diff_ribbon", (a, cr, w, h) => {
-                Renderers.draw_diff_ribbons (a, cr, w, h, ribbons);
-            });
 
             var mounted = ViewHelpers.mount_dock_workspace (
                 builder,
@@ -151,7 +212,7 @@ namespace NoGit.UI {
                 builder,
                 "log_changes_toolbar",
                 "log_changes_title_label",
-                "propulsion.html (Modified)",
+                null,   // bound to the changes view model
                 false,
                 true
             );

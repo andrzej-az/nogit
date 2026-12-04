@@ -709,6 +709,17 @@ columnview > listview > row:selected {
     background-color: @sg_bg_row_alt;
 }
 
+/* Blame info list (Gtk.ListView): compact rows like the list boxes; the alternate shading sits on
+   the row content, so the row itself has no padding. */
+listview.sg-blame-info > row {
+    padding: 0;
+    min-height: 0;
+}
+
+listview.sg-blame-info > row > box {
+    padding: 2px 6px;
+}
+
 expander > title {
     background-color: @sg_bg_toolbar;
     color: @sg_text_primary;

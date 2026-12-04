@@ -68,7 +68,7 @@
       <object class="GtkHeaderBar">
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="compare_title_label">
             <property name="label">Compare — propulsion.html</property>
             <style><class name="title"/></style>
           </object>
@@ -217,7 +217,7 @@
 
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="compare_stats_label">
                 <property name="label">+3 ~3</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-pass"/></style>
@@ -340,13 +340,13 @@
                     <property name="spacing">6</property>
                     <style><class name="sg-panel-header"/></style>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="compare_left_title_label">
                         <property name="label">HEAD: 4e1167f1</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="compare_left_path_label">
                         <property name="label">console/web/templates/propulsion.html</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
@@ -355,7 +355,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="compare_left_note_label">
                         <property name="label">Read-Only</property>
                         <style><class name="sg-muted"/></style>
                       </object>
@@ -438,13 +438,13 @@
                     <property name="spacing">6</property>
                     <style><class name="sg-panel-header"/><class name="active"/></style>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="compare_right_title_label">
                         <property name="label">Working Tree (Editable)</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="compare_right_path_label">
                         <property name="label">console/web/templates/propulsion.html</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
@@ -453,7 +453,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="compare_right_note_label">
                         <property name="label">UTF-8 · Unix (LF)</property>
                         <style><class name="sg-muted"/></style>
                       </object>
@@ -533,11 +533,11 @@
             <style><class name="sg-status-bar"/></style>
             <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">7:18</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="compare_status_pos_label"><property name="label">7:18</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">3 changes (+3 ~3)</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="compare_status_changes_label"><property name="label">3 changes (+3 ~3)</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel"><property name="label">propulsion.html · HEAD (4e1167f1) vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="compare_status_right_label"><property name="label">propulsion.html · HEAD (4e1167f1) vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

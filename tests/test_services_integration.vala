@@ -128,10 +128,310 @@ namespace NoGitTests {
         rb.cleanup ();
     }
 
+    /* Stage 4.5: details, files and diffs of merge and root commits from real git. */
+    private static void test_commit_panels_merge_and_root () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_branches_merge ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.refs != null && session.head != null, 3000));
+        var graph = new GraphPanelViewModel (session, settings);
+        assert (WatchHelpers.wait_until (() => !graph.loading && graph.row_count == 4, 3000));
+        var merge = graph.commit_at (0);
+        assert (merge.is_merge);
+        Commit? root = null;
+        for (int i = 0; i < graph.row_count; i++) {
+            if (graph.commit_at (i).parents.size == 0) {
+                root = graph.commit_at (i);
+            }
+        }
+        assert (root != null);
+
+        var details = new CommitDetailsViewModel (session);
+        var files = new FilesPanelViewModel ();
+        var changes = new ChangesPanelViewModel (session, settings);
+
+        // Merge: changes against the first parent only.
+        bool done1 = false;
+        details.load_now.begin (merge, (o, r) => { details.load_now.end (r); done1 = true; });
+        assert (WatchHelpers.wait_until (() => done1, 3000));
+        assert (details.parents_text.has_prefix ("parents "));
+        files.show_changes (merge.oid, details.details.changes);
+        assert (files.files.get_n_items () == 1 && files.selected.path == "feat.txt");
+        assert (files.selected.state_text == "Added");
+        changes.show_file (merge.oid, files.selected);
+        assert (WatchHelpers.wait_until (() => !changes.busy && changes.rows.size == 1, 3000));
+        assert (changes.rows.get (0).kind == DiffRowKind.ADDED && changes.rows.get (0).right_text == "feature");
+
+        // Root commit: every file added, "root commit".
+        bool done2 = false;
+        details.load_now.begin (root, (o, r) => { details.load_now.end (r); done2 = true; });
+        assert (WatchHelpers.wait_until (() => done2, 3000));
+        assert (details.parents_text == "root commit");
+        files.show_changes (root.oid, details.details.changes);
+        assert (files.files.get_n_items () == 1 && files.selected.path == "base.txt");
+        changes.show_file (root.oid, files.selected);
+        assert (WatchHelpers.wait_until (() => !changes.busy && changes.rows.size == 1
+                                         && changes.rows.get (0).right_text == "base", 3000));
+
+        changes.dispose_vm ();
+        details.dispose_vm ();
+        graph.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+    }
+
+    /* Stage 4.6: the Working Tree lists follow edits and staging done outside NoGit. */
+    private static void test_working_tree_follows_external_changes () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, true, false);
+        services.sessions.watch_debounce_ms = 60;
+        services.sessions.watch_max_delay_ms = 250;
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.status != null, 3000));
+        var vm = new WorkingTreeViewModel (session);
+        var changes = new ChangesPanelViewModel (session, settings);
+        vm.notify["selected"].connect (() => { changes.show_working_file (vm.selected); });
+        assert (vm.changed_count == 0 && vm.summary_text == "No changes" && vm.selected == null);
+        WatchHelpers.settle (200);
+
+        // Edit a tracked file: unstaged, index vs. working tree.
+        rb.write_text (repo, "file.txt", "line 5\nline 6\n");
+        assert (WatchHelpers.wait_until (() => vm.unstaged.get_n_items () == 1, 3000));
+        assert (vm.selected != null && vm.selected.path == "file.txt" && vm.selected.state_text == "Modified");
+        assert (WatchHelpers.wait_until (() => !changes.busy && changes.rows.size == 2, 3000));
+        assert (changes.title == "Index vs. Working Tree — file.txt");
+        assert (changes.rows.get (1).kind == DiffRowKind.ADDED && changes.rows.get (1).right_text == "line 6");
+
+        // Stage it: moves to the staged list, HEAD vs. index.
+        rb.git (repo, { "add", "file.txt" });
+        assert (WatchHelpers.wait_until (() => vm.staged.get_n_items () == 1 && vm.unstaged.get_n_items () == 0, 3000));
+        assert (vm.selected != null && vm.selected.staged && vm.staged_count == 1);
+        assert (WatchHelpers.wait_until (() => !changes.busy && changes.title == "HEAD vs. Index — file.txt"
+                                         && changes.rows.size == 2, 3000));
+
+        // An untracked file shows its whole content as added.
+        rb.write_text (repo, "notes.txt", "one\ntwo\n");
+        assert (WatchHelpers.wait_until (() => vm.unstaged.get_n_items () == 1, 3000));
+        var untracked = (WorkingFileRow) vm.unstaged.get_item (0);
+        assert (untracked.is_untracked && untracked.state_text == "Untracked");
+        assert (vm.changed_count == 2 && vm.summary_text == "2 changed files");
+        vm.selected = untracked;
+        assert (WatchHelpers.wait_until (() => !changes.busy && changes.title == "Untracked — notes.txt"
+                                         && changes.rows.size == 2, 3000));
+        assert (changes.rows.get (0).kind == DiffRowKind.ADDED && changes.rows.get (0).right_text == "one");
+
+        changes.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+    }
+
+    /* Stage 4.6: journal against a real upstream (2 ahead, 1 incoming). */
+    private static void test_journal_real_upstream () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_upstream ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.refs != null && session.head != null, 3000));
+        var vm = new JournalPanelViewModel (session);
+        assert (WatchHelpers.wait_until (() => !vm.loading && vm.rows.get_n_items () == 4, 3000));
+        assert (vm.branch_label == "▶ main" && vm.ahead == 2 && vm.incoming == 1);
+        assert (vm.tracking_text == "+2 ahead · 1 incoming");
+        string[] states = {};
+        for (uint i = 0; i < vm.rows.get_n_items (); i++) {
+            var row = (JournalRow) vm.rows.get_item (i);
+            states += row.state;
+            if (row.state == "common") {
+                assert (row.commit.subject == "First");
+            }
+        }
+        int ahead = 0;
+        int incoming = 0;
+        foreach (unowned string st in states) {
+            if (st == "ahead") ahead++;
+            if (st == "incoming") incoming++;
+        }
+        assert (ahead == 2 && incoming == 1 && states[states.length - 1] == "common");
+        assert (((JournalRow) vm.rows.get_item (0)).is_head);
+
+        // Stage 4.7: Standard window header and reflog from the same repository.
+        var std = new StandardWindowViewModel (session);
+        assert (std.head_pill_text == "▶ main" && std.ahead_behind == "+2-1" && std.push_count_text == "2");
+        assert (std.status_text == "%s · HEAD %s · 2 ahead, 1 behind".printf (GLib.Path.get_basename (repo), session.head.oid.short_hex ()));
+        var reflog = new ReflogListViewModel (session);
+        assert (WatchHelpers.wait_until (() => !reflog.loading && reflog.rows.get_n_items () > 0, 3000));
+        assert (((ReflogRow) reflog.rows.get_item (0)).selector == "HEAD@{0}");
+        reflog.dispose_vm ();
+        std.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+    }
+
+    /* Stage 4.8: Compare, Index Editor, Blame (with line history) and scoped log on real git. */
+    private static void test_tool_windows_real_git () {
+        var rb = new RepoBuilder ();
+        string repo = rb.new_dir ("tools");
+        rb.git (repo, { "init" });
+        rb.commit_file (repo, "f.txt", "x\nold\ny\nz\n", "Line two is old", "Alice");
+        rb.commit_file (repo, "other.txt", "unrelated\n", "Unrelated file", "Dave");
+        rb.commit_file (repo, "f.txt", "x\nmid\ny\nz\n", "Line two is mid", "Bob");
+        rb.commit_file (repo, "f.txt", "x\nnew\ny\nz\n", "Line two is new", "Carol");
+        // Staged: z -> Z; unstaged on top: y -> Y.
+        rb.write_text (repo, "f.txt", "x\nnew\ny\nZ\n");
+        rb.git (repo, { "add", "f.txt" });
+        rb.write_text (repo, "f.txt", "x\nnew\nY\nZ\n");
+
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.refs != null && session.head != null, 3000));
+        var wt_target = new FileTarget ("f.txt");
+
+        // Index Editor: one staged block (line 4), one unstaged block (line 3).
+        var index = new IndexEditorViewModel (session, settings, wt_target);
+        assert (WatchHelpers.wait_until (() => !index.busy && index.rows.size == 4, 3000));
+        assert (index.staged_blocks.size == 1 && index.unstaged_blocks.size == 1);
+        assert (index.rows[2].head_text == "y" && index.rows[2].index_text == "y" && index.rows[2].wt_text == "Y");
+        assert (index.rows[2].unstaged_kind == DiffRowKind.MODIFIED && index.rows[2].staged_kind == DiffRowKind.CONTEXT);
+        assert (index.rows[3].head_text == "z" && index.rows[3].index_text == "Z" && index.rows[3].wt_text == "Z");
+        assert (index.summary_text == "1 staged · 1 unstaged hunks");
+        index.dispose_vm ();
+
+        // Compare a commit's file against its parent.
+        var head_oid = session.head.oid;
+        var compare = new CompareViewModel (session, settings, new FileTarget ("f.txt", null, head_oid));
+        assert (WatchHelpers.wait_until (() => !compare.changes.busy && compare.changes.rows.size == 4, 3000));
+        assert (compare.left_title == "Parent of " + head_oid.short_hex ());
+        assert (compare.changes.rows.get (1).left_text == "mid" && compare.changes.rows.get (1).right_text == "new");
+        assert (compare.summary_text == "1 change (~1)");
+        compare.dispose_vm ();
+
+        // Blame of the working tree: line 3 not committed, line 2 has three revisions.
+        var blame = new BlameViewModel (session, wt_target);
+        assert (WatchHelpers.wait_until (() => !blame.loading && blame.lines.get_n_items () == 4, 3000));
+        var line3 = (BlameLineRow) blame.lines.get_item (2);
+        assert (line3.uncommitted && line3.status == "M");
+        blame.selected_line = 2;
+        assert (WatchHelpers.wait_until (() => blame.line_history.get_n_items () == 3, 5000));
+        assert (((LineRevision) blame.line_history.get_item (0)).text == "new");
+        assert (((LineRevision) blame.line_history.get_item (1)).text == "mid");
+        assert (((LineRevision) blame.line_history.get_item (2)).text == "old");
+        assert (((LineRevision) blame.line_history.get_item (2)).author == "Alice");
+        assert (blame.history_summary.has_prefix ("3 revisions"));
+        // Blame parent: the version before Carol's commit.
+        assert (blame.blame_parent ());
+        assert (WatchHelpers.wait_until (() => !blame.loading && blame.revision != null
+                                         && ((BlameLineRow) blame.lines.get_item (1)).text == "mid", 3000));
+        blame.dispose_vm ();
+
+        // Scoped log: three commits touch f.txt; the newest's parent is rewritten past other.txt.
+        var graph = new GraphPanelViewModel (session, settings, "f.txt");
+        assert (WatchHelpers.wait_until (() => !graph.loading && graph.row_count == 3, 3000));
+        var newest = graph.commit_at (0);
+        var middle = graph.commit_at (1);
+        var oldest = graph.commit_at (2);
+        assert (Oid.equal (newest.parents.get (0), middle.oid));
+        assert (Oid.equal (middle.parents.get (0), oldest.oid));
+        graph.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+    }
+
+    /* Stage 4.9: long status lists are cut, refreshes without changes keep the rows, activity text. */
+    private static void test_status_limits_and_activity () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        for (int i = 0; i < WorkingTreeViewModel.MAX_LIST_ROWS + 100; i++) {
+            rb.write_text (repo, "new/n%04d.txt".printf (i), "x\n");
+        }
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.status != null && session.refs != null, 3000));
+        var wt = new WorkingTreeViewModel (session);
+        assert (wt.unstaged.get_n_items () == WorkingTreeViewModel.MAX_LIST_ROWS);
+        assert (wt.unstaged_hidden == 100 && wt.changed_count == WorkingTreeViewModel.MAX_LIST_ROWS + 100);
+        assert (wt.hidden_text == "100 files not listed (use the filter)");
+        wt.filter_text = "n000";
+        assert (wt.unstaged.get_n_items () == 10 && wt.unstaged_hidden == 0 && wt.hidden_text == "");
+        wt.filter_text = "";
+
+        // A refresh that changes nothing keeps the very same rows (no rebuild).
+        var first_row = wt.unstaged.get_item (0);
+        var branches = new BranchesPanelViewModel (session);
+        var first_branch = branches.local_branches.get_item (0);
+        bool refreshed = false;
+        session.refreshed.connect (() => { refreshed = true; });
+        session.request_refresh (RefreshScope.ALL);
+        assert (WatchHelpers.wait_until (() => refreshed, 3000));
+        assert (wt.unstaged.get_item (0) == first_row);
+        assert (branches.local_branches.get_item (0) == first_branch);
+
+        var status = new RepositoryStatusViewModel (session);
+        assert (status.activity_text == "Ready");
+        assert (status.title_for ("Log") == "%s - NoGit (Log)".printf (GLib.Path.get_basename (repo)));
+        status.dispose_vm ();
+        branches.dispose_vm ();
+        wt.dispose_vm ();
+        services.shutdown ();
+
+        // A conflicted merge shows in the activity text.
+        string merge_repo = rb.build_conflict_merge ();
+        var services2 = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? merging = null;
+        TestAsync.run ((done) => {
+            services2.open_repository.begin (GLib.File.new_for_path (merge_repo), null, (o, r) => {
+                try { merging = services2.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => merging.head != null && merging.state == RepoState.MERGING, 3000));
+        var merge_status = new RepositoryStatusViewModel (merging);
+        assert (merge_status.activity_text == "Merge in progress");
+        merge_status.dispose_vm ();
+        services2.shutdown ();
+        rb.cleanup ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/integration/app_services_end_to_end", test_app_services_end_to_end);
         Test.add_func ("/services/integration/branches_panel_follows_external_branch", test_branches_panel_follows_external_branch);
+        Test.add_func ("/services/integration/commit_panels_merge_and_root", test_commit_panels_merge_and_root);
+        Test.add_func ("/services/integration/working_tree_follows_external_changes", test_working_tree_follows_external_changes);
+        Test.add_func ("/services/integration/journal_real_upstream", test_journal_real_upstream);
+        Test.add_func ("/services/integration/tool_windows_real_git", test_tool_windows_real_git);
+        Test.add_func ("/services/integration/status_limits_and_activity", test_status_limits_and_activity);
         return Test.run ();
     }
 }

@@ -51,6 +51,15 @@ namespace NoGit.ViewModels {
         }
     }
 
+    /** A collapsed group shown after the local branches: "origin (5)", "Tags (5)". */
+    public class BranchGroupRow : GLib.Object {
+        public string label { get; construct; }
+
+        public BranchGroupRow (string label) {
+            Object (label: label);
+        }
+    }
+
     /** One stash entry. */
     public class StashRow : GLib.Object {
         public StashEntry entry { get; construct; }
@@ -72,6 +81,8 @@ namespace NoGit.ViewModels {
         public GLib.ListStore remote_branches { get; private set; }
         public GLib.ListStore tags { get; private set; }
         public GLib.ListStore stashes { get; private set; }
+        /** One BranchGroupRow per remote, then tags (for windows that show them collapsed). */
+        public GLib.ListStore group_summaries { get; private set; }
         /** Position of the checked-out branch in local_branches (-1 when detached / unborn). */
         public int head_position { get; private set; default = -1; }
 
@@ -79,6 +90,7 @@ namespace NoGit.ViewModels {
         public signal void graph_visibility_changed ();
 
         private Gee.HashSet<string> hidden_in_graph = new Gee.HashSet<string> ();
+        private string last_signature = "";
 
         public BranchesPanelViewModel (RepositorySession session) {
             Object (session: session);
@@ -89,6 +101,7 @@ namespace NoGit.ViewModels {
             remote_branches = new GLib.ListStore (typeof (BranchRow));
             tags = new GLib.ListStore (typeof (BranchRow));
             stashes = new GLib.ListStore (typeof (StashRow));
+            group_summaries = new GLib.ListStore (typeof (BranchGroupRow));
             sync_from_session ();
         }
 
@@ -119,6 +132,12 @@ namespace NoGit.ViewModels {
             if (session.refs == null) {
                 return;
             }
+            // Refresh without ref changes: keep the rows (thousands of branches are costly to rebuild).
+            string signature = signature_of (session.refs);
+            if (signature == last_signature) {
+                return;
+            }
+            last_signature = signature;
             var local = new Gee.ArrayList<Ref> ();
             var remote = new Gee.ArrayList<Ref> ();
             var tag_refs = new Gee.ArrayList<Ref> ();
@@ -157,6 +176,33 @@ namespace NoGit.ViewModels {
             local_branches.splice (0, local_branches.get_n_items (), local_rows.to_array ());
             remote_branches.splice (0, remote_branches.get_n_items (), rows_of (remote));
             tags.splice (0, tags.get_n_items (), rows_of (tag_refs));
+
+            var per_remote = new Gee.TreeMap<string, int> ();
+            foreach (var r in remote) {
+                string name = r.remote_name ?? "remote";
+                per_remote.set (name, (per_remote.has_key (name) ? per_remote.get (name) : 0) + 1);
+            }
+            var groups = new Gee.ArrayList<GLib.Object> ();
+            foreach (var entry in per_remote.entries) {
+                groups.add (new BranchGroupRow ("%s (%d)".printf (entry.key, entry.value)));
+            }
+            if (tag_refs.size > 0) {
+                groups.add (new BranchGroupRow ("Tags (%d)".printf (tag_refs.size)));
+            }
+            group_summaries.splice (0, group_summaries.get_n_items (), groups.to_array ());
+        }
+
+        private static string signature_of (Gee.List<Ref> refs) {
+            var sb = new GLib.StringBuilder ();
+            foreach (var r in refs) {
+                sb.append (r.full_name).append_c ('\x1e').append (r.peeled.hex).append (r.is_head ? "*" : "");
+                if (r.upstream != null) {
+                    sb.append_printf ("\x1e%s %d %d %s", r.upstream.upstream_ref, r.upstream.ahead, r.upstream.behind,
+                                      r.upstream.gone ? "gone" : "");
+                }
+                sb.append_c ('\x1f');
+            }
+            return sb.str;
         }
 
         private static GLib.Object[] rows_of (Gee.List<Ref> refs) {

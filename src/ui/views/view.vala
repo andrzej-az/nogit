@@ -188,11 +188,30 @@ namespace NoGit.UI {
             win.insert_action_group ("view", view_actions);
 
             configure ();
+            follow_title (win, owns_title || win.get_title () != spec.title);
 
             // Connected after configure() so DockWorkspace close_request flush handlers run
             // before the view (and with it the builder) is released.
             connect_release (win);
             return win;
+        }
+
+        /** True for views that set the window title from their data (the header label shows it at once). */
+        protected virtual bool owns_title { get { return false; } }
+
+        /*
+         * The header bars carry their own title label: it follows the window title from now on,
+         * and takes it right away when the view set a real one (screens still on sample data keep
+         * the label from the .ui file).
+         */
+        private static void follow_title (Gtk.Window win, bool sync_now) {
+            var header = win.get_titlebar () as Gtk.HeaderBar;
+            var label = header != null ? header.get_title_widget () as Gtk.Label : null;
+            if (label == null) {
+                return;
+            }
+            win.bind_property ("title", label, "label",
+                               sync_now ? GLib.BindingFlags.SYNC_CREATE : GLib.BindingFlags.DEFAULT);
         }
 
         /** Wires widgets after the .ui file is loaded. */
@@ -294,6 +313,11 @@ namespace NoGit.UI {
 
         // ---- navigation ------------------------------------------------------------------------
 
+        /** Opens a tool window (Compare, Blame, ...) for `target`, presented on its own. */
+        public static Gtk.Window? open_tool (Gtk.Window parent, string screen_id, NoGit.ViewModels.FileTarget? target) {
+            return open_from (parent, screen_id, false, true, target);
+        }
+
         /**
          * Opens screen_id from parent. Modal windows are made transient for parent and presented,
          * then passed to parent's open-window hook. Non-modal windows go to the hook instead of
@@ -303,7 +327,8 @@ namespace NoGit.UI {
             Gtk.Window parent,
             string screen_id,
             bool modal,
-            bool use_hook = true
+            bool use_hook = true,
+            NoGit.ViewModels.FileTarget? target = null
         ) {
             var view = for_window (parent);
             ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : default_navigator;
@@ -312,7 +337,7 @@ namespace NoGit.UI {
                 return null;
             }
             try {
-                ViewContext? child_context = (view != null && view.context != null) ? view.context.for_child () : null;
+                ViewContext? child_context = (view != null && view.context != null) ? view.context.for_child (target) : null;
                 var child = nav.build_window_for (screen_id, parent.get_application (), child_context);
                 var hook_box = (use_hook && view != null) ? view.open_window_hook : null;
                 if (modal) {

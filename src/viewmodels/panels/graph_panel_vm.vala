@@ -27,6 +27,10 @@ namespace NoGit.ViewModels {
         public int selected_index { get; set; default = -1; }
         public string filter_text { get; set; default = ""; }
         public bool filter_active { get; private set; default = false; }
+        /** Scoped file log: only commits touching this path (null = whole repository). */
+        public string? scope_path { get; construct; default = null; }
+        /** With a scope: follow the file across renames (`git log --follow`). */
+        public bool follow { get; set; default = false; }
 
         /** Rows were added or the row set was replaced (reload, filter). */
         public signal void rows_changed ();
@@ -36,18 +40,19 @@ namespace NoGit.ViewModels {
         private Gee.HashMap<string, int> index_by_oid = new Gee.HashMap<string, int> ();
         private Gee.ArrayList<int>? filtered = null;
         private GraphLayout layout = new GraphLayout ();
-        private Gee.HashMap<string, Gee.ArrayList<Ref>> refs_by_oid = new Gee.HashMap<string, Gee.ArrayList<Ref>> ();
+        private RefPills ref_pills = new RefPills ();
         private Gee.Set<string> hidden_branches = new Gee.HashSet<string> ();
         private GLib.Cancellable? load_cancel = null;
         private string? keep_selected_oid = null;
         private uint reload_source = 0;
 
-        public GraphPanelViewModel (RepositorySession session, SettingsService settings) {
-            Object (session: session, settings: settings);
+        public GraphPanelViewModel (RepositorySession session, SettingsService settings, string? scope_path = null) {
+            Object (session: session, settings: settings, scope_path: scope_path);
         }
 
         construct {
             notify["filter-text"].connect (on_filter_changed);
+            notify["follow"].connect (on_follow_changed);
             index_refs ();
             reload ();
         }
@@ -102,63 +107,9 @@ namespace NoGit.ViewModels {
             return filtered.index_of (idx);
         }
 
-        /**
-         * Ref pills of a row, as (label, kind) pairs. Kinds: "head" (checked-out branch),
-         * "local", "remote", "tag". A local branch and its upstream on the same commit show as
-         * one pill "origin = name".
-         */
+        /** Ref pills of a row as (label, kind) pairs; see RefPills. */
         public void pills_at (int row, out string[] labels, out string[] kinds) {
-            var list = refs_by_oid.get (commit_at (row).oid.hex);
-            var out_labels = new Gee.ArrayList<string> ();
-            var out_kinds = new Gee.ArrayList<string> ();
-            if (list != null) {
-                var merged_remotes = new Gee.HashSet<string> ();
-                foreach (var r in list) {
-                    if (r.kind == RefKind.LOCAL_BRANCH && r.upstream != null && !r.upstream.gone
-                        && r.upstream.ahead == 0 && r.upstream.behind == 0) {
-                        foreach (var other in list) {
-                            if (other.full_name == r.upstream.upstream_ref) {
-                                merged_remotes.add (other.full_name);
-                            }
-                        }
-                    }
-                }
-                foreach (var r in list) {
-                    switch (r.kind) {
-                        case RefKind.LOCAL_BRANCH:
-                            string name = r.is_head ? "▶ " + r.short_name : r.short_name;
-                            string? remote = (r.upstream != null && merged_remotes.contains (r.upstream.upstream_ref))
-                                ? remote_name (r.upstream.upstream_ref) : null;
-                            out_labels.add (remote != null ? "%s = %s".printf (remote, name) : name);
-                            out_kinds.add (r.is_head ? "head" : "local");
-                            break;
-                        case RefKind.REMOTE_BRANCH:
-                            if (!merged_remotes.contains (r.full_name) && r.symref_target == null) {
-                                out_labels.add (r.short_name);
-                                out_kinds.add ("remote");
-                            }
-                            break;
-                        case RefKind.TAG:
-                            out_labels.add (r.short_name);
-                            out_kinds.add ("tag");
-                            break;
-                        case RefKind.OTHER:
-                            out_labels.add (r.short_name);   // e.g. review refs
-                            out_kinds.add ("remote");
-                            break;
-                        default:
-                            break;   // stash, notes
-                    }
-                }
-            }
-            labels = out_labels.to_array ();
-            kinds = out_kinds.to_array ();
-        }
-
-        private static string remote_name (string upstream_ref) {
-            string rest = upstream_ref.has_prefix ("refs/remotes/") ? upstream_ref.substring ("refs/remotes/".length) : upstream_ref;
-            int slash = rest.index_of_char ('/');
-            return slash > 0 ? rest.substring (0, slash) : rest;
+            ref_pills.pills_for (commit_at (row).oid, out labels, out kinds);
         }
 
         /** Local branches (full names) to leave out of the walk; reloads the graph. */
@@ -187,6 +138,12 @@ namespace NoGit.ViewModels {
             reload_source = GLib.Idle.add (on_reload_idle);
         }
 
+        private void on_follow_changed () {
+            if (scope_path != null) {
+                reload ();
+            }
+        }
+
         private bool on_reload_idle () {
             reload_source = 0;
             reload ();
@@ -194,19 +151,7 @@ namespace NoGit.ViewModels {
         }
 
         private void index_refs () {
-            refs_by_oid = new Gee.HashMap<string, Gee.ArrayList<Ref>> ();
-            if (session.refs == null) {
-                return;
-            }
-            foreach (var r in session.refs) {
-                string key = r.peeled.hex;
-                var list = refs_by_oid.get (key);
-                if (list == null) {
-                    list = new Gee.ArrayList<Ref> ();
-                    refs_by_oid.set (key, list);
-                }
-                list.add (r);
-            }
+            ref_pills.index (session.refs);
         }
 
         public void reload () {
@@ -230,6 +175,10 @@ namespace NoGit.ViewModels {
             var q = new LogQuery ();
             q.order = settings.log_order;
             build_revisions (q);
+            if (scope_path != null) {
+                q.paths.add (scope_path);
+                q.follow = follow;
+            }
             try {
                 yield session.backend.log (session.info, q, this, cancel);
                 error_message = null;

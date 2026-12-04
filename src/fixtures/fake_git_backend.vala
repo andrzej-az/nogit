@@ -200,8 +200,12 @@ namespace NoGit.Fixtures {
         public async void log (RepoInfo r, LogQuery q, CommitSink sink, GLib.Cancellable? c = null) throws Error {
             log_calls++;
             yield async_hop ("log", c);
+            var selected = select_revisions (q.revisions);
             var filtered = new Gee.ArrayList<Commit> ();
             foreach (var cm in sample.commits) {
+                if (selected != null && !selected.contains (cm.oid.hex)) {
+                    continue;
+                }
                 if (q.paths.size > 0) {
                     var det = sample.details_by_oid.get (cm.oid.hex);
                     if (det == null || !matches_any_path (det, q.paths)) {
@@ -209,6 +213,9 @@ namespace NoGit.Fixtures {
                     }
                 }
                 filtered.add (cm);
+            }
+            if (q.paths.size > 0) {
+                filtered = rewrite_parents (filtered);
             }
 
             int start = int.max (0, q.skip);
@@ -220,6 +227,113 @@ namespace NoGit.Fixtures {
             if (out_batch.size > 0) {
                 sink.commits (out_batch.read_only_view);
             }
+        }
+
+        /*
+         * Path-limited history like `git log --parents -- path`: each commit's parents become the
+         * nearest listed ancestors, so the graph connects the listed commits.
+         */
+        private Gee.ArrayList<Commit> rewrite_parents (Gee.List<Commit> listed) {
+            var keep = new Gee.HashSet<string> ();
+            foreach (var cm in listed) {
+                keep.add (cm.oid.hex);
+            }
+            var parents_of = new Gee.HashMap<string, Gee.List<Oid?>> ();
+            foreach (var cm in sample.commits) {
+                parents_of.set (cm.oid.hex, cm.parents);
+            }
+            var result = new Gee.ArrayList<Commit> ();
+            foreach (var cm in listed) {
+                var new_parents = new Gee.ArrayList<Oid?> ();
+                var seen = new Gee.HashSet<string> ();
+                var queue = new Gee.ArrayQueue<Oid?> ();
+                foreach (var p in cm.parents) {
+                    queue.offer (p);
+                }
+                while (!queue.is_empty) {
+                    Oid? p = queue.poll ();
+                    if (p == null || !seen.add (p.hex)) {
+                        continue;
+                    }
+                    if (keep.contains (p.hex)) {
+                        new_parents.add (p);
+                        continue;
+                    }
+                    var up = parents_of.get (p.hex);
+                    if (up != null) {
+                        foreach (var gp in up) {
+                            queue.offer (gp);
+                        }
+                    }
+                }
+                result.add (new Commit (cm.oid, new_parents, cm.author, cm.committer, cm.subject));
+            }
+            return result;
+        }
+
+        /*
+         * Commits selected by `revisions` like `git log` would: names (HEAD, full or short ref
+         * names, full ids) include everything reachable; "A..B" is reachable from B but not A;
+         * "^A" excludes. Null means no revisions (the default walk: everything).
+         */
+        private Gee.Set<string>? select_revisions (Gee.List<string> revisions) {
+            if (revisions.size == 0) {
+                return null;
+            }
+            var include = new Gee.HashSet<string> ();
+            var exclude = new Gee.HashSet<string> ();
+            foreach (var rev in revisions) {
+                int dots = rev.index_of ("..");
+                if (dots >= 0) {
+                    exclude.add_all (reachable (rev.substring (0, dots)));
+                    include.add_all (reachable (rev.substring (dots + 2)));
+                } else if (rev.has_prefix ("^")) {
+                    exclude.add_all (reachable (rev.substring (1)));
+                } else {
+                    include.add_all (reachable (rev));
+                }
+            }
+            include.remove_all (exclude);
+            return include;
+        }
+
+        private Gee.Set<string> reachable (string name) {
+            var result = new Gee.HashSet<string> ();
+            Oid? start = resolve (name);
+            if (start == null) {
+                return result;
+            }
+            var parents_of = new Gee.HashMap<string, Gee.List<Oid?>> ();
+            foreach (var cm in sample.commits) {
+                parents_of.set (cm.oid.hex, cm.parents);
+            }
+            var queue = new Gee.ArrayQueue<string> ();
+            queue.offer (start.hex);
+            while (!queue.is_empty) {
+                string hex = queue.poll ();
+                if (!result.add (hex)) {
+                    continue;
+                }
+                var ps = parents_of.get (hex);
+                if (ps != null) {
+                    foreach (var p in ps) {
+                        queue.offer (p.hex);
+                    }
+                }
+            }
+            return result;
+        }
+
+        private Oid? resolve (string name) {
+            if (name == "HEAD" || name == "") {
+                return current_head.oid;
+            }
+            foreach (var r in current_refs) {
+                if (r.full_name == name || r.short_name == name) {
+                    return r.peeled;
+                }
+            }
+            return Oid.parse (name);
         }
 
         private static bool matches_any_path (CommitDetails det, Gee.List<string> paths) {
@@ -246,6 +360,9 @@ namespace NoGit.Fixtures {
         public async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, GLib.Cancellable? c = null) throws Error {
             diff_calls++;
             yield async_hop ("diff", c);
+            if (spec.kind == DiffKind.INDEX_VS_HEAD && !has_staged_entry (spec.paths)) {
+                return new Gee.ArrayList<FileDiff> ();   // nothing staged for these paths
+            }
             if (spec.paths.size == 0) {
                 return sample.sample_diffs;
             }
@@ -259,6 +376,16 @@ namespace NoGit.Fixtures {
                 }
             }
             return filtered.read_only_view;
+        }
+
+        private bool has_staged_entry (Gee.List<string> paths) {
+            var st = current_status ?? sample.status_snapshot;
+            foreach (var e in st.entries) {
+                if (e.index_status != FileStatus.UNMODIFIED && (paths.size == 0 || e.path in paths)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error {
@@ -288,8 +415,14 @@ namespace NoGit.Fixtures {
                 }
             }
             if (spec.path == "console/web/templates/propulsion.html") {
+                // Unstaged change: HEAD and the index hold the old text, the working tree the new.
+                var lines = spec.kind == BlobKind.WORKTREE ? SampleData.propulsion_diff_right ()
+                                                           : SampleData.propulsion_diff_left ();
                 var sb = new GLib.StringBuilder ();
-                foreach (var dl in SampleData.propulsion_diff_right ()) {
+                foreach (var dl in lines) {
+                    if (dl.kind == "empty") {
+                        continue;   // alignment filler of the side-by-side sample
+                    }
                     sb.append (dl.text);
                     sb.append_c ('\n');
                 }

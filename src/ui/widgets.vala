@@ -500,6 +500,8 @@ namespace NoGit.UI {
                     }
                 } else if (m.kind == "conflict") {
                     buf.apply_tag (tags.get ("diff-conflict"), s_iter, l_end);
+                } else if (m.kind == "removed") {
+                    buf.apply_tag (tags.get ("diff-removed"), s_iter, l_end);
                 }
             }
         }
@@ -626,6 +628,36 @@ namespace NoGit.UI {
                     buf.apply_tag (tags.get ("blame-recent"), s_iter, line_end);
                 }
             }
+        }
+
+        /** Commit header from plain values (avatar initials, "Commit id", "by author · date", parents, message). */
+        public static void populate_commit_header_values (
+            Gtk.Box? box,
+            string initials,
+            string title,
+            string byline,
+            string parents_text,
+            string message
+        ) {
+            if (box == null) {
+                return;
+            }
+            clear_box (box);
+            var top_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 10);
+            var avatar = make_label (initials, "sg-avatar", 0.5f);
+            avatar.set_size_request (40, 40);
+            avatar.set_valign (Gtk.Align.START);
+            avatar.set_halign (Gtk.Align.CENTER);
+            top_row.append (avatar);
+            var meta_col = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+            meta_col.append (make_label (title));
+            meta_col.append (make_label (byline, "sg-secondary"));
+            meta_col.append (make_label (parents_text, "sg-muted"));
+            top_row.append (meta_col);
+            box.append (top_row);
+            var msg = make_label (message, null, 0.0f, false, null, true);
+            msg.set_selectable (true);
+            box.append (msg);
         }
 
         public static void populate_commit_header (

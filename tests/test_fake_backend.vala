@@ -65,7 +65,29 @@ namespace NoGitTests {
                 try { backend.log.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
-        assert (all_col.items.size == SampleData.graph_commits ().size);
+        // The graph sample plus the journal's incoming commit (the upstream tip).
+        assert (all_col.items.size == SampleData.graph_commits ().size + 1);
+
+        // Revision ranges: outgoing / incoming against the upstream, like `git log A..B`.
+        string upstream = "refs/remotes/origin/feature/2284-keyboard-command-shortcuts";
+        var outgoing = new FakeCommitCollector ();
+        var out_q = new LogQuery ();
+        out_q.revisions.add (upstream + "..HEAD");
+        TestAsync.run ((done) => {
+            backend.log.begin (info, out_q, outgoing, null, (o, r) => {
+                try { backend.log.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var incoming = new FakeCommitCollector ();
+        var in_q = new LogQuery ();
+        in_q.revisions.add ("HEAD.." + upstream);
+        TestAsync.run ((done) => {
+            backend.log.begin (info, in_q, incoming, null, (o, r) => {
+                try { backend.log.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (incoming.items.size == 1 && incoming.items.get (0).oid.short_hex () == "b720f91a");
+        assert (outgoing.items.size >= 1 && outgoing.items.size < all_col.items.size);
 
         int max_sample_lane = 0;
         foreach (var gc in SampleData.graph_commits ()) {

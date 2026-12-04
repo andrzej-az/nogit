@@ -98,6 +98,10 @@ namespace NoGit.App {
                 ctx = new ViewContext (demo_services (), demo_session_sync (), true);
             }
             view.context = ctx ?? new ViewContext (current_services (), null, demo_mode);
+            if (view.context.demo && view.context.target == null && ScreenRegistry.is_file_tool (screen_id)) {
+                // Demo tool windows (tests, --render-all) show the sample's modified file.
+                view.context.target = new NoGit.ViewModels.FileTarget (DemoServices.TOOL_FILE_PATH);
+            }
             view.load (screen_id, spec, app);
             return view;
         }

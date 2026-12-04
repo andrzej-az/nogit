@@ -1023,11 +1023,53 @@ namespace NoGit.UI {
             cr.restore ();
         }
 
+        /**
+         * Ribbons at pixel positions (e.g. measured from two scrolled text views). Spans are
+         * clipped to the drawing area; kinds: "modified", "added", "removed", "conflict".
+         */
+        public static void draw_ribbon_spans (
+            Cairo.Context cr,
+            int width,
+            int height,
+            double[] left_tops,
+            double[] left_bottoms,
+            double[] right_tops,
+            double[] right_bottoms,
+            string[] kinds
+        ) {
+            if (!prepare_context (cr, width, height)) {
+                return;
+            }
+            double w = (double) width;
+            double h = (double) height;
+            draw_gutter_background (cr, w, h);
+            for (int i = 0; i < kinds.length; i++) {
+                if (left_bottoms[i] < 0 && right_bottoms[i] < 0) {
+                    continue;
+                }
+                if (left_tops[i] > h && right_tops[i] > h) {
+                    continue;
+                }
+                string fill_hex, stroke_hex;
+                ribbon_colors (kinds[i], out fill_hex, out stroke_hex);
+                draw_ribbon_band (cr, w,
+                                  left_tops[i], double.max (left_tops[i] + 2.0, left_bottoms[i]),
+                                  right_tops[i], double.max (right_tops[i] + 2.0, right_bottoms[i]),
+                                  fill_hex, stroke_hex, ">>");
+            }
+            cr.restore ();
+        }
+
         private static void ribbon_colors (
             string kind,
             out string fill_hex,
             out string stroke_hex
         ) {
+            if (kind == "removed") {
+                fill_hex = "#4d1f1a";
+                stroke_hex = pal ("status_conflict", "#d94a38");
+                return;
+            }
             if (kind == "added") {
                 fill_hex = pal ("diff_added_bg", "#364736");
                 stroke_hex = pal ("diff_added_inline", "#006600");
