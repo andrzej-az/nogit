@@ -245,6 +245,7 @@ namespace NoGit.UI {
                 return;
             }
             view.cleanup ();
+            OperationFeedback.detach_from (w);
             w.insert_action_group ("dialog", null);
             w.insert_action_group ("repo", null);
             w.insert_action_group ("view", null);

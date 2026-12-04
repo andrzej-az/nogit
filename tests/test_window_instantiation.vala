@@ -1633,6 +1633,89 @@ namespace NoGitTests {
         }
     }
 
+    private static Gtk.Widget? find_widget (Gtk.Widget root, Type type, string? button_label) {
+        if (root.get_type ().is_a (type)) {
+            var b = root as Gtk.Button;
+            if (button_label == null || (b != null && b.get_label () == button_label)) {
+                return root;
+            }
+        }
+        for (var c = root.get_first_child (); c != null; c = c.get_next_sibling ()) {
+            var found = find_widget (c, type, button_label);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /* Review fixes: the real option dialog reports its check box; alerts reach the right window. */
+    private static void test_confirm_dialog_and_feedback_routing () {
+        var ctx = GLib.MainContext.default ();
+        // The real dialog (no test handler).
+        ConfirmResult? res = null;
+        Confirm.ask_with_option.begin (null, "Discard changes?", "2 files", "Also discard staged changes", false,
+                                       "Discard", "Cancel", (o, r) => { res = Confirm.ask_with_option.end (r); });
+        drain_pending ();
+        Gtk.Window? dlg = null;
+        var tops = Gtk.Window.get_toplevels ();
+        for (uint i = 0; i < tops.get_n_items (); i++) {
+            var w = (Gtk.Window) tops.get_item (i);
+            if (w.get_title () == "Discard changes?") {
+                dlg = w;
+            }
+        }
+        assert (dlg != null);
+        ((Gtk.CheckButton) find_widget (dlg, typeof (Gtk.CheckButton), null)).set_active (true);
+        ((Gtk.Button) find_widget (dlg, typeof (Gtk.Button), "Discard")).clicked ();
+        while (res == null) {
+            ctx.iteration (true);
+        }
+        assert (res.confirmed && res.option_checked);
+
+        // Two repositories, the other one's window active: repository A's failure still alerts once.
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new NoGit.Services.AppServices (fake, settings, null, 0, false, false);
+        NoGit.Services.RepositorySession? a = null;
+        NoGit.Services.RepositorySession? b = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { a = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        services.open_repository.begin (File.new_for_path ("/demo/odyssey"), null, (o, r) => {
+            try { b = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        while (a == null || b == null || a.is_refreshing || b.is_refreshing) {
+            ctx.iteration (true);
+        }
+        assert (a.operations != b.operations);
+        var app = make_test_app ();
+        Gtk.Window win_a;
+        Gtk.Window win_b;
+        try {
+            win_a = Navigator.get_default ().build_window_for ("working_tree_window", app, new ViewContext (services, a, true, false));
+            win_b = Navigator.get_default ().build_window_for ("working_tree_window", app, new ViewContext (services, b, true, false));
+        } catch (GLib.Error e) {
+            error ("build_window failed: %s", e.message);
+        }
+        win_b.present ();
+        drain_window (win_b);
+        int alerts = 0;
+        OperationFeedback.set_test_hook ((outcome, title, summary, details) => { alerts++; });
+        fake.fail_next (new NoGit.Core.GitError.FAILED ("boom"), "refresh_index");
+        bool done = false;
+        a.operations.refresh_index.begin ((o, r) => { a.operations.refresh_index.end (r); done = true; });
+        while (!done) {
+            ctx.iteration (true);
+        }
+        OperationFeedback.set_test_hook (null);
+        assert (alerts == 1);
+        win_a.destroy ();
+        win_b.destroy ();
+        services.shutdown ();
+        drain_pending ();
+    }
+
     private static void test_main_window_triggers () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -1749,6 +1832,113 @@ namespace NoGitTests {
         }
     }
 
+    private class TestActionFlagVm : GLib.Object {
+        public bool allowed { get; set; default = true; }
+    }
+
+    private static void test_operation_feedback_confirm_and_action_state () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new NoGit.Services.AppServices (fake, settings, null, 0, false, false);
+        var ctx = GLib.MainContext.default ();
+
+        NoGit.Services.RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        while (session == null || session.is_refreshing) {
+            ctx.iteration (true);
+        }
+
+        Gtk.Window win;
+        Gtk.Window second_win;
+        try {
+            var vctx1 = new ViewContext (services, session, true, false);
+            win = Navigator.get_default ().build_window_for ("working_tree_window", null, vctx1);
+            var vctx2 = new ViewContext (services, session, true, false);
+            second_win = Navigator.get_default ().build_window_for ("log_window", null, vctx2);
+        } catch (GLib.Error e) {
+            error ("build_window failed: %s", e.message);
+        }
+        var view = View.for_window (win) as WorkingTreeView;
+        assert (view != null);
+        assert (session.operations != null);
+
+        // ActionState binds a boolean property and disables while operations are busy.
+        var flag_vm = new TestActionFlagVm ();
+        var act = new GLib.SimpleAction ("test_stage", null);
+        ActionState.bind_enabled (act, flag_vm, "allowed", session.operations);
+        assert (act.get_enabled ());
+        flag_vm.allowed = false;
+        assert (!act.get_enabled ());
+        flag_vm.allowed = true;
+        assert (act.get_enabled ());
+
+        // OperationFeedback fires once per failure even with two windows attached to the session.
+        int alerts = 0;
+        string? seen_title = null;
+        string? seen_details = null;
+        OperationFeedback.set_test_hook ((outcome, title, summary, details) => {
+            alerts++;
+            seen_title = title;
+            seen_details = details;
+        });
+
+        fake.set_delay ("refresh_index", 30);
+        fake.fail_next (new NoGit.Core.GitError.INDEX_LOCKED ("fatal: Unable to create 'index.lock': File exists."), "refresh_index");
+        bool saw_disabled_while_busy = false;
+        bool done = false;
+        session.operations.refresh_index.begin ((o, r) => {
+            var outcome = session.operations.refresh_index.end (r);
+            assert (outcome.failed);
+            done = true;
+        });
+        while (!done) {
+            if (session.operations.busy && !act.get_enabled ()) {
+                saw_disabled_while_busy = true;
+            }
+            ctx.iteration (true);
+        }
+        OperationFeedback.set_test_hook (null);
+        assert (alerts == 1);
+        assert (seen_title == "Refreshing index Failed");
+        assert ("index.lock" in seen_details);
+        assert (saw_disabled_while_busy);
+        assert (act.get_enabled ());
+
+        // Confirm.ask + ask_with_option work cleanly via test handler.
+        Confirm.set_test_handler ((title, body, destructive_label, option_label, ref opt) => {
+            if (option_label != null) {
+                opt = true;
+            }
+            return destructive_label == "Discard";
+        });
+        bool c1 = false;
+        ConfirmResult? c2 = null;
+        bool c1_done = false;
+        bool c2_done = false;
+        Confirm.ask.begin (win, "Discard?", "a.txt", "Discard", "Cancel", (o, r) => {
+            c1 = Confirm.ask.end (r);
+            c1_done = true;
+        });
+        Confirm.ask_with_option.begin (win, "Discard?", "a.txt", "Also staged", false, "Discard", "Cancel", (o, r) => {
+            c2 = Confirm.ask_with_option.end (r);
+            c2_done = true;
+        });
+        while (!(c1_done && c2_done)) {
+            ctx.iteration (true);
+        }
+        Confirm.set_test_handler (null);
+        assert (c1);
+        assert (c2 != null && c2.confirmed && c2.option_checked);
+
+        fake.set_delay ("refresh_index", 0);
+        second_win.destroy ();
+        win.destroy ();
+        services.shutdown ();
+        drain_pending ();
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -1775,6 +1965,9 @@ namespace NoGitTests {
         Test.add_func ("/windows/working_tree_bindings", test_working_tree_bindings);
         Test.add_func ("/windows/standard_window_bindings", test_standard_window_bindings);
         Test.add_func ("/windows/tool_windows_open_for_selection", test_tool_windows_open_for_selection);
+        Test.add_func ("/windows/operation_feedback_confirm_and_action_state",
+            test_operation_feedback_confirm_and_action_state);
+        Test.add_func ("/windows/confirm_dialog_and_feedback_routing", test_confirm_dialog_and_feedback_routing);
 
         return Test.run ();
     }

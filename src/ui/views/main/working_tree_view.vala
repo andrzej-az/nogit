@@ -34,6 +34,9 @@ namespace NoGit.UI {
                               working_tree_vm, changes_vm);
             bind_status_bar (builder, working_tree_vm, session);
             install_tools (window, repo_actions, working_tree_vm);
+            if (session.operations != null) {
+                OperationFeedback.attach (window, session.operations);
+            }
             status_vm = new RepositoryStatusViewModel (session);
             window.set_title (status_vm.title_for ("Working Tree"));
             var activity = builder.get_object ("wt_status_activity_label") as Gtk.Label;

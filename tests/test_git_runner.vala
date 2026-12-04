@@ -139,10 +139,43 @@ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "record-%06d%c", i, 0 }'
         assert (e6 is GitError.NOT_FOUND);
 
         var e7 = ErrorMapper.map (128, "fatal: Unable to create '/tmp/r/.git/index.lock': File exists.", { "add" });
-        assert (e7 is GitError.LOCKED);
+        assert (e7 is GitError.INDEX_LOCKED);
+
+        var e7b = ErrorMapper.map (128, "fatal: Unable to create '/tmp/r/.git/HEAD.lock': File exists.", { "checkout" });
+        assert (e7b is GitError.LOCKED);
 
         var e8 = ErrorMapper.map (128, "error: cannot lock ref 'refs/heads/main': is at abc", { "update-ref" });
         assert (e8 is GitError.LOCKED);
+
+        var e_nothing = ErrorMapper.map (1, "On branch main\nnothing to commit, working tree clean", { "commit" });
+        assert (e_nothing is GitError.NOTHING_TO_COMMIT);
+
+        var e_hook = ErrorMapper.map (1, "pre-commit hook failed (add --no-verify to bypass)", { "commit" });
+        assert (e_hook is GitError.HOOK_FAILED);
+
+        var e_exists = ErrorMapper.map (128, "fatal: a branch named 'main' already exists", { "branch", "main" });
+        assert (e_exists is GitError.BRANCH_EXISTS);
+
+        var e_invalid_ref = ErrorMapper.map (128, "fatal: 'bad..name' is not a valid branch name", { "branch", "bad..name" });
+        assert (e_invalid_ref is GitError.INVALID_REF_NAME);
+
+        var e_not_merged = ErrorMapper.map (1, "error: the branch 'feat' is not fully merged", { "branch", "-d", "feat" });
+        assert (e_not_merged is GitError.NOT_FULLY_MERGED);
+
+        string ow_stderr = "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt\n\tdir/b.txt\nPlease commit your changes or stash them before you switch branches.\nAborting";
+        var e_ow = ErrorMapper.map (1, ow_stderr, { "switch", "feat" });
+        assert (e_ow is GitError.WOULD_OVERWRITE);
+        var ow_paths = ErrorMapper.parse_would_overwrite_paths (e_ow.message);
+        assert (ow_paths.size == 2 && ow_paths.get (0) == "a.txt" && ow_paths.get (1) == "dir/b.txt");
+
+        var e_stash_c = ErrorMapper.map (1, "CONFLICT (content): Merge conflict in a.txt", { "stash", "apply" });
+        assert (e_stash_c is GitError.STASH_CONFLICT);
+
+        var e_not_branch = ErrorMapper.map (128, "fatal: ref HEAD is not a symbolic ref", { "symbolic-ref", "HEAD" });
+        assert (e_not_branch is GitError.NOT_ON_BRANCH);
+
+        var e_gpg = ErrorMapper.map (128, "error: gpg failed to sign the data:\nfatal: failed to write commit object", { "commit" });
+        assert (e_gpg is GitError.SIGNING_FAILED);
 
         var e9 = ErrorMapper.map (128, "fatal: Authentication failed for 'https://example.com/'", { "fetch" });
         assert (e9 is GitError.AUTH_FAILED);

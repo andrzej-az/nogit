@@ -10,8 +10,22 @@ namespace NoGit.Services {
     public class RepositorySession : GLib.Object {
         public RepoInfo info { get; construct; }
         public GitBackend backend { get; construct; }
+        public GitOperations? git_operations { get; construct; }
         public JobQueue? job_queue { get; construct; }
         public string repo_key { get; construct; }
+
+        private RepositoryOperations? _operations = null;
+        public RepositoryOperations? operations {
+            get {
+                if (_operations == null) {
+                    GitOperations? ops = resolve_operations ();
+                    if (ops != null) {
+                        _operations = new RepositoryOperations (this, ops, job_queue);
+                    }
+                }
+                return _operations;
+            }
+        }
 
         public HeadInfo? head { get; private set; default = null; }
         public RepoState state { get; private set; default = RepoState.CLEAN; }
@@ -52,14 +66,38 @@ namespace NoGit.Services {
         public RepositorySession (RepoInfo info,
                                   GitBackend backend,
                                   JobQueue? job_queue = null,
-                                  string? repo_key = null) {
+                                  string? repo_key = null,
+                                  GitOperations? git_operations = null) {
             string key = (repo_key != null && repo_key != "") ? repo_key : info.git_dir.get_path ();
             Object (
                 info: info,
                 backend: backend,
+                git_operations: git_operations,
                 job_queue: job_queue,
                 repo_key: key
             );
+        }
+
+        private GitOperations? resolve_operations () {
+            if (git_operations != null) {
+                return git_operations;
+            }
+            if (backend is GitOperations) {
+                return (GitOperations) backend;
+            }
+            if (backend is CachedGitBackend) {
+                var cached = (CachedGitBackend) backend;
+                if (cached.inner is GitOperations) {
+                    return (GitOperations) cached.inner;
+                }
+                if (cached.inner is CliBackend) {
+                    return new CliOperations ((CliBackend) cached.inner);
+                }
+            }
+            if (backend is CliBackend) {
+                return new CliOperations ((CliBackend) backend);
+            }
+            return null;
         }
 
         construct {

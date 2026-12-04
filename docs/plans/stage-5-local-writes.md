@@ -211,7 +211,9 @@ failure outcome).
 - Discard: confirmation lists up to 10 paths and "… and N more"; tracked files →
   `discard (paths, include_staged)` (a checkbox in the confirmation: "Also discard staged changes"),
   untracked → trash in the view model through a `TrashService` interface (services, GIO only), so
-  tests can check without a desktop trash.
+  tests can check without a desktop trash. `discard` returns the paths that were staged but not in
+  HEAD (it only unstages those, since restoring from HEAD would delete them); they go to the trash
+  too (`OpOutcome.paths_left_untracked`).
 - Many files: path lists via stdin; the 500-row list cap (4.9) means selection works on what is
   listed, and "Stage all" (`git add -A`) covers everything.
 
@@ -249,6 +251,10 @@ the toolbar buttons (`>> Stage`, `<< Unstage`, `× Discard`, IDs added) act on t
 on the current block (previous / next change), else on the block under the cursor. Revert asks
 first. Ribbon arrows (`>>`) stage that block on click.
 
+Patches are `GLib.Bytes` (`apply_patch` takes bytes since the 5.1 review): the read diff must keep
+raw line bytes for files that are not UTF-8 (today `Hunk` lines are made valid text), so 5.3 adds
+the raw bytes to `DiffLine` and `PatchBuilder` writes those.
+
 Tests: `test_patch_builder` (unit, ~25 cases: single line, block at start / end, adjacent blocks,
 added-only / removed-only, partial modified pair, no newline at end both sides, CRLF lines, tabs,
 empty file, file becoming empty) verified by applying the patches with real `git apply --check`
@@ -275,6 +281,11 @@ in `test_cli_operations`; VM tests over the fake; window test pressing the butto
   addition).
 - Identity missing (`user.name` / `user.email` unset): the commit is refused up front with a link
   to repository settings / preferences instead of git's error.
+
+Hooks: `CliOperations.commit` runs through `run_with_hooks (…, { "pre-commit", "prepare-commit-msg",
+"commit-msg" })` — git prints nothing itself when a hook rejects a commit, so the installed hook
+decides (`HOOK_FAILED` with the hook's output), and the failure dialog offers "Commit without
+hooks".
 
 Tests: CLI (amend keeps author unless changed, sign-off trailer, `--no-verify` skips a failing
 pre-commit hook, hook failure message, `--only` leaves other staged files staged, unborn
@@ -403,4 +414,5 @@ VM, window (settings dialog saves; init creates and opens).
 
 | Step | Status |
 |---|---|
-| 5.1–5.11 | pending |
+| 5.1 Foundations | ✅ 2026-12-04 — `GitOperations` API and request types; `CliOperations` (write environment, stdin path lists, one index-lock retry; later steps' operations are marked stubs); `ErrorMapper` write errors; `FakeGitBackend` per-repository mutable state; `RepositoryOperations` + `OperationJob` + `OperationLog` (one refresh per operation, verified with the watcher on and off); status-bar activity and flash; `OperationFeedback` alerts; `Confirm`; `ActionState`. **Review fixes:** the session ↔ operations reference cycle leaked every closed session (operations now hold the session weakly, jobs take it from the job context); the option dialog always reported its check box unticked; a failure alert was dropped when another repository's window was active; failing hooks are detected from the installed hooks (git prints only the hook's output) via `run_with_hooks`; `discard (include_staged)` no longer deletes files that are not in HEAD (returns them for the trash); patches are bytes; `write_index_entry` matches its path literally and keeps the stage-0 mode; the index-lock retry no longer yields inside a catch clause or reuses the caller's argument array after a yield; Escape closes the hand-built dialogs; the demo's other sample repositories get their own files. Tests: real dialog, alert routing across repositories, session freed after release, lock retry, discard, hooks, literal paths, non-UTF-8 patch, the full write environment |
+| 5.2–5.11 | pending |

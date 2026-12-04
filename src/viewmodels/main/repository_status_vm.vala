@@ -24,6 +24,10 @@ namespace NoGit.ViewModels {
         /** "repo · HEAD 1a2b3c4d · 5 ahead, 1 behind" (or "· up to date", nothing without an upstream). */
         public string status_text { get; private set; default = ""; }
 
+        private uint flash_timeout_id = 0;
+        private string? flash_text = null;
+        private RepositoryOperations? ops = null;
+
         public RepositoryStatusViewModel (RepositorySession session) {
             Object (session: session);
         }
@@ -33,12 +37,25 @@ namespace NoGit.ViewModels {
             repo_name = dir.get_basename () ?? "";
             session.notify["is-refreshing"].connect (on_refreshing_changed);
             notify["error-message"].connect (update_activity);
+            ops = session.operations;
+            if (ops != null) {
+                ops.notify["busy"].connect (on_ops_busy_changed);
+                ops.notify["current-operation-title"].connect (on_ops_busy_changed);
+                ops.operation_finished.connect (on_operation_finished);
+            }
             update ();
             update_activity ();
         }
 
         public override void dispose_vm () {
+            clear_flash_timer ();
             session.notify["is-refreshing"].disconnect (on_refreshing_changed);
+            if (ops != null) {
+                ops.notify["busy"].disconnect (on_ops_busy_changed);
+                ops.notify["current-operation-title"].disconnect (on_ops_busy_changed);
+                ops.operation_finished.disconnect (on_operation_finished);
+                ops = null;
+            }
             base.dispose_vm ();
         }
 
@@ -55,10 +72,62 @@ namespace NoGit.ViewModels {
             update_activity ();
         }
 
+        private void on_ops_busy_changed () {
+            if (ops != null && ops.busy) {
+                clear_flash ();
+            }
+            update_activity ();
+        }
+
+        private class WeakVmRef : GLib.Object {
+            private GLib.WeakRef _ref;
+            public WeakVmRef (RepositoryStatusViewModel vm) { _ref = GLib.WeakRef (vm); }
+            public RepositoryStatusViewModel? get_vm () { return _ref.get () as RepositoryStatusViewModel; }
+        }
+
+        private void on_operation_finished (OpOutcome outcome) {
+            clear_flash_timer ();
+            if (outcome.ok && outcome.summary != null && outcome.summary != "") {
+                flash_text = outcome.summary;
+                flash_timeout_id = start_flash_timer (new WeakVmRef (this));
+            }
+            update_activity ();
+        }
+
+        /* Static so the timeout closure holds only the weak reference (instance closures capture `this`). */
+        private static uint start_flash_timer (WeakVmRef self_ref) {
+            return GLib.Timeout.add_seconds (5, () => {
+                var vm = self_ref.get_vm ();
+                if (vm != null) {
+                    vm.flash_timeout_id = 0;
+                    vm.flash_text = null;
+                    vm.update_activity ();
+                }
+                return GLib.Source.REMOVE;
+            });
+        }
+
+        private void clear_flash_timer () {
+            if (flash_timeout_id != 0) {
+                GLib.Source.remove (flash_timeout_id);
+                flash_timeout_id = 0;
+            }
+        }
+
+        private void clear_flash () {
+            clear_flash_timer ();
+            flash_text = null;
+        }
+
         private void update_activity () {
             string text;
             if (error_message != null) {
                 text = "Refresh failed: " + error_message;
+            } else if (ops != null && ops.busy) {
+                string op_title = ops.current_operation_title ?? "Working";
+                text = (op_title.has_suffix ("…") || op_title.has_suffix ("..."))
+                    ? op_title
+                    : op_title + "…";
             } else {
                 switch (session.state) {
                     case RepoState.MERGING: text = "Merge in progress"; break;
@@ -68,7 +137,15 @@ namespace NoGit.ViewModels {
                     case RepoState.CHERRY_PICKING: text = "Cherry-pick in progress"; break;
                     case RepoState.REVERTING: text = "Revert in progress"; break;
                     case RepoState.BISECTING: text = "Bisecting"; break;
-                    default: text = session.is_refreshing ? "Refreshing…" : "Ready"; break;
+                    default:
+                        if (session.is_refreshing) {
+                            text = "Refreshing…";
+                        } else if (flash_text != null) {
+                            text = flash_text;
+                        } else {
+                            text = "Ready";
+                        }
+                        break;
                 }
             }
             if (text != activity_text) {

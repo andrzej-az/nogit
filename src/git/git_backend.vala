@@ -24,7 +24,39 @@ namespace NoGit.Git {
         public abstract void close (RepoInfo r);
     }
 
-    /* Declared now so Stage 5 does not reshape GitBackend; no implementation in Stage 2. */
     public interface GitOperations : GLib.Object {
+        public abstract async void refresh_index (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void stage (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void stage_all (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void unstage (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c = null) throws GLib.Error;
+        /**
+         * Restores `paths` in the work tree from the index (or, with `include_staged`, index and
+         * work tree from HEAD). Never deletes a file: paths that are staged but not in HEAD are only
+         * unstaged and returned, so the caller can move them to the trash. Untracked paths are not
+         * touched (the caller trashes those too).
+         */
+        public abstract async Gee.List<string> discard (RepoInfo r, Gee.List<string> paths, bool include_staged, GLib.Cancellable? c = null) throws GLib.Error;
+        /** `patch` is raw bytes: file content need not be UTF-8. */
+        public abstract async void apply_patch (RepoInfo r, GLib.Bytes patch, ApplyTarget target, bool reverse, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void write_index_entry (RepoInfo r, string path, GLib.Bytes content, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async Oid commit (RepoInfo r, CommitRequest req, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void create_branch (RepoInfo r, string name, string start, bool checkout, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void switch_to (RepoInfo r, SwitchTarget target, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void rename_branch (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void delete_branch (RepoInfo r, string name, bool force, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void create_tag (RepoInfo r, string name, string target, string? message, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void delete_tag (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void stash_push (RepoInfo r, string? message, bool include_untracked, bool keep_index, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async OpStatus stash_apply (RepoInfo r, int index, bool pop, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void stash_drop (RepoInfo r, int index, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void reset (RepoInfo r, Oid target, ResetMode mode, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async OpStatus revert (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void abort_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void set_config (RepoInfo r, string key, string? value, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void remote_add (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void remote_rename (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void remote_remove (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void remote_set_url (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async RepoInfo init (GLib.File directory, string? initial_branch, GLib.Cancellable? c = null) throws GLib.Error;
     }
 }

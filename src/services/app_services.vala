@@ -10,6 +10,7 @@ namespace NoGit.Services {
     public class AppServices : GLib.Object {
         public SettingsService settings { get; private set; }
         public GitBackend raw_backend { get; private set; }
+        public GitOperations operations { get; private set; }
         public CachedGitBackend backend { get; private set; }
         public JobQueue jobs { get; private set; }
         public JobCenter job_center { get; private set; }
@@ -23,7 +24,8 @@ namespace NoGit.Services {
                             string? config_dir = null,
                             uint release_grace_ms = 5000,
                             bool watch_enabled = true,
-                            bool persistent_registry = true) {
+                            bool persistent_registry = true,
+                            GitOperations? operations = null) {
             this.settings = settings ?? new SettingsService ();
             this.raw_backend = raw_backend ?? new CliBackend ();
             this.backend = new CachedGitBackend (this.raw_backend);
@@ -45,12 +47,23 @@ namespace NoGit.Services {
                 });
             }
 
+            if (operations != null) {
+                this.operations = operations;
+            } else if (this.raw_backend is GitOperations) {
+                this.operations = (GitOperations) this.raw_backend;
+            } else if (this.raw_backend is CliBackend) {
+                this.operations = new CliOperations ((CliBackend) this.raw_backend);
+            } else {
+                this.operations = new CliOperations (new CliBackend ());
+            }
+
             this.sessions = new SessionManager (
                 this.backend,
                 this.jobs,
                 cli_runner,
                 release_grace_ms,
-                watch_enabled
+                watch_enabled,
+                this.operations
             );
             this.registry = new RepositoryRegistry (
                 config_dir,

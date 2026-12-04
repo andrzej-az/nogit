@@ -41,6 +41,9 @@ namespace NoGit.UI {
             bind_local_files (builder, window_vm, working_tree_vm, local_changes_vm, journal_vm);
             install_tools (window, repo_actions, builder.get_object ("main_mode_stack") as Gtk.Stack,
                            files_vm, working_tree_vm);
+            if (session.operations != null) {
+                OperationFeedback.attach (window, session.operations);
+            }
 
             var dir = session.info.work_tree ?? session.info.git_dir;
             configure_standard_window (builder, window, spec.mode_page, dir.get_basename () ?? "");

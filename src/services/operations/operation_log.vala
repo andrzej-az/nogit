@@ -1,0 +1,103 @@
+using NoGit.Core;
+using NoGit.Git;
+
+namespace NoGit.Services {
+
+    public enum OpOutcomeKind {
+        OK,
+        FAILED,
+        CANCELLED
+    }
+
+    /**
+     * Result of one {@link RepositoryOperations} call.
+     */
+    public class OpOutcome : GLib.Object {
+        public OpOutcomeKind kind { get; construct; }
+        public string title { get; construct; }
+        public OpStatus status { get; construct; }
+        public GLib.Error? error { get; construct; }
+        public Oid? commit_oid { get; private set; }
+        public Oid? head_before { get; private set; }
+        public Oid? head_after { get; private set; }
+        public string? summary { get; construct; }
+        /** Discard: paths that were staged but not in HEAD, now untracked (the caller trashes them). */
+        public Gee.List<string>? paths_left_untracked { get; set; default = null; }
+
+        public bool ok { get { return kind == OpOutcomeKind.OK; } }
+        public bool failed { get { return kind == OpOutcomeKind.FAILED; } }
+        public bool cancelled { get { return kind == OpOutcomeKind.CANCELLED; } }
+
+        public OpOutcome (OpOutcomeKind kind,
+                          string title,
+                          OpStatus status = OpStatus.OK,
+                          GLib.Error? error = null,
+                          Oid? commit_oid = null,
+                          Oid? head_before = null,
+                          Oid? head_after = null,
+                          string? summary = null) {
+            Object (
+                kind: kind,
+                title: title,
+                status: status,
+                error: error,
+                summary: summary
+            );
+            this.commit_oid = commit_oid;
+            this.head_before = head_before;
+            this.head_after = head_after;
+        }
+    }
+
+    /**
+     * One recorded operation in {@link OperationLog}.
+     */
+    public class OperationRecord : GLib.Object {
+        public string title { get; construct; }
+        public Oid? head_before { get; private set; }
+        public Oid? head_after { get; private set; }
+        public GLib.DateTime when { get; construct; }
+        public OpOutcomeKind outcome { get; construct; }
+
+        public OperationRecord (string title,
+                                Oid? head_before,
+                                Oid? head_after,
+                                OpOutcomeKind outcome = OpOutcomeKind.OK,
+                                GLib.DateTime? when = null) {
+            Object (
+                title: title,
+                outcome: outcome,
+                when: when ?? new GLib.DateTime.now_utc ()
+            );
+            this.head_before = head_before;
+            this.head_after = head_after;
+        }
+    }
+
+    /**
+     * In-memory log of the last {@link MAX_RECORDS} write operations on a repository session.
+     */
+    public class OperationLog : GLib.Object {
+        public const int MAX_RECORDS = 100;
+
+        private Gee.ArrayList<OperationRecord> _records = new Gee.ArrayList<OperationRecord> ();
+
+        public Gee.List<OperationRecord> records {
+            owned get { return _records.read_only_view; }
+        }
+
+        public signal void changed ();
+
+        public void record (OperationRecord entry) {
+            _records.add (entry);
+            while (_records.size > MAX_RECORDS) {
+                _records.remove_at (0);
+            }
+            changed ();
+        }
+
+        public OperationRecord? latest () {
+            return _records.size > 0 ? _records.get (_records.size - 1) : null;
+        }
+    }
+}

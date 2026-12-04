@@ -573,6 +573,45 @@ namespace NoGitTests {
         assert (rows[4].head_no == 4 && rows[4].index_no == 3 && rows[4].wt_no == 4 && rows[4].wt_text == "D");
     }
 
+    private static void test_status_vm_operation_feedback () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        fake.set_delay ("refresh_index", 30);
+        var services = new AppServices (fake, settings, null, 0, false, false);
+
+        RepositorySession? session = null;
+        var loop = new MainLoop ();
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            loop.quit ();
+        });
+        loop.run ();
+        pump_until (() => !session.is_refreshing);
+
+        var status_vm = new RepositoryStatusViewModel (session);
+        assert (status_vm.activity_text == "Ready");
+
+        bool saw_busy_text = false;
+        status_vm.notify["activity-text"].connect (() => {
+            if (status_vm.activity_text == "Refreshing index…") {
+                saw_busy_text = true;
+            }
+        });
+
+        bool done = false;
+        session.operations.refresh_index.begin ((o, r) => {
+            var outcome = session.operations.refresh_index.end (r);
+            assert (outcome.ok);
+            done = true;
+        });
+        pump_until (() => done);
+
+        assert (saw_busy_text);
+        assert (status_vm.activity_text == "Index refreshed");
+        status_vm.dispose_vm ();
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -589,6 +628,7 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/repo_selection", test_repo_selection);
         Test.add_func ("/viewmodels/commit_dialog_local_mode_uses_index_status",
             test_commit_dialog_local_mode_uses_index_status);
+        Test.add_func ("/viewmodels/status_vm_operation_feedback", test_status_vm_operation_feedback);
         return Test.run ();
     }
 }

@@ -94,6 +94,7 @@ namespace NoGit.Git {
             launcher.setenv ("GIT_PAGER", "cat", true);
             launcher.setenv ("PAGER", "cat", true);
             launcher.setenv ("GIT_EDITOR", ":", true);
+            launcher.setenv ("GIT_SEQUENCE_EDITOR", ":", true);
             return launcher;
         }
 

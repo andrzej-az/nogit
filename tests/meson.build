@@ -62,6 +62,14 @@ t_cli_backend = executable(
 )
 test('cli_backend', t_cli_backend, suite: 'git', timeout: 60)
 
+t_cli_operations = executable(
+  'test-cli-operations',
+  ['support/test_async.vala', 'support/repo_builder.vala', 'test_cli_operations.vala'],
+  dependencies: [nogit_git_dep],
+  vala_args: nogit_vala_args,
+)
+test('cli_operations', t_cli_operations, suite: 'git', timeout: 60)
+
 t_fake_backend = executable(
   'test-fake-backend',
   ['support/test_async.vala', 'test_fake_backend.vala'],
@@ -69,6 +77,14 @@ t_fake_backend = executable(
   vala_args: nogit_vala_args,
 )
 test('fake_backend', t_fake_backend, suite: 'unit')
+
+t_fake_operations = executable(
+  'test-fake-operations',
+  ['support/test_async.vala', 'test_fake_operations.vala'],
+  dependencies: [nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('fake_operations', t_fake_operations, suite: 'unit')
 
 t_jobs = executable(
   'test-jobs',
@@ -140,6 +156,21 @@ test('services_integration', t_services_integration, suite: 'git', timeout: 60,
   depends: [compiled_schemas],
 )
 
+t_services_operations = executable(
+  'test-services-operations',
+  ['support/test_async.vala', 'test_services_operations.vala'],
+  dependencies: [nogit_services_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('services_operations', t_services_operations, suite: 'unit',
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+  },
+  depends: [compiled_schemas],
+)
+
 t_layering = executable(
   'test-layering',
   ['test_layering.vala'],
@@ -165,7 +196,9 @@ headless_bins = ':'.join([
   t_graph_layout.full_path(),
   t_git_runner.full_path(),
   t_cli_backend.full_path(),
+  t_cli_operations.full_path(),
   t_fake_backend.full_path(),
+  t_fake_operations.full_path(),
   t_jobs.full_path(),
   t_session.full_path(),
   t_watcher.full_path(),
@@ -173,6 +206,7 @@ headless_bins = ':'.join([
   t_cached_backend.full_path(),
   t_services_integration.full_path(),
   t_services_regressions.full_path(),
+  t_services_operations.full_path(),
   t_viewmodels.full_path(),
 ])
 headless_libs = ':'.join([
@@ -189,8 +223,8 @@ test('layering', t_layering, suite: 'unit',
   },
   depends: [
     t_core_models, t_core_utils, t_settings,
-    t_git_parsers, t_graph_layout, t_git_runner, t_cli_backend, t_fake_backend,
-    t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions,
+    t_git_parsers, t_graph_layout, t_git_runner, t_cli_backend, t_cli_operations, t_fake_backend, t_fake_operations,
+    t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions, t_services_operations,
     t_viewmodels,
     nogit_core_lib, nogit_git_lib, nogit_services_lib,
     nogit_fixtures_lib, nogit_viewmodels_lib,
