@@ -43,7 +43,22 @@ namespace NoGit.UI {
                 left_sw.get_vadjustment ().value_changed.connect (dp.on_scrolled);
             }
             if (ribbon != null) {
-                ribbon.set_draw_func ((da, cr, w, h) => { dp.draw_ribbons (cr, w, h); });
+                var dp_ref = new WeakObjectRef (dp);
+                ribbon.set_draw_func ((da, cr, w, h) => {
+                    var d = dp_ref.get_obj () as DiffPanes;
+                    if (d != null) {
+                        d.draw_ribbons (cr, w, h);
+                    }
+                });
+                var click = new Gtk.GestureClick ();
+                click.set_button (Gdk.BUTTON_PRIMARY);
+                click.pressed.connect ((n_press, x, y) => {
+                    var d = dp_ref.get_obj () as DiffPanes;
+                    if (d != null) {
+                        d.on_ribbon_clicked (y);
+                    }
+                });
+                ribbon.add_controller (click);
             }
             vm.diff_changed.connect (dp.on_diff_changed);
             vm.notify["unified"].connect (dp.on_diff_changed);
@@ -89,6 +104,229 @@ namespace NoGit.UI {
                     }
                 });
             }
+        }
+
+        /** Binds >> Stage, << Unstage, and x Discard (hunk/line) buttons for working-tree diffs. */
+        public static void bind_patch_toolbar (
+            Gtk.Window window,
+            Gtk.TextView left,
+            ChangesPanelViewModel vm,
+            Gtk.Button? stage_btn,
+            Gtk.Button? unstage_btn,
+            Gtk.Button? revert_btn = null
+        ) {
+            var win_ref = new WeakWindowRef (window);
+            var left_ref = new WeakObjectRef (left);
+            var vm_ref = new WeakObjectRef (vm);
+
+            vm.refused.connect ((title, message) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    Confirm.inform.begin (w, title, message);
+                }
+            });
+
+            // Same commands as `view.` actions (menus, shortcuts), enabled with the buttons.
+            var view = View.for_window (window);
+            if (view != null) {
+                add_hunk_action (view.view_actions, "stage_hunk", "can-stage-hunk", vm, left_ref, vm_ref, win_ref, 0);
+                add_hunk_action (view.view_actions, "unstage_hunk", "can-unstage-hunk", vm, left_ref, vm_ref, win_ref, 1);
+                add_hunk_action (view.view_actions, "revert_hunk", "can-revert-hunk", vm, left_ref, vm_ref, win_ref, 2);
+            }
+
+            if (stage_btn != null) {
+                vm.bind_property ("can-stage-hunk", stage_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                stage_btn.clicked.connect (() => {
+                    var l = left_ref.get_obj () as Gtk.TextView;
+                    var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                    var dp = l != null ? of (l) : null;
+                    int first = -1, last = -1;
+                    if (v != null && dp != null && dp.resolve_target_rows (out first, out last)) {
+                        v.stage_rows.begin (first, last);
+                    }
+                });
+            }
+
+            if (unstage_btn != null) {
+                vm.bind_property ("can-unstage-hunk", unstage_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                unstage_btn.clicked.connect (() => {
+                    var l = left_ref.get_obj () as Gtk.TextView;
+                    var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                    var dp = l != null ? of (l) : null;
+                    int first = -1, last = -1;
+                    if (v != null && dp != null && dp.resolve_target_rows (out first, out last)) {
+                        v.unstage_rows.begin (first, last);
+                    }
+                });
+            }
+
+            if (revert_btn != null) {
+                vm.bind_property ("can-revert-hunk", revert_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                revert_btn.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    var l = left_ref.get_obj () as Gtk.TextView;
+                    var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                    var dp = l != null ? of (l) : null;
+                    int first = -1, last = -1;
+                    if (w != null && v != null && dp != null && dp.resolve_target_rows (out first, out last)) {
+                        ask_and_revert.begin (w, v, first, last);
+                    }
+                });
+            }
+        }
+
+        /* what: 0 stage, 1 unstage, 2 revert (asks first). */
+        private static void add_hunk_action (GLib.SimpleActionGroup group, string name, string flag,
+                                             ChangesPanelViewModel vm, WeakObjectRef left_ref,
+                                             WeakObjectRef vm_ref, WeakWindowRef win_ref, int what) {
+            if (group.lookup_action (name) != null) {
+                return;   // one changes panel per window binds the hunk actions
+            }
+            var act = new GLib.SimpleAction (name, null);
+            vm.bind_property (flag, act, "enabled", GLib.BindingFlags.SYNC_CREATE);
+            act.activate.connect (() => {
+                var l = left_ref.get_obj () as Gtk.TextView;
+                var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                var w = win_ref.get_window ();
+                var dp = l != null ? of (l) : null;
+                int first = -1, last = -1;
+                if (v == null || dp == null || !dp.resolve_target_rows (out first, out last)) {
+                    return;
+                }
+                switch (what) {
+                    case 0: v.stage_rows.begin (first, last); break;
+                    case 1: v.unstage_rows.begin (first, last); break;
+                    default:
+                        if (w != null) {
+                            ask_and_revert.begin (w, v, first, last);
+                        }
+                        break;
+                }
+            });
+            group.add_action (act);
+        }
+
+        private static async void ask_and_revert (Gtk.Window win, ChangesPanelViewModel vm, int first, int last) {
+            int n = vm.count_changed_lines (first, last);
+            if (n <= 0) {
+                vm.refused ("Nothing to Discard", "No changed lines selected.");
+                return;
+            }
+            string name = vm.file_path != "" ? GLib.Path.get_basename (vm.file_path) : "file";
+            string body = "Discard %d changed %s in %s from the working tree?\n\nThis cannot be undone.".printf (
+                n, n == 1 ? "line" : "lines", name
+            );
+            bool ok = yield Confirm.ask (win, "Discard Changes?", body, "Discard", "Cancel");
+            if (ok) {
+                yield vm.revert_rows (first, last);
+            }
+        }
+
+        /**
+         * Row range currently selected in either diff pane (mapped from unified lines when in
+         * Unified mode). Returns false if neither pane has an active selection.
+         */
+        public bool selected_rows (out int first_row, out int last_row) {
+            first_row = -1;
+            last_row = -1;
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            var left = left_ref.get () as Gtk.TextView;
+            var right = right_ref.get () as Gtk.TextView;
+            if (vm == null || left == null || right == null || vm.notice != null || vm.rows.size == 0) {
+                return false;
+            }
+            if (vm.unified) {
+                int u_first, u_last;
+                if (!selection_line_range (left, out u_first, out u_last)) {
+                    return false;
+                }
+                return vm.row_range_for_unified_lines (u_first, u_last, out first_row, out last_row);
+            }
+            int r0, r1;
+            if (!selection_line_range (left, out r0, out r1)) {
+                if (!selection_line_range (right, out r0, out r1)) {
+                    return false;
+                }
+            }
+            first_row = r0.clamp (0, vm.rows.size - 1);
+            last_row = r1.clamp (0, vm.rows.size - 1);
+            return first_row <= last_row;
+        }
+
+        private bool resolve_target_rows (out int first_row, out int last_row) {
+            first_row = -1;
+            last_row = -1;
+            if (selected_rows (out first_row, out last_row)) {
+                return true;
+            }
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            if (vm == null) {
+                return false;
+            }
+            if (vm.current_block >= 0 && vm.current_block < vm.blocks.size) {
+                var b = vm.blocks.get (vm.current_block);
+                first_row = b.first_row;
+                last_row = b.last_row;
+                return true;
+            }
+            int blk = block_under_cursor ();
+            if (blk >= 0 && blk < vm.blocks.size) {
+                var b = vm.blocks.get (blk);
+                first_row = b.first_row;
+                last_row = b.last_row;
+                return true;
+            }
+            return false;
+        }
+
+        private int block_under_cursor () {
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            var left = left_ref.get () as Gtk.TextView;
+            var right = right_ref.get () as Gtk.TextView;
+            if (vm == null || left == null || vm.rows.size == 0 || vm.blocks.size == 0) {
+                return -1;
+            }
+            Gtk.TextView tv = (right != null && right.has_focus && !vm.unified) ? right : left;
+            var buf = tv.get_buffer ();
+            Gtk.TextIter iter;
+            buf.get_iter_at_mark (out iter, buf.get_insert ());
+            int cursor_line = iter.get_line ();
+            int row = cursor_line;
+            if (vm.unified) {
+                int r0, r1;
+                if (!vm.row_range_for_unified_lines (cursor_line, cursor_line, out r0, out r1)) {
+                    return -1;
+                }
+                row = r0;
+            }
+            for (int i = 0; i < vm.blocks.size; i++) {
+                var b = vm.blocks.get (i);
+                if (row >= b.first_row && row <= b.last_row) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private static bool selection_line_range (Gtk.TextView tv, out int first_line, out int last_line) {
+            first_line = -1;
+            last_line = -1;
+            var buf = tv.get_buffer ();
+            Gtk.TextIter s, e;
+            if (!buf.get_selection_bounds (out s, out e)) {
+                return false;
+            }
+            if (s.compare (e) > 0) {
+                var tmp = s;
+                s = e;
+                e = tmp;
+            }
+            first_line = s.get_line ();
+            last_line = e.get_line ();
+            if (last_line > first_line && e.get_line_offset () == 0) {
+                last_line--;
+            }
+            return true;
         }
 
         /**
@@ -207,6 +445,15 @@ namespace NoGit.UI {
             Gtk.TextIter iter;
             left.get_buffer ().get_iter_at_line (out iter, row);
             left.scroll_to_iter (iter, 0.0, true, 0.0, 0.2);
+            // Moving to a change makes it the target of Stage / Unstage / Discard: drop any old
+            // text selection (it would take precedence) and put the cursor on the change.
+            left.get_buffer ().place_cursor (iter);
+            var right = right_ref.get () as Gtk.TextView;
+            if (right != null) {
+                Gtk.TextIter riter;
+                right.get_buffer ().get_iter_at_line (out riter, row);
+                right.get_buffer ().place_cursor (riter);
+            }
         }
 
         private void on_scrolled () {
@@ -217,6 +464,35 @@ namespace NoGit.UI {
             var ribbon = ribbon_ref.get () as Gtk.Widget;
             if (ribbon != null) {
                 ribbon.queue_draw ();
+            }
+        }
+
+        private void on_ribbon_clicked (double y) {
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            var left = left_ref.get () as Gtk.TextView;
+            var right = right_ref.get () as Gtk.TextView;
+            var ribbon = ribbon_ref.get () as Gtk.Widget;
+            if (vm == null || left == null || right == null || ribbon == null) {
+                return;
+            }
+            if (!vm.can_stage_hunk && !vm.can_unstage_hunk) {
+                return;
+            }
+            for (int i = 0; i < vm.blocks.size; i++) {
+                var b = vm.blocks.get (i);
+                double lt, lb, rt, rb;
+                line_span (left, ribbon, b.first_row, b.last_row, out lt, out lb);
+                line_span (right, ribbon, b.first_row, b.last_row, out rt, out rb);
+                double top = double.min (lt, rt);
+                double bot = double.max (double.max (lt + 2.0, lb), double.max (rt + 2.0, rb));
+                if (y >= top - 2.0 && y <= bot + 2.0) {
+                    if (vm.can_stage_hunk) {
+                        vm.stage_block.begin (i);
+                    } else if (vm.can_unstage_hunk) {
+                        vm.unstage_block.begin (i);
+                    }
+                    return;
+                }
             }
         }
 

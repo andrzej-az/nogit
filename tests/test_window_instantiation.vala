@@ -1763,6 +1763,46 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    /* Review fixes (5.3): moving to a change clears an old selection; hunk commands exist as view.* actions. */
+    private static void test_diff_navigation_clears_selection_and_hunk_actions () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("working_tree_window", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as WorkingTreeView;
+            var changes = view.changes_vm;
+            var ctx = GLib.MainContext.default ();
+            int64 end = GLib.get_monotonic_time () + 3000 * 1000;
+            while ((changes.busy || changes.blocks.size < 2) && GLib.get_monotonic_time () < end) {
+                ctx.iteration (false);
+            }
+            assert (changes.blocks.size >= 2);
+            foreach (unowned string name in new string[] { "stage_hunk", "unstage_hunk", "revert_hunk" }) {
+                assert (view.view_actions.lookup_action (name) != null);
+            }
+            assert (view.view_actions.get_action_enabled ("stage_hunk") == changes.can_stage_hunk);
+            var left = View.builder_of (win).get_object ("wt_diff_left") as Gtk.TextView;
+            var buf = left.get_buffer ();
+            Gtk.TextIter a;
+            Gtk.TextIter b;
+            buf.get_iter_at_line (out a, 0);
+            buf.get_iter_at_line (out b, 2);
+            buf.select_range (a, b);
+            assert (buf.get_has_selection ());
+            changes.next_change ();
+            assert (!buf.get_has_selection ());
+            Gtk.TextIter cursor;
+            buf.get_iter_at_mark (out cursor, buf.get_insert ());
+            assert (cursor.get_line () == changes.blocks.get (changes.current_block).first_row);
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("diff navigation test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
     private static void test_main_window_triggers () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -2108,6 +2148,142 @@ namespace NoGitTests {
         drain_pending ();
     }
 
+    private static void test_diff_panes_hunk_buttons_selection_and_ribbon () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new NoGit.Services.AppServices (fake, settings, null, 0, false, false);
+        var ctx = GLib.MainContext.default ();
+
+        NoGit.Services.RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        while (session == null || session.status == null || session.is_refreshing) {
+            ctx.iteration (true);
+        }
+
+        Gtk.Window wt_win;
+        Gtk.Window std_win;
+        try {
+            wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null,
+                new ViewContext (services, session, true, false));
+            std_win = Navigator.get_default ().build_window_for ("standard_local_files", null,
+                new ViewContext (services, session, true, false));
+        } catch (GLib.Error e) {
+            error ("build_window failed: %s", e.message);
+        }
+
+        var wt_view = View.for_window (wt_win) as WorkingTreeView;
+        var wt_b = View.builder_of (wt_win);
+        while (wt_view.changes_vm.busy || wt_view.changes_vm.blocks.size < 2) {
+            ctx.iteration (true);
+        }
+
+        var h_stage = wt_b.get_object ("wt_hunk_stage_btn") as Gtk.Button;
+        var h_unstage = wt_b.get_object ("wt_hunk_unstage_btn") as Gtk.Button;
+        assert (h_stage != null && h_stage.get_sensitive ());
+        assert (h_unstage != null && !h_unstage.get_sensitive ());
+
+        var std_b = View.builder_of (std_win);
+        var std_view = View.for_window (std_win) as StandardWindowView;
+        while (std_view.local_changes_vm.busy) {
+            ctx.iteration (true);
+        }
+        var s_stage = std_b.get_object ("std_local_hunk_stage_btn") as Gtk.Button;
+        var s_unstage = std_b.get_object ("std_local_hunk_unstage_btn") as Gtk.Button;
+        var s_discard = std_b.get_object ("std_local_hunk_discard_btn") as Gtk.Button;
+        assert (s_stage != null && s_stage.get_sensitive ());
+        assert (s_unstage != null && !s_unstage.get_sensitive ());
+        assert (s_discard != null && s_discard.get_sensitive ());
+
+        // Select text on block 0 in wt_diff_left -> DiffPanes.selected_rows () maps to row range -> >> Stage stages only block 0
+        var left = wt_b.get_object ("wt_diff_left") as Gtk.TextView;
+        var dp = DiffPanes.of (left);
+        assert (dp != null);
+        int orig_blocks = wt_view.changes_vm.blocks.size;
+        var b0 = wt_view.changes_vm.blocks.get (0);
+        Gtk.TextIter s_it, e_it;
+        left.get_buffer ().get_iter_at_line (out s_it, b0.first_row);
+        left.get_buffer ().get_iter_at_line (out e_it, b0.last_row);
+        e_it.forward_to_line_end ();
+        left.get_buffer ().select_range (s_it, e_it);
+        int sel_f, sel_l;
+        assert (dp.selected_rows (out sel_f, out sel_l));
+        assert (sel_f == b0.first_row && sel_l == b0.last_row);
+
+        h_stage.clicked ();
+        while (session.operations.busy || wt_view.changes_vm.busy || wt_view.changes_vm.blocks.size == orig_blocks) {
+            ctx.iteration (true);
+        }
+        assert (wt_view.changes_vm.blocks.size == orig_blocks - 1);
+        assert (wt_view.working_tree_vm.staged_count == 5);
+
+        // Unified mode selection mapping works too
+        wt_view.changes_vm.unified = true;
+        drain_pending ();
+        var ub0 = wt_view.changes_vm.blocks.get (0);
+        // Find a diff line in unified buffer (skip line 0 '@@ ...')
+        left.get_buffer ().get_iter_at_line (out s_it, ub0.first_row + 1);
+        e_it = s_it;
+        e_it.forward_to_line_end ();
+        left.get_buffer ().select_range (s_it, e_it);
+        assert (dp.selected_rows (out sel_f, out sel_l));
+        left.get_buffer ().select_range (s_it, s_it);   // clear selection
+        wt_view.changes_vm.unified = false;
+        drain_pending ();
+
+        // Without selection, next_change sets current_block -> << Unstage after selecting staged propulsion.html
+        var staged_list = wt_b.get_object ("wt_staged_list") as Gtk.ListBox;
+        int prop_idx = -1;
+        for (int i = 0; i < (int) wt_view.working_tree_vm.staged.get_n_items (); i++) {
+            var r = (NoGit.ViewModels.WorkingFileRow) wt_view.working_tree_vm.staged.get_item ((uint) i);
+            if (r.path == "console/web/templates/propulsion.html") {
+                prop_idx = i;
+                break;
+            }
+        }
+        assert (prop_idx >= 0);
+        staged_list.select_row (staged_list.get_row_at_index (prop_idx));
+        while (wt_view.changes_vm.busy || !h_unstage.get_sensitive ()) {
+            ctx.iteration (true);
+        }
+        wt_view.changes_vm.next_change ();
+        assert (wt_view.changes_vm.current_block == 0);
+        h_unstage.clicked ();
+        while (session.operations.busy || wt_view.working_tree_vm.staged_count == 5) {
+            ctx.iteration (true);
+        }
+        assert (wt_view.working_tree_vm.staged_count == 4);
+
+        // Standard window × Discard asks confirmation first, then reverts current block
+        while (std_view.local_changes_vm.busy || !s_discard.get_sensitive ()) {
+            ctx.iteration (true);
+        }
+        int std_orig = std_view.local_changes_vm.blocks.size;
+        std_view.local_changes_vm.next_change ();
+        int ask_calls = 0;
+        Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+            assert (title == "Discard Changes?");
+            assert (destructive == "Discard");
+            assert (opt_label == null);
+            ask_calls++;
+            return true;
+        });
+        s_discard.clicked ();
+        drain_pending ();
+        assert (ask_calls == 1);
+        Confirm.set_test_handler (null);
+        while (session.operations.busy || std_view.local_changes_vm.busy || std_view.local_changes_vm.blocks.size == std_orig) {
+            ctx.iteration (true);
+        }
+        assert (std_view.local_changes_vm.blocks.size == std_orig - 1);
+
+        std_win.destroy ();
+        wt_win.destroy ();
+        services.shutdown ();
+        drain_pending ();
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -2138,8 +2314,11 @@ namespace NoGitTests {
             test_operation_feedback_confirm_and_action_state);
         Test.add_func ("/windows/confirm_dialog_and_feedback_routing", test_confirm_dialog_and_feedback_routing);
         Test.add_func ("/windows/status_lists_keep_selection_across_refresh", test_status_lists_keep_selection_across_refresh);
+        Test.add_func ("/windows/diff_navigation_clears_selection_and_hunk_actions", test_diff_navigation_clears_selection_and_hunk_actions);
         Test.add_func ("/windows/working_tree_step52_actions_menus_double_click_and_stage_dialog",
             test_working_tree_step52_actions_menus_double_click_and_stage_dialog);
+        Test.add_func ("/windows/diff_panes_hunk_buttons_selection_and_ribbon",
+            test_diff_panes_hunk_buttons_selection_and_ribbon);
 
         return Test.run ();
     }

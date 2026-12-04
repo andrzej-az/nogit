@@ -26,6 +26,7 @@ namespace NoGit.Fixtures {
         public Gee.HashMap<string, GLib.Bytes> worktree_files { get; private set; }
         public Gee.HashMap<string, string> file_modes { get; private set; }
         public Gee.HashMap<string, ConflictKind> conflict_by_path { get; private set; }
+        public Gee.HashSet<string> dirty_diff_paths { get; private set; }
         private Gee.ArrayList<string> path_order = new Gee.ArrayList<string> ();
 
         public FakeRepoState.from_sample (SampleRepository sample, RepoInfo? override_info = null) {
@@ -65,6 +66,7 @@ namespace NoGit.Fixtures {
             worktree_files = new Gee.HashMap<string, GLib.Bytes> ();
             file_modes = new Gee.HashMap<string, string> ();
             conflict_by_path = new Gee.HashMap<string, ConflictKind> ();
+            dirty_diff_paths = new Gee.HashSet<string> ();
             seed_sample_files ();
         }
 
@@ -76,6 +78,7 @@ namespace NoGit.Fixtures {
             worktree_files.clear ();
             file_modes.clear ();
             conflict_by_path.clear ();
+            dirty_diff_paths.clear ();
             path_order.clear ();
             foreach (var e in status.entries) {
                 path_order.add (e.path);
@@ -207,6 +210,7 @@ namespace NoGit.Fixtures {
         public void trash_worktree_path (string path) {
             worktree_files.unset (path);
             conflict_by_path.unset (path);
+            dirty_diff_paths.add (path);
             rebuild_status ();
         }
 
@@ -642,7 +646,15 @@ namespace NoGit.Fixtures {
                     var list = new Gee.ArrayList<FileDiff> ();
                     foreach (var fd in st.sample_diffs) {
                         string? p = fd.new_path ?? fd.old_path;
-                        if (p != null && has_unstaged_entry (st, p)) {
+                        if (p == null || !has_unstaged_entry (st, p)) {
+                            continue;
+                        }
+                        if (st.dirty_diff_paths.contains (p)) {
+                            var synth = synthesize_diff (st, p, spec.kind, spec.context_lines);
+                            if (synth != null) {
+                                list.add (synth);
+                            }
+                        } else {
                             list.add (fd);
                         }
                     }
@@ -653,20 +665,22 @@ namespace NoGit.Fixtures {
             var filtered = new Gee.ArrayList<FileDiff> ();
             foreach (string p in spec.paths) {
                 bool matched_sample = false;
-                foreach (var fd in st.sample_diffs) {
-                    if (fd.new_path == p || fd.old_path == p) {
-                        bool show = (spec.kind == DiffKind.WORKTREE_VS_INDEX)
-                            ? has_unstaged_entry (st, p)
-                            : (spec.kind == DiffKind.INDEX_VS_HEAD ? has_staged_path (st, p) : true);
-                        if (show) {
-                            filtered.add (fd);
+                if (!st.dirty_diff_paths.contains (p)) {
+                    foreach (var fd in st.sample_diffs) {
+                        if (fd.new_path == p || fd.old_path == p) {
+                            bool show = (spec.kind == DiffKind.WORKTREE_VS_INDEX)
+                                ? has_unstaged_entry (st, p)
+                                : (spec.kind == DiffKind.INDEX_VS_HEAD ? has_staged_path (st, p) : true);
+                            if (show) {
+                                filtered.add (fd);
+                            }
+                            matched_sample = true;
+                            break;
                         }
-                        matched_sample = true;
-                        break;
                     }
                 }
                 if (!matched_sample) {
-                    var synth = synthesize_diff (st, p, spec.kind);
+                    var synth = synthesize_diff (st, p, spec.kind, spec.context_lines);
                     if (synth != null) {
                         filtered.add (synth);
                     }
@@ -703,7 +717,54 @@ namespace NoGit.Fixtures {
             return false;
         }
 
-        private static FileDiff? synthesize_diff (FakeRepoState st, string path, DiffKind kind) {
+        private static Gee.ArrayList<GLib.Bytes> split_raw_lines (GLib.Bytes? b, out bool trailing_nl) {
+            var lines = new Gee.ArrayList<GLib.Bytes> ();
+            trailing_nl = true;
+            if (b == null) {
+                return lines;
+            }
+            unowned uint8[] data = b.get_data ();
+            if (data.length == 0) {
+                return lines;
+            }
+            trailing_nl = (data[data.length - 1] == '\n');
+            int start = 0;
+            for (int i = 0; i < data.length; i++) {
+                if (data[i] == '\n') {
+                    lines.add (new GLib.Bytes (data[start:i]));
+                    start = i + 1;
+                }
+            }
+            if (start < data.length) {
+                lines.add (new GLib.Bytes (data[start:data.length]));
+            }
+            return lines;
+        }
+
+        private static GLib.Bytes join_raw_lines (Gee.List<GLib.Bytes> lines, bool trailing_nl) {
+            if (lines.size == 0) {
+                return new GLib.Bytes (new uint8[0]);
+            }
+            var buf = new GLib.ByteArray ();
+            for (int i = 0; i < lines.size; i++) {
+                unowned uint8[] ld = lines.get (i).get_data ();
+                if (ld.length > 0) {
+                    buf.append (ld);
+                }
+                if (i < lines.size - 1 || trailing_nl) {
+                    buf.append ({ (uint8) '\n' });
+                }
+            }
+            return GLib.ByteArray.free_to_bytes ((owned) buf);
+        }
+
+        private static NoGit.Core.DiffLine make_diff_line (DiffLineKind kind, int old_ln, int new_ln, GLib.Bytes raw) {
+            GLib.Bytes? raw_non_utf8;
+            string text = PathUtil.decode_bytes (raw.get_data (), out raw_non_utf8);
+            return new NoGit.Core.DiffLine (kind, old_ln, new_ln, text, raw_non_utf8);
+        }
+
+        private static FileDiff? synthesize_diff (FakeRepoState st, string path, DiffKind kind, int context_lines) {
             GLib.Bytes? old_b = null;
             GLib.Bytes? new_b = null;
             if (kind == DiffKind.WORKTREE_VS_INDEX) {
@@ -724,22 +785,135 @@ namespace NoGit.Fixtures {
             if (old_b != null && new_b != null && old_b.compare (new_b) == 0) {
                 return null;
             }
-            string old_txt = old_b != null ? bytes_to_text (old_b) : "";
-            string new_txt = new_b != null ? bytes_to_text (new_b) : "";
-            string[] old_lines = old_txt == "" ? new string[] {} : split_diff_lines (old_txt);
-            string[] new_lines = new_txt == "" ? new string[] {} : split_diff_lines (new_txt);
-            var hlines = new Gee.ArrayList<NoGit.Core.DiffLine> ();
-            int ln_old = 1;
-            foreach (unowned string s in old_lines) {
-                hlines.add (new NoGit.Core.DiffLine (DiffLineKind.REMOVED, ln_old++, -1, s));
+
+            bool old_nl, new_nl;
+            var old_lines = split_raw_lines (old_b, out old_nl);
+            var new_lines = split_raw_lines (new_b, out new_nl);
+
+            // Simple LCS DP alignment to emit realistic hunks with context.
+            int n = old_lines.size;
+            int m = new_lines.size;
+            var dp = new int[n + 1, m + 1];
+            for (int i = n - 1; i >= 0; i--) {
+                for (int j = m - 1; j >= 0; j--) {
+                    if (old_lines.get (i).compare (new_lines.get (j)) == 0) {
+                        dp[i, j] = dp[i + 1, j + 1] + 1;
+                    } else {
+                        dp[i, j] = int.max (dp[i + 1, j], dp[i, j + 1]);
+                    }
+                }
             }
-            int ln_new = 1;
-            foreach (unowned string s in new_lines) {
-                hlines.add (new NoGit.Core.DiffLine (DiffLineKind.ADDED, -1, ln_new++, s));
+
+            var ops = new Gee.ArrayList<NoGit.Core.DiffLine> ();
+            var has_change = new Gee.ArrayList<bool> ();
+            int ii = 0, jj = 0;
+            while (ii < n && jj < m) {
+                if (old_lines.get (ii).compare (new_lines.get (jj)) == 0) {
+                    bool is_last_old = (ii == n - 1);
+                    bool is_last_new = (jj == m - 1);
+                    if (is_last_old && is_last_new && old_nl != new_nl) {
+                        ops.add (make_diff_line (DiffLineKind.REMOVED, ii + 1, -1, old_lines.get (ii)));
+                        has_change.add (true);
+                        if (!old_nl) {
+                            ops.add (new NoGit.Core.DiffLine (DiffLineKind.NO_NEWLINE_MARKER, -1, -1, "\\ No newline at end of file"));
+                            has_change.add (true);
+                        }
+                        ops.add (make_diff_line (DiffLineKind.ADDED, -1, jj + 1, new_lines.get (jj)));
+                        has_change.add (true);
+                        if (!new_nl) {
+                            ops.add (new NoGit.Core.DiffLine (DiffLineKind.NO_NEWLINE_MARKER, -1, -1, "\\ No newline at end of file"));
+                            has_change.add (true);
+                        }
+                    } else {
+                        ops.add (make_diff_line (DiffLineKind.CONTEXT, ii + 1, jj + 1, old_lines.get (ii)));
+                        has_change.add (false);
+                        if (is_last_old && is_last_new && !old_nl && !new_nl) {
+                            ops.add (new NoGit.Core.DiffLine (DiffLineKind.NO_NEWLINE_MARKER, -1, -1, "\\ No newline at end of file"));
+                            has_change.add (false);
+                        }
+                    }
+                    ii++;
+                    jj++;
+                } else if (dp[ii + 1, jj] >= dp[ii, jj + 1]) {
+                    ops.add (make_diff_line (DiffLineKind.REMOVED, ii + 1, -1, old_lines.get (ii)));
+                    has_change.add (true);
+                    if (ii == n - 1 && !old_nl) {
+                        ops.add (new NoGit.Core.DiffLine (DiffLineKind.NO_NEWLINE_MARKER, -1, -1, "\\ No newline at end of file"));
+                        has_change.add (true);
+                    }
+                    ii++;
+                } else {
+                    ops.add (make_diff_line (DiffLineKind.ADDED, -1, jj + 1, new_lines.get (jj)));
+                    has_change.add (true);
+                    if (jj == m - 1 && !new_nl) {
+                        ops.add (new NoGit.Core.DiffLine (DiffLineKind.NO_NEWLINE_MARKER, -1, -1, "\\ No newline at end of file"));
+                        has_change.add (true);
+                    }
+                    jj++;
+                }
             }
+            while (ii < n) {
+                ops.add (make_diff_line (DiffLineKind.REMOVED, ii + 1, -1, old_lines.get (ii)));
+                has_change.add (true);
+                if (ii == n - 1 && !old_nl) {
+                    ops.add (new NoGit.Core.DiffLine (DiffLineKind.NO_NEWLINE_MARKER, -1, -1, "\\ No newline at end of file"));
+                    has_change.add (true);
+                }
+                ii++;
+            }
+            while (jj < m) {
+                ops.add (make_diff_line (DiffLineKind.ADDED, -1, jj + 1, new_lines.get (jj)));
+                has_change.add (true);
+                if (jj == m - 1 && !new_nl) {
+                    ops.add (new NoGit.Core.DiffLine (DiffLineKind.NO_NEWLINE_MARKER, -1, -1, "\\ No newline at end of file"));
+                    has_change.add (true);
+                }
+                jj++;
+            }
+
             var hunks = new Gee.ArrayList<Hunk> ();
-            hunks.add (new Hunk (old_lines.length > 0 ? 1 : 0, old_lines.length,
-                                 new_lines.length > 0 ? 1 : 0, new_lines.length, "", hlines));
+            var changed_positions = new Gee.ArrayList<int> ();
+            for (int idx = 0; idx < ops.size; idx++) {
+                if (has_change.get (idx)) {
+                    changed_positions.add (idx);
+                }
+            }
+            if (changed_positions.size > 0) {
+                int ctx = context_lines >= 0 ? context_lines : 3;
+                int run_s = 0;
+                while (run_s < changed_positions.size) {
+                    int run_e = run_s;
+                    while (run_e + 1 < changed_positions.size) {
+                        int gap = changed_positions.get (run_e + 1) - changed_positions.get (run_e) - 1;
+                        if (ctx < 100000 && gap > ctx * 2) {
+                            break;
+                        }
+                        run_e++;
+                    }
+                    int ws = (ctx >= 100000) ? 0 : int.max (0, changed_positions.get (run_s) - ctx);
+                    int we = (ctx >= 100000) ? ops.size - 1 : int.min (ops.size - 1, changed_positions.get (run_e) + ctx);
+                    while (we + 1 < ops.size && ops.get (we + 1).kind == DiffLineKind.NO_NEWLINE_MARKER) {
+                        we++;
+                    }
+                    var sub = new Gee.ArrayList<NoGit.Core.DiffLine> ();
+                    int oc = 0, nc = 0, os = -1, ns = -1;
+                    for (int k = ws; k <= we; k++) {
+                        var dl = ops.get (k);
+                        sub.add (dl);
+                        if (dl.kind == DiffLineKind.CONTEXT || dl.kind == DiffLineKind.REMOVED) {
+                            oc++;
+                            if (os < 0) os = dl.old_line;
+                        }
+                        if (dl.kind == DiffLineKind.CONTEXT || dl.kind == DiffLineKind.ADDED) {
+                            nc++;
+                            if (ns < 0) ns = dl.new_line;
+                        }
+                    }
+                    hunks.add (new Hunk (os < 0 ? 0 : os, oc, ns < 0 ? 0 : ns, nc, "", sub));
+                    run_s = run_e + 1;
+                }
+            }
+
             ChangeKind ck = ChangeKind.MODIFIED;
             if (old_b == null) {
                 ck = ChangeKind.ADDED;
@@ -750,19 +924,6 @@ namespace NoGit.Fixtures {
             return new FileDiff (old_b != null ? path : null, new_b != null ? path : null, ck,
                                  old_b != null ? mode : null, new_b != null ? mode : null,
                                  -1, false, false, hunks);
-        }
-
-        private static string bytes_to_text (GLib.Bytes b) {
-            unowned uint8[] data = b.get_data ();
-            if (data.length == 0) {
-                return "";
-            }
-            return ((string) data).make_valid ((ssize_t) data.length);
-        }
-
-        private static string[] split_diff_lines (string text) {
-            string trimmed = text.has_suffix ("\n") ? text.substring (0, text.length - 1) : text;
-            return trimmed == "" ? new string[] {} : trimmed.split ("\n");
         }
 
         public async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error {
@@ -866,6 +1027,7 @@ namespace NoGit.Fixtures {
                     st.index_files.unset (p);
                 }
                 st.conflict_by_path.unset (p);
+                st.dirty_diff_paths.add (p);
             }
             st.rebuild_status ();
         }
@@ -884,6 +1046,7 @@ namespace NoGit.Fixtures {
                     st.index_files.unset (p);
                 }
                 st.conflict_by_path.unset (p);
+                st.dirty_diff_paths.add (p);
             }
             st.rebuild_status ();
         }
@@ -897,6 +1060,7 @@ namespace NoGit.Fixtures {
                 } else {
                     st.index_files.unset (p);
                 }
+                st.dirty_diff_paths.add (p);
             }
             st.rebuild_status ();
         }
@@ -907,6 +1071,7 @@ namespace NoGit.Fixtures {
             var left_untracked = new Gee.ArrayList<string> ();
             foreach (string p in paths) {
                 st.conflict_by_path.unset (p);
+                st.dirty_diff_paths.add (p);
                 if (!include_staged) {
                     if (st.index_files.has_key (p)) {
                         st.worktree_files.set (p, st.index_files.get (p));
@@ -930,7 +1095,122 @@ namespace NoGit.Fixtures {
 
         public async void apply_patch (RepoInfo r, GLib.Bytes patch, ApplyTarget target, bool reverse, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("apply_patch", c);
-            throw new GitError.FAILED ("FakeGitBackend.apply_patch implemented in Step 5.3");
+            var st = state_for (r);
+            var file_diffs = DiffParser.parse_bytes (patch);
+            var file_map = (target == ApplyTarget.INDEX) ? st.index_files : st.worktree_files;
+            foreach (var fd in file_diffs) {
+                string? path = reverse ? (fd.old_path ?? fd.new_path) : (fd.new_path ?? fd.old_path);
+                if (path == null) {
+                    throw new GitError.FAILED ("Patch has no target path");
+                }
+                bool creating = (!reverse && fd.kind == ChangeKind.ADDED) || (reverse && fd.kind == ChangeKind.DELETED);
+                bool deleting = (!reverse && fd.kind == ChangeKind.DELETED) || (reverse && fd.kind == ChangeKind.ADDED);
+                bool trailing_nl = true;
+                Gee.ArrayList<GLib.Bytes> cur_lines;
+                if (creating) {
+                    if (file_map.has_key (path)) {
+                        throw new GitError.WOULD_OVERWRITE ("Target already exists: %s", path);
+                    }
+                    cur_lines = new Gee.ArrayList<GLib.Bytes> ();
+                } else {
+                    if (!file_map.has_key (path)) {
+                        throw new GitError.FAILED ("Patch does not apply: %s is missing", path);
+                    }
+                    cur_lines = split_raw_lines (file_map.get (path), out trailing_nl);
+                }
+
+                int offset = 0;
+                foreach (var h in fd.hunks) {
+                    var expected = new Gee.ArrayList<GLib.Bytes> ();
+                    var replacement = new Gee.ArrayList<GLib.Bytes> ();
+                    bool rep_no_nl = false;
+                    string last_in = "";
+                    foreach (var dl in h.lines) {
+                        GLib.Bytes line_bytes = dl.text_bytes ?? new GLib.Bytes (dl.text.data);
+                        if (dl.kind == DiffLineKind.CONTEXT) {
+                            expected.add (line_bytes);
+                            replacement.add (line_bytes);
+                            last_in = "both";
+                        } else if (dl.kind == DiffLineKind.REMOVED) {
+                            if (!reverse) {
+                                expected.add (line_bytes);
+                                last_in = "exp";
+                            } else {
+                                replacement.add (line_bytes);
+                                last_in = "rep";
+                            }
+                        } else if (dl.kind == DiffLineKind.ADDED) {
+                            if (!reverse) {
+                                replacement.add (line_bytes);
+                                last_in = "rep";
+                            } else {
+                                expected.add (line_bytes);
+                                last_in = "exp";
+                            }
+                        } else if (dl.kind == DiffLineKind.NO_NEWLINE_MARKER) {
+                            if (last_in == "rep" || last_in == "both") {
+                                rep_no_nl = true;
+                            }
+                        }
+                    }
+
+                    int orig_start = reverse ? h.new_start : h.old_start;
+                    int pos = (expected.size == 0)
+                        ? ((orig_start <= 0) ? 0 : orig_start + offset)
+                        : (orig_start - 1 + offset);
+                    if (!match_expected_at (cur_lines, expected, pos)) {
+                        int found = find_hunk_position (cur_lines, expected, pos);
+                        if (found < 0) {
+                            throw new GitError.FAILED ("Patch does not apply to %s at line %d", path, orig_start);
+                        }
+                        pos = found;
+                    }
+                    bool at_end = (pos + expected.size == cur_lines.size);
+                    for (int k = 0; k < expected.size; k++) {
+                        cur_lines.remove_at (pos);
+                    }
+                    for (int k = 0; k < replacement.size; k++) {
+                        cur_lines.insert (pos + k, replacement.get (k));
+                    }
+                    if (at_end || cur_lines.size == replacement.size) {
+                        trailing_nl = !rep_no_nl;
+                    }
+                    offset += replacement.size - expected.size;
+                }
+
+                if (deleting && cur_lines.size == 0) {
+                    file_map.unset (path);
+                } else {
+                    file_map.set (path, join_raw_lines (cur_lines, trailing_nl));
+                }
+                st.conflict_by_path.unset (path);
+                st.dirty_diff_paths.add (path);
+            }
+            st.rebuild_status ();
+        }
+
+        private static bool match_expected_at (Gee.List<GLib.Bytes> cur, Gee.List<GLib.Bytes> exp, int pos) {
+            if (pos < 0 || pos + exp.size > cur.size) {
+                return false;
+            }
+            for (int k = 0; k < exp.size; k++) {
+                if (cur.get (pos + k).compare (exp.get (k)) != 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static int find_hunk_position (Gee.List<GLib.Bytes> cur, Gee.List<GLib.Bytes> exp, int hint) {
+            for (int delta = 1; delta <= cur.size; delta++) {
+                if (match_expected_at (cur, exp, hint + delta)) {
+                    return hint + delta;
+                }
+                if (match_expected_at (cur, exp, hint - delta)) {
+                    return hint - delta;
+                }
+            }
+            return -1;
         }
 
         public async void write_index_entry (RepoInfo r, string path, GLib.Bytes content, GLib.Cancellable? c = null) throws GLib.Error {

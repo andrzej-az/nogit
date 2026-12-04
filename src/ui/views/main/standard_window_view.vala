@@ -63,6 +63,17 @@ namespace NoGit.UI {
                                     builder.get_object ("standard_local_diff_side") as Gtk.ToggleButton,
                                     builder.get_object ("standard_local_diff_ignore_ws") as Gtk.ToggleButton,
                                     null, null);
+            var local_left = builder.get_object ("standard_local_diff_left") as Gtk.TextView;
+            if (local_left != null) {
+                DiffPanes.bind_patch_toolbar (
+                    window,
+                    local_left,
+                    local_changes_vm,
+                    builder.get_object ("std_local_hunk_stage_btn") as Gtk.Button,
+                    builder.get_object ("std_local_hunk_unstage_btn") as Gtk.Button,
+                    builder.get_object ("std_local_hunk_discard_btn") as Gtk.Button
+                );
+            }
         }
 
         protected override void cleanup () {

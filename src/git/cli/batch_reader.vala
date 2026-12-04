@@ -110,6 +110,20 @@ namespace NoGit.Git {
             });
         }
 
+        private bool retiring = false;
+
+        /**
+         * Closes the reader once the current and already queued requests are done (an immediate
+         * close would kill a read in flight). Callers stop handing it new requests.
+         */
+        public void retire () {
+            if (!busy && waiters.is_empty) {
+                close ();
+            } else {
+                retiring = true;
+            }
+        }
+
         public void close () {
             cancel_idle_timer ();
             closed_explicitly = true;
@@ -187,12 +201,13 @@ namespace NoGit.Git {
                 throw e;
             } finally {
                 busy = false;
-                if (!closed_explicitly && proc != null) {
-                    arm_idle_timer ();
-                }
                 if (!waiters.is_empty) {
                     var next = waiters.poll ();
                     next.schedule ();
+                } else if (retiring) {
+                    close ();
+                } else if (!closed_explicitly && proc != null) {
+                    arm_idle_timer ();
                 }
             }
         }

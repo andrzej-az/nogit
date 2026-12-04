@@ -17,12 +17,17 @@ namespace NoGit.Git {
             close_all_batches ();
         }
 
+        /**
+         * Drops the repository's `cat-file --batch` reader: later reads start a fresh one (after a
+         * write, the old process may hold a stale index), and the old one closes once its current
+         * read is done instead of failing it.
+         */
         public void close (RepoInfo r) {
             string key = r.git_dir.get_path () ?? r.git_dir.get_uri ();
             BatchReader? reader = batch_readers.get (key);
             if (reader != null) {
-                reader.close ();
                 batch_readers.unset (key);
+                reader.retire ();
             }
         }
 

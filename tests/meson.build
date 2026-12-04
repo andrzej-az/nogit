@@ -46,6 +46,14 @@ t_graph_layout = executable(
 )
 test('graph_layout', t_graph_layout, suite: 'unit')
 
+t_patch_builder = executable(
+  'test-patch-builder',
+  ['test_patch_builder.vala'],
+  dependencies: [nogit_git_dep],
+  vala_args: nogit_vala_args,
+)
+test('patch_builder', t_patch_builder, suite: 'unit')
+
 t_git_runner = executable(
   'test-git-runner',
   ['support/test_async.vala', 'test_git_runner.vala'],
@@ -194,6 +202,7 @@ headless_bins = ':'.join([
   t_settings.full_path(),
   t_git_parsers.full_path(),
   t_graph_layout.full_path(),
+  t_patch_builder.full_path(),
   t_git_runner.full_path(),
   t_cli_backend.full_path(),
   t_cli_operations.full_path(),
@@ -223,7 +232,7 @@ test('layering', t_layering, suite: 'unit',
   },
   depends: [
     t_core_models, t_core_utils, t_settings,
-    t_git_parsers, t_graph_layout, t_git_runner, t_cli_backend, t_cli_operations, t_fake_backend, t_fake_operations,
+    t_git_parsers, t_graph_layout, t_patch_builder, t_git_runner, t_cli_backend, t_cli_operations, t_fake_backend, t_fake_operations,
     t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions, t_services_operations,
     t_viewmodels,
     nogit_core_lib, nogit_git_lib, nogit_services_lib,

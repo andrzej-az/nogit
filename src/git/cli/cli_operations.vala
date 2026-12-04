@@ -66,7 +66,12 @@ namespace NoGit.Git {
             int[]? ok_exit_codes = null,
             GLib.Cancellable? c = null
         ) throws GLib.Error {
-            return yield run_write_in_dir (repo_cwd (r), args, stdin_bytes, ok_exit_codes, c);
+            var res = yield run_write_in_dir (repo_cwd (r), args, stdin_bytes, ok_exit_codes, c);
+            // Reset long-lived `cat-file --batch` reader so subsequent index/ref reads see writes.
+            if (backend != null) {
+                backend.close (r);
+            }
+            return res;
         }
 
         protected async GitResult run_write_in_dir (

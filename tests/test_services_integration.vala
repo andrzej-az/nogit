@@ -480,6 +480,46 @@ namespace NoGitTests {
         rb.cleanup ();
     }
 
+    /* Review fix (5.3): a diff cut at the size limit cannot be staged line by line. */
+    private static void test_truncated_diff_disables_hunks () {
+        var rb = new RepoBuilder ();
+        var big = new StringBuilder ();
+        for (int i = 0; i < 400; i++) {
+            big.append ("line %d of the file\n".printf (i));
+        }
+        string repo = rb.new_dir ("truncated");
+        rb.git (repo, { "init" });
+        rb.commit_file (repo, "f.txt", big.str, "base");
+        rb.write_text (repo, "f.txt", big.str.replace ("line", "LINE"));
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        settings.max_diff_bytes = 2048;
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.status != null, 3000));
+        var wt = new WorkingTreeViewModel (session);
+        var changes = new ChangesPanelViewModel (session, settings);
+        changes.show_working_file ((WorkingFileRow) wt.unstaged.get_item (0));
+        assert (WatchHelpers.wait_until (() => !changes.busy && changes.rows.size > 0, 3000));
+        assert (changes.truncated);
+        assert (!changes.can_stage_hunk && !changes.can_revert_hunk);
+        string? refusal = null;
+        changes.refused.connect ((title, message) => { refusal = message; });
+        bool done = false;
+        changes.stage_rows.begin (0, 3, (o, r) => { changes.stage_rows.end (r); done = true; });
+        assert (WatchHelpers.wait_until (() => done, 3000));
+        assert (refusal != null && "size limit" in refusal);
+        assert (rb.git (repo, { "diff", "--cached", "--name-only" }).strip () == "");   // nothing staged
+        changes.dispose_vm ();
+        wt.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/integration/app_services_end_to_end", test_app_services_end_to_end);
@@ -490,6 +530,7 @@ namespace NoGitTests {
         Test.add_func ("/services/integration/tool_windows_real_git", test_tool_windows_real_git);
         Test.add_func ("/services/integration/status_limits_and_activity", test_status_limits_and_activity);
         Test.add_func ("/services/integration/stage_dialog_cap_and_trash_symlinks", test_stage_dialog_cap_and_trash_symlinks);
+        Test.add_func ("/services/integration/truncated_diff_disables_hunks", test_truncated_diff_disables_hunks);
         return Test.run ();
     }
 }

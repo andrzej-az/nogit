@@ -303,6 +303,8 @@ namespace NoGit.Git {
                     size_t written;
                     yield stdin_pipe.write_all_async (data.get_data (), GLib.Priority.DEFAULT, c, out written);
                 }
+            } catch (GLib.IOError.BROKEN_PIPE e) {
+                // Process closed stdin early (e.g. failed before reading input); let exit_code + stderr report it.
             } finally {
                 try {
                     yield stdin_pipe.close_async (GLib.Priority.DEFAULT, null);

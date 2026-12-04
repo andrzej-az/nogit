@@ -55,6 +55,13 @@ namespace NoGit.UI {
             var right = builder.get_object ("wt_diff_right") as Gtk.TextView;
             if (left != null && right != null) {
                 DiffPanes.attach (left, right, builder.get_object ("wt_diff_ribbon") as Gtk.DrawingArea, changes_vm);
+                DiffPanes.bind_patch_toolbar (
+                    window,
+                    left,
+                    changes_vm,
+                    builder.get_object ("wt_hunk_stage_btn") as Gtk.Button,
+                    builder.get_object ("wt_hunk_unstage_btn") as Gtk.Button
+                );
             }
 
             configure_working_tree_window (builder, window);

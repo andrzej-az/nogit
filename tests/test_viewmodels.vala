@@ -933,6 +933,136 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    /* Review fix (5.3): one diff reload per hunk operation (not one from the view model plus one from the refresh). */
+    private static void test_hunk_stage_reloads_diff_once () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        var session = open_fake_session (services, "/demo/features-odyssey");
+        var wt = new WorkingTreeViewModel (session);
+        var changes = new ChangesPanelViewModel (session, settings);
+        changes.show_working_file (find_row (wt.unstaged, "console/web/templates/propulsion.html"));
+        pump_until (() => !changes.busy && changes.blocks.size > 1);
+        assert (changes.can_stage_hunk);
+        int before = fake.diff_calls;
+        OpOutcome? outcome = null;
+        changes.stage_block.begin (0, (o, r) => { outcome = changes.stage_block.end (r); });
+        pump_until (() => outcome != null && !changes.busy);
+        // Let any late reload show up (a timer wakes the blocking loop iteration).
+        bool settled = false;
+        GLib.Timeout.add (200, () => { settled = true; return GLib.Source.REMOVE; });
+        pump_until (() => settled);
+        assert (outcome.ok);
+        assert (fake.diff_calls - before == 1);
+        changes.dispose_vm ();
+        wt.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_changes_panel_hunk_and_row_patching () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+
+        RepositorySession? session = null;
+        var loop = new MainLoop ();
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            loop.quit ();
+        });
+        loop.run ();
+        pump_until (() => session.status != null && !session.is_refreshing);
+
+        var wt = new WorkingTreeViewModel (session);
+        var changes = new ChangesPanelViewModel (session, settings);
+
+        // Commit diff cannot patch
+        changes.show_file (session.head.oid, new FileRow (
+            new FileChange (ChangeKind.MODIFIED, "console/web/templates/propulsion.html", null, -1, 1, 1, false, "100644", "100644")
+        ));
+        pump_until (() => !changes.busy);
+        assert (changes.patch_source == PatchSource.NONE);
+        assert (!changes.can_stage_hunk && !changes.can_unstage_hunk && !changes.can_revert_hunk);
+
+        // Untracked file cannot patch
+        WorkingFileRow? untracked = null;
+        for (uint i = 0; i < wt.unstaged.get_n_items (); i++) {
+            var r = (WorkingFileRow) wt.unstaged.get_item (i);
+            if (r.is_untracked) {
+                untracked = r;
+                break;
+            }
+        }
+        assert (untracked != null);
+        changes.show_working_file (untracked);
+        pump_until (() => !changes.busy);
+        assert (changes.patch_source == PatchSource.NONE);
+
+        // Unstaged propulsion.html: stage, revert enabled; blocks > 1
+        var prop_unstaged = (WorkingFileRow) wt.unstaged.get_item (0);
+        assert (prop_unstaged.path == "console/web/templates/propulsion.html");
+        changes.show_working_file (prop_unstaged);
+        pump_until (() => !changes.busy);
+        assert (changes.patch_source == PatchSource.UNSTAGED);
+        assert (changes.can_stage_hunk && changes.can_revert_hunk && !changes.can_unstage_hunk);
+        int orig_blocks = changes.blocks.size;
+        assert (orig_blocks >= 2);
+        assert (changes.rows.get (changes.blocks.get (0).first_row).refs.size >= 1);
+
+        // Stage block 0 -> file has both staged and unstaged changes, remaining blocks reduced
+        OpOutcome? out_stage = null;
+        bool op_done = false;
+        changes.stage_block.begin (0, (o, r) => {
+            out_stage = changes.stage_block.end (r);
+            op_done = true;
+        });
+        pump_until (() => op_done && !changes.busy);
+        assert (out_stage != null && out_stage.ok);
+        assert (changes.blocks.size == orig_blocks - 1);
+
+        // Select staged propulsion.html -> UNSTAGED switches to STAGED, unstage block 0 removes it from staged
+        WorkingFileRow? prop_staged = null;
+        for (uint i = 0; i < wt.staged.get_n_items (); i++) {
+            var r = (WorkingFileRow) wt.staged.get_item (i);
+            if (r.path == prop_unstaged.path) {
+                prop_staged = r;
+                break;
+            }
+        }
+        assert (prop_staged != null);
+        changes.show_working_file (prop_staged);
+        pump_until (() => !changes.busy);
+        assert (changes.patch_source == PatchSource.STAGED);
+        assert (changes.can_unstage_hunk && !changes.can_stage_hunk && !changes.can_revert_hunk);
+
+        op_done = false;
+        changes.unstage_block.begin (0, (o, r) => {
+            var res = changes.unstage_block.end (r);
+            assert (res != null && res.ok);
+            op_done = true;
+        });
+        pump_until (() => op_done && !changes.busy);
+
+        // Propulsion now only unstaged again with orig_blocks; revert first block
+        changes.show_working_file ((WorkingFileRow) wt.unstaged.get_item (0));
+        pump_until (() => !changes.busy);
+        assert (changes.blocks.size == orig_blocks);
+
+        var b0 = changes.blocks.get (0);
+        op_done = false;
+        changes.revert_rows.begin (b0.first_row, b0.last_row, (o, r) => {
+            var res = changes.revert_rows.end (r);
+            assert (res != null && res.ok);
+            op_done = true;
+        });
+        pump_until (() => op_done && !changes.busy);
+        assert (changes.blocks.size == orig_blocks - 1);
+
+        changes.dispose_vm ();
+        wt.dispose_vm ();
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -954,6 +1084,8 @@ namespace NoGitTests {
             test_working_tree_stage_unstage_discard_and_selection);
         Test.add_func ("/viewmodels/stage_dialog_vm", test_stage_dialog_view_model);
         Test.add_func ("/viewmodels/discard_trash_fallback_and_refusals", test_discard_trash_fallback_and_refusals);
+        Test.add_func ("/viewmodels/changes_panel_hunk_and_row_patching", test_changes_panel_hunk_and_row_patching);
+        Test.add_func ("/viewmodels/hunk_stage_reloads_diff_once", test_hunk_stage_reloads_diff_once);
         return Test.run ();
     }
 }
