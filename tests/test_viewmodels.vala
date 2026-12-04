@@ -612,6 +612,327 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private class SpyTrashService : GLib.Object, TrashService {
+        public FakeGitBackend fake;
+        public Gee.ArrayList<string> trashed = new Gee.ArrayList<string> ();
+        public Gee.ArrayList<string> deleted = new Gee.ArrayList<string> ();
+        public bool trash_unsupported = false;
+
+        public SpyTrashService (FakeGitBackend fake) {
+            this.fake = fake;
+        }
+
+        /* Refuses everything (trash_unsupported) or only the files named in `refuse`. */
+        public Gee.HashSet<string> refuse = new Gee.HashSet<string> ();
+        public GLib.Error? fail_with = null;
+
+        public async void trash (GLib.File file, GLib.Cancellable? c = null) throws GLib.Error {
+            if (fail_with != null) {
+                throw fail_with;
+            }
+            if (trash_unsupported || refuse.contains (rel_path (file))) {
+                throw new GLib.IOError.NOT_SUPPORTED ("No trash on filesystem");
+            }
+            string rel = rel_path (file);
+            trashed.add (rel);
+            fake.primary_state.trash_worktree_path (rel);
+        }
+
+        public async void delete_permanently (GLib.File file, GLib.Cancellable? c = null) throws GLib.Error {
+            string rel = rel_path (file);
+            deleted.add (rel);
+            fake.primary_state.trash_worktree_path (rel);
+        }
+
+        private string rel_path (GLib.File file) {
+            var root = fake.primary_state.info.work_tree;
+            return (root != null ? root.get_relative_path (file) : null) ?? (file.get_path () ?? "");
+        }
+    }
+
+    private static RepositorySession open_fake_session (AppServices services, string path) {
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path (path), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+        return session;
+    }
+
+    private static WorkingFileRow? find_row (GLib.ListStore store, string path) {
+        for (uint i = 0; i < store.get_n_items (); i++) {
+            var r = (WorkingFileRow) store.get_item (i);
+            if (r.path == path) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    /* Review fixes (5.2): only files the trash refused are offered for permanent deletion. */
+    private static void test_discard_trash_fallback_and_refusals () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var spy = new SpyTrashService (fake);
+        var services = new AppServices (fake, settings, null, 0, false, false, null, spy);
+        var session = open_fake_session (services, "/demo/features-odyssey");
+        var wt = new WorkingTreeViewModel (session);
+
+        // Two untracked files, the trash refuses one: the other is trashed, nothing is deleted.
+        fake.primary_state.worktree_files.set ("notes/a.txt", new Bytes ("a\n".data));
+        fake.primary_state.worktree_files.set ("notes/b.txt", new Bytes ("b\n".data));
+        fake.primary_state.rebuild_status ();
+        bool refreshed = false;
+        session.refreshed.connect (() => { refreshed = true; });
+        session.request_refresh (RefreshScope.STATUS);
+        pump_until (() => refreshed);
+        var a = find_row (wt.unstaged, "notes/a.txt");
+        var b = find_row (wt.unstaged, "notes/b.txt");
+        var rows = new Gee.ArrayList<WorkingFileRow> ();
+        rows.add (a);
+        rows.add (b);
+        wt.select_rows (rows, a);
+        spy.refuse.add ("notes/a.txt");
+        DiscardResult? res = null;
+        wt.discard_selected.begin (true, false, (o, r) => { res = wt.discard_selected.end (r); });
+        pump_until (() => res != null);
+        assert (res.outcome == DiscardOutcome.NEEDS_PERMANENT_CONFIRM);
+        assert (res.refused_paths.size == 1 && res.refused_paths[0] == "notes/a.txt");
+        assert (spy.trashed.size == 1 && spy.trashed[0] == "notes/b.txt");
+        assert (spy.deleted.size == 0);
+        // Agreeing deletes exactly the refused file.
+        DiscardResult? del = null;
+        wt.delete_refused.begin (res.refused_paths, (o, r) => { del = wt.delete_refused.end (r); });
+        pump_until (() => del != null);
+        assert (del.outcome == DiscardOutcome.DONE);
+        assert (spy.deleted.size == 1 && spy.deleted[0] == "notes/a.txt");
+        assert (find_row (wt.unstaged, "notes/a.txt") == null && find_row (wt.unstaged, "notes/b.txt") == null);
+
+        // A trash failure that is not "unsupported" fails with a message (shown by the view).
+        spy.refuse.clear ();
+        spy.fail_with = new IOError.PERMISSION_DENIED ("Permission denied");
+        var u = find_row (wt.unstaged, "docs/ground-station-notes.md");
+        wt.selected = u;
+        res = null;
+        wt.discard_selected.begin (true, false, (o, r) => { res = wt.discard_selected.end (r); });
+        pump_until (() => res != null);
+        assert (res.outcome == DiscardOutcome.FAILED && !res.already_reported);
+        assert ("Permission denied" in res.message && wt.error_message != null);
+        spy.fail_with = null;
+
+        // Staging a conflicted file that still has markers is refused with an explanation.
+        var conflict = find_row (wt.unstaged, "README.md");
+        assert (conflict != null && conflict.is_conflict);
+        string? refusal = null;
+        wt.refused.connect ((title, message) => { refusal = message; });
+        OpOutcome? staged = null;
+        bool stage_done = false;
+        wt.toggle_row.begin (conflict, (o, r) => { staged = wt.toggle_row.end (r); stage_done = true; });
+        pump_until (() => stage_done);
+        assert (staged == null && refusal != null && "README.md" in refusal);
+        assert (find_row (wt.unstaged, "README.md").is_conflict);   // still conflicted
+        uint8[] marked = "a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> topic\n".data;
+        uint8[] clean = "a\n<<<<<<<< not a marker\n  >>>>>>> indented\n".data;
+        assert (ConflictMarkers.has_markers (new Bytes (marked)));
+        assert (!ConflictMarkers.has_markers (new Bytes (clean)));
+
+        // "Delete" moves a tracked file to the trash; it then shows as deleted.
+        var tracked = find_row (wt.unstaged, "console/docs/console.md");
+        wt.selected = tracked;
+        DiscardResult? trashed = null;
+        wt.trash_selected.begin (true, (o, r) => { trashed = wt.trash_selected.end (r); });
+        pump_until (() => trashed != null);
+        assert (trashed.outcome == DiscardOutcome.DONE && "console/docs/console.md" in spy.trashed);
+        var after = find_row (wt.unstaged, "console/docs/console.md");
+        assert (after != null && after.state_text == "Deleted");
+
+        wt.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_working_tree_stage_unstage_discard_and_selection () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var spy_trash = new SpyTrashService (fake);
+        var services = new AppServices (fake, settings, null, 0, false, false, null, spy_trash);
+
+        RepositorySession? session = null;
+        var loop = new MainLoop ();
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            loop.quit ();
+        });
+        loop.run ();
+        pump_until (() => session.status != null && !session.is_refreshing);
+
+        var wt = new WorkingTreeViewModel (session);
+        assert (wt.unstaged.get_n_items () == 6);
+        assert (wt.staged.get_n_items () == 4);
+
+        // Multi-selection & can_* flags
+        var r0 = (WorkingFileRow) wt.unstaged.get_item (0);
+        var r2 = (WorkingFileRow) wt.unstaged.get_item (2);
+        var multi = new Gee.ArrayList<WorkingFileRow> ();
+        multi.add (r0);
+        multi.add (r2);
+        wt.select_rows (multi, r0);
+        assert (wt.can_stage && !wt.can_unstage && wt.can_discard);
+        assert (wt.selection.size == 2);
+
+        // Selection survives unrelated refresh
+        var cur = fake.current_status;
+        fake.current_status = new StatusSnapshot (cur.branch, cur.entries);
+        bool refreshed = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
+            session.refresh_now.end (r);
+            refreshed = true;
+        });
+        pump_until (() => refreshed);
+        assert (wt.selection.size == 2);
+        assert (wt.selection.contains (r0.row_key) && wt.selection.contains (r2.row_key));
+
+        // Stage selected -> both move to staged
+        bool staged_done = false;
+        wt.stage_selected.begin ((o, r) => {
+            var outc = wt.stage_selected.end (r);
+            assert (outc != null && outc.ok);
+            staged_done = true;
+        });
+        pump_until (() => staged_done);
+        assert (wt.unstaged.get_n_items () == 4);
+        assert (wt.staged.get_n_items () == 6);
+
+        // Select staged item -> can_unstage true, can_stage false; toggle_row unstages it
+        WorkingFileRow? s_row = null;
+        for (uint i = 0; i < wt.staged.get_n_items (); i++) {
+            var candidate = (WorkingFileRow) wt.staged.get_item (i);
+            if (candidate.path == r0.path) {
+                s_row = candidate;
+                break;
+            }
+        }
+        assert (s_row != null);
+        wt.selected = s_row;
+        assert (!wt.can_stage && wt.can_unstage && wt.can_discard);
+
+        bool toggled = false;
+        wt.toggle_row.begin (s_row, (o, r) => {
+            wt.toggle_row.end (r);
+            toggled = true;
+        });
+        pump_until (() => toggled);
+        assert (wt.unstaged.get_n_items () == 5);
+        assert (wt.staged.get_n_items () == 5);
+
+        // Discard without confirmation does nothing
+        WorkingFileRow? untracked_row = null;
+        for (uint i = 0; i < wt.unstaged.get_n_items (); i++) {
+            var cand = (WorkingFileRow) wt.unstaged.get_item (i);
+            if (cand.is_untracked) {
+                untracked_row = cand;
+                break;
+            }
+        }
+        assert (untracked_row != null);
+        wt.selected = untracked_row;
+        DiscardOutcome d_cancel = DiscardOutcome.DONE;
+        bool d_done = false;
+        wt.discard_selected.begin (false, false, (o, r) => {
+            d_cancel = wt.discard_selected.end (r).outcome;
+            d_done = true;
+        });
+        pump_until (() => d_done);
+        assert (d_cancel == DiscardOutcome.CANCELLED);
+        assert (spy_trash.trashed.size == 0);
+
+        // Discard untracked with trash unsupported -> NEEDS_PERMANENT_CONFIRM -> delete_permanently
+        spy_trash.trash_unsupported = true;
+        DiscardResult? d_res = null;
+        d_done = false;
+        wt.discard_selected.begin (true, false, (o, r) => {
+            d_res = wt.discard_selected.end (r);
+            d_done = true;
+        });
+        pump_until (() => d_done);
+        DiscardOutcome d_perm = d_res.outcome;
+        assert (d_perm == DiscardOutcome.NEEDS_PERMANENT_CONFIRM);
+        assert (d_res.refused_paths.size == 1 && d_res.refused_paths[0] == untracked_row.path);
+        assert (spy_trash.deleted.size == 0);
+
+        d_done = false;
+        wt.delete_refused.begin (d_res.refused_paths, (o, r) => {
+            d_perm = wt.delete_refused.end (r).outcome;
+            d_done = true;
+        });
+        pump_until (() => d_done);
+        assert (d_perm == DiscardOutcome.DONE);
+        assert (spy_trash.deleted.size == 1 && spy_trash.deleted.get (0) == untracked_row.path);
+
+        // Discard summary caps at 10 paths + "... and N more"
+        var many_entries = new Gee.ArrayList<StatusEntry> ();
+        for (int i = 0; i < 12; i++) {
+            many_entries.add (new StatusEntry ("f-%02d.txt".printf (i), null, FileStatus.UNMODIFIED, FileStatus.MODIFIED));
+        }
+        fake.current_status = new StatusSnapshot (cur.branch, many_entries);
+        refreshed = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
+            session.refresh_now.end (r);
+            refreshed = true;
+        });
+        pump_until (() => refreshed);
+        var all_rows = new Gee.ArrayList<WorkingFileRow> ();
+        for (uint i = 0; i < wt.unstaged.get_n_items (); i++) {
+            all_rows.add ((WorkingFileRow) wt.unstaged.get_item (i));
+        }
+        wt.select_rows (all_rows);
+        var preview = wt.describe_discard ();
+        assert (preview != null && preview.paths.size == 12);
+        assert ("… and 2 more" in preview.summary_body ());
+
+        wt.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_stage_dialog_view_model () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+
+        RepositorySession? session = null;
+        var loop = new MainLoop ();
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            loop.quit ();
+        });
+        loop.run ();
+        pump_until (() => session.status != null && !session.is_refreshing);
+
+        var vm = new StageDialogViewModel (session);
+        assert (vm.total_count == 6);
+        assert (vm.checked_count == 4);   // untracked + conflict unchecked by default
+        assert (vm.count_text == "4 of 6 files selected");
+        assert (vm.can_stage);
+        pump_until (() => vm.preview_diff != "");
+        assert ("@@" in vm.preview_diff);
+
+        vm.check_all (false);
+        assert (vm.checked_count == 0 && !vm.can_stage);
+        vm.set_row_checked ((StageFileRow) vm.files.get_item (0), true);
+        assert (vm.checked_count == 1 && vm.can_stage);
+
+        bool done = false;
+        vm.stage_checked.begin ((o, r) => {
+            var outcome = vm.stage_checked.end (r);
+            assert (outcome != null && outcome.ok);
+            done = true;
+        });
+        pump_until (() => done);
+        assert (vm.total_count == 5);
+
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -629,6 +950,10 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/commit_dialog_local_mode_uses_index_status",
             test_commit_dialog_local_mode_uses_index_status);
         Test.add_func ("/viewmodels/status_vm_operation_feedback", test_status_vm_operation_feedback);
+        Test.add_func ("/viewmodels/working_tree_stage_unstage_discard",
+            test_working_tree_stage_unstage_discard_and_selection);
+        Test.add_func ("/viewmodels/stage_dialog_vm", test_stage_dialog_view_model);
+        Test.add_func ("/viewmodels/discard_trash_fallback_and_refusals", test_discard_trash_fallback_and_refusals);
         return Test.run ();
     }
 }

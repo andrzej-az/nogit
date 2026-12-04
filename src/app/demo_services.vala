@@ -16,12 +16,29 @@ namespace NoGit.App {
             return expand_home (SampleData.repositories ().get (0).path);
         }
 
+        /* Demo mode never touches the disk: "trashing" removes the file from the fake repository. */
+        private class DemoTrashService : GLib.Object, TrashService {
+            private FakeGitBackend fake;
+
+            public DemoTrashService (FakeGitBackend fake) {
+                this.fake = fake;
+            }
+
+            public async void trash (GLib.File file, GLib.Cancellable? c = null) throws GLib.Error {
+                fake.remove_worktree_file (file);
+            }
+
+            public async void delete_permanently (GLib.File file, GLib.Cancellable? c = null) throws GLib.Error {
+                fake.remove_worktree_file (file);
+            }
+        }
+
         public static AppServices create () {
             // Sample dates are relative to a fixed reference time; format them against it.
             NoGit.ViewModels.Format.fixed_now = SampleRepository.reference_now ();
             var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var backend = new FakeGitBackend (new SampleRepository (main_repository_path ()));
-            var services = new AppServices (backend, settings, null, 0, false, false);
+            var services = new AppServices (backend, settings, null, 0, false, false, null, new DemoTrashService (backend));
             seed_registry (services.registry);
             return services;
         }

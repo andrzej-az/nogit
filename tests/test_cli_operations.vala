@@ -365,6 +365,205 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_stage_unstage_renames_deletions_unborn () {
+        var builder = new RepoBuilder ();
+        try {
+            // 1. Unborn repository: stage & unstage paths with spaces and leading '-'
+            string unborn_dir = builder.build_empty ();
+            builder.write_text (unborn_dir, "hello world.txt", "hi\n");
+            builder.write_text (unborn_dir, "-dash.txt", "dash\n");
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+
+            RepoInfo? u_info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (unborn_dir), null, (o, r) => {
+                    try { u_info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            var u_paths = new Gee.ArrayList<string> ();
+            u_paths.add ("hello world.txt");
+            u_paths.add ("-dash.txt");
+            TestAsync.run ((done) => {
+                ops.stage.begin (u_info, u_paths, null, (o, r) => {
+                    try { ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            StatusSnapshot? u_snap = null;
+            TestAsync.run ((done) => {
+                backend.status.begin (u_info, new StatusOptions (), null, (o, r) => {
+                    try { u_snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (u_snap.entries.size == 2);
+            foreach (var e in u_snap.entries) {
+                assert (e.index_status == FileStatus.ADDED);
+            }
+
+            // Unstage on unborn HEAD uses git rm --cached -r
+            TestAsync.run ((done) => {
+                ops.unstage.begin (u_info, u_paths, null, (o, r) => {
+                    try { ops.unstage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                backend.status.begin (u_info, new StatusOptions (), null, (o, r) => {
+                    try { u_snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (u_snap.entries.size == 2);
+            foreach (var e in u_snap.entries) {
+                assert (e.worktree_status == FileStatus.UNTRACKED);
+            }
+
+            // 2. Committed repo: modification, deletion, rename, special path
+            string repo_dir = builder.new_dir ("stage_ops");
+            builder.git (repo_dir, { "init" });
+            builder.write_text (repo_dir, "mod.txt", "v1\n");
+            builder.write_text (repo_dir, "del.txt", "bye\n");
+            builder.write_text (repo_dir, "old_name.txt", "rename line 1\nrename line 2\nrename line 3\n");
+            builder.git (repo_dir, { "add", "." });
+            builder.git (repo_dir, { "commit", "-m", "init" });
+
+            builder.write_text (repo_dir, "mod.txt", "v2\n");
+            FileUtils.unlink (Path.build_filename (repo_dir, "del.txt"));
+            FileUtils.rename (
+                Path.build_filename (repo_dir, "old_name.txt"),
+                Path.build_filename (repo_dir, "new name.txt")
+            );
+            builder.write_text (repo_dir, "-extra.txt", "extra\n");
+
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (repo_dir), null, (o, r) => {
+                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            var to_stage = new Gee.ArrayList<string> ();
+            to_stage.add ("mod.txt");
+            to_stage.add ("del.txt");
+            to_stage.add ("old_name.txt");
+            to_stage.add ("new name.txt");
+            to_stage.add ("-extra.txt");
+
+            TestAsync.run ((done) => {
+                ops.stage.begin (info, to_stage, null, (o, r) => {
+                    try { ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            StatusSnapshot? snap = null;
+            TestAsync.run ((done) => {
+                backend.status.begin (info, new StatusOptions (), null, (o, r) => {
+                    try { snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            bool saw_mod = false, saw_del = false, saw_ren = false, saw_add = false;
+            foreach (var e in snap.entries) {
+                assert (e.worktree_status == FileStatus.UNMODIFIED);
+                if (e.path == "mod.txt" && e.index_status == FileStatus.MODIFIED) saw_mod = true;
+                if (e.path == "del.txt" && e.index_status == FileStatus.DELETED) saw_del = true;
+                if (e.path == "new name.txt" && e.index_status == FileStatus.RENAMED && e.orig_path == "old_name.txt") saw_ren = true;
+                if (e.path == "-extra.txt" && e.index_status == FileStatus.ADDED) saw_add = true;
+            }
+            assert (saw_mod && saw_del && saw_ren && saw_add);
+
+            // Unstage everything including the rename
+            TestAsync.run ((done) => {
+                ops.unstage.begin (info, to_stage, null, (o, r) => {
+                    try { ops.unstage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                backend.status.begin (info, new StatusOptions (), null, (o, r) => {
+                    try { snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            foreach (var e in snap.entries) {
+                assert (e.index_status == FileStatus.UNMODIFIED || e.index_status == FileStatus.UNTRACKED);
+            }
+
+            // stage_all stages everything again
+            TestAsync.run ((done) => {
+                ops.stage_all.begin (info, null, (o, r) => {
+                    try { ops.stage_all.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                backend.status.begin (info, new StatusOptions (), null, (o, r) => {
+                    try { snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (snap.entries.size == 4);
+            foreach (var e in snap.entries) {
+                assert (e.worktree_status == FileStatus.UNMODIFIED);
+            }
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_stage_6000_files_no_main_loop_stall () {
+        var builder = new RepoBuilder ();
+        try {
+            string repo_dir = builder.build_linear ();
+            var paths = new Gee.ArrayList<string> ();
+            for (int i = 0; i < 6000; i++) {
+                string rel = "bulk/dir-%02d/file-%04d.txt".printf (i % 20, i);
+                builder.write_text (repo_dir, rel, "content %d\n".printf (i));
+                paths.add (rel);
+            }
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (repo_dir), null, (o, r) => {
+                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // Measure max main-loop gap while staging 6000 paths via stdin.
+            int64 last_us = GLib.get_monotonic_time ();
+            int64 max_gap_us = 0;
+            uint tick_id = GLib.Timeout.add (5, () => {
+                int64 now = GLib.get_monotonic_time ();
+                int64 gap = now - last_us;
+                if (gap > max_gap_us) {
+                    max_gap_us = gap;
+                }
+                last_us = now;
+                return GLib.Source.CONTINUE;
+            });
+
+            TestAsync.run ((done) => {
+                ops.stage.begin (info, paths, null, (o, r) => {
+                    try { ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            }, 30000);
+            GLib.Source.remove (tick_id);
+
+            assert (max_gap_us < 50 * 1000);
+
+            StatusSnapshot? snap = null;
+            TestAsync.run ((done) => {
+                backend.status.begin (info, new StatusOptions (), null, (o, r) => {
+                    try { snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (snap.entries.size == 6000);
+            foreach (var e in snap.entries) {
+                assert (e.index_status == FileStatus.ADDED);
+            }
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -375,6 +574,8 @@ namespace NoGitTests {
         Test.add_func ("/cli_ops/hook_failure_detected", test_hook_failure_detected);
         Test.add_func ("/cli_ops/write_index_entry_literal_and_mode", test_write_index_entry_literal_and_mode);
         Test.add_func ("/cli_ops/apply_patch_non_utf8", test_apply_patch_non_utf8);
+        Test.add_func ("/cli_ops/stage_unstage_renames_deletions_unborn", test_stage_unstage_renames_deletions_unborn);
+        Test.add_func ("/cli_ops/stage_6000_files_no_main_loop_stall", test_stage_6000_files_no_main_loop_stall);
 
         return Test.run ();
     }

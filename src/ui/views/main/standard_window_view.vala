@@ -39,8 +39,10 @@ namespace NoGit.UI {
             bind_header (builder, window_vm, working_tree_vm);
             bind_history (builder, branches_vm, reflog_vm, graph_vm, details_vm, files_vm, history_changes_vm);
             bind_local_files (builder, window_vm, working_tree_vm, local_changes_vm, journal_vm);
-            install_tools (window, repo_actions, builder.get_object ("main_mode_stack") as Gtk.Stack,
-                           files_vm, working_tree_vm);
+            var mode_stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
+            install_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
+            WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations,
+                                        mode_stack, "page_local_files");
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
@@ -234,7 +236,8 @@ namespace NoGit.UI {
             StatusLists.bind (builder.get_object ("standard_local_files_list") as Gtk.ListBox,
                               builder.get_object ("standard_local_staged_list") as Gtk.ListBox,
                               builder.get_object ("standard_local_file_filter") as Gtk.SearchEntry,
-                              wt, changes);
+                              wt, changes,
+                              builder.get_object ("standard_files_context_menu") as GLib.MenuModel);
             var count = builder.get_object ("std_local_files_count_label") as Gtk.Label;
             if (count != null) {
                 var count_ref = new WeakObjectRef (count);

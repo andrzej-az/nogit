@@ -895,7 +895,7 @@
                     <child>
                       <object class="GtkBox">
                         <child>
-                          <object class="GtkLabel">
+                          <object class="GtkLabel" id="stage_view_count_label">
                             <property name="label">4 of 6 files selected</property>
                             <property name="valign">center</property>
                             <style>
@@ -1320,7 +1320,7 @@
                       <class name="sg-panel-header"/>
                     </style>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="stage_view_preview_label">
                         <property name="label">Inline Diff Preview — console/web/templates/propulsion.html</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>

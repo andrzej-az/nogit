@@ -81,6 +81,24 @@ namespace NoGit.UI {
             }
         }
 
+        /** A message with one button (failures that no operation alert covers). */
+        public static async void inform (Gtk.Window? parent, string title, string body) {
+            if (test_handler != null) {
+                bool opt = false;
+                test_handler.handler (title, body, "OK", null, ref opt);
+                return;
+            }
+            var dlg = new Gtk.AlertDialog ("%s", title);
+            dlg.set_detail (body);
+            dlg.set_buttons ({ "OK" });
+            dlg.set_modal (true);
+            try {
+                yield dlg.choose (parent, null);
+            } catch (GLib.Error e) {
+                // dismissed
+            }
+        }
+
         public static async ConfirmResult ask_with_option (
             Gtk.Window? parent,
             string title,

@@ -38,7 +38,9 @@
     <submenu>
       <attribute name="label">Local</attribute>
       <item><attribute name="label">Stage</attribute><attribute name="action">repo.stage</attribute></item>
+      <item><attribute name="label">Stage All</attribute><attribute name="action">repo.stage_all</attribute></item>
       <item><attribute name="label">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
+      <item><attribute name="label">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
       <item><attribute name="label">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
       <item><attribute name="label">Conflict Solver...</attribute><attribute name="action">repo.conflict_solver</attribute></item>
     </submenu>
@@ -81,6 +83,22 @@
     <item><attribute name="label">Keyboard shortcut audit</attribute><attribute name="action">view.prompt_audit</attribute></item>
     <item><attribute name="label">Explain current diff</attribute><attribute name="action">view.prompt_diff</attribute></item>
     <item><attribute name="label">Generate commit message</attribute><attribute name="action">view.prompt_commit</attribute></item>
+  </menu>
+  <menu id="standard_files_context_menu">
+    <section>
+      <item><attribute name="label">Stage</attribute><attribute name="action">repo.stage</attribute></item>
+      <item><attribute name="label">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
+      <item><attribute name="label">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label">Open Compare...</attribute><attribute name="action">repo.compare</attribute></item>
+      <item><attribute name="label">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
+      <item><attribute name="label">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
+      <item><attribute name="label">Scoped Log...</attribute><attribute name="action">repo.scoped_log</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label">Copy Path</attribute><attribute name="action">repo.copy_path</attribute></item>
+    </section>
   </menu>
 
   <object class="GtkApplicationWindow" id="standard_window">
@@ -1029,6 +1047,7 @@
                         <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
                         <child>
                           <object class="GtkButton">
+                            <property name="action-name">repo.stage</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -1054,6 +1073,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
+                            <property name="action-name">repo.unstage</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -1066,6 +1086,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
+                            <property name="action-name">repo.discard</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -1078,6 +1099,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
+                            <property name="action-name">repo.delete_files</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>

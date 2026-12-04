@@ -8,36 +8,57 @@ namespace NoGit.UI {
      */
     public class StatusLists : GLib.Object {
 
-                /*
-         * Both lists share one selection (the view model's `selected`); selecting a row in one
-         * list clears the other. The selected file's diff goes to the changes panel.
+        private class SyncState : GLib.Object {
+            public bool syncing = false;
+        }
+
+        /*
+         * Both lists use multiple selection and share one WorkingTreeViewModel selection; selecting
+         * in one list clears the other. Double-clicking toggles staged/unstaged, and right-clicking
+         * opens the supplied context menu.
          */
-        public static void bind (Gtk.ListBox? unstaged, Gtk.ListBox? staged, Gtk.SearchEntry? filter,
-                                 WorkingTreeViewModel vm, ChangesPanelViewModel changes) {
+        public static void bind (
+            Gtk.ListBox? unstaged,
+            Gtk.ListBox? staged,
+            Gtk.SearchEntry? filter,
+            WorkingTreeViewModel vm,
+            ChangesPanelViewModel changes,
+            GLib.MenuModel? context_menu = null
+        ) {
             var vm_ref = new WeakObjectRef (vm);
             var c_ref = new WeakObjectRef (changes);
             var u_ref = new WeakObjectRef (unstaged);
             var s_ref = new WeakObjectRef (staged);
+            var sync = new SyncState ();
+
             if (unstaged != null) {
-                bind_status_list (unstaged, vm.unstaged, vm_ref);
+                bind_status_list (unstaged, staged, vm.unstaged, vm_ref, sync, context_menu);
             }
             if (staged != null) {
-                bind_status_list (staged, vm.staged, vm_ref);
+                bind_status_list (staged, unstaged, vm.staged, vm_ref, sync, context_menu);
             }
-            vm.notify["selected"].connect (() => {
+
+            vm.selection_changed.connect (() => {
                 var v = vm_ref.get_obj () as WorkingTreeViewModel;
                 var c = c_ref.get_obj () as ChangesPanelViewModel;
                 if (v == null) {
                     return;
                 }
-                follow_selection (u_ref.get_obj () as Gtk.ListBox, v.unstaged, v.selected);
-                follow_selection (s_ref.get_obj () as Gtk.ListBox, v.staged, v.selected);
+                if (!sync.syncing) {
+                    sync.syncing = true;
+                    follow_selection (u_ref.get_obj () as Gtk.ListBox, v.unstaged, v.selection);
+                    follow_selection (s_ref.get_obj () as Gtk.ListBox, v.staged, v.selection);
+                    sync.syncing = false;
+                }
                 if (c != null) {
                     c.show_working_file (v.selected);
                 }
             });
-            follow_selection (unstaged, vm.unstaged, vm.selected);
-            follow_selection (staged, vm.staged, vm.selected);
+
+            sync.syncing = true;
+            follow_selection (unstaged, vm.unstaged, vm.selection);
+            follow_selection (staged, vm.staged, vm.selection);
+            sync.syncing = false;
             changes.show_working_file (vm.selected);
 
             if (filter != null) {
@@ -50,36 +71,111 @@ namespace NoGit.UI {
             }
         }
 
-        private static void bind_status_list (Gtk.ListBox list, GLib.ListStore model, WeakObjectRef vm_ref) {
+        private static void bind_status_list (
+            Gtk.ListBox list,
+            Gtk.ListBox? other_list,
+            GLib.ListStore model,
+            WeakObjectRef vm_ref,
+            SyncState sync,
+            GLib.MenuModel? context_menu
+        ) {
             Widgets.disable_horizontal_scroll (list);
+            list.set_selection_mode (Gtk.SelectionMode.MULTIPLE);
+            list.set_activate_on_single_click (false);
             list.bind_model (model, create_status_row);
+
             var m_ref = new WeakObjectRef (model);
-            list.row_selected.connect ((row) => {
+            var list_ref = new WeakObjectRef (list);
+            var other_ref = (other_list != null) ? new WeakObjectRef (other_list) : null;
+
+            list.selected_rows_changed.connect (() => {
+                if (sync.syncing) {
+                    return;
+                }
+                var v = vm_ref.get_obj () as WorkingTreeViewModel;
+                if (v != null && v.replacing_rows) {
+                    return;   // rows being replaced by a refresh, not a user selection
+                }
+                var m = m_ref.get_obj () as GLib.ListStore;
+                var lb = list_ref.get_obj () as Gtk.ListBox;
+                if (v == null || m == null || lb == null) {
+                    return;
+                }
+                var selected_widgets = lb.get_selected_rows ();
+                if (selected_widgets.length () == 0) {
+                    // Only clear VM if the other list also has no selection.
+                    var other = other_ref != null ? other_ref.get_obj () as Gtk.ListBox : null;
+                    if (other == null || other.get_selected_rows ().length () == 0) {
+                        sync.syncing = true;
+                        v.select_rows (new Gee.ArrayList<WorkingFileRow> (), null);
+                        sync.syncing = false;
+                    }
+                    return;
+                }
+                sync.syncing = true;
+                var other = other_ref != null ? other_ref.get_obj () as Gtk.ListBox : null;
+                if (other != null) {
+                    other.unselect_all ();
+                }
+                var items = new Gee.ArrayList<WorkingFileRow> ();
+                foreach (unowned Gtk.ListBoxRow row in selected_widgets) {
+                    int idx = row.get_index ();
+                    if (idx >= 0 && (uint) idx < m.get_n_items ()) {
+                        var item = m.get_item ((uint) idx) as WorkingFileRow;
+                        if (item != null) {
+                            items.add (item);
+                        }
+                    }
+                }
+                WorkingFileRow? focus = null;
+                if (items.size > 0) {
+                    if (v.selected != null && items.contains (v.selected)) {
+                        focus = v.selected;
+                    } else {
+                        focus = items.get (0);
+                    }
+                }
+                v.select_rows (items, focus);
+                sync.syncing = false;
+            });
+
+            list.row_activated.connect ((row) => {
                 var v = vm_ref.get_obj () as WorkingTreeViewModel;
                 var m = m_ref.get_obj () as GLib.ListStore;
                 if (v == null || m == null || row == null) {
                     return;
                 }
-                var item = m.get_item ((uint) row.get_index ()) as WorkingFileRow;
-                if (item != null && item != v.selected) {
-                    v.selected = item;
+                int idx = row.get_index ();
+                if (idx >= 0 && (uint) idx < m.get_n_items ()) {
+                    var item = m.get_item ((uint) idx) as WorkingFileRow;
+                    if (item != null) {
+                        v.toggle_row.begin (item);
+                    }
                 }
             });
+
+            if (context_menu != null) {
+                ContextMenu.attach_to_listbox (list, context_menu);
+            }
         }
 
-        /* Selects `selected` in `list` when it belongs to `model`, else clears the list's selection. */
-        private static void follow_selection (Gtk.ListBox? list, GLib.ListStore model, WorkingFileRow? selected) {
+        private static void follow_selection (
+            Gtk.ListBox? list,
+            GLib.ListStore model,
+            Gee.Set<string> selection_keys
+        ) {
             if (list == null) {
                 return;
             }
-            uint pos = 0;
-            if (selected != null && model.find (selected, out pos)) {
-                var current = list.get_selected_row ();
-                if (current == null || current.get_index () != (int) pos) {
-                    Widgets.select_row (list, (int) pos);
+            list.unselect_all ();
+            for (uint i = 0; i < model.get_n_items (); i++) {
+                var item = model.get_item (i) as WorkingFileRow;
+                if (item != null && selection_keys.contains (item.row_key)) {
+                    var row = list.get_row_at_index ((int) i);
+                    if (row != null) {
+                        list.select_row (row);
+                    }
                 }
-            } else if (list.get_selected_row () != null) {
-                list.unselect_all ();
             }
         }
 

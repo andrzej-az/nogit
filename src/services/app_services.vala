@@ -11,6 +11,7 @@ namespace NoGit.Services {
         public SettingsService settings { get; private set; }
         public GitBackend raw_backend { get; private set; }
         public GitOperations operations { get; private set; }
+        public TrashService trash { get; private set; }
         public CachedGitBackend backend { get; private set; }
         public JobQueue jobs { get; private set; }
         public JobCenter job_center { get; private set; }
@@ -25,7 +26,8 @@ namespace NoGit.Services {
                             uint release_grace_ms = 5000,
                             bool watch_enabled = true,
                             bool persistent_registry = true,
-                            GitOperations? operations = null) {
+                            GitOperations? operations = null,
+                            TrashService? trash = null) {
             this.settings = settings ?? new SettingsService ();
             this.raw_backend = raw_backend ?? new CliBackend ();
             this.backend = new CachedGitBackend (this.raw_backend);
@@ -57,13 +59,16 @@ namespace NoGit.Services {
                 this.operations = new CliOperations (new CliBackend ());
             }
 
+            this.trash = trash ?? new GioTrashService ();
+
             this.sessions = new SessionManager (
                 this.backend,
                 this.jobs,
                 cli_runner,
                 release_grace_ms,
                 watch_enabled,
-                this.operations
+                this.operations,
+                this.trash
             );
             this.registry = new RepositoryRegistry (
                 config_dir,

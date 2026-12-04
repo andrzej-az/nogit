@@ -48,45 +48,6 @@ namespace NoGit.UI {
                 Widgets.select_row (builder.get_object ("repo_settings_tabs_list") as Gtk.ListBox, 2);
                 ViewHelpers.wire_close_button (builder, "repo_settings_cancel_btn", window);
                 ViewHelpers.wire_close_button (builder, "repo_settings_ok_btn", window);
-            } else if (screen_id == "stage_view") {
-                var files_list = builder.get_object ("stage_view_files_list") as Gtk.ListBox;
-                if (files_list != null) {
-                    Widgets.clear_listbox (files_list);
-                    var unstaged = new Gee.ArrayList<FileEntry> ();
-                    foreach (var f in SampleData.local_files ()) {
-                        if (!f.staged) {
-                            unstaged.add (f);
-                        }
-                    }
-                    for (int idx = 0; idx < unstaged.size; idx++) {
-                        var finfo = unstaged.get (idx);
-                        bool chk = (finfo.state != "Untracked" && finfo.state != "Conflict");
-                        files_list.append (Widgets.make_file_row (
-                            finfo,
-                            90,
-                            -1,
-                            190,
-                            true,
-                            true,
-                            chk,
-                            (idx % 2 == 1)
-                        ));
-                    }
-                    Widgets.select_row (files_list, 0);
-                }
-
-                string inline_diff =
-                    "@@ -4,7 +4,9 @@\n" +
-                    "-    <span class=\"badge\">Manual Mode</span>\n" +
-                    "+    <span class=\"badge shortcut\" data-shortcut=\"Ctrl+Shift+P\">Preset Mode</span>\n" +
-                    "-    <label for=\"throttle\">Main Throttle (%)</label>\n" +
-                    "+    <label for=\"throttle\">Main Throttle (%) <kbd>Ctrl+Shift+P</kbd></label>\n" +
-                    "+    <div class=\"metric shortcut-hint\">Arm Preset: Ctrl+Shift+P</div>";
-                Widgets.populate_unified_diff_view (
-                    builder.get_object ("stage_view_diff_preview") as Gtk.TextView,
-                    inline_diff
-                );
-                ViewHelpers.wire_close_button (builder, "stage_view_cancel_btn", window);
             } else if (screen_id == "interactive_rebase") {
                 var graph_commits = SampleData.graph_commits ();
                 var rebase_list = builder.get_object ("rebase_commits_list") as Gtk.ListBox;

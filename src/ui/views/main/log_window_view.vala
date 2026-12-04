@@ -40,6 +40,11 @@ namespace NoGit.UI {
             changes_vm = new ChangesPanelViewModel (context.session, context.services.settings);
             bind_commit_panels (builder, graph_vm, details_vm, files_vm, changes_vm);
             install_tools (window, repo_actions, files_vm);
+            foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
+                var act = new GLib.SimpleAction (name, null);
+                act.set_enabled (false);
+                repo_actions.add_action (act);
+            }
             if (context.session.operations != null) {
                 OperationFeedback.attach (window, context.session.operations);
             }

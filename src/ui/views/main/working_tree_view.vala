@@ -31,9 +31,11 @@ namespace NoGit.UI {
             StatusLists.bind (builder.get_object ("wt_unstaged_list") as Gtk.ListBox,
                               builder.get_object ("wt_staged_list") as Gtk.ListBox,
                               builder.get_object ("wt_file_filter_entry") as Gtk.SearchEntry,
-                              working_tree_vm, changes_vm);
+                              working_tree_vm, changes_vm,
+                              builder.get_object ("wt_files_context_menu") as GLib.MenuModel);
             bind_status_bar (builder, working_tree_vm, session);
             install_tools (window, repo_actions, working_tree_vm);
+            WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }

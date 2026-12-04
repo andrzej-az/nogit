@@ -25,6 +25,8 @@ namespace NoGit.Fixtures {
         public Gee.HashMap<string, GLib.Bytes> index_files { get; private set; }
         public Gee.HashMap<string, GLib.Bytes> worktree_files { get; private set; }
         public Gee.HashMap<string, string> file_modes { get; private set; }
+        public Gee.HashMap<string, ConflictKind> conflict_by_path { get; private set; }
+        private Gee.ArrayList<string> path_order = new Gee.ArrayList<string> ();
 
         public FakeRepoState.from_sample (SampleRepository sample, RepoInfo? override_info = null) {
             info = override_info ?? sample.repo_info;
@@ -62,6 +64,7 @@ namespace NoGit.Fixtures {
             index_files = new Gee.HashMap<string, GLib.Bytes> ();
             worktree_files = new Gee.HashMap<string, GLib.Bytes> ();
             file_modes = new Gee.HashMap<string, string> ();
+            conflict_by_path = new Gee.HashMap<string, ConflictKind> ();
             seed_sample_files ();
         }
 
@@ -72,7 +75,10 @@ namespace NoGit.Fixtures {
             index_files.clear ();
             worktree_files.clear ();
             file_modes.clear ();
+            conflict_by_path.clear ();
+            path_order.clear ();
             foreach (var e in status.entries) {
+                path_order.add (e.path);
                 file_modes.set (e.path, "100644");
                 var base_bytes = new GLib.Bytes (("// " + e.path + "\n").data);
                 head_files.set (e.path, base_bytes);
@@ -91,10 +97,20 @@ namespace NoGit.Fixtures {
             file_modes.set (propulsion, "100644");
 
             foreach (var e in status.entries) {
+                if (!(e.path in path_order)) {
+                    path_order.add (e.path);
+                }
+                if (e.conflict != ConflictKind.NONE) {
+                    conflict_by_path.set (e.path, e.conflict);
+                }
                 if (e.path == propulsion) {
                     continue;
                 }
                 file_modes.set (e.path, "100644");
+                if (e.worktree_status == FileStatus.UNTRACKED) {
+                    worktree_files.set (e.path, new GLib.Bytes (("// untracked " + e.path + "\n").data));
+                    continue;
+                }
                 var base_bytes = new GLib.Bytes (("// " + e.path + "\n").data);
                 if (e.index_status != FileStatus.UNTRACKED && e.index_status != FileStatus.ADDED) {
                     head_files.set (e.path, base_bytes);
@@ -105,13 +121,93 @@ namespace NoGit.Fixtures {
                 } else if (e.index_status == FileStatus.UNMODIFIED) {
                     index_files.set (e.path, base_bytes);
                 }
-                if (e.worktree_status == FileStatus.UNTRACKED || e.worktree_status == FileStatus.MODIFIED ||
-                    e.worktree_status == FileStatus.ADDED) {
+                if (e.worktree_status == FileStatus.MODIFIED || e.worktree_status == FileStatus.ADDED) {
                     worktree_files.set (e.path, new GLib.Bytes (("// modified " + e.path + "\n").data));
                 } else if (e.worktree_status == FileStatus.UNMODIFIED && index_files.has_key (e.path)) {
                     worktree_files.set (e.path, index_files.get (e.path));
                 }
             }
+        }
+
+        private static bool bytes_equal (GLib.Bytes? a, GLib.Bytes? b) {
+            if (a == b) {
+                return true;
+            }
+            if (a == null || b == null) {
+                return false;
+            }
+            return a.compare (b) == 0;
+        }
+
+        public void rebuild_status () {
+            var all_paths = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (string p in path_order) {
+                if ((head_files.has_key (p) || index_files.has_key (p) || worktree_files.has_key (p)) && seen.add (p)) {
+                    all_paths.add (p);
+                }
+            }
+            var extra = new Gee.TreeSet<string> ();
+            foreach (string p in head_files.keys) { if (seen.add (p)) extra.add (p); }
+            foreach (string p in index_files.keys) { if (seen.add (p)) extra.add (p); }
+            foreach (string p in worktree_files.keys) { if (seen.add (p)) extra.add (p); }
+            foreach (string p in extra) {
+                path_order.add (p);
+                all_paths.add (p);
+            }
+
+            var entries = new Gee.ArrayList<StatusEntry> ();
+            foreach (string p in all_paths) {
+                bool in_head = head_files.has_key (p);
+                bool in_idx = index_files.has_key (p);
+                bool in_wt = worktree_files.has_key (p);
+                ConflictKind conf = conflict_by_path.has_key (p) ? conflict_by_path.get (p) : ConflictKind.NONE;
+                if (conf != ConflictKind.NONE) {
+                    entries.add (new StatusEntry (p, null, FileStatus.UNMERGED, FileStatus.UNMERGED, conf));
+                    continue;
+                }
+                if (!in_head && !in_idx && in_wt) {
+                    entries.add (new StatusEntry (p, null, FileStatus.UNTRACKED, FileStatus.UNTRACKED));
+                    continue;
+                }
+                FileStatus idx_st = FileStatus.UNMODIFIED;
+                if (!in_head && in_idx) {
+                    idx_st = FileStatus.ADDED;
+                } else if (in_head && !in_idx) {
+                    idx_st = FileStatus.DELETED;
+                } else if (in_head && in_idx && !bytes_equal (head_files.get (p), index_files.get (p))) {
+                    idx_st = FileStatus.MODIFIED;
+                }
+
+                FileStatus wt_st = FileStatus.UNMODIFIED;
+                if (in_idx && !in_wt) {
+                    wt_st = FileStatus.DELETED;
+                } else if (!in_idx && in_wt) {
+                    wt_st = FileStatus.UNTRACKED;
+                } else if (in_idx && in_wt && !bytes_equal (index_files.get (p), worktree_files.get (p))) {
+                    wt_st = FileStatus.MODIFIED;
+                }
+
+                if (idx_st != FileStatus.UNMODIFIED || wt_st != FileStatus.UNMODIFIED) {
+                    entries.add (new StatusEntry (p, null, idx_st, wt_st));
+                }
+            }
+
+            var br = new BranchStatus (
+                head.oid,
+                head.branch,
+                status.branch.upstream,
+                status.branch.ahead,
+                status.branch.behind,
+                stashes.size
+            );
+            status = new StatusSnapshot (br, entries);
+        }
+
+        public void trash_worktree_path (string path) {
+            worktree_files.unset (path);
+            conflict_by_path.unset (path);
+            rebuild_status ();
         }
 
         private static GLib.Bytes join_diff_lines (Gee.List<NoGit.Fixtures.DiffLine> lines) {
@@ -217,6 +313,18 @@ namespace NoGit.Fixtures {
 
         private static string state_key (RepoInfo r) {
             return r.git_dir.get_path () ?? r.git_dir.get_uri ();
+        }
+
+        /** Removes a working-tree file from whichever demo repository contains it (demo trash). */
+        public void remove_worktree_file (GLib.File file) {
+            foreach (var st in states_by_key.values) {
+                var root = st.info.work_tree;
+                string? rel = root != null ? root.get_relative_path (file) : null;
+                if (rel != null) {
+                    st.trash_worktree_path (rel);
+                    return;
+                }
+            }
         }
 
         public FakeRepoState state_for (RepoInfo r) {
@@ -530,14 +638,37 @@ namespace NoGit.Fixtures {
                 return new Gee.ArrayList<FileDiff> ();   // nothing staged for these paths
             }
             if (spec.paths.size == 0) {
+                if (spec.kind == DiffKind.WORKTREE_VS_INDEX) {
+                    var list = new Gee.ArrayList<FileDiff> ();
+                    foreach (var fd in st.sample_diffs) {
+                        string? p = fd.new_path ?? fd.old_path;
+                        if (p != null && has_unstaged_entry (st, p)) {
+                            list.add (fd);
+                        }
+                    }
+                    return list.read_only_view;
+                }
                 return st.sample_diffs.read_only_view;
             }
             var filtered = new Gee.ArrayList<FileDiff> ();
-            foreach (var fd in st.sample_diffs) {
-                foreach (string p in spec.paths) {
+            foreach (string p in spec.paths) {
+                bool matched_sample = false;
+                foreach (var fd in st.sample_diffs) {
                     if (fd.new_path == p || fd.old_path == p) {
-                        filtered.add (fd);
+                        bool show = (spec.kind == DiffKind.WORKTREE_VS_INDEX)
+                            ? has_unstaged_entry (st, p)
+                            : (spec.kind == DiffKind.INDEX_VS_HEAD ? has_staged_path (st, p) : true);
+                        if (show) {
+                            filtered.add (fd);
+                        }
+                        matched_sample = true;
                         break;
+                    }
+                }
+                if (!matched_sample) {
+                    var synth = synthesize_diff (st, p, spec.kind);
+                    if (synth != null) {
+                        filtered.add (synth);
                     }
                 }
             }
@@ -546,11 +677,92 @@ namespace NoGit.Fixtures {
 
         private static bool has_staged_entry (FakeRepoState st, Gee.List<string> paths) {
             foreach (var e in st.status.entries) {
-                if (e.index_status != FileStatus.UNMODIFIED && (paths.size == 0 || e.path in paths)) {
+                if (e.index_status != FileStatus.UNMODIFIED && e.index_status != FileStatus.UNTRACKED &&
+                    (paths.size == 0 || e.path in paths)) {
                     return true;
                 }
             }
             return false;
+        }
+
+        private static bool has_staged_path (FakeRepoState st, string path) {
+            foreach (var e in st.status.entries) {
+                if (e.path == path) {
+                    return e.index_status != FileStatus.UNMODIFIED && e.index_status != FileStatus.UNTRACKED;
+                }
+            }
+            return false;
+        }
+
+        private static bool has_unstaged_entry (FakeRepoState st, string path) {
+            foreach (var e in st.status.entries) {
+                if (e.path == path) {
+                    return e.worktree_status != FileStatus.UNMODIFIED || e.conflict != ConflictKind.NONE;
+                }
+            }
+            return false;
+        }
+
+        private static FileDiff? synthesize_diff (FakeRepoState st, string path, DiffKind kind) {
+            GLib.Bytes? old_b = null;
+            GLib.Bytes? new_b = null;
+            if (kind == DiffKind.WORKTREE_VS_INDEX) {
+                old_b = st.index_files.get (path);
+                new_b = st.worktree_files.get (path);
+            } else if (kind == DiffKind.INDEX_VS_HEAD) {
+                old_b = st.head_files.get (path);
+                new_b = st.index_files.get (path);
+            } else if (kind == DiffKind.WORKTREE_VS_HEAD) {
+                old_b = st.head_files.get (path);
+                new_b = st.worktree_files.get (path);
+            } else {
+                return null;
+            }
+            if (old_b == null && new_b == null) {
+                return null;
+            }
+            if (old_b != null && new_b != null && old_b.compare (new_b) == 0) {
+                return null;
+            }
+            string old_txt = old_b != null ? bytes_to_text (old_b) : "";
+            string new_txt = new_b != null ? bytes_to_text (new_b) : "";
+            string[] old_lines = old_txt == "" ? new string[] {} : split_diff_lines (old_txt);
+            string[] new_lines = new_txt == "" ? new string[] {} : split_diff_lines (new_txt);
+            var hlines = new Gee.ArrayList<NoGit.Core.DiffLine> ();
+            int ln_old = 1;
+            foreach (unowned string s in old_lines) {
+                hlines.add (new NoGit.Core.DiffLine (DiffLineKind.REMOVED, ln_old++, -1, s));
+            }
+            int ln_new = 1;
+            foreach (unowned string s in new_lines) {
+                hlines.add (new NoGit.Core.DiffLine (DiffLineKind.ADDED, -1, ln_new++, s));
+            }
+            var hunks = new Gee.ArrayList<Hunk> ();
+            hunks.add (new Hunk (old_lines.length > 0 ? 1 : 0, old_lines.length,
+                                 new_lines.length > 0 ? 1 : 0, new_lines.length, "", hlines));
+            ChangeKind ck = ChangeKind.MODIFIED;
+            if (old_b == null) {
+                ck = ChangeKind.ADDED;
+            } else if (new_b == null) {
+                ck = ChangeKind.DELETED;
+            }
+            string mode = st.file_modes.has_key (path) ? st.file_modes.get (path) : "100644";
+            return new FileDiff (old_b != null ? path : null, new_b != null ? path : null, ck,
+                                 old_b != null ? mode : null, new_b != null ? mode : null,
+                                 -1, false, false, hunks);
+        }
+
+        private static string bytes_to_text (GLib.Bytes b) {
+            unowned uint8[] data = b.get_data ();
+            if (data.length == 0) {
+                return "";
+            }
+            return ((string) data).make_valid ((ssize_t) data.length);
+        }
+
+        private static string[] split_diff_lines (string text) {
+            string trimmed = text.has_suffix ("\n") ? text.substring (0, text.length - 1) : text;
+            return trimmed == "" ? new string[] {} : trimmed.split ("\n");
         }
 
         public async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error {
@@ -646,22 +858,74 @@ namespace NoGit.Fixtures {
 
         public async void stage (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("stage", c);
-            throw new GitError.FAILED ("FakeGitBackend.stage implemented in Step 5.2");
+            var st = state_for (r);
+            foreach (string p in paths) {
+                if (st.worktree_files.has_key (p)) {
+                    st.index_files.set (p, st.worktree_files.get (p));
+                } else {
+                    st.index_files.unset (p);
+                }
+                st.conflict_by_path.unset (p);
+            }
+            st.rebuild_status ();
         }
 
         public async void stage_all (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("stage_all", c);
-            throw new GitError.FAILED ("FakeGitBackend.stage_all implemented in Step 5.2");
+            var st = state_for (r);
+            var all = new Gee.HashSet<string> ();
+            foreach (string p in st.head_files.keys) all.add (p);
+            foreach (string p in st.index_files.keys) all.add (p);
+            foreach (string p in st.worktree_files.keys) all.add (p);
+            foreach (string p in all) {
+                if (st.worktree_files.has_key (p)) {
+                    st.index_files.set (p, st.worktree_files.get (p));
+                } else {
+                    st.index_files.unset (p);
+                }
+                st.conflict_by_path.unset (p);
+            }
+            st.rebuild_status ();
         }
 
         public async void unstage (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("unstage", c);
-            throw new GitError.FAILED ("FakeGitBackend.unstage implemented in Step 5.2");
+            var st = state_for (r);
+            foreach (string p in paths) {
+                if (st.head_files.has_key (p)) {
+                    st.index_files.set (p, st.head_files.get (p));
+                } else {
+                    st.index_files.unset (p);
+                }
+            }
+            st.rebuild_status ();
         }
 
         public async Gee.List<string> discard (RepoInfo r, Gee.List<string> paths, bool include_staged, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("discard", c);
-            throw new GitError.FAILED ("FakeGitBackend.discard implemented in Step 5.2");
+            var st = state_for (r);
+            var left_untracked = new Gee.ArrayList<string> ();
+            foreach (string p in paths) {
+                st.conflict_by_path.unset (p);
+                if (!include_staged) {
+                    if (st.index_files.has_key (p)) {
+                        st.worktree_files.set (p, st.index_files.get (p));
+                    } else {
+                        st.worktree_files.unset (p);
+                    }
+                } else {
+                    if (st.head_files.has_key (p)) {
+                        var hb = st.head_files.get (p);
+                        st.index_files.set (p, hb);
+                        st.worktree_files.set (p, hb);
+                    } else if (st.index_files.has_key (p)) {
+                        st.index_files.unset (p);
+                        left_untracked.add (p);
+                    }
+                }
+            }
+            st.rebuild_status ();
+            return left_untracked;
         }
 
         public async void apply_patch (RepoInfo r, GLib.Bytes patch, ApplyTarget target, bool reverse, GLib.Cancellable? c = null) throws GLib.Error {

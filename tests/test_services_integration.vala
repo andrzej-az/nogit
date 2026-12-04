@@ -423,6 +423,63 @@ namespace NoGitTests {
         rb.cleanup ();
     }
 
+    /* Review fixes (5.2): the Stage dialog caps its rows and keeps them when nothing changed;
+       trash helpers do not follow symlinks. */
+    private static void test_stage_dialog_cap_and_trash_symlinks () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        for (int i = 0; i < WorkingTreeViewModel.MAX_LIST_ROWS + 50; i++) {
+            rb.write_text (repo, "many/f%04d.txt".printf (i), "x\n");
+        }
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.status != null, 3000));
+        var dlg = new StageDialogViewModel (session);
+        assert (dlg.files.get_n_items () == WorkingTreeViewModel.MAX_LIST_ROWS);
+        assert (dlg.hidden_count == 50 && "(50 more not listed)" in dlg.count_text);
+        var first = dlg.files.get_item (0);
+        bool refreshed = false;
+        session.refreshed.connect (() => { refreshed = true; });
+        session.request_refresh (RefreshScope.STATUS);
+        assert (WatchHelpers.wait_until (() => refreshed, 3000));
+        assert (dlg.files.get_item (0) == first);   // no rebuild without changes
+        dlg.dispose_vm ();
+        services.shutdown ();
+
+        // A dangling symlink exists for the trash helpers and is removed itself, not its target.
+        string link = GLib.Path.build_filename (repo, "dangling");
+        GLib.FileUtils.symlink (GLib.Path.build_filename (repo, "missing-target"), link);
+        var link_file = GLib.File.new_for_path (link);
+        assert (GioTrashService.exists_nofollow (link_file));
+        var trash = new GioTrashService ();
+        bool deleted = false;
+        trash.delete_permanently.begin (link_file, null, (o, r) => {
+            try { trash.delete_permanently.end (r); } catch (GLib.Error e) { error (e.message); }
+            deleted = true;
+        });
+        assert (WatchHelpers.wait_until (() => deleted, 3000));
+        assert (!GioTrashService.exists_nofollow (link_file));
+        // A symlinked directory is removed as a link; its target's files stay.
+        string target_dir = GLib.Path.build_filename (repo, "keepme");
+        rb.write_text (repo, "keepme/inside.txt", "keep\n");
+        string dir_link = GLib.Path.build_filename (repo, "dirlink");
+        GLib.FileUtils.symlink (target_dir, dir_link);
+        deleted = false;
+        trash.delete_permanently.begin (GLib.File.new_for_path (dir_link), null, (o, r) => {
+            try { trash.delete_permanently.end (r); } catch (GLib.Error e) { error (e.message); }
+            deleted = true;
+        });
+        assert (WatchHelpers.wait_until (() => deleted, 3000));
+        assert (GLib.FileUtils.test (GLib.Path.build_filename (target_dir, "inside.txt"), GLib.FileTest.EXISTS));
+        rb.cleanup ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/integration/app_services_end_to_end", test_app_services_end_to_end);
@@ -432,6 +489,7 @@ namespace NoGitTests {
         Test.add_func ("/services/integration/journal_real_upstream", test_journal_real_upstream);
         Test.add_func ("/services/integration/tool_windows_real_git", test_tool_windows_real_git);
         Test.add_func ("/services/integration/status_limits_and_activity", test_status_limits_and_activity);
+        Test.add_func ("/services/integration/stage_dialog_cap_and_trash_symlinks", test_stage_dialog_cap_and_trash_symlinks);
         return Test.run ();
     }
 }

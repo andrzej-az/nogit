@@ -1716,6 +1716,53 @@ namespace NoGitTests {
         drain_pending ();
     }
 
+    /* Review fix (5.2): a refresh that replaces the rows keeps the selection (no reset, no diff reload). */
+    private static void test_status_lists_keep_selection_across_refresh () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new NoGit.Services.AppServices (fake, settings, null, 0, false, false);
+        var ctx = GLib.MainContext.default ();
+        NoGit.Services.RepositorySession? s = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { s = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        while (s == null || s.status == null || s.is_refreshing) {
+            ctx.iteration (true);
+        }
+        var vm = new NoGit.ViewModels.WorkingTreeViewModel (s);
+        var changes = new NoGit.ViewModels.ChangesPanelViewModel (s, settings);
+        var unstaged = new Gtk.ListBox ();
+        var staged = new Gtk.ListBox ();
+        StatusLists.bind (unstaged, staged, null, vm, changes);
+        var target = (NoGit.ViewModels.WorkingFileRow) vm.unstaged.get_item (2);
+        var sel = new Gee.ArrayList<NoGit.ViewModels.WorkingFileRow> ();
+        sel.add (target);
+        vm.select_rows (sel, target);
+        string kept = target.path;
+        var other = (NoGit.ViewModels.WorkingFileRow) vm.unstaged.get_item (0);
+        int empty_selections = 0;
+        vm.notify["selected"].connect (() => {
+            if (vm.selected == null) {
+                empty_selections++;
+            }
+        });
+        var paths = new Gee.ArrayList<string> ();
+        paths.add (other.path);
+        bool done = false;
+        s.operations.stage.begin (paths, (o, r) => { s.operations.stage.end (r); done = true; });
+        while (!done) {
+            ctx.iteration (true);
+        }
+        drain_pending ();
+        assert (empty_selections == 0);
+        assert (vm.selected != null && vm.selected.path == kept);
+        assert (unstaged.get_selected_rows ().length () == 1);
+        assert (changes.file_path == kept);
+        vm.dispose_vm ();
+        changes.dispose_vm ();
+        services.shutdown ();
+    }
+
     private static void test_main_window_triggers () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -1846,7 +1893,7 @@ namespace NoGitTests {
         services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
             try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
         });
-        while (session == null || session.is_refreshing) {
+        while (session == null || session.status == null || session.is_refreshing) {
             ctx.iteration (true);
         }
 
@@ -1939,6 +1986,128 @@ namespace NoGitTests {
         drain_pending ();
     }
 
+    private static bool menu_has_action (GLib.MenuModel? model, string action_name) {
+        if (model == null) {
+            return false;
+        }
+        int n = model.get_n_items ();
+        for (int i = 0; i < n; i++) {
+            string? act = null;
+            if (model.get_item_attribute (i, GLib.Menu.ATTRIBUTE_ACTION, "s", out act) && act == action_name) {
+                return true;
+            }
+            var sub = model.get_item_link (i, GLib.Menu.LINK_SUBMENU);
+            if (sub != null && menu_has_action (sub, action_name)) {
+                return true;
+            }
+            var sec = model.get_item_link (i, GLib.Menu.LINK_SECTION);
+            if (sec != null && menu_has_action (sec, action_name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void test_working_tree_step52_actions_menus_double_click_and_stage_dialog () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new NoGit.Services.AppServices (fake, settings, null, 0, false, false);
+        var ctx = GLib.MainContext.default ();
+
+        NoGit.Services.RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        while (session == null || session.status == null || session.is_refreshing) {
+            ctx.iteration (true);
+        }
+
+        Gtk.Window wt_win;
+        Gtk.Window log_win;
+        Gtk.Window std_win;
+        try {
+            wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null,
+                new ViewContext (services, session, true, false));
+            log_win = Navigator.get_default ().build_window_for ("log_window", null,
+                new ViewContext (services, session, true, false));
+            std_win = Navigator.get_default ().build_window_for ("standard_local_files", null,
+                new ViewContext (services, session, true, false));
+        } catch (GLib.Error e) {
+            error ("build_window failed: %s", e.message);
+        }
+
+        var wt_view = View.for_window (wt_win) as WorkingTreeView;
+        var wt_b = View.builder_of (wt_win);
+        var unstaged = wt_b.get_object ("wt_unstaged_list") as Gtk.ListBox;
+        var staged = wt_b.get_object ("wt_staged_list") as Gtk.ListBox;
+        assert (unstaged.get_selection_mode () == Gtk.SelectionMode.MULTIPLE);
+        assert (staged.get_selection_mode () == Gtk.SelectionMode.MULTIPLE);
+
+        // Context menu actions exist in .ui
+        var wt_menu = wt_b.get_object ("wt_files_context_menu") as GLib.MenuModel;
+        foreach (unowned string act in new string[] {
+            "repo.stage", "repo.unstage", "repo.discard",
+            "repo.compare", "repo.blame", "repo.index_editor", "repo.scoped_log", "repo.copy_path"
+        }) {
+            assert (menu_has_action (wt_menu, act));
+        }
+
+        // Log window registers stage/unstage/discard disabled
+        var log_actions = View.repo_actions_of (log_win);
+        foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
+            var a = log_actions.lookup_action (name) as GLib.SimpleAction;
+            assert (a != null && !a.get_enabled ());
+        }
+
+        // Standard window gates stage/unstage/discard on page_local_files
+        var std_actions = View.repo_actions_of (std_win);
+        assert (((GLib.SimpleAction) std_actions.lookup_action ("stage")).get_enabled ());
+        var std_stack = View.builder_of (std_win).get_object ("main_mode_stack") as Gtk.Stack;
+        std_stack.set_visible_child_name ("page_history");
+        assert (!((GLib.SimpleAction) std_actions.lookup_action ("stage")).get_enabled ());
+        std_stack.set_visible_child_name ("page_local_files");
+        assert (((GLib.SimpleAction) std_actions.lookup_action ("stage")).get_enabled ());
+
+        // Double-click (row_activated) on unstaged row 0 stages propulsion.html
+        assert (count_listbox_rows (unstaged) == 6 && count_listbox_rows (staged) == 4);
+        var first_row = unstaged.get_row_at_index (0);
+        unstaged.row_activated (first_row);
+        while (session.operations.busy || wt_view.working_tree_vm.staged_count == 4) {
+            ctx.iteration (true);
+        }
+        assert (count_listbox_rows (unstaged) == 5 && count_listbox_rows (staged) == 5);
+
+        // StageDialogView binds to StageDialogViewModel and stages checked files
+        Gtk.Window stage_win;
+        try {
+            stage_win = Navigator.get_default ().build_window_for ("stage_view", null,
+                new ViewContext (services, session, true, false));
+        } catch (GLib.Error e) {
+            error ("build stage_view failed: %s", e.message);
+        }
+        var stage_view = View.for_window (stage_win) as StageDialogView;
+        var sb = View.builder_of (stage_win);
+        assert (stage_view != null && stage_view.view_model != null);
+        var stage_list = sb.get_object ("stage_view_files_list") as Gtk.ListBox;
+        assert (count_listbox_rows (stage_list) == 5);
+        var count_lbl = sb.get_object ("stage_view_count_label") as Gtk.Label;
+        assert ("of 5 files selected" in count_lbl.get_label ());
+        var stage_btn = sb.get_object ("stage_view_stage_btn") as Gtk.Button;
+        assert (stage_btn.get_sensitive ());
+        stage_btn.clicked ();
+        while (session.operations.busy || wt_view.working_tree_vm.staged_count == 5) {
+            ctx.iteration (true);
+        }
+        assert (wt_view.working_tree_vm.staged_count > 5);
+
+        stage_win.destroy ();
+        std_win.destroy ();
+        log_win.destroy ();
+        wt_win.destroy ();
+        services.shutdown ();
+        drain_pending ();
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -1968,6 +2137,9 @@ namespace NoGitTests {
         Test.add_func ("/windows/operation_feedback_confirm_and_action_state",
             test_operation_feedback_confirm_and_action_state);
         Test.add_func ("/windows/confirm_dialog_and_feedback_routing", test_confirm_dialog_and_feedback_routing);
+        Test.add_func ("/windows/status_lists_keep_selection_across_refresh", test_status_lists_keep_selection_across_refresh);
+        Test.add_func ("/windows/working_tree_step52_actions_menus_double_click_and_stage_dialog",
+            test_working_tree_step52_actions_menus_double_click_and_stage_dialog);
 
         return Test.run ();
     }
