@@ -1178,6 +1178,451 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_branch_operations_cli () {
+        var builder = new RepoBuilder ();
+        try {
+            string repo = builder.build_empty ();
+            builder.write_text (repo, "file.txt", "base\n");
+            builder.git (repo, { "add", "file.txt" });
+            builder.git (repo, { "commit", "-q", "-m", "c1 base" });
+            string c1_hex = builder.git (repo, { "rev-parse", "HEAD" }).strip ();
+
+            builder.write_text (repo, "file.txt", "second\n");
+            builder.git (repo, { "commit", "-q", "-am", "c2 second" });
+            string main_branch = builder.git (repo, { "rev-parse", "--abbrev-ref", "HEAD" }).strip ();
+
+            builder.git (repo, { "config", "remote.origin.url", "https://example.invalid/repo.git" });
+            builder.git (repo, { "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*" });
+            builder.git (repo, { "update-ref", "refs/remotes/origin/topic", c1_hex });
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            var info = open_info (backend, repo);
+
+            // 1. Create branch at c1 without checking out
+            TestAsync.run ((done) => {
+                ops.create_branch.begin (info, "at-c1", c1_hex, false, null, (o, r) => {
+                    try { ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "rev-parse", "--abbrev-ref", "HEAD" }).strip () == main_branch);
+            assert (builder.git (repo, { "rev-parse", "at-c1" }).strip () == c1_hex);
+
+            // Duplicate branch throws BRANCH_EXISTS
+            GLib.Error? dup_err = null;
+            TestAsync.run ((done) => {
+                ops.create_branch.begin (info, "at-c1", "HEAD", false, null, (o, r) => {
+                    try { ops.create_branch.end (r); } catch (GLib.Error e) { dup_err = e; }
+                    done ();
+                });
+            });
+            assert (dup_err is GitError.BRANCH_EXISTS);
+
+            // 2. Switch local to at-c1
+            TestAsync.run ((done) => {
+                ops.switch_to.begin (info, new SwitchTarget.local ("at-c1"), null, (o, r) => {
+                    try { ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "rev-parse", "--abbrev-ref", "HEAD" }).strip () == "at-c1");
+            assert (read_worktree_str (repo, "file.txt") == "base\n");
+
+            // 3. Create + checkout unmerged branch with commit, verify NOT_FULLY_MERGED then force delete
+            TestAsync.run ((done) => {
+                ops.create_branch.begin (info, "unmerged-topic", "HEAD", true, null, (o, r) => {
+                    try { ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            builder.write_text (repo, "topic.txt", "topic\n");
+            builder.git (repo, { "add", "topic.txt" });
+            builder.git (repo, { "commit", "-q", "-m", "topic commit" });
+
+            TestAsync.run ((done) => {
+                ops.switch_to.begin (info, new SwitchTarget.local (main_branch), null, (o, r) => {
+                    try { ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            GLib.Error? del_err = null;
+            TestAsync.run ((done) => {
+                ops.delete_branch.begin (info, "unmerged-topic", false, null, (o, r) => {
+                    try { ops.delete_branch.end (r); } catch (GLib.Error e) { del_err = e; }
+                    done ();
+                });
+            });
+            assert (del_err is GitError.NOT_FULLY_MERGED);
+            TestAsync.run ((done) => {
+                ops.delete_branch.begin (info, "unmerged-topic", true, null, (o, r) => {
+                    try { ops.delete_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 4. Rename & clean delete merged branch (including branch <-> nested branch/sub round-trip)
+            TestAsync.run ((done) => {
+                ops.rename_branch.begin (info, "at-c1", "at-c1/sub", null, (o, r) => {
+                    try { ops.rename_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "rev-parse", "at-c1/sub" }).strip () == c1_hex);
+            TestAsync.run ((done) => {
+                ops.rename_branch.begin (info, "at-c1/sub", "renamed-c1", null, (o, r) => {
+                    try { ops.rename_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "rev-parse", "renamed-c1" }).strip () == c1_hex);
+            TestAsync.run ((done) => {
+                ops.delete_branch.begin (info, "renamed-c1", false, null, (o, r) => {
+                    try { ops.delete_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 5. Switch to remote tracking branch from update-ref
+            TestAsync.run ((done) => {
+                ops.switch_to.begin (info, new SwitchTarget.remote ("origin/topic"), null, (o, r) => {
+                    try { ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "rev-parse", "--abbrev-ref", "HEAD" }).strip () == "topic");
+            assert (builder.git (repo, { "rev-parse", "--abbrev-ref", "@{upstream}" }).strip () == "origin/topic");
+
+            // 6. Detached checkout
+            TestAsync.run ((done) => {
+                ops.switch_to.begin (info, new SwitchTarget.detached (Oid.parse (c1_hex)), null, (o, r) => {
+                    try { ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            HeadInfo? head_after = null;
+            TestAsync.run ((done) => {
+                backend.head.begin (info, null, (o, r) => {
+                    try { head_after = backend.head.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (head_after != null && head_after.detached && Oid.equal (head_after.oid, Oid.parse (c1_hex)));
+
+            // 7. Dirty worktree triggers WOULD_OVERWRITE parsed file list, then stash_push + switch succeeds
+            builder.write_text (repo, "file.txt", "dirty worktree edit\n");
+            GLib.Error? ovw_err = null;
+            TestAsync.run ((done) => {
+                ops.switch_to.begin (info, new SwitchTarget.local (main_branch), null, (o, r) => {
+                    try { ops.switch_to.end (r); } catch (GLib.Error e) { ovw_err = e; }
+                    done ();
+                });
+            });
+            assert (ovw_err is GitError.WOULD_OVERWRITE);
+            var ovw_paths = ErrorMapper.parse_would_overwrite_paths (ovw_err.message);
+            assert (ovw_paths.size == 1 && ovw_paths.get (0) == "file.txt");
+
+            TestAsync.run ((done) => {
+                ops.stash_push.begin (info, "Before switch", false, false, null, (o, r) => {
+                    try { ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                ops.switch_to.begin (info, new SwitchTarget.local (main_branch), null, (o, r) => {
+                    try { ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "rev-parse", "--abbrev-ref", "HEAD" }).strip () == main_branch);
+            assert ("Before switch" in builder.git (repo, { "stash", "list" }));
+
+            // 8. Combined tracked + untracked WOULD_OVERWRITE parses both lists cleanly
+            string combined_stderr =
+                "error: Your local changes to the following files would be overwritten by checkout:\n" +
+                "\ta.txt\n" +
+                "Please commit your changes or stash them before you switch branches.\n" +
+                "error: The following untracked working tree files would be overwritten by checkout:\n" +
+                "\tu.txt\n" +
+                "Please move or remove them before you switch branches.\n" +
+                "Aborting";
+            var combined = ErrorMapper.parse_would_overwrite_details (combined_stderr);
+            assert (combined.tracked.size == 1 && combined.tracked.get (0) == "a.txt");
+            assert (combined.untracked.size == 1 && combined.untracked.get (0) == "u.txt");
+            assert (combined.all.size == 2 && combined.all.contains ("a.txt") && combined.all.contains ("u.txt"));
+
+            // 9. delete_branch -d checks upstream reachability when configured
+            builder.git (repo, { "checkout", "-q", "-b", "merged-to-up", main_branch });
+            builder.write_text (repo, "up_only.txt", "u\n");
+            builder.git (repo, { "add", "up_only.txt" });
+            builder.git (repo, { "commit", "-q", "-m", "upstream only" });
+            string up_hex = builder.git (repo, { "rev-parse", "HEAD" }).strip ();
+            builder.git (repo, { "update-ref", "refs/remotes/origin/merged-to-up", up_hex });
+            builder.git (repo, { "branch", "--set-upstream-to=origin/merged-to-up", "merged-to-up" });
+            builder.git (repo, { "checkout", "-q", main_branch });
+            TestAsync.run ((done) => {
+                ops.delete_branch.begin (info, "merged-to-up", false, null, (o, r) => {
+                    try { ops.delete_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // Merged to HEAD but not its upstream -> refused with NOT_FULLY_MERGED
+            builder.git (repo, { "checkout", "-q", "--orphan", "other-up" });
+            builder.write_text (repo, "orphan.txt", "o\n");
+            builder.git (repo, { "add", "orphan.txt" });
+            builder.git (repo, { "commit", "-q", "-m", "orphan up" });
+            string orph_hex = builder.git (repo, { "rev-parse", "HEAD" }).strip ();
+            builder.git (repo, { "update-ref", "refs/remotes/origin/other-up", orph_hex });
+            builder.git (repo, { "checkout", "-q", main_branch });
+            builder.git (repo, { "branch", "-D", "other-up" });
+            builder.git (repo, { "branch", "head-only", main_branch });
+            builder.git (repo, { "branch", "--set-upstream-to=origin/other-up", "head-only" });
+            GLib.Error? up_err = null;
+            TestAsync.run ((done) => {
+                ops.delete_branch.begin (info, "head-only", false, null, (o, r) => {
+                    try { ops.delete_branch.end (r); } catch (GLib.Error e) { up_err = e; }
+                    done ();
+                });
+            });
+            assert (up_err is GitError.NOT_FULLY_MERGED);
+            builder.git (repo, { "branch", "-D", "head-only" });
+
+            // 10. Branch checked out in another worktree formats clear message
+            string wt_dir = DirUtils.make_tmp ("nogit-wt-check-XXXXXX");
+            builder.git (repo, { "branch", "wt-branch", main_branch });
+            builder.git (repo, { "worktree", "add", "-q", wt_dir, "wt-branch" });
+            GLib.Error? wt_err = null;
+            TestAsync.run ((done) => {
+                ops.switch_to.begin (info, new SwitchTarget.local ("wt-branch"), null, (o, r) => {
+                    try { ops.switch_to.end (r); } catch (GLib.Error e) { wt_err = e; }
+                    done ();
+                });
+            });
+            builder.git (repo, { "worktree", "remove", "-f", wt_dir });
+            Process.spawn_command_line_sync ("rm -rf " + Shell.quote (wt_dir));
+            assert (wt_err is GitError.LOCKED);
+            assert ("Branch 'wt-branch' is checked out in another worktree (" in wt_err.message);
+
+            // 11. Empty/unborn repository: create_branch with empty start & checkout renames unborn branch
+            string unborn = builder.build_empty ();
+            var unborn_info = open_info (backend, unborn);
+            GLib.Error? unborn_err = null;
+            TestAsync.run ((done) => {
+                ops.create_branch.begin (unborn_info, "no-chk", "", false, null, (o, r) => {
+                    try { ops.create_branch.end (r); } catch (GLib.Error e) { unborn_err = e; }
+                    done ();
+                });
+            });
+            assert (unborn_err is GitError.NOT_FOUND);
+            TestAsync.run ((done) => {
+                ops.create_branch.begin (unborn_info, "feature/first", "", true, null, (o, r) => {
+                    try { ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (unborn, { "branch", "--show-current" }).strip () == "feature/first");
+        } catch (GLib.Error e) {
+            error ("Unexpected error in test_branch_operations_cli: %s", e.message);
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_tags_and_stashes_cli () {
+        var builder = new RepoBuilder ();
+        try {
+            string repo = builder.build_empty ();
+            builder.write_text (repo, "base.txt", "line1\n");
+            builder.git (repo, { "add", "base.txt" });
+            builder.git (repo, { "commit", "-q", "-m", "c1" });
+            string c1_hex = builder.git (repo, { "rev-parse", "HEAD" }).strip ();
+
+            builder.write_text (repo, "base.txt", "line2\n");
+            builder.git (repo, { "commit", "-q", "-am", "c2" });
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            var info = open_info (backend, repo);
+
+            // 1. Lightweight + annotated tags, invalid name, duplicate tag, delete tag
+            TestAsync.run ((done) => {
+                ops.create_tag.begin (info, "v0.1-lw", c1_hex, null, null, (o, r) => {
+                    try { ops.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "cat-file", "-t", "v0.1-lw" }).strip () == "commit");
+            assert (builder.git (repo, { "rev-parse", "v0.1-lw^{commit}" }).strip () == c1_hex);
+
+            TestAsync.run ((done) => {
+                ops.create_tag.begin (info, "v1.0-ann", "HEAD", "Release 1.0\n#123 fixed crash\nBody line", null, (o, r) => {
+                    try { ops.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "cat-file", "-t", "v1.0-ann" }).strip () == "tag");
+            string ann_obj = builder.git (repo, { "cat-file", "-p", "v1.0-ann" });
+            assert ("Release 1.0" in ann_obj && "#123 fixed crash" in ann_obj && "Body line" in ann_obj);
+
+            GLib.Error? dup_tag_err = null;
+            TestAsync.run ((done) => {
+                ops.create_tag.begin (info, "v1.0-ann", "HEAD", null, null, (o, r) => {
+                    try { ops.create_tag.end (r); } catch (GLib.Error e) { dup_tag_err = e; }
+                    done ();
+                });
+            });
+            assert (dup_tag_err != null);
+
+            GLib.Error? bad_tag_err = null;
+            TestAsync.run ((done) => {
+                ops.create_tag.begin (info, "bad..tag", "HEAD", null, null, (o, r) => {
+                    try { ops.create_tag.end (r); } catch (GLib.Error e) { bad_tag_err = e; }
+                    done ();
+                });
+            });
+            assert (bad_tag_err is GitError.INVALID_REF_NAME);
+
+            TestAsync.run ((done) => {
+                ops.delete_tag.begin (info, "v0.1-lw", null, (o, r) => {
+                    try { ops.delete_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (!("v0.1-lw" in builder.git (repo, { "tag", "--list" })));
+
+            // 1b. Save stash refuses clean tree and untracked-only without -u (Review Finding 3)
+            GLib.Error? clean_stash_err = null;
+            TestAsync.run ((done) => {
+                ops.stash_push.begin (info, "empty", false, false, null, (o, r) => {
+                    try { ops.stash_push.end (r); } catch (GLib.Error e) { clean_stash_err = e; }
+                    done ();
+                });
+            });
+            assert (clean_stash_err is GitError.NOTHING_TO_COMMIT);
+
+            builder.write_text (repo, "only_untracked.txt", "u\n");
+            GLib.Error? untr_only_err = null;
+            TestAsync.run ((done) => {
+                ops.stash_push.begin (info, "untracked ignored", false, false, null, (o, r) => {
+                    try { ops.stash_push.end (r); } catch (GLib.Error e) { untr_only_err = e; }
+                    done ();
+                });
+            });
+            assert (untr_only_err is GitError.NOTHING_TO_COMMIT);
+            assert ("Include untracked files" in untr_only_err.message);
+            FileUtils.remove (Path.build_filename (repo, "only_untracked.txt"));
+
+            // 2. Stash push with --include-untracked and --keep-index
+            builder.write_text (repo, "base.txt", "staged-keep\n");
+            builder.git (repo, { "add", "base.txt" });
+            builder.write_text (repo, "base.txt", "staged-keep\nunstaged-part\n");
+            TestAsync.run ((done) => {
+                ops.stash_push.begin (info, "keep idx", false, true, null, (o, r) => {
+                    try { ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (read_worktree_str (repo, "base.txt") == "staged-keep\n");
+            assert ("staged-keep\n" in builder.git (repo, { "diff", "--cached" }));
+
+            builder.git (repo, { "reset", "-q", "--hard", "HEAD" });
+            builder.write_text (repo, "base.txt", "tracked-with-untr\n");
+            builder.write_text (repo, "new_untracked.txt", "u-content\n");
+            TestAsync.run ((done) => {
+                ops.stash_push.begin (info, "with untracked", true, false, null, (o, r) => {
+                    try { ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (!FileUtils.test (Path.build_filename (repo, "new_untracked.txt"), FileTest.EXISTS));
+            Oid untr_stash_oid = Oid.parse (builder.git (repo, { "rev-parse", "stash@{0}" }).strip ());
+
+            // Stash commit_details + diff includes 3rd-parent untracked file (Finding 5)
+            CommitDetails? cli_sdet = null;
+            TestAsync.run ((done) => {
+                backend.commit_details.begin (info, untr_stash_oid, null, (o, r) => {
+                    try { cli_sdet = backend.commit_details.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            bool saw_base_c = false;
+            bool saw_untr_c = false;
+            foreach (var ch in cli_sdet.changes) {
+                if (ch.path == "base.txt") saw_base_c = true;
+                if (ch.path == "new_untracked.txt") saw_untr_c = true;
+            }
+            assert (saw_base_c && saw_untr_c);
+
+            // Review Finding 2: Stale stash entry OID mismatch refuses apply/pop/drop after push
+            Oid shifted_oid = Oid.parse (builder.git (repo, { "rev-parse", "stash@{1}" }).strip ());
+            foreach (int mode in new int[] { 0, 1, 2 }) {
+                GLib.Error? stale_err = null;
+                TestAsync.run ((done) => {
+                    if (mode == 2) {
+                        ops.stash_drop.begin (info, 0, null, shifted_oid, (o, r) => {
+                            try { ops.stash_drop.end (r); } catch (GLib.Error e) { stale_err = e; }
+                            done ();
+                        });
+                    } else {
+                        ops.stash_apply.begin (info, 0, mode == 1, null, shifted_oid, (o, r) => {
+                            try { ops.stash_apply.end (r); } catch (GLib.Error e) { stale_err = e; }
+                            done ();
+                        });
+                    }
+                });
+                assert (stale_err is GitError.CONFLICT);
+            }
+            assert ("stash@{1}" in builder.git (repo, { "stash", "list" }));
+
+            // Review Finding 4: Untracked collision applies tracked changes first, throws STASH_UNTRACKED_EXISTS, keeps stash
+            builder.write_text (repo, "new_untracked.txt", "existing-untracked\n");
+            GLib.Error? untr_coll_err = null;
+            TestAsync.run ((done) => {
+                ops.stash_apply.begin (info, 0, true, null, untr_stash_oid, (o, r) => {
+                    try { ops.stash_apply.end (r); } catch (GLib.Error e) { untr_coll_err = e; }
+                    done ();
+                });
+            });
+            assert (untr_coll_err is GitError.STASH_UNTRACKED_EXISTS);
+            assert ("new_untracked.txt" in untr_coll_err.message);
+            assert (read_worktree_str (repo, "base.txt") == "tracked-with-untr\n");
+            assert (read_worktree_str (repo, "new_untracked.txt") == "existing-untracked\n");
+            assert ("stash@{1}" in builder.git (repo, { "stash", "list" }));
+            builder.git (repo, { "checkout", "--", "base.txt" });
+            FileUtils.remove (Path.build_filename (repo, "new_untracked.txt"));
+
+            // 3. Apply by index (pop=false keeps both stashes), pop by index, drop by index
+            TestAsync.run ((done) => {
+                ops.stash_apply.begin (info, 0, false, null, null, (o, r) => {
+                    try { ops.stash_apply.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (read_worktree_str (repo, "new_untracked.txt") == "u-content\n");
+            assert ("stash@{1}" in builder.git (repo, { "stash", "list" }));
+
+            builder.git (repo, { "checkout", "--", "base.txt" });
+            FileUtils.remove (Path.build_filename (repo, "new_untracked.txt"));
+            TestAsync.run ((done) => {
+                ops.stash_apply.begin (info, 0, true, null, null, (o, r) => {
+                    try { ops.stash_apply.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (read_worktree_str (repo, "new_untracked.txt") == "u-content\n");
+            assert (!("stash@{1}" in builder.git (repo, { "stash", "list" })));
+
+            TestAsync.run ((done) => {
+                ops.stash_drop.begin (info, 0, null, null, (o, r) => {
+                    try { ops.stash_drop.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "stash", "list" }).strip () == "");
+
+            // 4. Conflicting stash apply throws STASH_CONFLICT, leaves conflict, keeps stash
+            FileUtils.remove (Path.build_filename (repo, "new_untracked.txt"));
+            builder.write_text (repo, "base.txt", "stash-branch-val\n");
+            TestAsync.run ((done) => {
+                ops.stash_push.begin (info, "conflict stash", false, false, null, (o, r) => {
+                    try { ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            builder.write_text (repo, "base.txt", "upstream-val\n");
+            builder.git (repo, { "commit", "-q", "-am", "c3 diverge" });
+
+            GLib.Error? conflict_err = null;
+            TestAsync.run ((done) => {
+                ops.stash_apply.begin (info, 0, true, null, null, (o, r) => {
+                    try { ops.stash_apply.end (r); } catch (GLib.Error e) { conflict_err = e; }
+                    done ();
+                });
+            });
+            assert (conflict_err is GitError.STASH_CONFLICT);
+            assert ("conflict stash" in builder.git (repo, { "stash", "list" }));
+            assert ("UU base.txt" in builder.git (repo, { "status", "--short" }));
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -1198,6 +1643,8 @@ namespace NoGitTests {
         Test.add_func ("/cli_ops/write_does_not_break_reads_in_flight", test_write_does_not_break_reads_in_flight);
         Test.add_func ("/cli_ops/commit_amend_signoff_hooks_only_unborn_utf8",
             test_commit_cli_amend_signoff_hooks_only_unborn_utf8_and_read_git_file);
+        Test.add_func ("/cli_ops/branch_operations_cli", test_branch_operations_cli);
+        Test.add_func ("/cli_ops/tags_and_stashes_cli", test_tags_and_stashes_cli);
 
         return Test.run ();
     }

@@ -34,7 +34,8 @@ namespace NoGit.App {
             "merge_rebase_cherrypick",
             "credential_helper",
             "commit_dialog",
-            "add_branch_dialog"
+            "add_branch_dialog",
+            "input_dialog"
         };
 
         private static ScreenSpec? _launcher_spec = null;
@@ -176,6 +177,11 @@ namespace NoGit.App {
                         "dialog_add_branch",
                         "Add Branch"
                     ));
+                    reg.set ("input_dialog", new ScreenSpec (
+                        "dialogs_workflow.ui",
+                        "dialog_input",
+                        "Input"
+                    ));
                     _specs = reg;
                 }
                 return _specs;
@@ -250,6 +256,8 @@ namespace NoGit.App {
                     return new CommitDialogView ();
                 case "add_branch_dialog":
                     return new AddBranchDialogView ();
+                case "input_dialog":
+                    return new InputDialogView ();
                 case "stage_view":
                     return new StageDialogView ();
                 default:

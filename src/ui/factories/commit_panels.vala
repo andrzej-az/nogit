@@ -12,16 +12,24 @@ namespace NoGit.UI {
         public static void bind (GraphPanelViewModel graph, CommitDetailsViewModel details,
                                  FilesPanelViewModel files, ChangesPanelViewModel changes,
                                  Gtk.Box? header, Gtk.ListBox? files_list, Gtk.SearchEntry? files_filter,
-                                 bool files_with_state = true) {
+                                 bool files_with_state = true, NoGit.Core.Commit? initial_override = null) {
             var g_ref = new WeakObjectRef (graph);
             var d_ref = new WeakObjectRef (details);
             var f_ref = new WeakObjectRef (files);
             var c_ref = new WeakObjectRef (changes);
 
+            if (initial_override != null && graph.selected_index < 0) {
+                details.set_data<bool> ("nogit-keep-override", true);
+            }
             graph.notify["selected-index"].connect (() => {
                 var g = g_ref.get_obj () as GraphPanelViewModel;
                 var d = d_ref.get_obj () as CommitDetailsViewModel;
                 if (g != null && d != null) {
+                    if (d.get_data<bool> ("nogit-keep-override")) {
+                        // First graph auto-selection after load must not clobber explicit inspect commit.
+                        d.set_data<bool> ("nogit-keep-override", false);
+                        return;
+                    }
                     d.show_commit (g.selected_commit);
                 }
             });
@@ -62,11 +70,15 @@ namespace NoGit.UI {
                 });
             }
 
-            if (graph.selected_commit != null) {
-                details.show_commit (graph.selected_commit, true);
+            if (initial_override != null) {
+                details.show_commit (initial_override, true);
+            } else {
+                if (graph.selected_commit != null) {
+                    details.show_commit (graph.selected_commit, true);
+                }
+                // The graph may still be loading: show its first selection without the debounce.
+                first_selection_immediate (graph, details);
             }
-            // The graph may still be loading: show its first selection without the debounce.
-            first_selection_immediate (graph, details);
         }
 
         private static void first_selection_immediate (GraphPanelViewModel graph, CommitDetailsViewModel details) {

@@ -1,0 +1,192 @@
+using NoGit.Core;
+using NoGit.Git;
+using NoGit.Services;
+
+namespace NoGit.ViewModels {
+
+    public delegate string? InputValidator (string value);
+
+    /**
+     * Reusable view model for small single-field / message / checkbox modal prompts
+     * (Rename Branch, Add Tag, Save Stash, alternate tracking branch name).
+     */
+    public class InputDialogViewModel : ViewModel {
+        public string title { get; set; default = ""; }
+        public string banner_subtitle { get; set; default = ""; }
+        public string entry_label { get; set; default = "Name:"; }
+        public string entry_placeholder { get; set; default = ""; }
+        public string value { get; set; default = ""; }
+        public string ok_label { get; set; default = "OK"; }
+
+        public bool show_entry { get; set; default = true; }
+        public bool allow_empty_entry { get; set; default = false; }
+
+        public bool show_message { get; set; default = false; }
+        public string message_label { get; set; default = "Message:"; }
+        public string message { get; set; default = ""; }
+
+        public bool show_check1 { get; set; default = false; }
+        public string check1_label { get; set; default = ""; }
+        public bool check1_active { get; set; default = false; }
+
+        public bool show_check2 { get; set; default = false; }
+        public string check2_label { get; set; default = ""; }
+        public bool check2_active { get; set; default = false; }
+
+        public bool has_error { get; private set; default = false; }
+        public bool can_accept { get; private set; default = false; }
+
+        private InputValidator? validator = null;
+
+        public InputDialogViewModel (
+            string title,
+            string entry_label = "Name:",
+            string initial_value = "",
+            string ok_label = "OK",
+            owned InputValidator? validator = null
+        ) {
+            Object (
+                title: title,
+                entry_label: entry_label,
+                value: initial_value,
+                ok_label: ok_label
+            );
+            this.validator = (owned) validator;
+            notify["value"].connect (revalidate);
+            notify["show-entry"].connect (revalidate);
+            notify["allow-empty-entry"].connect (revalidate);
+            revalidate ();
+        }
+
+        public void revalidate () {
+            if (!show_entry) {
+                has_error = false;
+                error_message = "";
+                can_accept = true;
+                return;
+            }
+            if (value.length == 0) {
+                has_error = false;
+                error_message = "";
+                can_accept = allow_empty_entry;
+                return;
+            }
+            if (validator != null) {
+                string? err = validator (value);
+                if (err != null) {
+                    has_error = true;
+                    error_message = err;
+                    can_accept = false;
+                    return;
+                }
+            } else if (value.strip ().length == 0 && !allow_empty_entry) {
+                has_error = true;
+                error_message = "Value cannot be blank.";
+                can_accept = false;
+                return;
+            }
+            has_error = false;
+            error_message = "";
+            can_accept = true;
+        }
+
+        public static InputDialogViewModel for_rename_branch (RepositorySession session, string old_name) {
+            return new InputDialogViewModel (
+                "Rename Branch",
+                "New name:",
+                old_name,
+                "Rename",
+                (val) => {
+                    if (val == old_name) {
+                        return "Enter a different name from '%s'.".printf (old_name);
+                    }
+                    return AddBranchViewModel.validate_new_branch_name (session, val, old_name);
+                }
+            ) {
+                banner_subtitle = "Rename local branch '%s'".printf (old_name)
+            };
+        }
+
+        public static InputDialogViewModel for_local_branch_name (
+            RepositorySession session,
+            string remote_branch,
+            string suggested_local
+        ) {
+            return new InputDialogViewModel (
+                "Create Local Tracking Branch",
+                "Local branch:",
+                suggested_local,
+                "Switch",
+                (val) => AddBranchViewModel.validate_new_branch_name (session, val)
+            ) {
+                banner_subtitle = "Branch '%s' already exists. Enter a local name to track %s:".printf (
+                    suggested_local, remote_branch
+                )
+            };
+        }
+
+        /** Tag-name + existing tag / folder-collision check used by Add Tag dialog. */
+        public static string? validate_new_tag_name (RepositorySession session, string raw) {
+            return RefNameRules.validate_unique_ref_name (
+                session.refs, RefKind.TAG, "tag", "Tag", raw
+            );
+        }
+
+        public static InputDialogViewModel for_add_tag (
+            RepositorySession session,
+            Oid? target_commit = null,
+            string? target_label = null
+        ) {
+            string sub = "";
+            if (target_commit != null) {
+                string short_id = target_commit.short_hex ();
+                if (target_label != null && target_label.strip () != "" && target_label.strip () != short_id) {
+                    sub = "Create tag at %s (%s)".printf (target_label.strip (), short_id);
+                } else {
+                    sub = "Create tag at %s".printf (short_id);
+                }
+            } else if (session.head != null && !session.head.unborn && session.head.oid != null) {
+                if (!session.head.detached && session.head.branch != null) {
+                    sub = "Create tag at HEAD (%s, %s)".printf (session.head.branch, session.head.oid.short_hex ());
+                } else {
+                    sub = "Create tag at HEAD (detached, %s)".printf (session.head.oid.short_hex ());
+                }
+            } else {
+                sub = "No commits yet — commit first before creating a tag.";
+            }
+            return new InputDialogViewModel (
+                "Add Tag",
+                "Tag:",
+                "",
+                "Add Tag",
+                (val) => validate_new_tag_name (session, val)
+            ) {
+                banner_subtitle = sub,
+                entry_placeholder = "v1.0.0",
+                show_message = true,
+                message_label = "Message (optional — leaves lightweight tag if empty):"
+            };
+        }
+
+        public static InputDialogViewModel for_save_stash (RepositorySession session) {
+            string sub = (session.head != null && !session.head.detached && session.head.branch != null)
+                ? "Save local changes on branch '%s' into a new stash".printf (session.head.branch)
+                : "Save local changes into a new stash";
+            return new InputDialogViewModel (
+                "Save Stash",
+                "Message:",
+                "",
+                "Save Stash"
+            ) {
+                banner_subtitle = sub,
+                entry_placeholder = "Optional stash description",
+                allow_empty_entry = true,
+                show_check1 = true,
+                check1_label = "Include untracked files",
+                check2_active = false,
+                show_check2 = true,
+                check2_label = "Keep staged changes"
+            };
+        }
+    }
+}

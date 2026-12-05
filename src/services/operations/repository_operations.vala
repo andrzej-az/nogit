@@ -172,10 +172,10 @@ namespace NoGit.Services {
                         yield b.stash_push (s.info, params.str_a, params.flag_a, params.flag_b, ctx.cancellable);
                         break;
                     case OpKind.STASH_APPLY:
-                        status = yield b.stash_apply (s.info, params.index, params.flag_a, ctx.cancellable);
+                        status = yield b.stash_apply (s.info, params.index, params.flag_a, ctx.cancellable, params.oid);
                         break;
                     case OpKind.STASH_DROP:
-                        yield b.stash_drop (s.info, params.index, ctx.cancellable);
+                        yield b.stash_drop (s.info, params.index, ctx.cancellable, params.oid);
                         break;
                     case OpKind.RESET:
                         yield b.reset (s.info, params.oid, params.reset_mode, ctx.cancellable);
@@ -211,7 +211,9 @@ namespace NoGit.Services {
             OpKind kind,
             OpParams params,
             string? ok_summary = null,
-            bool refresh_on_conflict_err = false
+            bool refresh_on_conflict_err = false,
+            int suppress_git_code = -1,
+            bool suppress_all_errors = false
         ) {
             var session = this.session;   // strong for the duration of the operation
             if (session == null || session.closed) {
@@ -271,7 +273,9 @@ namespace NoGit.Services {
             job.disconnect (started_id);   // the job outlives this call in the job history
 
             bool should_refresh = !session.closed && refresh_after != RefreshScope.NONE
-                && (op_err == null || (refresh_on_conflict_err && op_err is GitError.STASH_CONFLICT));
+                && (op_err == null
+                    || (refresh_on_conflict_err
+                        && (op_err is GitError.STASH_CONFLICT || op_err is GitError.STASH_UNTRACKED_EXISTS)));
             if (should_refresh) {
                 yield session.refresh_now (refresh_after);
             }
@@ -337,6 +341,11 @@ namespace NoGit.Services {
             );
             outcome.paths_left_untracked = params.result_paths;
             outcome.is_commit = kind == OpKind.COMMIT;
+            if (suppress_all_errors) {
+                outcome.mark_error_suppressed ();
+            } else if (suppress_git_code >= 0) {
+                outcome.suppress_git_code ((GitError) suppress_git_code);
+            }
             operation_finished (outcome);
             return outcome;
         }
@@ -409,12 +418,25 @@ namespace NoGit.Services {
             return yield run_op (title, RefreshScope.STATUS, OpKind.APPLY_PATCH, p, done_label);
         }
 
-        public async OpOutcome write_index_entry (string path, GLib.Bytes content, string? expected_oid = null) {
+        public async OpOutcome write_index_entry (
+            string path,
+            GLib.Bytes content,
+            string? expected_oid = null,
+            bool suppress_conflict = false
+        ) {
             var p = new OpParams ();
             p.str_a = path;
             p.str_b = expected_oid;
             p.bytes = content;
-            return yield run_op ("Saving index", RefreshScope.STATUS, OpKind.WRITE_INDEX_ENTRY, p, "Saved index entry");
+            return yield run_op (
+                "Saving index",
+                RefreshScope.STATUS,
+                OpKind.WRITE_INDEX_ENTRY,
+                p,
+                "Saved index entry",
+                false,
+                suppress_conflict ? (int) GitError.CONFLICT : -1
+            );
         }
 
         public async OpOutcome commit (CommitRequest req) {
@@ -445,7 +467,13 @@ namespace NoGit.Services {
             return yield commit (retry_req);
         }
 
-        public async OpOutcome create_branch (string name, string start, bool checkout) {
+        public async OpOutcome create_branch (
+            string name,
+            string start,
+            bool checkout,
+            bool suppress_would_overwrite = false,
+            bool suppress_all_errors = false
+        ) {
             var p = new OpParams ();
             p.str_a = name;
             p.str_b = start;
@@ -458,11 +486,18 @@ namespace NoGit.Services {
                 scope,
                 OpKind.CREATE_BRANCH,
                 p,
-                checkout ? "Switched to %s".printf (name) : "Created branch %s".printf (name)
+                checkout ? "Switched to %s".printf (name) : "Created branch %s".printf (name),
+                false,
+                suppress_would_overwrite ? (int) GitError.WOULD_OVERWRITE : -1,
+                suppress_all_errors
             );
         }
 
-        public async OpOutcome switch_to (SwitchTarget target) {
+        public async OpOutcome switch_to (
+            SwitchTarget target,
+            bool suppress_would_overwrite = false,
+            bool suppress_all_errors = false
+        ) {
             var p = new OpParams ();
             p.switch_target = target;
             return yield run_op (
@@ -470,7 +505,10 @@ namespace NoGit.Services {
                 RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
                 OpKind.SWITCH_TO,
                 p,
-                "Switched"
+                "Switched",
+                false,
+                suppress_would_overwrite ? (int) GitError.WOULD_OVERWRITE : -1,
+                suppress_all_errors
             );
         }
 
@@ -487,7 +525,7 @@ namespace NoGit.Services {
             );
         }
 
-        public async OpOutcome delete_branch (string name, bool force) {
+        public async OpOutcome delete_branch (string name, bool force, bool suppress_not_fully_merged = false) {
             var p = new OpParams ();
             p.str_a = name;
             p.flag_a = force;
@@ -496,7 +534,9 @@ namespace NoGit.Services {
                 RefreshScope.REFS,
                 OpKind.DELETE_BRANCH,
                 p,
-                "Deleted branch %s".printf (name)
+                "Deleted branch %s".printf (name),
+                false,
+                suppress_not_fully_merged ? (int) GitError.NOT_FULLY_MERGED : -1
             );
         }
 
@@ -526,7 +566,7 @@ namespace NoGit.Services {
             );
         }
 
-        public async OpOutcome stash_push (string? message, bool include_untracked, bool keep_index) {
+        public async OpOutcome stash_push (string? message, bool include_untracked, bool keep_index, bool suppress_all_errors = false) {
             var p = new OpParams ();
             p.str_a = message;
             p.flag_a = include_untracked;
@@ -536,14 +576,18 @@ namespace NoGit.Services {
                 RefreshScope.STASHES | RefreshScope.STATUS,
                 OpKind.STASH_PUSH,
                 p,
-                "Saved stash"
+                "Saved stash",
+                false,
+                -1,
+                suppress_all_errors
             );
         }
 
-        public async OpOutcome stash_apply (int index, bool pop) {
+        public async OpOutcome stash_apply (int index, bool pop, Oid? expected_oid = null) {
             var p = new OpParams ();
             p.index = index;
             p.flag_a = pop;
+            p.oid = expected_oid;
             string title = pop ? "Popping stash" : "Applying stash";
             return yield run_op (
                 title,
@@ -555,9 +599,10 @@ namespace NoGit.Services {
             );
         }
 
-        public async OpOutcome stash_drop (int index) {
+        public async OpOutcome stash_drop (int index, Oid? expected_oid = null) {
             var p = new OpParams ();
             p.index = index;
+            p.oid = expected_oid;
             return yield run_op (
                 "Dropping stash",
                 RefreshScope.STASHES | RefreshScope.STATUS,

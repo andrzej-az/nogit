@@ -38,13 +38,15 @@ namespace NoGit.UI {
             details_vm = new CommitDetailsViewModel (context.session);
             files_vm = new FilesPanelViewModel ();
             changes_vm = new ChangesPanelViewModel (context.session, context.services.settings);
-            bind_commit_panels (builder, graph_vm, details_vm, files_vm, changes_vm);
+            bind_commit_panels (builder, graph_vm, details_vm, files_vm, changes_vm, context.inspect_commit);
             install_tools (window, repo_actions, files_vm);
             foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
                 var act = new GLib.SimpleAction (name, null);
                 act.set_enabled (false);
                 repo_actions.add_action (act);
             }
+            BranchActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
+            TagAndStashActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
             if (context.session.operations != null) {
                 OperationFeedback.attach (window, context.session.operations);
             }
@@ -63,11 +65,13 @@ namespace NoGit.UI {
 
         private static void bind_commit_panels (Gtk.Builder builder, GraphPanelViewModel graph,
                                                 CommitDetailsViewModel details, FilesPanelViewModel files,
-                                                ChangesPanelViewModel changes) {
+                                                ChangesPanelViewModel changes,
+                                                NoGit.Core.Commit? initial_override = null) {
             CommitPanels.bind (graph, details, files, changes,
                                builder.get_object ("log_commit_header") as Gtk.Box,
                                builder.get_object ("log_files_list") as Gtk.ListBox,
-                               builder.get_object ("log_files_filter_entry") as Gtk.SearchEntry);
+                               builder.get_object ("log_files_filter_entry") as Gtk.SearchEntry,
+                               true, initial_override);
 
             var comments = builder.get_object ("log_comments_list") as Gtk.ListBox;
             if (comments != null) {

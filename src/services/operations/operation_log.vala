@@ -26,6 +26,32 @@ namespace NoGit.Services {
         /** The outcome of a commit (including a retry without hooks). */
         public bool is_commit { get; set; default = false; }
 
+        private bool suppress_all_errors = false;
+        private Gee.HashSet<int>? suppressed_git_codes = null;
+
+        public void mark_error_suppressed () {
+            suppress_all_errors = true;
+        }
+
+        public void suppress_git_code (GitError code) {
+            if (suppressed_git_codes == null) {
+                suppressed_git_codes = new Gee.HashSet<int> ();
+            }
+            suppressed_git_codes.add ((int) code);
+        }
+
+        public bool is_error_suppressed () {
+            if (error == null) {
+                return false;
+            }
+            if (suppress_all_errors) {
+                return true;
+            }
+            return suppressed_git_codes != null
+                && (error is GitError)
+                && suppressed_git_codes.contains (error.code);
+        }
+
         public bool ok { get { return kind == OpOutcomeKind.OK; } }
         public bool failed { get { return kind == OpOutcomeKind.FAILED; } }
         public bool cancelled { get { return kind == OpOutcomeKind.CANCELLED; } }

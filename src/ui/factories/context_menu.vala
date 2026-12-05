@@ -54,6 +54,9 @@ namespace NoGit.UI {
                 if (box != null) {
                     box.hook (x, y);
                 }
+                if (m.get_n_items () == 0) {
+                    return;
+                }
                 popup_at (w, m, x, y);
             });
             widget.add_controller (gesture);

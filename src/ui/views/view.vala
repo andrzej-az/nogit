@@ -150,33 +150,35 @@ namespace NoGit.UI {
             view_actions = new GLib.SimpleActionGroup ();
         }
 
-        /** Loads the .ui file, attaches this view to the root window and configures it. */
-        public Gtk.Window load (string screen_id, ScreenSpec spec, Gtk.Application? app) throws GLib.Error {
-            this.screen_id = screen_id;
-            this.spec = spec;
-
+        /** Loads one root Gtk.Window from a .ui resource and destroys sibling top-level windows. */
+        public static Gtk.Builder load_ui_window (string ui_file, string root_id, out Gtk.Window win) throws GLib.Error {
             var b = new Gtk.Builder ();
-            b.add_from_resource (Theme.RESOURCE_PREFIX + "/ui/" + spec.ui_file);
-            builder = b;
-
-            var win = b.get_object (spec.root_id) as Gtk.Window;
-            if (win == null) {
-                throw new GLib.IOError.FAILED (
-                    "Object '%s' in %s is not a Gtk.Window", spec.root_id, spec.ui_file
-                );
+            b.add_from_resource (Theme.RESOURCE_PREFIX + "/ui/" + ui_file);
+            var root = b.get_object (root_id) as Gtk.Window;
+            if (root == null) {
+                throw new GLib.IOError.FAILED ("Object '%s' in %s is not a Gtk.Window", root_id, ui_file);
             }
-
-            // Destroy sibling top-level windows in multi-window UI files (e.g. dialogs_workflow.ui)
             var siblings = new Gee.ArrayList<Gtk.Window> ();
             foreach (unowned GLib.Object obj in b.get_objects ()) {
                 var w = obj as Gtk.Window;
-                if (w != null && w != win) {
+                if (w != null && w != root) {
                     siblings.add (w);
                 }
             }
             foreach (var sib in siblings) {
                 sib.destroy ();
             }
+            win = root;
+            return b;
+        }
+
+        /** Loads the .ui file, attaches this view to the root window and configures it. */
+        public Gtk.Window load (string screen_id, ScreenSpec spec, Gtk.Application? app) throws GLib.Error {
+            this.screen_id = screen_id;
+            this.spec = spec;
+
+            Gtk.Window win;
+            builder = load_ui_window (spec.ui_file, spec.root_id, out win);
 
             if (app != null) {
                 win.set_application (app);
@@ -332,13 +334,24 @@ namespace NoGit.UI {
             NoGit.ViewModels.FileTarget? target = null
         ) {
             var view = for_window (parent);
+            ViewContext? child_context = (view != null && view.context != null) ? view.context.for_child (target) : null;
+            return open_from_context (parent, screen_id, modal, use_hook, child_context);
+        }
+
+        public static Gtk.Window? open_from_context (
+            Gtk.Window parent,
+            string screen_id,
+            bool modal,
+            bool use_hook,
+            ViewContext? child_context
+        ) {
+            var view = for_window (parent);
             ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : default_navigator;
             if (nav == null) {
                 warning ("No ScreenNavigator available to open %s", screen_id);
                 return null;
             }
             try {
-                ViewContext? child_context = (view != null && view.context != null) ? view.context.for_child (target) : null;
                 var child = nav.build_window_for (screen_id, parent.get_application (), child_context);
                 var hook_box = (use_hook && view != null) ? view.open_window_hook : null;
                 if (modal) {
@@ -355,6 +368,9 @@ namespace NoGit.UI {
                 }
                 return child;
             } catch (GLib.Error e) {
+                if (child_context != null) {
+                    child_context.release ();
+                }
                 warning ("Failed to open %s: %s", screen_id, e.message);
                 return null;
             }

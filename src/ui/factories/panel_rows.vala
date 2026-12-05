@@ -101,6 +101,7 @@ namespace NoGit.UI {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
+            list.set_activate_on_single_click (false);
             list.bind_model (vm.local_branches, with_checkboxes ? (Gtk.ListBoxCreateWidgetFunc) create_checked_branch_row
                                                                 : (Gtk.ListBoxCreateWidgetFunc) create_branch_row);
             select_head (list, vm);
@@ -113,6 +114,7 @@ namespace NoGit.UI {
                     select_head (l, v);
                 }
             });
+            wire_branch_interactions (list, vm.local_branches);
         }
 
         /**
@@ -124,10 +126,12 @@ namespace NoGit.UI {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
+            list.set_activate_on_single_click (false);
             var parts = new GLib.ListStore (typeof (GLib.ListModel));
             parts.append (vm.local_branches);
             parts.append (vm.group_summaries);
-            list.bind_model (new Gtk.FlattenListModel (parts), create_branch_or_group_row);
+            var flat = new Gtk.FlattenListModel (parts);
+            list.bind_model (flat, create_branch_or_group_row);
             select_head (list, vm);
             var list_ref = new WeakObjectRef (list);
             var vm_ref = new WeakObjectRef (vm);
@@ -138,6 +142,7 @@ namespace NoGit.UI {
                     select_head (l, v);
                 }
             });
+            wire_branch_interactions (list, flat);
         }
 
         private static Gtk.Widget create_branch_or_group_row (GLib.Object obj) {
@@ -193,11 +198,124 @@ namespace NoGit.UI {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
+            list.set_activate_on_single_click (false);
             var parts = new GLib.ListStore (typeof (GLib.ListModel));
             parts.append (vm.local_branches);
             parts.append (vm.remote_branches);
             parts.append (vm.tags);
-            list.bind_model (new Gtk.FlattenListModel (parts), create_ref_row);
+            var flat = new Gtk.FlattenListModel (parts);
+            list.bind_model (flat, create_ref_row);
+            wire_branch_interactions (list, flat);
+        }
+
+        private static void wire_branch_interactions (Gtk.ListBox list, GLib.ListModel model) {
+            var list_ref = new WeakObjectRef (list);
+            var model_ref = new WeakObjectRef (model);
+            list.row_activated.connect ((row) => {
+                var l = list_ref.get_obj () as Gtk.ListBox;
+                var m = model_ref.get_obj () as GLib.ListModel;
+                if (l == null || m == null || row == null) {
+                    return;
+                }
+                int idx = row.get_index ();
+                if (idx < 0 || (uint) idx >= m.get_n_items ()) {
+                    return;
+                }
+                var br = m.get_item ((uint) idx) as BranchRow;
+                if (br == null) {
+                    return;
+                }
+                switch (br.git_ref.kind) {
+                    case NoGit.Core.RefKind.LOCAL_BRANCH:
+                        if (!br.is_head) {
+                            ((Gtk.Widget) l).activate_action_variant ("repo.switch_branch", new GLib.Variant.string (br.name));
+                        }
+                        break;
+                    case NoGit.Core.RefKind.REMOTE_BRANCH:
+                        ((Gtk.Widget) l).activate_action_variant ("repo.switch_remote", new GLib.Variant.string (br.name));
+                        break;
+                    case NoGit.Core.RefKind.TAG:
+                        ((Gtk.Widget) l).activate_action_variant ("repo.checkout_commit", new GLib.Variant.string (br.git_ref.peeled.hex));
+                        break;
+                    default:
+                        break;
+                }
+            });
+
+            var menu = new GLib.Menu ();
+            list.set_data<GLib.Menu> ("nogit-branch-menu", menu);
+            var menu_ref = new WeakObjectRef (menu);
+            ContextMenu.attach_with_hook (list, menu, (_x, y) => {
+                var l = list_ref.get_obj () as Gtk.ListBox;
+                var m = model_ref.get_obj () as GLib.ListModel;
+                var pop_menu = menu_ref.get_obj () as GLib.Menu;
+                if (l == null || m == null || pop_menu == null) {
+                    return;
+                }
+                pop_menu.remove_all ();
+                var row = l.get_row_at_y ((int) y);
+                if (row == null) {
+                    return;
+                }
+                if (!row.is_selected ()) {
+                    l.select_row (row);
+                }
+                int idx = row.get_index ();
+                if (idx < 0 || (uint) idx >= m.get_n_items ()) {
+                    return;
+                }
+                var br = m.get_item ((uint) idx) as BranchRow;
+                if (br == null) {
+                    return;
+                }
+                populate_branch_menu (pop_menu, br);
+            });
+        }
+
+        private static GLib.MenuItem make_menu_item (string label, string action, string target) {
+            var item = new GLib.MenuItem (label, null);
+            item.set_action_and_target_value (action, new GLib.Variant.string (target));
+            return item;
+        }
+
+        private static void populate_branch_menu (GLib.Menu menu, BranchRow br) {
+            string at_target = "%s|%s".printf (br.git_ref.peeled.hex, br.name);
+            var sec1 = new GLib.Menu ();
+            var sec2 = new GLib.Menu ();
+            var sec3 = new GLib.Menu ();
+
+            switch (br.git_ref.kind) {
+                case NoGit.Core.RefKind.LOCAL_BRANCH:
+                    sec1.append_item (make_menu_item ("Switch", br.is_head ? "repo.switch_current_branch" : "repo.switch_branch", br.name));
+                    sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
+                    sec1.append_item (make_menu_item ("Create Tag Here…", "repo.create_tag_at", br.git_ref.peeled.hex));
+                    sec2.append_item (make_menu_item ("Rename…", "repo.rename_branch", br.name));
+                    sec2.append_item (make_menu_item ("Delete…", br.is_head ? "repo.delete_current_branch" : "repo.delete_branch", br.name));
+                    sec3.append_item (make_menu_item ("Copy Name", "repo.copy_ref_name", br.name));
+                    menu.append_section (null, sec1);
+                    menu.append_section (null, sec2);
+                    menu.append_section (null, sec3);
+                    break;
+                case NoGit.Core.RefKind.REMOTE_BRANCH:
+                    sec1.append_item (make_menu_item ("Switch / Create Local Branch…", "repo.switch_remote", br.name));
+                    sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
+                    sec1.append_item (make_menu_item ("Create Tag Here…", "repo.create_tag_at", br.git_ref.peeled.hex));
+                    sec2.append_item (make_menu_item ("Copy Name", "repo.copy_ref_name", br.name));
+                    menu.append_section (null, sec1);
+                    menu.append_section (null, sec2);
+                    break;
+                case NoGit.Core.RefKind.TAG:
+                    sec1.append_item (make_menu_item ("Check Out…", "repo.checkout_commit", br.git_ref.peeled.hex));
+                    sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
+                    sec2.append_item (make_menu_item ("Delete Tag…", "repo.delete_tag", br.name));
+                    sec3.append_item (make_menu_item ("Copy Name", "repo.copy_ref_name", br.name));
+                    menu.append_section (null, sec1);
+                    menu.append_section (null, sec2);
+                    menu.append_section (null, sec3);
+                    break;
+                default:
+                    break;
+            }
         }
 
         private static Gtk.Widget create_ref_row (GLib.Object obj) {
@@ -221,7 +339,69 @@ namespace NoGit.UI {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
+            list.set_activate_on_single_click (false);
             list.bind_model (vm.stashes, create_stash_row);
+            var list_ref = new WeakObjectRef (list);
+            var vm_ref = new WeakObjectRef (vm);
+            list.row_activated.connect ((row) => {
+                var l = list_ref.get_obj () as Gtk.ListBox;
+                var v = vm_ref.get_obj () as BranchesPanelViewModel;
+                if (l == null || v == null || row == null) {
+                    return;
+                }
+                int idx = row.get_index ();
+                if (idx < 0 || (uint) idx >= v.stashes.get_n_items ()) {
+                    return;
+                }
+                var sr = v.stashes.get_item ((uint) idx) as StashRow;
+                if (sr != null) {
+                    ((Gtk.Widget) l).activate_action_variant (
+                        "repo.show_stash_changes", new GLib.Variant.string (stash_target (sr.entry))
+                    );
+                }
+            });
+
+            var menu = new GLib.Menu ();
+            list.set_data<GLib.Menu> ("nogit-stash-menu", menu);
+            var menu_ref = new WeakObjectRef (menu);
+            ContextMenu.attach_with_hook (list, menu, (_x, y) => {
+                var l = list_ref.get_obj () as Gtk.ListBox;
+                var v = vm_ref.get_obj () as BranchesPanelViewModel;
+                var pop_menu = menu_ref.get_obj () as GLib.Menu;
+                if (l == null || v == null || pop_menu == null) {
+                    return;
+                }
+                pop_menu.remove_all ();
+                var row = l.get_row_at_y ((int) y);
+                if (row == null) {
+                    return;
+                }
+                if (!row.is_selected ()) {
+                    l.select_row (row);
+                }
+                int idx = row.get_index ();
+                if (idx < 0 || (uint) idx >= v.stashes.get_n_items ()) {
+                    return;
+                }
+                var sr = v.stashes.get_item ((uint) idx) as StashRow;
+                if (sr == null) {
+                    return;
+                }
+                string target = stash_target (sr.entry);
+                var sec1 = new GLib.Menu ();
+                sec1.append_item (make_menu_item ("Apply", "repo.apply_stash_index", target));
+                sec1.append_item (make_menu_item ("Pop", "repo.pop_stash_index", target));
+                sec1.append_item (make_menu_item ("Drop…", "repo.drop_stash_index", target));
+                pop_menu.append_section (null, sec1);
+
+                var sec2 = new GLib.Menu ();
+                sec2.append_item (make_menu_item ("Show Changes", "repo.show_stash_changes", target));
+                pop_menu.append_section (null, sec2);
+            });
+        }
+
+        private static string stash_target (NoGit.Core.StashEntry entry) {
+            return "%d|%s".printf (entry.index, entry.oid.hex);
         }
 
         private static Gtk.Widget create_stash_row (GLib.Object obj) {

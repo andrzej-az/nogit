@@ -48,6 +48,8 @@
       <attribute name="label">Branch</attribute>
       <item><attribute name="label">Add Branch...</attribute><attribute name="action">repo.add_branch</attribute></item>
       <item><attribute name="label">Add Tag...</attribute><attribute name="action">repo.add_tag</attribute></item>
+      <item><attribute name="label">Save Stash...</attribute><attribute name="action">repo.save_stash</attribute></item>
+      <item><attribute name="label">Apply Stash...</attribute><attribute name="action">repo.apply_stash</attribute></item>
       <item><attribute name="label">Merge...</attribute><attribute name="action">repo.merge</attribute></item>
       <item><attribute name="label">Rebase...</attribute><attribute name="action">repo.rebase</attribute></item>
     </submenu>
@@ -422,6 +424,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
+                            <property name="action-name">repo.add_tag</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -1112,6 +1115,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
+                            <property name="action-name">repo.save_stash</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>

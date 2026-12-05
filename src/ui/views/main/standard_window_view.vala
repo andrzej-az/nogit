@@ -45,6 +45,8 @@ namespace NoGit.UI {
             install_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
             WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations,
                                         mode_stack, "page_local_files");
+            BranchActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
+            TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
@@ -569,7 +571,7 @@ namespace NoGit.UI {
                 add_branch_btn.clicked.connect (() => {
                     var w = win_ref.get_window ();
                     if (w != null) {
-                        View.open_from (w, "add_branch_dialog", true);
+                        ((Gtk.Widget) w).activate_action ("repo.add_branch", null);
                     }
                 });
             }

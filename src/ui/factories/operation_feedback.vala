@@ -129,12 +129,36 @@ namespace NoGit.UI {
             }
         }
 
+        /** Displays an operation failure dialog (or routes to the test hook) with custom text. */
+        public static void show_custom_error (
+            Gtk.Window win,
+            RepositoryOperations ops,
+            OpOutcome outcome,
+            string title,
+            string summary,
+            string details
+        ) {
+            if (test_hook != null) {
+                test_hook.hook (outcome, title, summary, details);
+                return;
+            }
+            var fb = win.get_data<OperationFeedback> ("nogit-op-feedback");
+            if (fb != null) {
+                fb.show_error_dialog (win, title, summary, details, false, false);
+            } else {
+                present_error_dialog (win, ops, title, summary, details, false, false, null);
+            }
+        }
+
         private void on_window_destroy () {
             detach ();
         }
 
         private void on_operation_finished (OpOutcome outcome) {
             if (!outcome.failed || outcome.error == null) {
+                return;
+            }
+            if (outcome.is_error_suppressed ()) {
                 return;
             }
             var win = win_ref.get_window ();
@@ -155,31 +179,58 @@ namespace NoGit.UI {
             }
             outcome.set_data<bool> ("nogit-alert-shown", true);
 
-            string title = "%s Failed".printf (outcome.title);
             string full_err = outcome.error.message ?? "Operation failed";
-            string summary = ErrorMapper.summary_of (full_err);
+            string title;
+            string summary;
+            if (outcome.error is GitError.STASH_CONFLICT) {
+                title = "Stash Applied With Conflicts";
+                summary = "Conflicts remain in the working tree (the stash was kept). Resolve them in Conflict Solver.";
+            } else if (outcome.error is GitError.STASH_UNTRACKED_EXISTS) {
+                title = "Untracked Files Not Restored";
+                summary = full_err;
+            } else {
+                title = "%s Failed".printf (outcome.title);
+                summary = ErrorMapper.summary_of (full_err);
+            }
 
             if (test_hook != null) {
                 test_hook.hook (outcome, title, summary, full_err);
                 return;
             }
 
-            // Index Editor handles lost-update save conflicts itself with an interactive Reload prompt.
-            if (outcome.error is GitError.CONFLICT && outcome.title == "Saving index") {
-                return;
-            }
-
             bool offer_no_verify = (outcome.error is GitError.HOOK_FAILED)
                 && operations.can_retry_commit_without_hooks;
-            show_error_dialog (win, title, summary, full_err, offer_no_verify);
+            bool offer_conflict_solver = (outcome.error is GitError.STASH_CONFLICT);
+            show_error_dialog (win, title, summary, full_err, offer_no_verify, offer_conflict_solver);
         }
 
-        private void show_error_dialog (Gtk.Window parent, string title, string summary, string details, bool offer_no_verify = false) {
+        private void show_error_dialog (
+            Gtk.Window parent,
+            string title,
+            string summary,
+            string details,
+            bool offer_no_verify = false,
+            bool offer_conflict_solver = false
+        ) {
             if (active_dialog != null) {
                 active_dialog.destroy ();
                 active_dialog = null;
             }
+            active_dialog = present_error_dialog (
+                parent, operations, title, summary, details, offer_no_verify, offer_conflict_solver, this
+            );
+        }
 
+        private static Gtk.Window present_error_dialog (
+            Gtk.Window parent,
+            RepositoryOperations operations,
+            string title,
+            string summary,
+            string details,
+            bool offer_no_verify,
+            bool offer_conflict_solver,
+            OperationFeedback? owner
+        ) {
             var dlg = new Gtk.Window ();
             dlg.set_title (title);
             dlg.set_transient_for (parent);
@@ -225,7 +276,8 @@ namespace NoGit.UI {
             var btn_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
             btn_row.set_halign (Gtk.Align.END);
             var dlg_ref = new WeakWindowRef (dlg);
-            var self_ref = new WeakObjectRef (this);
+            var self_ref = (owner != null) ? new WeakObjectRef (owner) : null;
+            var ops_ref = new WeakObjectRef (operations);
             if (offer_no_verify) {
                 var retry_btn = new Gtk.Button.with_label ("Commit Without Hooks");
                 retry_btn.set_name ("op_feedback_no_verify_btn");
@@ -234,12 +286,28 @@ namespace NoGit.UI {
                     if (w != null) {
                         w.destroy ();
                     }
-                    var fb = self_ref.get_obj () as OperationFeedback;
-                    if (fb != null) {
-                        fb.operations.retry_commit_without_hooks.begin ();
+                    var o = ops_ref.get_obj () as RepositoryOperations;
+                    if (o != null) {
+                        o.retry_commit_without_hooks.begin ();
                     }
                 });
                 btn_row.append (retry_btn);
+            }
+            if (offer_conflict_solver) {
+                var cs_btn = new Gtk.Button.with_label ("Open Conflict Solver");
+                cs_btn.set_name ("op_feedback_conflict_solver_btn");
+                var parent_ref = new WeakWindowRef (parent);
+                cs_btn.clicked.connect (() => {
+                    var w = dlg_ref.get_window ();
+                    if (w != null) {
+                        w.destroy ();
+                    }
+                    var p = parent_ref.get_window ();
+                    if (p != null) {
+                        View.open_from (p, "conflict_solver", false);
+                    }
+                });
+                btn_row.append (cs_btn);
             }
             var close_btn = new Gtk.Button.with_label ("Close");
             close_btn.add_css_class ("suggested-action");
@@ -255,14 +323,16 @@ namespace NoGit.UI {
             dlg.set_child (root);
             dlg.set_default_widget (close_btn);
             Escape.close_on_escape (dlg);
-            ((Gtk.Widget) dlg).destroy.connect (() => {
-                var fb = self_ref.get_obj () as OperationFeedback;
-                if (fb != null && fb.active_dialog == dlg) {
-                    fb.active_dialog = null;
-                }
-            });
-            active_dialog = dlg;
+            if (self_ref != null) {
+                ((Gtk.Widget) dlg).destroy.connect (() => {
+                    var fb = self_ref.get_obj () as OperationFeedback;
+                    if (fb != null && fb.active_dialog == dlg) {
+                        fb.active_dialog = null;
+                    }
+                });
+            }
             dlg.present ();
+            return dlg;
         }
     }
 }

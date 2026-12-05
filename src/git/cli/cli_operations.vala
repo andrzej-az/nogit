@@ -489,39 +489,163 @@ namespace NoGit.Git {
         }
 
         public async void create_branch (RepoInfo r, string name, string start, bool checkout, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.create_branch implemented in Step 5.6");
+            string? err = RefNameRules.validate_branch_name (name);
+            if (err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", err);
+            }
+            string start_trimmed = start.strip ();
+            if (checkout) {
+                if (start_trimmed == "") {
+                    yield run_write (r, { "switch", "-c", name, "--end-of-options" }, null, null, c);
+                } else {
+                    reject_option_like (start_trimmed);
+                    yield run_write (r, { "switch", "-c", name, "--end-of-options", start_trimmed }, null, null, c);
+                }
+            } else {
+                string start_ref = (start_trimmed != "") ? start_trimmed : "HEAD";
+                reject_option_like (start_ref);
+                yield run_write (r, { "branch", "--end-of-options", name, start_ref }, null, null, c);
+            }
         }
 
         public async void switch_to (RepoInfo r, SwitchTarget target, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.switch_to implemented in Step 5.6");
+            if (target.local_branch != null) {
+                reject_option_like (target.local_branch);
+                yield run_write (r, { "switch", "--end-of-options", target.local_branch }, null, null, c);
+            } else if (target.remote_branch != null) {
+                reject_option_like (target.remote_branch);
+                if (target.new_local_name != null && target.new_local_name.strip () != "") {
+                    string local = target.new_local_name.strip ();
+                    string? err = RefNameRules.validate_branch_name (local);
+                    if (err != null) {
+                        throw new GitError.INVALID_REF_NAME ("%s", err);
+                    }
+                    yield run_write (r, { "switch", "-c", local, "--track", "--end-of-options", target.remote_branch }, null, null, c);
+                } else {
+                    yield run_write (r, { "switch", "--track", "--end-of-options", target.remote_branch }, null, null, c);
+                }
+            } else if (target.commit != null) {
+                yield run_write (r, { "switch", "--detach", "--end-of-options", target.commit.hex }, null, null, c);
+            } else {
+                throw new GitError.FAILED ("No switch target specified");
+            }
         }
 
         public async void rename_branch (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.rename_branch implemented in Step 5.6");
+            reject_option_like (old_name);
+            string? err = RefNameRules.validate_branch_name (new_name);
+            if (err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", err);
+            }
+            yield run_write (r, { "branch", "-m", "--end-of-options", old_name, new_name }, null, null, c);
         }
 
         public async void delete_branch (RepoInfo r, string name, bool force, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.delete_branch implemented in Step 5.6");
+            reject_option_like (name);
+            yield run_write (r, { "branch", force ? "-D" : "-d", "--end-of-options", name }, null, null, c);
         }
 
         public async void create_tag (RepoInfo r, string name, string target, string? message, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.create_tag implemented in Step 5.7");
+            string? err = RefNameRules.validate_tag_name (name);
+            if (err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", err);
+            }
+            string tgt = (target.strip () != "") ? target.strip () : "HEAD";
+            reject_option_like (tgt);
+            if (message != null && message.strip () != "") {
+                yield run_write (
+                    r,
+                    { "tag", "-a", "--cleanup=whitespace", "-F", "-", "--end-of-options", name, tgt },
+                    encode_text (message),
+                    null,
+                    c
+                );
+            } else {
+                yield run_write (r, { "tag", "--end-of-options", name, tgt }, null, null, c);
+            }
         }
 
         public async void delete_tag (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.delete_tag implemented in Step 5.7");
+            reject_option_like (name);
+            yield run_write (r, { "tag", "-d", "--end-of-options", name }, null, null, c);
         }
 
         public async void stash_push (RepoInfo r, string? message, bool include_untracked, bool keep_index, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.stash_push implemented in Step 5.7");
+            var args = new Gee.ArrayList<string> ();
+            args.add ("stash");
+            args.add ("push");
+            if (include_untracked) {
+                args.add ("--include-untracked");
+            }
+            if (keep_index) {
+                args.add ("--keep-index");
+            }
+            if (message != null && message != "") {
+                args.add ("--message=" + message);
+            }
+            var res = yield run_write (r, args.to_array (), null, null, c);
+            string combined = (res.stderr_text + "\n" + res.stdout_text).ascii_down ();
+            if ("no local changes to save" in combined) {
+                if (!include_untracked) {
+                    var st = yield runner.run (repo_cwd (r), { "status", "--porcelain=v1", "--untracked-files=normal" }, null, c);
+                    foreach (unowned string ln in st.stdout_text.split ("\n")) {
+                        if (ln.has_prefix ("?? ")) {
+                            throw new GitError.NOTHING_TO_COMMIT (
+                                "Nothing to stash — only untracked files changed; tick 'Include untracked files'."
+                            );
+                        }
+                    }
+                }
+                throw new GitError.NOTHING_TO_COMMIT ("Nothing to stash — working tree is clean.");
+            }
         }
 
-        public async OpStatus stash_apply (RepoInfo r, int index, bool pop, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.stash_apply implemented in Step 5.7");
+        private async void ensure_stash_matches (RepoInfo r, int index, Oid? expected_oid, GLib.Cancellable? c) throws GLib.Error {
+            if (index < 0) {
+                throw new GitError.NOT_FOUND ("Invalid stash index %d", index);
+            }
+            if (expected_oid == null) {
+                return;
+            }
+            string selector = "stash@{%d}".printf (index);
+            Oid? actual = null;
+            try {
+                var res = yield runner.run (repo_cwd (r), { "rev-parse", "--verify", selector }, null, c);
+                actual = Oid.parse (res.stdout_text.strip ());
+            } catch (GLib.Error e) {
+                if (e is GLib.IOError.CANCELLED) {
+                    throw e;
+                }
+            }
+            if (actual == null || !Oid.equal (actual, expected_oid)) {
+                throw new GitError.CONFLICT ("The stash list changed; refresh and try again.");
+            }
         }
 
-        public async void stash_drop (RepoInfo r, int index, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.stash_drop implemented in Step 5.7");
+        public async OpStatus stash_apply (RepoInfo r, int index, bool pop, GLib.Cancellable? c = null, Oid? expected_oid = null) throws GLib.Error {
+            yield ensure_stash_matches (r, index, expected_oid, c);
+            string selector = "stash@{%d}".printf (index);
+            string subcmd = pop ? "pop" : "apply";
+            string[] args = { "stash", subcmd, selector };
+            var res = yield run_write (r, args, null, { 0, 1, 128 }, c);
+            if (res.exit_status == 0) {
+                return OpStatus.OK;
+            }
+            string combined = (res.stderr_text + "\n" + res.stdout_text).strip ();
+            string lower = combined.ascii_down ();
+            if ("already exists, no checkout" in lower
+                || "could not restore untracked files from stash" in lower) {
+                throw new GitError.STASH_UNTRACKED_EXISTS ("%s", ErrorMapper.format_stash_untracked_error (combined));
+            }
+            if ("conflict" in lower) {
+                throw new GitError.STASH_CONFLICT ("%s", combined);
+            }
+            throw ErrorMapper.map (res.exit_status, combined, args);
+        }
+
+        public async void stash_drop (RepoInfo r, int index, GLib.Cancellable? c = null, Oid? expected_oid = null) throws GLib.Error {
+            yield ensure_stash_matches (r, index, expected_oid, c);
+            yield run_write (r, { "stash", "drop", "stash@{%d}".printf (index) }, null, null, c);
         }
 
         public async void reset (RepoInfo r, Oid target, ResetMode mode, GLib.Cancellable? c = null) throws GLib.Error {

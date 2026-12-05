@@ -15,6 +15,7 @@ namespace NoGit.Core {
         NOT_FULLY_MERGED,
         WOULD_OVERWRITE,
         STASH_CONFLICT,
+        STASH_UNTRACKED_EXISTS,
         NOT_ON_BRANCH,
         SIGNING_FAILED,
         CONFLICT,             // unmerged entries prevent the operation (used from Stage 5)

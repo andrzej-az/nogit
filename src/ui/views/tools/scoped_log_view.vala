@@ -25,6 +25,11 @@ namespace NoGit.UI {
             files_vm = new FilesPanelViewModel ();
             files_vm.preferred_path = scope;
             changes_vm = new ChangesPanelViewModel (session, settings);
+            BranchActions.install (window, repo_actions, session, branches_vm, graph_vm);
+            TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm);
+            if (session.operations != null) {
+                OperationFeedback.attach (window, session.operations);
+            }
             bind (builder, window, scope, graph_vm, branches_vm, details_vm, files_vm, changes_vm);
         }
 

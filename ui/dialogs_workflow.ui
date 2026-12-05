@@ -3013,16 +3013,17 @@
                 <property name="hexpand">true</property>
                 <property name="valign">center</property>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="GtkLabel" id="add_branch_banner_title">
                     <property name="label">Add branch at current HEAD commit</property>
                     <property name="xalign">0</property>
+                    <property name="wrap">true</property>
                     <style>
                       <class name="sg-dialog-banner-title"/>
                     </style>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="GtkLabel" id="add_branch_banner_subtitle">
                     <property name="label">Enter the name of the local branch to create.</property>
                     <property name="xalign">0</property>
                     <property name="margin-start">18</property>
@@ -3056,8 +3057,8 @@
         <!-- Form Row -->
         <child>
           <object class="GtkBox">
-            <property name="orientation">horizontal</property>
-            <property name="spacing">10</property>
+            <property name="orientation">vertical</property>
+            <property name="spacing">4</property>
             <property name="vexpand">true</property>
             <property name="valign">center</property>
             <property name="margin-top">16</property>
@@ -3065,31 +3066,47 @@
             <property name="margin-start">16</property>
             <property name="margin-end">16</property>
             <child>
-              <object class="GtkLabel">
-                <property name="label">Branch:</property>
-                <property name="valign">center</property>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">10</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">Branch:</property>
+                    <property name="valign">center</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property>
+                    <property name="hexpand">true</property>
+                    <property name="valign">center</property>
+                    <style>
+                      <class name="sg-combo-entry"/>
+                    </style>
+                    <child>
+                      <object class="GtkEntry" id="add_branch_entry">
+                        <property name="hexpand">true</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkMenuButton" id="add_branch_suggestions_btn">
+                        <property name="icon-name">pan-down-symbolic</property>
+                        <property name="menu-model">add_branch_suggest_menu</property>
+                        <property name="tooltip-text">Suggested branch names</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
               </object>
             </child>
             <child>
-              <object class="GtkBox">
-                <property name="orientation">horizontal</property>
-                <property name="hexpand">true</property>
-                <property name="valign">center</property>
+              <object class="GtkLabel" id="add_branch_error_label">
+                <property name="visible">false</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
                 <style>
-                  <class name="sg-combo-entry"/>
+                  <class name="error"/>
                 </style>
-                <child>
-                  <object class="GtkEntry" id="add_branch_entry">
-                    <property name="hexpand">true</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkMenuButton" id="add_branch_suggestions_btn">
-                    <property name="icon-name">pan-down-symbolic</property>
-                    <property name="menu-model">add_branch_suggest_menu</property>
-                    <property name="tooltip-text">Suggested branch names</property>
-                  </object>
-                </child>
               </object>
             </child>
           </object>
@@ -3129,6 +3146,175 @@
             <child>
               <object class="GtkButton" id="add_branch_checkout_btn">
                 <property name="label">Add Branch &amp; Checkout</property>
+                <property name="sensitive">false</property>
+                <style>
+                  <class name="sg-primary-btn"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+
+  <!-- 06.9 Shared Input Dialog (Rename Branch, Add Tag, Save Stash) -->
+  <object class="GtkWindow" id="dialog_input">
+    <property name="title">Input</property>
+    <property name="default-width">440</property>
+    <property name="resizable">false</property>
+    <style>
+      <class name="sg-window"/>
+    </style>
+
+    <child type="titlebar">
+      <object class="GtkHeaderBar">
+        <property name="show-title-buttons">true</property>
+        <property name="title-widget">
+          <object class="GtkLabel" id="input_dialog_header_title">
+            <property name="label">Input</property>
+            <style>
+              <class name="title"/>
+            </style>
+          </object>
+        </property>
+      </object>
+    </child>
+
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+
+        <child>
+          <object class="GtkLabel" id="input_dialog_subtitle">
+            <property name="label">Enter value.</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">54</property>
+            <property name="margin-top">12</property>
+            <property name="margin-bottom">10</property>
+            <property name="margin-start">14</property>
+            <property name="margin-end">14</property>
+            <style>
+              <class name="sg-muted"/>
+            </style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkSeparator">
+            <property name="orientation">horizontal</property>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">8</property>
+            <property name="margin-top">14</property>
+            <property name="margin-bottom">14</property>
+            <property name="margin-start">14</property>
+            <property name="margin-end">14</property>
+
+            <child>
+              <object class="GtkBox" id="input_dialog_entry_row">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">10</property>
+                <child>
+                  <object class="GtkLabel" id="input_dialog_entry_label">
+                    <property name="label">Name:</property>
+                    <property name="valign">center</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkEntry" id="input_dialog_entry">
+                    <property name="hexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel" id="input_dialog_error_label">
+                <property name="visible">false</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style>
+                  <class name="error"/>
+                </style>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkBox" id="input_dialog_message_box">
+                <property name="orientation">vertical</property>
+                <property name="spacing">4</property>
+                <property name="visible">false</property>
+                <child>
+                  <object class="GtkLabel" id="input_dialog_message_label">
+                    <property name="label">Message:</property>
+                    <property name="xalign">0</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="min-content-height">84</property>
+                    <property name="vexpand">false</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="input_dialog_message_view">
+                        <property name="wrap-mode">word-char</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                        <property name="top-margin">6</property>
+                        <property name="bottom-margin">6</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkCheckButton" id="input_dialog_check1">
+                <property name="visible">false</property>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkCheckButton" id="input_dialog_check2">
+                <property name="visible">false</property>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkSeparator">
+            <property name="orientation">horizontal</property>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <style>
+              <class name="sg-toolbar"/>
+              <class name="sg-action-bar"/>
+            </style>
+            <child>
+              <object class="GtkBox">
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="input_dialog_cancel_btn">
+                <property name="label">Cancel</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="input_dialog_ok_btn">
+                <property name="label">OK</property>
                 <property name="sensitive">false</property>
                 <style>
                   <class name="sg-primary-btn"/>

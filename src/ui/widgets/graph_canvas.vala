@@ -83,6 +83,47 @@ namespace NoGit.UI {
             keys.key_pressed.connect ((keyval, code, state) => gc.on_key (keyval));
             canvas.add_controller (keys);
 
+            var ctx_menu = new GLib.Menu ();
+            canvas.set_data<GLib.Menu> ("nogit-graph-menu", ctx_menu);
+            var ctx_menu_ref = new WeakObjectRef (ctx_menu);
+            ContextMenu.attach_with_hook (canvas, ctx_menu, (_x, y) => {
+                var v = gc.vm_ref.get () as GraphPanelViewModel;
+                var m = ctx_menu_ref.get_obj () as GLib.Menu;
+                if (v == null || m == null) {
+                    return;
+                }
+                m.remove_all ();
+                int row_idx = (int) ((y + gc.adjustment.get_value ()) / Renderers.GRAPH_ROW_HEIGHT);
+                if (row_idx < 0 || row_idx >= v.row_count) {
+                    return;
+                }
+                v.selected_index = row_idx;
+                var cm = v.selected_commit;
+                if (cm == null) {
+                    return;
+                }
+                var sec1 = new GLib.Menu ();
+                var chk = new GLib.MenuItem ("Check Out…", null);
+                chk.set_action_and_target_value ("repo.checkout_commit", new GLib.Variant.string (cm.oid.hex));
+                sec1.append_item (chk);
+                var cbr = new GLib.MenuItem ("Create Branch Here…", null);
+                cbr.set_action_and_target_value (
+                    "repo.create_branch_at", new GLib.Variant.string ("%s|%s".printf (cm.oid.hex, cm.oid.short_hex ()))
+                );
+                sec1.append_item (cbr);
+                var ctg = new GLib.MenuItem ("Create Tag Here…", null);
+                ctg.set_action_and_target_value ("repo.create_tag_at", new GLib.Variant.string (cm.oid.hex));
+                sec1.append_item (ctg);
+
+                var sec2 = new GLib.Menu ();
+                var cid = new GLib.MenuItem ("Copy Commit ID", null);
+                cid.set_action_and_target_value ("repo.copy_ref_name", new GLib.Variant.string (cm.oid.hex));
+                sec2.append_item (cid);
+
+                m.append_section (null, sec1);
+                m.append_section (null, sec2);
+            });
+
             vm.rows_changed.connect (gc.on_rows_changed);
             vm.notify["selected-index"].connect (gc.on_selection_changed);
             gc.update_range ();

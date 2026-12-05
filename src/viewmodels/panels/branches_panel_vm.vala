@@ -85,6 +85,8 @@ namespace NoGit.ViewModels {
         public GLib.ListStore group_summaries { get; private set; }
         /** Position of the checked-out branch in local_branches (-1 when detached / unborn). */
         public int head_position { get; private set; default = -1; }
+        public bool has_stashes { get; private set; default = false; }
+        public bool has_local_changes { get; private set; default = false; }
 
         /** A local branch was shown or hidden in the graph. */
         public signal void graph_visibility_changed ();
@@ -118,6 +120,10 @@ namespace NoGit.ViewModels {
             rebuild ();
         }
 
+        protected override void on_status_changed () {
+            has_local_changes = (session.status != null && session.status.entries.size > 0);
+        }
+
         protected override void on_stashes_changed () {
             var items = new Gee.ArrayList<GLib.Object> ();
             if (session.stashes != null) {
@@ -126,6 +132,17 @@ namespace NoGit.ViewModels {
                 }
             }
             stashes.splice (0, stashes.get_n_items (), items.to_array ());
+            has_stashes = (items.size > 0);
+        }
+
+        public StashEntry? stash_at (int index) {
+            for (uint i = 0; i < stashes.get_n_items (); i++) {
+                var row = stashes.get_item (i) as StashRow;
+                if (row != null && row.entry.index == index) {
+                    return row.entry;
+                }
+            }
+            return null;
         }
 
         private void rebuild () {
@@ -227,6 +244,24 @@ namespace NoGit.ViewModels {
                 hidden_in_graph.add (row.full_name);
             }
             graph_visibility_changed ();
+        }
+
+        public bool has_local_branch (string short_name) {
+            for (uint i = 0; i < local_branches.get_n_items (); i++) {
+                var row = local_branches.get_item (i) as BranchRow;
+                if (row != null && row.name == short_name) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static string default_local_name_for_remote (Ref rf) {
+            if (rf.remote_name != null && rf.short_name.has_prefix (rf.remote_name + "/")) {
+                return rf.short_name.substring (rf.remote_name.length + 1);
+            }
+            int slash = rf.short_name.index_of_char ('/');
+            return slash > 0 ? rf.short_name.substring (slash + 1) : rf.short_name;
         }
 
         public override void dispose_vm () {

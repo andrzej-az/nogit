@@ -3,6 +3,22 @@ using NoGit.Core;
 namespace NoGit.Git {
 
     /**
+     * Parsed file lists from a git "would be overwritten by" checkout/switch failure,
+     * split into tracked local modifications and untracked working-tree files.
+     */
+    public class WouldOverwriteFiles : GLib.Object {
+        public Gee.List<string> tracked { get; private set; }
+        public Gee.List<string> untracked { get; private set; }
+        public Gee.List<string> all { get; private set; }
+
+        public WouldOverwriteFiles () {
+            tracked = new Gee.ArrayList<string> ();
+            untracked = new Gee.ArrayList<string> ();
+            all = new Gee.ArrayList<string> ();
+        }
+    }
+
+    /**
      * Maps git process failures and spawn errors to NoGit.Core.GitError.
      */
     public class ErrorMapper : GLib.Object {
@@ -31,6 +47,9 @@ namespace NoGit.Git {
             if ("index.lock': file exists" in lower || is_index_lock_error (lower)) {
                 return new GitError.INDEX_LOCKED ("%s", msg);
             }
+            if ("used by worktree at '" in lower) {
+                return new GitError.LOCKED ("%s", format_worktree_in_use (stderr_text, lower, args, msg));
+            }
             if ("cannot lock ref" in lower || is_lock_file_error (lower)) {
                 return new GitError.LOCKED ("%s", msg);
             }
@@ -42,8 +61,11 @@ namespace NoGit.Git {
             if ("would be overwritten by" in lower) {
                 return new GitError.WOULD_OVERWRITE ("%s", msg);
             }
+            if ("already exists, no checkout" in lower
+                || "could not restore untracked files from stash" in lower) {
+                return new GitError.STASH_UNTRACKED_EXISTS ("%s", format_stash_untracked_error (stderr_text));
+            }
             if (("conflict (" in lower && "stash" in lower)
-                || "could not restore untracked files from stash" in lower
                 || (args.length > 0 && args[0] == "stash" && "conflict" in lower)) {
                 return new GitError.STASH_CONFLICT ("%s", msg);
             }
@@ -88,6 +110,8 @@ namespace NoGit.Git {
                 || "ambiguous argument" in lower
                 || "does not exist in" in lower
                 || "not a valid object name" in lower
+                || "invalid reference" in lower
+                || ("log for '" in lower && "only has " in lower)
                 || "no such path" in lower) {
                 return new GitError.NOT_FOUND ("%s", msg);
             }
@@ -105,14 +129,19 @@ namespace NoGit.Git {
             return new GitError.FAILED ("%s", msg);
         }
 
-        public static Gee.List<string> parse_would_overwrite_paths (string text) {
-            var paths = new Gee.ArrayList<string> ();
+        /**
+         * Parses both tracked and untracked sections of git's "would be overwritten by" error text.
+         */
+        public static WouldOverwriteFiles parse_would_overwrite_details (string text) {
+            var info = new WouldOverwriteFiles ();
             bool in_list = false;
+            bool in_untracked = false;
             foreach (unowned string raw in text.split ("\n")) {
                 string line = raw.chomp ();
                 string lower = line.ascii_down ();
                 if ("would be overwritten by" in lower) {
                     in_list = true;
+                    in_untracked = ("untracked" in lower);
                     continue;
                 }
                 if (!in_list) {
@@ -121,13 +150,92 @@ namespace NoGit.Git {
                 if (line.has_prefix ("\t")) {
                     string p = line.substring (1).strip ();
                     if (p != "") {
-                        paths.add (p);
+                        info.all.add (p);
+                        if (in_untracked) {
+                            info.untracked.add (p);
+                        } else {
+                            info.tracked.add (p);
+                        }
                     }
                 } else if (line.has_prefix ("Please ") || line == "Aborting" || line.strip () == "") {
-                    break;
+                    in_list = false;
                 }
             }
-            return paths;
+            return info;
+        }
+
+        public static Gee.List<string> parse_would_overwrite_paths (string text) {
+            return parse_would_overwrite_details (text).all;
+        }
+
+        public static string format_stash_untracked_error (string text) {
+            const string SUFFIX = " already exists, no checkout";
+            var files = new Gee.ArrayList<string> ();
+            foreach (unowned string raw in text.split ("\n")) {
+                string line = raw.chomp ().strip ();
+                if (line.has_suffix (SUFFIX) && line.length > SUFFIX.length) {
+                    files.add (line.substring (0, line.length - SUFFIX.length));
+                }
+            }
+            if (files.size > 0) {
+                var sb = new GLib.StringBuilder ();
+                for (int i = 0; i < files.size; i++) {
+                    if (i > 0) sb.append (", ");
+                    sb.append (files.get (i));
+                }
+                return "Tracked changes were applied, but these untracked files already exist and were not restored: %s. The stash was kept.".printf (
+                    sb.str
+                );
+            }
+            return "Tracked changes were applied, but untracked files already exist and were not restored. The stash was kept.";
+        }
+
+        private static string format_worktree_in_use (
+            string stderr_text,
+            string lower,
+            string[] args,
+            string fallback
+        ) {
+            string marker = "used by worktree at '";
+            int idx = stderr_text.index_of (marker);
+            if (idx < 0) {
+                idx = lower.index_of (marker);
+            }
+            if (idx < 0) {
+                return fallback;
+            }
+            int path_start = idx + marker.length;
+            int path_end = stderr_text.index_of_char ('\'', path_start);
+            if (path_end <= path_start) {
+                return fallback;
+            }
+            string wt_path = stderr_text.substring (path_start, path_end - path_start);
+            string before = stderr_text.substring (0, idx);
+            int br_end = before.last_index_of_char ('\'');
+            if (br_end <= 0) {
+                return fallback;
+            }
+            int br_start = before.substring (0, br_end).last_index_of_char ('\'');
+            if (br_start < 0 || br_start + 1 >= br_end) {
+                return fallback;
+            }
+            string branch = before.substring (br_start + 1, br_end - (br_start + 1));
+            string cmd = format_cmd_suffix (args);
+            string summary = "Branch '%s' is checked out in another worktree (%s).".printf (branch, wt_path);
+            return cmd != "" ? "%s %s".printf (summary, cmd) : summary;
+        }
+
+        private static string format_cmd_suffix (string[] args) {
+            if (args.length == 0) {
+                return "";
+            }
+            var sb = new GLib.StringBuilder ("(git");
+            for (int i = 0; i < args.length; i++) {
+                sb.append_c (' ');
+                sb.append (args[i]);
+            }
+            sb.append_c (')');
+            return sb.str;
         }
 
         public static string summary_of (string err_message) {
@@ -194,17 +302,8 @@ namespace NoGit.Git {
             } else {
                 body = "git exited with status %d".printf (exit_status);
             }
-            var sb = new GLib.StringBuilder ();
-            for (int i = 0; i < args.length; i++) {
-                if (i > 0) {
-                    sb.append_c (' ');
-                }
-                sb.append (args[i]);
-            }
-            if (sb.len > 0) {
-                return "%s (git %s)".printf (body, sb.str);
-            }
-            return body;
+            string cmd = format_cmd_suffix (args);
+            return cmd != "" ? "%s %s".printf (body, cmd) : body;
         }
     }
 }

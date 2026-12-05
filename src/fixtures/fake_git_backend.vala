@@ -22,6 +22,14 @@ namespace NoGit.Fixtures {
         public Gee.ArrayList<ConfigEntry> config_entries { get; private set; }
 
         public Gee.HashMap<string, GLib.Bytes> head_files { get; private set; }
+        internal class FakeStashSnapshot : GLib.Object {
+            public Oid? base_oid;
+            public Gee.HashMap<string, GLib.Bytes> base_files = new Gee.HashMap<string, GLib.Bytes> ();
+            public Gee.HashMap<string, GLib.Bytes> wt_files = new Gee.HashMap<string, GLib.Bytes> ();
+            public Gee.HashSet<string> deleted_files = new Gee.HashSet<string> ();
+            public Gee.HashMap<string, GLib.Bytes> untracked_files = new Gee.HashMap<string, GLib.Bytes> ();
+        }
+
         public Gee.HashMap<string, GLib.Bytes> index_files { get; private set; }
         public Gee.HashMap<string, GLib.Bytes> worktree_files { get; private set; }
         public Gee.HashMap<string, string> file_modes { get; private set; }
@@ -29,7 +37,9 @@ namespace NoGit.Fixtures {
         public Gee.HashSet<string> dirty_diff_paths { get; private set; }
         public Gee.HashMap<string, string> git_files { get; private set; }
         public Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> commit_trees { get; private set; }
-        private Gee.ArrayList<string> path_order = new Gee.ArrayList<string> ();
+        internal Gee.HashMap<string, FakeStashSnapshot> stash_snapshots = new Gee.HashMap<string, FakeStashSnapshot> ();
+        internal Gee.HashMap<string, Gee.List<FileDiff>> stash_diffs = new Gee.HashMap<string, Gee.List<FileDiff>> ();
+        internal Gee.ArrayList<string> path_order = new Gee.ArrayList<string> ();
         private int commit_seq = 0;
 
         public FakeRepoState.from_sample (SampleRepository sample, RepoInfo? override_info = null) {
@@ -73,6 +83,17 @@ namespace NoGit.Fixtures {
             git_files = new Gee.HashMap<string, string> ();
             commit_trees = new Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> ();
             seed_sample_files ();
+            foreach (var se in stashes) {
+                if (!details_by_oid.has_key (se.oid.hex)) {
+                    var ps = new Gee.ArrayList<Oid?> ();
+                    if (head.oid != null) ps.add (head.oid);
+                    var sig = new Signature ("Demo", "demo@example.com", se.when);
+                    var cm = new Commit (se.oid, ps, sig, sig, se.message);
+                    var chs = new Gee.ArrayList<FileChange> ();
+                    details_by_oid.set (se.oid.hex, new CommitDetails (cm, se.message, "", chs, head.oid));
+                    stash_diffs.set (se.oid.hex, new Gee.ArrayList<FileDiff> ());
+                }
+            }
         }
 
         public Oid next_commit_oid (string seed_text) {
@@ -491,7 +512,9 @@ namespace NoGit.Fixtures {
         public async Gee.List<Ref> refs (RepoInfo r, GLib.Cancellable? c = null) throws Error {
             refs_calls++;
             yield async_hop ("refs", c);
-            return state_for (r).refs.read_only_view;
+            var copy = new Gee.ArrayList<Ref> ();
+            copy.add_all (state_for (r).refs);
+            return copy.read_only_view;
         }
 
         public async void log (RepoInfo r, LogQuery q, CommitSink sink, GLib.Cancellable? c = null) throws Error {
@@ -666,6 +689,20 @@ namespace NoGit.Fixtures {
             diff_calls++;
             yield async_hop ("diff", c);
             var st = state_for (r);
+            if (spec.kind == DiffKind.COMMIT && spec.oid_a != null && st.stash_diffs.has_key (spec.oid_a.hex)) {
+                var s_diffs = st.stash_diffs.get (spec.oid_a.hex);
+                if (spec.paths.size == 0) {
+                    return s_diffs.read_only_view;
+                }
+                var out_list = new Gee.ArrayList<FileDiff> ();
+                foreach (var fd in s_diffs) {
+                    string? fp = fd.new_path ?? fd.old_path;
+                    if (fp != null && (fp in spec.paths)) {
+                        out_list.add (fd);
+                    }
+                }
+                return out_list.read_only_view;
+            }
             if (spec.kind == DiffKind.INDEX_VS_HEAD && !has_staged_entry (st, spec.paths)) {
                 return new Gee.ArrayList<FileDiff> ();   // nothing staged for these paths
             }
@@ -807,6 +844,17 @@ namespace NoGit.Fixtures {
             } else {
                 return null;
             }
+            string mode = st.file_modes.has_key (path) ? st.file_modes.get (path) : "100644";
+            return build_file_diff_from_bytes (path, old_b, new_b, mode, context_lines);
+        }
+
+        private static FileDiff? build_file_diff_from_bytes (
+            string path,
+            GLib.Bytes? old_b,
+            GLib.Bytes? new_b,
+            string mode,
+            int context_lines
+        ) {
             if (old_b == null && new_b == null) {
                 return null;
             }
@@ -948,7 +996,6 @@ namespace NoGit.Fixtures {
             } else if (new_b == null) {
                 ck = ChangeKind.DELETED;
             }
-            string mode = st.file_modes.has_key (path) ? st.file_modes.get (path) : "100644";
             return new FileDiff (old_b != null ? path : null, new_b != null ? path : null, ck,
                                  old_b != null ? mode : null, new_b != null ? mode : null,
                                  -1, false, false, hunks);
@@ -1000,7 +1047,9 @@ namespace NoGit.Fixtures {
         public async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws Error {
             stashes_calls++;
             yield async_hop ("stashes", c);
-            return state_for (r).stashes.read_only_view;
+            var copy = new Gee.ArrayList<StashEntry> ();
+            copy.add_all (state_for (r).stashes);
+            return copy.read_only_view;
         }
 
         public async Gee.List<ReflogEntry> reflog (
@@ -1487,6 +1536,7 @@ namespace NoGit.Fixtures {
             } else {
                 st.commits.insert (0, new_commit);
             }
+            ensure_head_tree_saved (st);
             st.details_by_oid.set (new_oid.hex, new_details);
             st.commit_trees.set (new_oid.hex, new_tree);
 
@@ -1520,49 +1570,604 @@ namespace NoGit.Fixtures {
             return new_oid;
         }
 
+        private static bool same_bytes (GLib.Bytes? a, GLib.Bytes? b) {
+            if (a == b) {
+                return true;
+            }
+            if (a == null || b == null) {
+                return false;
+            }
+            return a.compare (b) == 0;
+        }
+
+        private void ensure_head_tree_saved (FakeRepoState st) {
+            if (st.head.oid != null && !st.commit_trees.has_key (st.head.oid.hex)) {
+                var snapshot = new Gee.HashMap<string, GLib.Bytes> ();
+                foreach (var entry in st.head_files.entries) {
+                    snapshot.set (entry.key, entry.value);
+                }
+                st.commit_trees.set (st.head.oid.hex, snapshot);
+            }
+        }
+
+        private Gee.List<string> checkout_conflicts (FakeRepoState st, Oid target_oid) {
+            var conflicts = new Gee.ArrayList<string> ();
+            if (st.head.oid != null && Oid.equal (st.head.oid, target_oid)) {
+                return conflicts;
+            }
+            var target_tree = st.commit_trees.get (target_oid.hex);
+            var changed_in_target = new Gee.HashSet<string> ();
+            var det = st.details_by_oid.get (target_oid.hex);
+            if (det != null) {
+                foreach (var ch in det.changes) {
+                    changed_in_target.add (ch.path);
+                }
+            }
+            if (st.head.oid != null) {
+                var head_det = st.details_by_oid.get (st.head.oid.hex);
+                if (head_det != null) {
+                    foreach (var ch in head_det.changes) {
+                        changed_in_target.add (ch.path);
+                    }
+                }
+            }
+
+            foreach (string p in st.path_order) {
+                bool tracked = st.head_files.has_key (p) || st.index_files.has_key (p);
+                bool idx_dirty = !same_bytes (st.head_files.get (p), st.index_files.get (p));
+                bool wt_dirty = !same_bytes (st.index_files.get (p), st.worktree_files.get (p));
+                if (!tracked && st.worktree_files.has_key (p)) {
+                    // Untracked file would be overwritten if present in target tree.
+                    if (target_tree != null && target_tree.has_key (p)) {
+                        conflicts.add (p);
+                    }
+                    continue;
+                }
+                if (!idx_dirty && !wt_dirty) {
+                    continue;
+                }
+                if (target_tree != null) {
+                    if (!target_tree.has_key (p) || !same_bytes (st.head_files.get (p), target_tree.get (p))) {
+                        conflicts.add (p);
+                    }
+                } else if (p in changed_in_target) {
+                    conflicts.add (p);
+                }
+            }
+            return conflicts;
+        }
+
+        private void ensure_checkout_allowed (FakeRepoState st, Oid target_oid) throws GitError {
+            if (st.conflict_by_path.size > 0) {
+                throw new GitError.CONFLICT ("You need to resolve your current index first");
+            }
+            ensure_head_tree_saved (st);
+            var overwrite = checkout_conflicts (st, target_oid);
+            if (overwrite.size > 0) {
+                throw new GitError.WOULD_OVERWRITE ("%s", format_overwrite_error (st, overwrite));
+            }
+        }
+
+        private void apply_checkout (FakeRepoState st, Oid target_oid, string? branch_name, bool detached) throws GitError {
+            ensure_checkout_allowed (st, target_oid);
+
+            bool moving_commit = (st.head.oid == null || !Oid.equal (st.head.oid, target_oid));
+            var target_tree = st.commit_trees.get (target_oid.hex);
+            if (moving_commit && target_tree != null) {
+                // Keep untracked files and clean local modifications on unaffected paths.
+                var next_head = new Gee.HashMap<string, GLib.Bytes> ();
+                var next_idx = new Gee.HashMap<string, GLib.Bytes> ();
+                var next_wt = new Gee.HashMap<string, GLib.Bytes> ();
+                foreach (var entry in target_tree.entries) {
+                    string p = entry.key;
+                    next_head.set (p, entry.value);
+                    bool dirty = !same_bytes (st.head_files.get (p), st.index_files.get (p))
+                        || !same_bytes (st.index_files.get (p), st.worktree_files.get (p));
+                    if (dirty && same_bytes (st.head_files.get (p), entry.value)) {
+                        if (st.index_files.has_key (p)) next_idx.set (p, st.index_files.get (p));
+                        if (st.worktree_files.has_key (p)) next_wt.set (p, st.worktree_files.get (p));
+                    } else {
+                        next_idx.set (p, entry.value);
+                        next_wt.set (p, entry.value);
+                    }
+                    st.dirty_diff_paths.add (p);
+                }
+                foreach (var entry in st.worktree_files.entries) {
+                    if (!st.head_files.has_key (entry.key) && !st.index_files.has_key (entry.key) && !next_wt.has_key (entry.key)) {
+                        next_wt.set (entry.key, entry.value);
+                    }
+                }
+                st.head_files.clear ();
+                st.head_files.set_all (next_head);
+                st.index_files.clear ();
+                st.index_files.set_all (next_idx);
+                st.worktree_files.clear ();
+                st.worktree_files.set_all (next_wt);
+            }
+
+            string? head_ref = (!detached && branch_name != null) ? ("refs/heads/" + branch_name) : null;
+            for (int i = 0; i < st.refs.size; i++) {
+                var rf = st.refs.get (i);
+                bool now_head = (head_ref != null && rf.full_name == head_ref);
+                if (rf.is_head != now_head) {
+                    st.refs.set (i, new Ref (
+                        rf.full_name, rf.short_name, rf.kind, rf.target, rf.peeled,
+                        now_head, rf.symref_target, rf.upstream, rf.remote_name
+                    ));
+                }
+            }
+            st.head = new HeadInfo (branch_name, target_oid, detached, false);
+            st.rebuild_status ();
+        }
+
+        private static Ref? find_ref (FakeRepoState st, string name, RefKind? kind = null) {
+            foreach (var rf in st.refs) {
+                if (kind != null && rf.kind != kind) {
+                    continue;
+                }
+                if (rf.full_name == name || rf.short_name == name) {
+                    return rf;
+                }
+            }
+            return null;
+        }
+
         public async void create_branch (RepoInfo r, string name, string start, bool checkout, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("create_branch", c);
-            throw new GitError.FAILED ("FakeGitBackend.create_branch implemented in Step 5.6");
+            string? err = RefNameRules.validate_branch_name (name);
+            if (err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", err);
+            }
+            var st = state_for (r);
+            if (find_ref (st, "refs/heads/" + name, RefKind.LOCAL_BRANCH) != null) {
+                throw new GitError.BRANCH_EXISTS ("A branch named '%s' already exists", name);
+            }
+            string start_ref = start.strip ();
+            if (st.head.unborn && checkout && start_ref == "") {
+                if (st.conflict_by_path.size > 0) {
+                    throw new GitError.CONFLICT ("You need to resolve your current index first");
+                }
+                st.head = new HeadInfo (name, null, false, true);
+                st.rebuild_status ();
+                return;
+            }
+            if (start_ref == "") {
+                start_ref = "HEAD";
+            }
+            Oid? target_oid = resolve (st, start_ref);
+            if (target_oid == null) {
+                throw new GitError.NOT_FOUND ("Not a valid commit or reference: '%s'", start_ref);
+            }
+            if (checkout) {
+                ensure_checkout_allowed (st, target_oid);
+            }
+            st.refs.add (new Ref ("refs/heads/" + name, name, RefKind.LOCAL_BRANCH, target_oid, target_oid, false));
+            if (checkout) {
+                apply_checkout (st, target_oid, name, false);
+            }
+        }
+
+        private static string format_overwrite_error (FakeRepoState st, Gee.List<string> paths) {
+            var tracked = new Gee.ArrayList<string> ();
+            var untracked = new Gee.ArrayList<string> ();
+            foreach (string p in paths) {
+                if (!st.head_files.has_key (p) && !st.index_files.has_key (p) && st.worktree_files.has_key (p)) {
+                    untracked.add (p);
+                } else {
+                    tracked.add (p);
+                }
+            }
+            var sb = new GLib.StringBuilder ();
+            if (tracked.size > 0) {
+                sb.append ("error: Your local changes to the following files would be overwritten by checkout:\n\t");
+                sb.append (string.joinv ("\n\t", tracked.to_array ()));
+                sb.append ("\nPlease commit your changes or stash them before you switch branches.\n");
+            }
+            if (untracked.size > 0) {
+                sb.append ("error: The following untracked working tree files would be overwritten by checkout:\n\t");
+                sb.append (string.joinv ("\n\t", untracked.to_array ()));
+                sb.append ("\nPlease move or remove them before you switch branches.\n");
+            }
+            sb.append ("Aborting");
+            return sb.str;
         }
 
         public async void switch_to (RepoInfo r, SwitchTarget target, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("switch_to", c);
-            throw new GitError.FAILED ("FakeGitBackend.switch_to implemented in Step 5.6");
+            var st = state_for (r);
+            if (target.local_branch != null) {
+                var rf = find_ref (st, target.local_branch, RefKind.LOCAL_BRANCH);
+                if (rf == null) {
+                    throw new GitError.NOT_FOUND ("Unknown local branch '%s'", target.local_branch);
+                }
+                apply_checkout (st, rf.peeled, rf.short_name, false);
+            } else if (target.remote_branch != null) {
+                var rf = find_ref (st, target.remote_branch, RefKind.REMOTE_BRANCH);
+                if (rf == null) {
+                    throw new GitError.NOT_FOUND ("Unknown remote branch '%s'", target.remote_branch);
+                }
+                string local_name = (target.new_local_name != null && target.new_local_name.strip () != "")
+                    ? target.new_local_name.strip ()
+                    : strip_remote_prefix (rf);
+                string? err = RefNameRules.validate_branch_name (local_name);
+                if (err != null) {
+                    throw new GitError.INVALID_REF_NAME ("%s", err);
+                }
+                if (find_ref (st, "refs/heads/" + local_name, RefKind.LOCAL_BRANCH) != null) {
+                    throw new GitError.BRANCH_EXISTS ("A branch named '%s' already exists", local_name);
+                }
+                ensure_checkout_allowed (st, rf.peeled);
+                st.refs.add (new Ref (
+                    "refs/heads/" + local_name,
+                    local_name,
+                    RefKind.LOCAL_BRANCH,
+                    rf.peeled,
+                    rf.peeled,
+                    false,
+                    null,
+                    new UpstreamTrack (rf.full_name, 0, 0, false)
+                ));
+                apply_checkout (st, rf.peeled, local_name, false);
+            } else if (target.commit != null) {
+                if (!st.details_by_oid.has_key (target.commit.hex) && !st.commit_trees.has_key (target.commit.hex)) {
+                    throw new GitError.NOT_FOUND ("Unknown commit '%s'", target.commit.hex);
+                }
+                apply_checkout (st, target.commit, null, true);
+            } else {
+                throw new GitError.FAILED ("No switch target specified");
+            }
+        }
+
+        private static string strip_remote_prefix (Ref rf) {
+            if (rf.remote_name != null && rf.short_name.has_prefix (rf.remote_name + "/")) {
+                return rf.short_name.substring (rf.remote_name.length + 1);
+            }
+            int slash = rf.short_name.index_of_char ('/');
+            return slash > 0 ? rf.short_name.substring (slash + 1) : rf.short_name;
         }
 
         public async void rename_branch (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("rename_branch", c);
-            throw new GitError.FAILED ("FakeGitBackend.rename_branch implemented in Step 5.6");
+            string? err = RefNameRules.validate_branch_name (new_name);
+            if (err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", err);
+            }
+            var st = state_for (r);
+            int idx = -1;
+            Ref? old_ref = null;
+            for (int i = 0; i < st.refs.size; i++) {
+                var rf = st.refs.get (i);
+                if (rf.kind == RefKind.LOCAL_BRANCH && (rf.short_name == old_name || rf.full_name == old_name)) {
+                    idx = i;
+                    old_ref = rf;
+                    break;
+                }
+            }
+            if (old_ref == null || idx < 0) {
+                throw new GitError.NOT_FOUND ("Branch '%s' not found", old_name);
+            }
+            if (new_name != old_ref.short_name && find_ref (st, "refs/heads/" + new_name, RefKind.LOCAL_BRANCH) != null) {
+                throw new GitError.BRANCH_EXISTS ("A branch named '%s' already exists", new_name);
+            }
+            st.refs.set (idx, new Ref (
+                "refs/heads/" + new_name,
+                new_name,
+                RefKind.LOCAL_BRANCH,
+                old_ref.target,
+                old_ref.peeled,
+                old_ref.is_head,
+                old_ref.symref_target,
+                old_ref.upstream,
+                old_ref.remote_name
+            ));
+            if (old_ref.is_head) {
+                st.head = new HeadInfo (new_name, st.head.oid, false, false);
+                st.rebuild_status ();
+            }
         }
 
         public async void delete_branch (RepoInfo r, string name, bool force, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("delete_branch", c);
-            throw new GitError.FAILED ("FakeGitBackend.delete_branch implemented in Step 5.6");
+            var st = state_for (r);
+            if (!st.head.detached && st.head.branch == name) {
+                throw new GitError.FAILED ("Cannot delete branch '%s' checked out at worktree", name);
+            }
+            int idx = -1;
+            Ref? target = null;
+            for (int i = 0; i < st.refs.size; i++) {
+                var rf = st.refs.get (i);
+                if (rf.kind == RefKind.LOCAL_BRANCH && (rf.short_name == name || rf.full_name == name)) {
+                    idx = i;
+                    target = rf;
+                    break;
+                }
+            }
+            if (target == null || idx < 0) {
+                throw new GitError.NOT_FOUND ("Branch '%s' not found", name);
+            }
+            if (!force) {
+                string? check_ref = null;
+                if (target.upstream != null && target.upstream.upstream_ref != "") {
+                    if (resolve (st, target.upstream.upstream_ref) != null) {
+                        check_ref = target.upstream.upstream_ref;
+                    }
+                }
+                if (check_ref == null && st.head.oid != null) {
+                    check_ref = "HEAD";
+                }
+                if (check_ref != null) {
+                    var reach = reachable (st, check_ref);
+                    if (!(target.peeled.hex in reach)) {
+                        throw new GitError.NOT_FULLY_MERGED (
+                            "error: the branch '%s' is not fully merged.", target.short_name
+                        );
+                    }
+                }
+            }
+            st.refs.remove_at (idx);
         }
 
         public async void create_tag (RepoInfo r, string name, string target, string? message, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("create_tag", c);
-            throw new GitError.FAILED ("FakeGitBackend.create_tag implemented in Step 5.7");
+            string? err = RefNameRules.validate_tag_name (name);
+            if (err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", err);
+            }
+            var st = state_for (r);
+            if (find_ref (st, "refs/tags/" + name, RefKind.TAG) != null) {
+                throw new GitError.FAILED ("fatal: tag '%s' already exists", name);
+            }
+            string tgt = (target.strip () != "") ? target.strip () : "HEAD";
+            Oid? peeled = resolve (st, tgt);
+            if (peeled == null) {
+                throw new GitError.NOT_FOUND ("fatal: Failed to resolve '%s' as a valid ref.", tgt);
+            }
+            bool annotated = (message != null && message.strip () != "");
+            Oid obj_oid = annotated ? st.next_commit_oid ("tag:" + name + ":" + message) : peeled;
+            st.refs.add (new Ref ("refs/tags/" + name, name, RefKind.TAG, obj_oid, peeled, false));
         }
 
         public async void delete_tag (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("delete_tag", c);
-            throw new GitError.FAILED ("FakeGitBackend.delete_tag implemented in Step 5.7");
+            var st = state_for (r);
+            int idx = -1;
+            for (int i = 0; i < st.refs.size; i++) {
+                var rf = st.refs.get (i);
+                if (rf.kind == RefKind.TAG && (rf.short_name == name || rf.full_name == name)) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                throw new GitError.NOT_FOUND ("error: tag '%s' not found.", name);
+            }
+            st.refs.remove_at (idx);
         }
 
         public async void stash_push (RepoInfo r, string? message, bool include_untracked, bool keep_index, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("stash_push", c);
-            throw new GitError.FAILED ("FakeGitBackend.stash_push implemented in Step 5.7");
+            var st = state_for (r);
+            bool any_dirty = false;
+            bool has_untracked = false;
+            foreach (var e in st.status.entries) {
+                if (e.worktree_status == FileStatus.UNTRACKED) {
+                    has_untracked = true;
+                    if (include_untracked) {
+                        any_dirty = true;
+                        break;
+                    }
+                } else {
+                    any_dirty = true;
+                    break;
+                }
+            }
+            if (!any_dirty) {
+                if (has_untracked && !include_untracked) {
+                    throw new GitError.NOTHING_TO_COMMIT (
+                        "Nothing to stash — only untracked files changed; tick 'Include untracked files'."
+                    );
+                }
+                throw new GitError.NOTHING_TO_COMMIT ("Nothing to stash — working tree is clean.");
+            }
+            var oid = st.next_commit_oid ("stash:" + (message ?? ""));
+            string msg = (message != null && message.strip () != "")
+                ? message.strip ()
+                : "WIP on %s".printf (st.head.branch ?? "HEAD");
+            var shifted = new Gee.ArrayList<StashEntry> ();
+            var now = new GLib.DateTime.now_local ();
+            shifted.add (new StashEntry (0, oid, msg, now));
+            foreach (var existing in st.stashes) {
+                shifted.add (new StashEntry (existing.index + 1, existing.oid, existing.message, existing.when));
+            }
+            st.stashes.clear ();
+            st.stashes.add_all (shifted);
+
+            var snap = new FakeRepoState.FakeStashSnapshot ();
+            snap.base_oid = st.head.oid;
+            foreach (var entry in st.head_files.entries) {
+                snap.base_files.set (entry.key, entry.value);
+            }
+            var s_changes = new Gee.ArrayList<FileChange> ();
+            var s_diffs = new Gee.ArrayList<FileDiff> ();
+
+            var wt_copy = new Gee.ArrayList<string> ();
+            wt_copy.add_all (st.path_order);
+            foreach (string p in wt_copy) {
+                bool in_head = st.head_files.has_key (p);
+                bool in_idx = st.index_files.has_key (p);
+                bool in_wt = st.worktree_files.has_key (p);
+                string mode = st.file_modes.has_key (p) ? st.file_modes.get (p) : "100644";
+                if (!in_head && !in_idx) {
+                    if (include_untracked && in_wt) {
+                        var wb = st.worktree_files.get (p);
+                        snap.untracked_files.set (p, wb);
+                        s_changes.add (new FileChange (ChangeKind.ADDED, p, null, 0, 1, 0, false, "", mode));
+                        var fd = build_file_diff_from_bytes (p, null, wb, mode, 3);
+                        if (fd != null) s_diffs.add (fd);
+                        st.worktree_files.unset (p);
+                        st.dirty_diff_paths.add (p);
+                    }
+                    continue;
+                }
+                var head_b = st.head_files.get (p);
+                var wt_b = st.worktree_files.get (p);
+                if (!same_bytes (head_b, wt_b) || !same_bytes (head_b, st.index_files.get (p))) {
+                    if (wt_b != null) {
+                        snap.wt_files.set (p, wt_b);
+                    } else if (in_head) {
+                        snap.deleted_files.add (p);
+                    }
+                    ChangeKind ck = !in_head ? ChangeKind.ADDED : (wt_b == null ? ChangeKind.DELETED : ChangeKind.MODIFIED);
+                    s_changes.add (new FileChange (
+                        ck, p, null, 0, wt_b != null ? 1 : 0, in_head ? 1 : 0, false,
+                        in_head ? mode : "", wt_b != null ? mode : ""
+                    ));
+                    var fd = build_file_diff_from_bytes (p, head_b, wt_b, mode, 3);
+                    if (fd != null) s_diffs.add (fd);
+                }
+                if (keep_index && in_idx) {
+                    st.worktree_files.set (p, st.index_files.get (p));
+                } else if (in_head) {
+                    st.index_files.set (p, st.head_files.get (p));
+                    st.worktree_files.set (p, st.head_files.get (p));
+                } else {
+                    st.index_files.unset (p);
+                    st.worktree_files.unset (p);
+                }
+                st.dirty_diff_paths.add (p);
+            }
+            st.stash_snapshots.set (oid.hex, snap);
+            st.stash_diffs.set (oid.hex, s_diffs);
+            var parents = new Gee.ArrayList<Oid?> ();
+            if (st.head.oid != null) parents.add (st.head.oid);
+            var sig = new Signature ("Fake User", "fake@example.com", now);
+            var scm = new Commit (oid, parents, sig, sig, msg);
+            st.details_by_oid.set (oid.hex, new CommitDetails (scm, msg, "", s_changes, st.head.oid));
+            st.rebuild_status ();
         }
 
-        public async OpStatus stash_apply (RepoInfo r, int index, bool pop, GLib.Cancellable? c = null) throws GLib.Error {
+        private static void check_stash_target (FakeRepoState st, int index, Oid? expected_oid) throws GitError {
+            if (index < 0 || index >= st.stashes.size) {
+                if (expected_oid != null) {
+                    throw new GitError.CONFLICT ("The stash list changed; refresh and try again.");
+                }
+                throw new GitError.NOT_FOUND ("fatal: log for 'stash' only has %d entries", st.stashes.size);
+            }
+            if (expected_oid != null && !Oid.equal (st.stashes.get (index).oid, expected_oid)) {
+                throw new GitError.CONFLICT ("The stash list changed; refresh and try again.");
+            }
+        }
+
+        public async OpStatus stash_apply (RepoInfo r, int index, bool pop, GLib.Cancellable? c = null, Oid? expected_oid = null) throws GLib.Error {
             yield async_hop ("stash_apply", c);
-            throw new GitError.FAILED ("FakeGitBackend.stash_apply implemented in Step 5.7");
+            var st = state_for (r);
+            check_stash_target (st, index, expected_oid);
+            var entry = st.stashes.get (index);
+            var snap = st.stash_snapshots.get (entry.oid.hex);
+            if (snap != null) {
+                var overwrite = new Gee.ArrayList<string> ();
+                foreach (string p in snap.wt_files.keys) {
+                    if (!same_bytes (st.index_files.get (p), st.worktree_files.get (p))) {
+                        overwrite.add (p);
+                    }
+                }
+                foreach (string p in snap.deleted_files) {
+                    if (!same_bytes (st.index_files.get (p), st.worktree_files.get (p))) {
+                        overwrite.add (p);
+                    }
+                }
+                if (overwrite.size > 0) {
+                    throw new GitError.WOULD_OVERWRITE (
+                        "error: Your local changes to the following files would be overwritten by merge:\n\t%s\nPlease commit your changes or stash them before you merge.\nAborting",
+                        join_strings (overwrite, "\n\t")
+                    );
+                }
+                var untr_collisions = new Gee.ArrayList<string> ();
+                foreach (string up in snap.untracked_files.keys) {
+                    if (st.worktree_files.has_key (up)) {
+                        untr_collisions.add (up);
+                    }
+                }
+                var conflicted = new Gee.ArrayList<string> ();
+                foreach (var me in snap.wt_files.entries) {
+                    string p = me.key;
+                    var orig = snap.base_files.get (p);
+                    var cur_head = st.head_files.get (p);
+                    if (!(p in st.path_order)) {
+                        st.path_order.add (p);
+                    }
+                    if (!same_bytes (orig, cur_head) && !same_bytes (cur_head, me.value)) {
+                        conflicted.add (p);
+                        st.conflict_by_path.set (p, ConflictKind.BOTH_MODIFIED);
+                        GLib.Bytes? unused_raw = null;
+                        string cur_txt = cur_head != null ? PathUtil.decode_bytes (cur_head.get_data (), out unused_raw) : "";
+                        string stash_txt = PathUtil.decode_bytes (me.value.get_data (), out unused_raw);
+                        string marked = "<<<<<<< Updated upstream\n%s=======\n%s>>>>>>> Stashed changes\n".printf (
+                            cur_txt, stash_txt
+                        );
+                        st.worktree_files.set (p, new GLib.Bytes (marked.data));
+                    } else {
+                        st.worktree_files.set (p, me.value);
+                    }
+                    st.dirty_diff_paths.add (p);
+                }
+                foreach (string dp in snap.deleted_files) {
+                    st.worktree_files.unset (dp);
+                    st.dirty_diff_paths.add (dp);
+                }
+                if (conflicted.size > 0) {
+                    st.rebuild_status ();
+                    throw new GitError.STASH_CONFLICT (
+                        "CONFLICT (content): Merge conflict in %s\nThe stash entry is kept in case you need it again.",
+                        join_strings (conflicted, ", ")
+                    );
+                }
+                if (untr_collisions.size > 0) {
+                    st.rebuild_status ();
+                    throw new GitError.STASH_UNTRACKED_EXISTS (
+                        "Tracked changes were applied, but these untracked files already exist and were not restored: %s. The stash was kept.",
+                        join_strings (untr_collisions, ", ")
+                    );
+                }
+                foreach (var ue in snap.untracked_files.entries) {
+                    if (!(ue.key in st.path_order)) st.path_order.add (ue.key);
+                    st.worktree_files.set (ue.key, ue.value);
+                    st.dirty_diff_paths.add (ue.key);
+                }
+                st.rebuild_status ();
+            }
+            if (pop) {
+                remove_and_reindex_stash (st, index);
+            }
+            return OpStatus.OK;
         }
 
-        public async void stash_drop (RepoInfo r, int index, GLib.Cancellable? c = null) throws GLib.Error {
+        public async void stash_drop (RepoInfo r, int index, GLib.Cancellable? c = null, Oid? expected_oid = null) throws GLib.Error {
             yield async_hop ("stash_drop", c);
-            throw new GitError.FAILED ("FakeGitBackend.stash_drop implemented in Step 5.7");
+            var st = state_for (r);
+            check_stash_target (st, index, expected_oid);
+            remove_and_reindex_stash (st, index);
+        }
+
+        private static string join_strings (Gee.List<string> items, string sep) {
+            var sb = new GLib.StringBuilder ();
+            for (int i = 0; i < items.size; i++) {
+                if (i > 0) sb.append (sep);
+                sb.append (items.get (i));
+            }
+            return sb.str;
+        }
+
+        private static void remove_and_reindex_stash (FakeRepoState st, int index) {
+            st.stashes.remove_at (index);
+            var reindexed = new Gee.ArrayList<StashEntry> ();
+            for (int i = 0; i < st.stashes.size; i++) {
+                var e = st.stashes.get (i);
+                reindexed.add (new StashEntry (i, e.oid, e.message, e.when));
+            }
+            st.stashes.clear ();
+            st.stashes.add_all (reindexed);
+            st.rebuild_status ();
         }
 
         public async void reset (RepoInfo r, Oid target, ResetMode mode, GLib.Cancellable? c = null) throws GLib.Error {

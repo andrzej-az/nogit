@@ -38,6 +38,8 @@ namespace NoGit.UI {
             bind_status_bar (builder, working_tree_vm, session);
             install_tools (window, repo_actions, working_tree_vm);
             WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations);
+            BranchActions.install (window, repo_actions, session, branches_vm);
+            TagAndStashActions.install (window, repo_actions, session, branches_vm);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }

@@ -17,10 +17,26 @@ namespace NoGit.UI {
         ref bool option_checked
     );
 
+    public delegate int ConfirmChooseTestHandler (
+        string title,
+        string body,
+        string[] buttons,
+        int default_button,
+        int cancel_button
+    );
+
     internal class ConfirmHandlerBox : GLib.Object {
         public ConfirmTestHandler handler;
 
         public ConfirmHandlerBox (owned ConfirmTestHandler handler) {
+            this.handler = (owned) handler;
+        }
+    }
+
+    internal class ConfirmChooseHandlerBox : GLib.Object {
+        public ConfirmChooseTestHandler handler;
+
+        public ConfirmChooseHandlerBox (owned ConfirmChooseTestHandler handler) {
             this.handler = (owned) handler;
         }
     }
@@ -50,10 +66,16 @@ namespace NoGit.UI {
 
     public class Confirm : GLib.Object {
         private static ConfirmHandlerBox? test_handler = null;
+        private static ConfirmChooseHandlerBox? choose_test_handler = null;
 
         /** Test hook allowing automated UI tests to inspect and answer prompts synchronously. */
         public static void set_test_handler (owned ConfirmTestHandler? handler) {
             test_handler = (handler == null) ? null : new ConfirmHandlerBox ((owned) handler);
+        }
+
+        /** Test hook for multi-button choice dialogs via {@link choose}. */
+        public static void set_choose_test_handler (owned ConfirmChooseTestHandler? handler) {
+            choose_test_handler = (handler == null) ? null : new ConfirmChooseHandlerBox ((owned) handler);
         }
 
         public static async bool ask (
@@ -67,18 +89,29 @@ namespace NoGit.UI {
                 bool opt = false;
                 return test_handler.handler (title, body, destructive_label, null, ref opt);
             }
-            var dlg = new Gtk.AlertDialog ("%s", title);
-            dlg.set_detail (body);
-            dlg.set_buttons ({ cancel_label, destructive_label });
-            dlg.set_cancel_button (0);
-            dlg.set_default_button (0);
-            dlg.set_modal (true);
-            try {
-                int choice = yield dlg.choose (parent, null);
-                return choice == 1;
-            } catch (GLib.Error e) {
-                return false;
+            int choice = yield run_alert_choose (parent, title, body, { cancel_label, destructive_label }, 0, 0);
+            return choice == 1;
+        }
+
+        /** Multi-button confirmation returning the clicked button index or `cancel_button`. */
+        public static async int choose (
+            Gtk.Window? parent,
+            string title,
+            string body,
+            string[] buttons,
+            int default_button = 0,
+            int cancel_button = 0
+        ) {
+            if (choose_test_handler != null) {
+                return choose_test_handler.handler (title, body, buttons, default_button, cancel_button);
             }
+            if (test_handler != null) {
+                bool opt = false;
+                string def_lbl = (default_button >= 0 && default_button < buttons.length)
+                    ? buttons[default_button] : "OK";
+                return test_handler.handler (title, body, def_lbl, null, ref opt) ? default_button : cancel_button;
+            }
+            return yield run_alert_choose (parent, title, body, buttons, default_button, cancel_button);
         }
 
         /** A message with one button (failures that no operation alert covers). */
@@ -88,14 +121,27 @@ namespace NoGit.UI {
                 test_handler.handler (title, body, "OK", null, ref opt);
                 return;
             }
+            yield run_alert_choose (parent, title, body, { "OK" }, 0, 0);
+        }
+
+        private static async int run_alert_choose (
+            Gtk.Window? parent,
+            string title,
+            string body,
+            string[] buttons,
+            int default_button,
+            int cancel_button
+        ) {
             var dlg = new Gtk.AlertDialog ("%s", title);
             dlg.set_detail (body);
-            dlg.set_buttons ({ "OK" });
+            dlg.set_buttons (buttons);
+            dlg.set_cancel_button (cancel_button);
+            dlg.set_default_button (default_button);
             dlg.set_modal (true);
             try {
-                yield dlg.choose (parent, null);
+                return yield dlg.choose (parent, null);
             } catch (GLib.Error e) {
-                // dismissed
+                return cancel_button;
             }
         }
 

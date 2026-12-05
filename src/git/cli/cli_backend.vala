@@ -279,15 +279,56 @@ namespace NoGit.Git {
 
             var dt_res = yield runner.run (cwd, dt_args.to_array (), null, c);
             var changes = DiffTreeParser.parse_bytes (dt_res.stdout_bytes);
+            if (commit.parents.size == 3) {
+                Oid p3 = commit.parents.get (2);
+                if (yield is_stash_untracked_commit (cwd, p3, c)) {
+                    var untr_res = yield runner.run (
+                        cwd,
+                        { "diff-tree", "-z", "-r", "-M", "--no-commit-id", "--raw", "--numstat", "--root", p3.hex },
+                        null,
+                        c
+                    );
+                    var untr_changes = DiffTreeParser.parse_bytes (untr_res.stdout_bytes);
+                    foreach (var uc in untr_changes) {
+                        changes.add (uc);
+                    }
+                }
+            }
             return new CommitDetails (commit, message, body, changes, diff_parent);
         }
 
-        public async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, GLib.Cancellable? c = null) throws Error {
-            var cwd = repo_cwd (r);
-            var args = new Gee.ArrayList<string> ();
+        private async bool is_stash_untracked_commit (GLib.File cwd, Oid p3, GLib.Cancellable? c) throws Error {
+            var res = yield runner.run (cwd, { "show", "-s", "--format=%P%n%s", p3.hex }, null, c);
+            string[] lines = res.stdout_text.split ("\n", 2);
+            string parents = lines.length > 0 ? lines[0].strip () : "";
+            string subj = lines.length > 1 ? lines[1].strip () : "";
+            return parents == "" && subj.has_prefix ("untracked files on ");
+        }
 
-            if (spec.kind == DiffKind.COMMIT) {
-                if (spec.oid_a == null) {
+        private async Oid? stash_untracked_parent (GLib.File cwd, Oid commit_oid, GLib.Cancellable? c) throws Error {
+            var res = yield runner.run (cwd, { "show", "-s", "--format=%P", commit_oid.hex }, null, c);
+            string raw = res.stdout_text.strip ();
+            if (raw == "") {
+                return null;
+            }
+            string[] parts = raw.split (" ");
+            if (parts.length != 3) {
+                return null;
+            }
+            Oid? p3 = Oid.parse (parts[2].strip ());
+            if (p3 != null && yield is_stash_untracked_commit (cwd, p3, c)) {
+                return p3;
+            }
+            return null;
+        }
+
+        private static string[] build_diff_args (DiffSpec spec, Oid? commit_override = null) throws Error {
+            var args = new Gee.ArrayList<string> ();
+            Oid? commit_oid = commit_override ?? spec.oid_a;
+            DiffKind effective_kind = (commit_override != null) ? DiffKind.COMMIT : spec.kind;
+
+            if (effective_kind == DiffKind.COMMIT) {
+                if (commit_oid == null) {
                     throw new GitError.NOT_FOUND ("DiffSpec.oid_a is required for COMMIT diff");
                 }
                 // Merge commits: diff against the first parent. Plain `diff-tree -p` prints
@@ -327,7 +368,7 @@ namespace NoGit.Git {
                     break;
             }
 
-            switch (spec.kind) {
+            switch (effective_kind) {
                 case DiffKind.WORKTREE_VS_INDEX:
                     break;
                 case DiffKind.INDEX_VS_HEAD:
@@ -337,7 +378,7 @@ namespace NoGit.Git {
                     args.add ("HEAD");
                     break;
                 case DiffKind.COMMIT:
-                    args.add (spec.oid_a.hex);
+                    args.add (commit_oid.hex);
                     break;
                 case DiffKind.RANGE:
                     if (spec.oid_a == null || spec.oid_b == null) {
@@ -354,16 +395,38 @@ namespace NoGit.Git {
                     args.add (p);
                 }
             }
+            return args.to_array ();
+        }
 
+        public async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, GLib.Cancellable? c = null) throws Error {
+            var cwd = repo_cwd (r);
             var opts = new RunOptions ();
             opts.max_output_bytes = spec.max_bytes;
             opts.truncate_at_limit = true;
-            var res = yield runner.run (cwd, args.to_array (), opts, c);
+            var res = yield runner.run (cwd, build_diff_args (spec), opts, c);
             GLib.Bytes diff_bytes = res.stdout_bytes;
             bool truncated = res.truncated;
-            return yield AsyncUtil.run_in_thread<Gee.List<FileDiff>> (() => {
+            var diffs = yield AsyncUtil.run_in_thread<Gee.List<FileDiff>> (() => {
                 return DiffParser.parse_bytes (diff_bytes, truncated);
             }, c);
+            if (spec.kind == DiffKind.COMMIT && spec.oid_a != null && !truncated) {
+                Oid? p3 = yield stash_untracked_parent (cwd, spec.oid_a, c);
+                if (p3 != null) {
+                    var ures = yield runner.run (cwd, build_diff_args (spec, p3), opts, c);
+                    GLib.Bytes ubytes = ures.stdout_bytes;
+                    bool utrunc = ures.truncated;
+                    var udiffs = yield AsyncUtil.run_in_thread<Gee.List<FileDiff>> (() => {
+                        return DiffParser.parse_bytes (ubytes, utrunc);
+                    }, c);
+                    if (udiffs.size > 0) {
+                        var merged = new Gee.ArrayList<FileDiff> ();
+                        merged.add_all (diffs);
+                        merged.add_all (udiffs);
+                        return merged.read_only_view;
+                    }
+                }
+            }
+            return diffs;
         }
 
         public async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error {

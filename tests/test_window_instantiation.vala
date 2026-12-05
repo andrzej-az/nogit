@@ -214,19 +214,20 @@ namespace NoGitTests {
             "merge_rebase_cherrypick",
             "credential_helper",
             "commit_dialog",
-            "add_branch_dialog"
+            "add_branch_dialog",
+            "input_dialog"
         };
 
         var reg = ScreenRegistry.SPECS;
-        assert (reg.size == 23);
-        assert (ScreenRegistry.SCREEN_ORDER.length == 23);
+        assert (reg.size == 24);
+        assert (ScreenRegistry.SCREEN_ORDER.length == 24);
         assert (ScreenRegistry.LAUNCHER_SPEC.root_id == "launcher_window");
 
         var seen = new Gee.HashSet<string> ();
         foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
             seen.add (sid);
         }
-        assert (seen.size == 23);
+        assert (seen.size == 24);
 
         foreach (string sid in expected_ids) {
             assert (reg.has_key (sid));
@@ -642,7 +643,8 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("btn_open_merge_rebase_cherrypick", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("btn_open_credential_helper", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("btn_open_commit_dialog", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_add_branch_dialog", typeof (Gtk.Button))
+            ExpectedWidgetSpec ("btn_open_add_branch_dialog", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_input_dialog", typeof (Gtk.Button))
         });
 
         // Static Gtk.Paned split checks matching realized main-window proportions
@@ -703,7 +705,7 @@ namespace NoGitTests {
                 all_ids.add (sid);
             }
             all_ids.add ("launcher");
-            assert (all_ids.size == 24);
+            assert (all_ids.size == 25);
 
             foreach (string sid in all_ids) {
                 var win = Navigator.build_window (sid, make_test_app ());
@@ -722,13 +724,14 @@ namespace NoGitTests {
                 "prefs_window",
                 "commit_dialog",
                 "add_branch_dialog",
+                "input_dialog",
                 "launcher"
             };
             foreach (string key in render_keys) {
                 var win = Navigator.build_window (key, make_test_app ());
                 string out_path = Path.build_filename (sandbox.tmp_dir, "%s.png".printf (key));
                 Widgets.render_widget_to_png (win, out_path);
-                if (key == "add_branch_dialog") {
+                if (key == "add_branch_dialog" || key == "input_dialog") {
                     assert_non_blank_png (out_path, 380, 180);
                 } else {
                     assert_non_blank_png (out_path, 500, 350);
@@ -962,7 +965,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_launcher_opens_all_23_screens () {
+    private static void test_launcher_opens_all_24_screens () {
         var sandbox = new WindowTestSandbox ();
         try {
             var launcher = Navigator.build_window ("launcher", make_test_app ());
@@ -980,14 +983,14 @@ namespace NoGitTests {
                 btn.clicked ();
             }
 
-            assert (opened.size == 23);
+            assert (opened.size == 24);
             foreach (var win in opened) {
                 win.close ();
             }
             launcher.close ();
             drain_pending ();
         } catch (GLib.Error e) {
-            error ("Unexpected error in launcher 23-screen test: %s", e.message);
+            error ("Unexpected error in launcher 24-screen test: %s", e.message);
         } finally {
             sandbox.cleanup ();
         }
@@ -1064,7 +1067,7 @@ namespace NoGitTests {
             assert_non_blank_png (Path.build_filename (render_dir, "launcher.png"), 500, 350);
             foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 string png = Path.build_filename (render_dir, "%s.png".printf (sid));
-                if (sid == "add_branch_dialog") {
+                if (sid == "add_branch_dialog" || sid == "input_dialog") {
                     assert_non_blank_png (png, 380, 180);
                 } else {
                     assert_non_blank_png (png, 500, 350);
@@ -1259,23 +1262,34 @@ namespace NoGitTests {
         try {
             var win = Navigator.build_window ("add_branch_dialog", make_test_app ());
             var builder = View.builder_of (win);
-            assert (builder != null);
+            var ab_view = View.for_window (win) as AddBranchDialogView;
+            assert (builder != null && ab_view != null && ab_view.view_model != null);
 
+            var session = ab_view.view_model.session;
+            string? orig_branch = (session.head != null) ? session.head.branch : null;
             var entry = builder.get_object ("add_branch_entry") as Gtk.Entry;
             var create_btn = builder.get_object ("add_branch_create_btn") as Gtk.Button;
             var checkout_btn = builder.get_object ("add_branch_checkout_btn") as Gtk.Button;
-            assert (entry != null && create_btn != null && checkout_btn != null);
+            var err_lbl = builder.get_object ("add_branch_error_label") as Gtk.Label;
+            assert (entry != null && create_btn != null && checkout_btn != null && err_lbl != null);
 
             assert (!create_btn.get_sensitive ());
             assert (!checkout_btn.get_sensitive ());
+            assert (!err_lbl.get_visible ());
 
             entry.set_text ("feature/vala-rewrite");
             assert (create_btn.get_sensitive ());
             assert (checkout_btn.get_sensitive ());
+            assert (!err_lbl.get_visible ());
 
-            entry.set_text ("   ");
+            entry.set_text ("bad branch");
             assert (!create_btn.get_sensitive ());
             assert (!checkout_btn.get_sensitive ());
+            assert (err_lbl.get_visible ());
+
+            entry.set_text ("develop");
+            assert (!create_btn.get_sensitive ());
+            assert ("already exists" in err_lbl.get_text ());
 
             assert (win.activate_action_variant ("dialog.suggest_branch", new GLib.Variant.string ("release/4.2.x")));
             assert (entry.get_text () == "release/4.2.x");
@@ -1291,11 +1305,49 @@ namespace NoGitTests {
             drain_window (win);
             entry.set_text ("   ");
             GLib.Signal.emit_by_name (entry, "activate");
+            drain_pending ();
             assert (!closed);
+            var fake = Navigator.get_default ().demo_services ().raw_backend as NoGit.Fixtures.FakeGitBackend;
+            var saved_conflicts = new Gee.HashMap<string, NoGit.Core.ConflictKind> ();
+            if (fake != null && fake.primary_state.conflict_by_path.size > 0) {
+                saved_conflicts.set_all (fake.primary_state.conflict_by_path);
+                fake.primary_state.conflict_by_path.clear ();
+                fake.primary_state.rebuild_status ();
+            }
+            OperationFeedback.set_test_hook ((o, t, s, d) => {
+                // Keep feedback alerts non-blocking if any error occurs.
+            });
             entry.set_text ("feature/enter-submit");
             GLib.Signal.emit_by_name (entry, "activate");
-            assert (closed);
+            wait_window_cond ("add_branch_dialog closed after submit", () => closed);
+            OperationFeedback.set_test_hook (null);
             drain_pending ();
+
+            // Restore demo repo state cleanly for subsequent tests
+            if (fake != null && orig_branch != null) {
+                bool done = false;
+                fake.switch_to.begin (session.info, new NoGit.Git.SwitchTarget.local (orig_branch), null, (o, r) => {
+                    try { fake.switch_to.end (r); } catch (GLib.Error _e) {}
+                    fake.delete_branch.begin (session.info, "feature/enter-submit", true, null, (o2, r2) => {
+                        try { fake.delete_branch.end (r2); } catch (GLib.Error _e2) {}
+                        done = true;
+                    });
+                });
+                wait_window_cond ("demo branch restored", () => done);
+                if (saved_conflicts.size > 0) {
+                    fake.primary_state.conflict_by_path.set_all (saved_conflicts);
+                    fake.primary_state.rebuild_status ();
+                }
+                bool refreshed = false;
+                session.refresh_now.begin (
+                    NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.REFS | NoGit.Services.RefreshScope.STATUS,
+                    (o, r) => {
+                        session.refresh_now.end (r);
+                        refreshed = true;
+                    }
+                );
+                wait_window_cond ("demo session refreshed", () => refreshed);
+            }
         } catch (GLib.Error e) {
             error ("Unexpected error in add branch dialog test: %s", e.message);
         } finally {
@@ -1332,12 +1384,18 @@ namespace NoGitTests {
             win.activate_action_variant ("dialog.deselect_all", null);
             win.activate_action_variant ("dialog.select_all", null);
         } else if (screen_id == "add_branch_dialog") {
-            var entry = builder.get_object ("add_branch_entry");
+            var ab_view = View.for_window (win) as AddBranchDialogView;
+            var entry = builder.get_object ("add_branch_entry") as Gtk.Entry;
             var create_btn = builder.get_object ("add_branch_create_btn");
-            assert (entry != null && create_btn != null);
+            assert (ab_view != null && ab_view.view_model != null && entry != null && create_btn != null);
+            tracker.track (ab_view);
+            tracker.track (ab_view.view_model);
             tracker.track (entry);
             tracker.track (create_btn);
             win.activate_action_variant ("dialog.suggest_branch", new GLib.Variant.string ("feature/"));
+            if (click_button_id != null) {
+                entry.set_text ("feature/weakref-close");
+            }
         } else if (screen_id == "standard_history") {
             var ws = View.workspace_of (win);
             assert (ws != null && ws.frames.size > 0);
@@ -1354,6 +1412,15 @@ namespace NoGitTests {
         Gee.HashMap<string, NoGit.Core.ConflictKind>? saved_conflicts = null;
         NoGit.Services.RepositorySession? conflict_session = null;
         NoGit.Fixtures.FakeGitBackend? conflict_fake = null;
+        NoGit.Services.RepositorySession? branch_session = null;
+        NoGit.Fixtures.FakeGitBackend? branch_fake = null;
+        if (screen_id == "add_branch_dialog" && click_button_id == "add_branch_create_btn") {
+            var ab = View.for_window (win) as AddBranchDialogView;
+            if (ab != null && ab.view_model != null) {
+                branch_session = ab.view_model.session;
+                branch_fake = Navigator.get_default ().demo_services ().raw_backend as NoGit.Fixtures.FakeGitBackend;
+            }
+        }
         if (screen_id == "commit_dialog" && click_button_id == "commit_ok_btn") {
             var cv = View.for_window (win) as CommitDialogView;
             if (cv != null && cv.view_model != null && cv.view_model.session != null) {
@@ -1386,6 +1453,23 @@ namespace NoGitTests {
             wait_window_cond ("dialog closed", () => closed);
         } else {
             win.close ();
+        }
+
+        if (branch_fake != null && branch_session != null) {
+            bool deleted = false;
+            branch_fake.delete_branch.begin (branch_session.info, "feature/weakref-close", true, null, (o, r) => {
+                try { branch_fake.delete_branch.end (r); } catch (GLib.Error _e) {}
+                deleted = true;
+            });
+            wait_window_cond ("demo branch cleanup", () => deleted);
+            bool refreshed = false;
+            branch_session.refresh_now.begin (NoGit.Services.RefreshScope.REFS, (o, r) => {
+                branch_session.refresh_now.end (r);
+                refreshed = true;
+            });
+            wait_window_cond ("demo branch refs refreshed", () => refreshed);
+            branch_session = null;
+            branch_fake = null;
         }
 
         if (saved_conflicts != null && conflict_fake != null && conflict_session != null) {
@@ -2827,6 +2911,735 @@ namespace NoGitTests {
         }
     }
 
+    private static void run_git_step56 (string dir, string subcmd) throws GLib.Error {
+        int st;
+        string out_s, err_s;
+        Process.spawn_command_line_sync ("git -C %s %s".printf (Shell.quote (dir), subcmd), out out_s, out err_s, out st);
+        if (st != 0) {
+            error ("git %s failed: %s", subcmd, err_s);
+        }
+    }
+
+    private static string git_out_step56 (string dir, string subcmd) throws GLib.Error {
+        int st;
+        string out_s, err_s;
+        Process.spawn_command_line_sync ("git -C %s %s".printf (Shell.quote (dir), subcmd), out out_s, out err_s, out st);
+        if (st != 0) {
+            error ("git %s failed: %s", subcmd, err_s);
+        }
+        return out_s.strip ();
+    }
+
+    private static void test_branches_step56_dialog_menus_switch_rename_delete_and_stash () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-branch56-XXXXXX");
+            run_git_step56 (tmp, "init -q -b main");
+            run_git_step56 (tmp, "config user.name 'Win Test'");
+            run_git_step56 (tmp, "config user.email 'win@example.com'");
+            string data_path = Path.build_filename (tmp, "data.txt");
+            FileUtils.set_contents (data_path, "v1\n");
+            run_git_step56 (tmp, "add data.txt");
+            run_git_step56 (tmp, "commit -q -m 'c1 base'");
+            string c1_hex = git_out_step56 (tmp, "rev-parse HEAD");
+
+            // Unmerged topic branch from c1
+            run_git_step56 (tmp, "checkout -q -b unmerged");
+            FileUtils.set_contents (Path.build_filename (tmp, "topic.txt"), "topic\n");
+            run_git_step56 (tmp, "add topic.txt");
+            run_git_step56 (tmp, "commit -q -m 'c3 unmerged'");
+
+            // Back to main with c2 changing data.txt
+            run_git_step56 (tmp, "checkout -q main");
+            FileUtils.set_contents (data_path, "v2\n");
+            run_git_step56 (tmp, "commit -q -am 'c2 main'");
+
+            // Configured remote ref for tracking branch switch
+            run_git_step56 (tmp, "config remote.origin.url https://example.invalid/repo.git");
+            run_git_step56 (tmp, "config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'");
+            run_git_step56 (tmp, "update-ref refs/remotes/origin/srv-fix " + c1_hex);
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new NoGit.Services.AppServices (cli, settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("branch56 session ready",
+                () => session != null && session.refs != null && session.head != null && !session.is_refreshing);
+
+            var ctx = new ViewContext (services, session, false, false);
+            var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
+            var b = View.builder_of (win);
+            var std_view = View.for_window (win) as StandardWindowView;
+            assert (std_view != null && std_view.graph_vm != null && std_view.branches_vm != null);
+            wait_window_cond ("graph & branches loaded",
+                () => std_view.graph_vm.row_count >= 2 && std_view.branches_vm.local_branches.get_n_items () >= 2);
+            drain_window (win);
+
+            // 1. Select c1 in graph & open Add Branch via repo.add_branch -> creates at c1 without checkout
+            int c1_row = std_view.graph_vm.row_of_oid (c1_hex);
+            assert (c1_row >= 0);
+            std_view.graph_vm.selected_index = c1_row;
+
+            Gtk.Window? opened_ab = null;
+            View.set_open_window_hook (win, (child) => {
+                opened_ab = child;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.add_branch", null));
+            wait_window_cond ("add_branch_dialog opened", () => opened_ab != null);
+            var ab_view = View.for_window (opened_ab) as AddBranchDialogView;
+            var ab_b = View.builder_of (opened_ab);
+            assert (ab_view != null && ab_view.view_model != null && ab_b != null);
+            assert (ab_view.view_model.start_point == c1_hex);
+            var ab_entry = ab_b.get_object ("add_branch_entry") as Gtk.Entry;
+            var ab_create = ab_b.get_object ("add_branch_create_btn") as Gtk.Button;
+            var ab_err = ab_b.get_object ("add_branch_error_label") as Gtk.Label;
+            assert (ab_entry != null && ab_create != null && ab_err != null);
+            ab_entry.set_text ("bad branch");
+            assert (!ab_create.get_sensitive () && ab_err.get_visible ());
+            ab_entry.set_text ("created/at-c1");
+            assert (ab_create.get_sensitive () && !ab_err.get_visible ());
+            bool ab_closed = false;
+            opened_ab.close_request.connect (() => { ab_closed = true; return false; });
+            ab_create.clicked ();
+            wait_window_cond ("add_branch_dialog closed after create", () => ab_closed);
+            wait_window_cond ("created/at-c1 visible in branches", () => std_view.branches_vm.has_local_branch ("created/at-c1"));
+            assert (git_out_step56 (tmp, "rev-parse created/at-c1") == c1_hex);
+            assert (git_out_step56 (tmp, "rev-parse --abbrev-ref HEAD") == "main");
+            opened_ab = null;
+            ab_view = null;
+            ab_b = null;
+            View.set_open_window_hook (win, null);
+
+            // 2. Double-click branch row in Branches list to switch
+            var br_list = b.get_object ("standard_history_branches_list") as Gtk.ListBox;
+            assert (br_list != null);
+            int target_pos = -1;
+            for (uint i = 0; i < std_view.branches_vm.local_branches.get_n_items (); i++) {
+                var br = std_view.branches_vm.local_branches.get_item (i) as NoGit.ViewModels.BranchRow;
+                if (br != null && br.name == "created/at-c1") {
+                    target_pos = (int) i;
+                    break;
+                }
+            }
+            assert (target_pos >= 0);
+            var target_row = br_list.get_row_at_index (target_pos);
+            assert (target_row != null);
+            GLib.Signal.emit_by_name (br_list, "row_activated", target_row);
+            wait_window_cond ("switched via double-click", () => session.head != null && session.head.branch == "created/at-c1");
+
+            // Current branch delete disabled action check + unmerged branch delete with confirmation
+            var repo_grp = View.repo_actions_of (win);
+            assert (repo_grp != null);
+            var del_cur_act = repo_grp.lookup_action ("delete_current_branch");
+            assert (del_cur_act != null && !del_cur_act.get_enabled ());
+
+            int del_asks = 0;
+            bool saw_force = false;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                del_asks++;
+                if (destructive == "Force Delete") {
+                    saw_force = true;
+                }
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.delete_branch", new GLib.Variant.string ("unmerged")));
+            wait_window_cond ("unmerged branch force-deleted",
+                () => !std_view.branches_vm.has_local_branch ("unmerged") && !session.operations.busy);
+            Confirm.set_test_handler (null);
+            assert (del_asks == 2 && saw_force);
+
+            // 3. Rename branch via InputDialogView (Finding 8 nit)
+            InputDialogView.set_test_handler ((ivm) => {
+                ivm.value = "created/renamed";
+                assert (ivm.can_accept);
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.rename_branch", new GLib.Variant.string ("created/at-c1")));
+            wait_window_cond ("branch renamed",
+                () => session.head.branch == "created/renamed" && !std_view.branches_vm.has_local_branch ("created/at-c1"));
+            InputDialogView.set_test_handler (null);
+
+            // 4. Switch remote branch via All Refs list double-click, then prompt when local exists
+            var exp_all = b.get_object ("standard_expander_all_refs") as Gtk.Expander;
+            if (exp_all != null) {
+                exp_all.set_expanded (true);
+                drain_window (win);
+            }
+            var all_refs = b.get_object ("standard_history_all_refs_list") as Gtk.ListBox;
+            assert (all_refs != null);
+            uint n_local = std_view.branches_vm.local_branches.get_n_items ();
+            int rem_pos = -1;
+            for (uint i = 0; i < std_view.branches_vm.remote_branches.get_n_items (); i++) {
+                var br = std_view.branches_vm.remote_branches.get_item (i) as NoGit.ViewModels.BranchRow;
+                if (br != null && br.name == "origin/srv-fix") {
+                    rem_pos = (int) (n_local + i);
+                    break;
+                }
+            }
+            assert (rem_pos >= 0);
+            var rem_row = all_refs.get_row_at_index (rem_pos);
+            assert (rem_row != null);
+            GLib.Signal.emit_by_name (all_refs, "row_activated", rem_row);
+            wait_window_cond ("remote tracking branch created & switched",
+                () => session.head.branch == "srv-fix" && !session.operations.busy);
+
+            // Nit 8: when local 'srv-fix' already tracks 'origin/srv-fix', switching from main offers
+            // "Switch to 'srv-fix'" as default or "Create With Another Name…".
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("main")));
+            wait_window_cond ("switched to main before remote re-check",
+                () => session.head.branch == "main" && !session.operations.busy);
+
+            bool saw_existing_choice = false;
+            Confirm.set_choose_test_handler ((title, body, buttons, def_btn, can_btn) => {
+                saw_existing_choice = (def_btn == 2 && ("Switch to 'srv-fix'" in buttons[2]));
+                return def_btn;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_remote", new GLib.Variant.string ("origin/srv-fix")));
+            wait_window_cond ("switched to existing tracking branch srv-fix",
+                () => session.head.branch == "srv-fix" && !session.operations.busy && saw_existing_choice);
+            Confirm.set_choose_test_handler (null);
+
+            int rem_prompts = 0;
+            Confirm.set_choose_test_handler ((title, body, buttons, def_btn, can_btn) => {
+                return 1;   // "Create With Another Name…"
+            });
+            InputDialogView.set_test_handler ((ivm) => {
+                rem_prompts++;
+                assert ("srv-fix" in ivm.banner_subtitle);
+                ivm.value = "srv-fix-2";
+                assert (ivm.can_accept);
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_remote", new GLib.Variant.string ("origin/srv-fix")));
+            wait_window_cond ("alternate local tracking branch switched",
+                () => session.head.branch == "srv-fix-2" && !session.operations.busy);
+            InputDialogView.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
+            assert (rem_prompts == 1);
+
+            // 5. Dirty file triggers WOULD_OVERWRITE -> confirm Stash and Switch -> switches and saves stash
+            FileUtils.set_contents (data_path, "dirty local modification\n");
+            bool saw_stash_offer = false;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                if (destructive == "Stash and Switch" && "data.txt" in body) {
+                    saw_stash_offer = true;
+                }
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("main")));
+            wait_window_cond ("stash and switch completed",
+                () => session.head.branch == "main" && !session.operations.busy && saw_stash_offer);
+            Confirm.set_test_handler (null);
+            assert (git_out_step56 (tmp, "stash list") != "");
+
+            // 6. Graph detached checkout with warning confirmation
+            bool saw_detach = false;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                saw_detach = ("detached" in body && destructive == "Check Out");
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.checkout_commit", new GLib.Variant.string (c1_hex)));
+            wait_window_cond ("detached checkout completed",
+                () => session.head.detached && NoGit.Core.Oid.equal (session.head.oid, NoGit.Core.Oid.parse (c1_hex)) && !session.operations.busy);
+            Confirm.set_test_handler (null);
+            assert (saw_detach);
+
+            win.close ();
+            services.shutdown ();
+            win = null;
+            b = null;
+            std_view = null;
+            br_list = null;
+            all_refs = null;
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Step 5.6 window test failed: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
+            InputDialogView.set_test_handler (null);
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
+    private static void test_branches_step56_review_stash_and_errors () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-branch56rev-XXXXXX");
+            run_git_step56 (tmp, "init -q -b main");
+            run_git_step56 (tmp, "config user.name 'Win Rev Test'");
+            run_git_step56 (tmp, "config user.email 'rev@example.com'");
+            string data_path = Path.build_filename (tmp, "data.txt");
+            FileUtils.set_contents (data_path, "v1\n");
+            run_git_step56 (tmp, "add data.txt");
+            run_git_step56 (tmp, "commit -q -m 'c1 base'");
+            string c1_hex = git_out_step56 (tmp, "rev-parse HEAD");
+
+            // Branch with untracked-conflict file
+            run_git_step56 (tmp, "checkout -q -b has-untr");
+            FileUtils.set_contents (Path.build_filename (tmp, "untr.txt"), "from-branch\n");
+            run_git_step56 (tmp, "add untr.txt");
+            run_git_step56 (tmp, "commit -q -m 'add untr'");
+
+            // Back to main with c2 modifying data.txt
+            run_git_step56 (tmp, "checkout -q main");
+            FileUtils.set_contents (data_path, "v2\n");
+            run_git_step56 (tmp, "commit -q -am 'c2 main'");
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new NoGit.Services.AppServices (cli, settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("rev56 cli session ready",
+                () => session != null && session.refs != null && session.head != null && !session.is_refreshing);
+
+            var ctx = new ViewContext (services, session, false, false);
+            var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
+            var std_view = View.for_window (win) as StandardWindowView;
+            assert (std_view != null && std_view.graph_vm != null);
+            wait_window_cond ("rev56 graph loaded", () => std_view.graph_vm.row_count >= 2);
+            drain_window (win);
+
+            // Finding 1: Add Branch at older commit (c1) -> Create and switch -> Stash and Switch
+            FileUtils.set_contents (data_path, "dirty-for-create\n");
+            int c1_row = std_view.graph_vm.row_of_oid (c1_hex);
+            assert (c1_row >= 0);
+            std_view.graph_vm.selected_index = c1_row;
+
+            Gtk.Window? opened_ab = null;
+            View.set_open_window_hook (win, (child) => { opened_ab = child; });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.add_branch", null));
+            wait_window_cond ("rev56 add_branch_dialog opened", () => opened_ab != null);
+            var ab_b = View.builder_of (opened_ab);
+            var ab_entry = ab_b.get_object ("add_branch_entry") as Gtk.Entry;
+            var ab_chk_btn = ab_b.get_object ("add_branch_checkout_btn") as Gtk.Button;
+            assert (ab_entry != null && ab_chk_btn != null);
+            ab_entry.set_text ("created/stash-switch");
+            bool ab_closed = false;
+            opened_ab.close_request.connect (() => { ab_closed = true; return false; });
+
+            bool saw_create_stash = false;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                if (destructive == "Stash and Switch" && "data.txt" in body) {
+                    saw_create_stash = true;
+                }
+                return true;
+            });
+            ab_chk_btn.clicked ();
+            wait_window_cond ("create-and-switch stashed and closed dialog",
+                () => ab_closed && saw_create_stash && session.head.branch == "created/stash-switch" && !session.operations.busy);
+            Confirm.set_test_handler (null);
+            View.set_open_window_hook (win, null);
+            assert (git_out_step56 (tmp, "rev-parse created/stash-switch") == c1_hex);
+            assert ("Before switching" in git_out_step56 (tmp, "stash list"));
+
+            // Finding 2 (untracked blocker): untracked untr.txt blocks switch to has-untr -> stash -u -> in stash@{0}^3
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("main")));
+            wait_window_cond ("switched back to main", () => session.head.branch == "main" && !session.operations.busy);
+            FileUtils.set_contents (Path.build_filename (tmp, "untr.txt"), "local-untracked\n");
+            bool saw_untracked_note = false;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                if (destructive == "Stash and Switch"
+                    && "untr.txt" in body
+                    && "Untracked files untr.txt will be stashed too" in body) {
+                    saw_untracked_note = true;
+                }
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("has-untr")));
+            wait_window_cond ("untracked stash and switch completed",
+                () => session.head.branch == "has-untr" && !session.operations.busy && saw_untracked_note);
+            Confirm.set_test_handler (null);
+            assert (git_out_step56 (tmp, "show stash@{0}^3:untr.txt") == "local-untracked");
+
+            // Finding 3: Unsuppressed direct ops.switch_to still triggers OperationFeedback alert on WOULD_OVERWRITE
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("main")));
+            wait_window_cond ("switched back to main for finding 3",
+                () => session.head.branch == "main" && !session.operations.busy);
+            FileUtils.set_contents (Path.build_filename (tmp, "untr.txt"), "unsuppressed-untracked\n");
+            int ow_alerts = 0;
+            bool saw_ow_error = false;
+            OperationFeedback.set_test_hook ((outcome, title, summary, details) => {
+                ow_alerts++;
+                if (outcome.error is NoGit.Core.GitError.WOULD_OVERWRITE) {
+                    saw_ow_error = true;
+                }
+            });
+            NoGit.Services.OpOutcome? direct_out = null;
+            session.operations.switch_to.begin (new NoGit.Git.SwitchTarget.local ("has-untr"), false, false, (o, r) => {
+                direct_out = session.operations.switch_to.end (r);
+            });
+            wait_window_cond ("unsuppressed switch_to triggered feedback alert",
+                () => direct_out != null && ow_alerts == 1 && saw_ow_error);
+            OperationFeedback.set_test_hook (null);
+
+            win.close ();
+            services.shutdown ();
+            win = null;
+            std_view = null;
+            drain_pending ();
+
+            // Finding 2 (post-stash forced failure alert): fake-backed window shows "Your changes were stashed..."
+            var fake = new NoGit.Fixtures.FakeGitBackend ();
+            var f_settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var f_services = new NoGit.Services.AppServices (fake, f_settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? f_sess = null;
+            f_services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+                try { f_sess = f_services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("fake rev56 session ready",
+                () => f_sess != null && f_sess.refs != null && f_sess.head != null && !f_sess.is_refreshing);
+            var st = fake.primary_state;
+            st.conflict_by_path.clear ();
+            st.rebuild_status ();
+            var f_ctx = new ViewContext (f_services, f_sess, false, false);
+            var f_win = Navigator.get_default ().build_window_for ("standard_history", null, f_ctx);
+
+            // Commit a file on a new branch, switch back to orig, dirty that file, and fail post-stash switch_to
+            string orig_br = st.head.branch;
+            bool prep_done = false;
+            fake.create_branch.begin (f_sess.info, "fail-target", orig_br, true, null, (o, r) => {
+                try { fake.create_branch.end (r); } catch (GLib.Error e) { error (e.message); }
+                st.worktree_files.set ("stash_fail.txt", new GLib.Bytes ("v2\n".data));
+                st.index_files.set ("stash_fail.txt", new GLib.Bytes ("v2\n".data));
+                st.rebuild_status ();
+                fake.commit.begin (f_sess.info, new NoGit.Git.CommitRequest () { message = "add stash_fail" }, null, (o2, r2) => {
+                    try { fake.commit.end (r2); } catch (GLib.Error e) { error (e.message); }
+                    fake.switch_to.begin (f_sess.info, new NoGit.Git.SwitchTarget.local (orig_br), null, (o3, r3) => {
+                        try { fake.switch_to.end (r3); } catch (GLib.Error e) { error (e.message); }
+                        prep_done = true;
+                    });
+                });
+            });
+            wait_window_cond ("fake branch prep done", () => prep_done);
+            st.worktree_files.set ("stash_fail.txt", new GLib.Bytes ("dirty\n".data));
+            st.rebuild_status ();
+            bool f_ref = false;
+            f_sess.refresh_now.begin (NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.REFS | NoGit.Services.RefreshScope.STATUS, (o, r) => {
+                f_sess.refresh_now.end (r);
+                f_ref = true;
+            });
+            wait_window_cond ("fake session refreshed", () => f_ref);
+
+            bool saw_stashed_fail_alert = false;
+            int stashes_before = st.stashes.size;
+            OperationFeedback.set_test_hook ((outcome, title, summary, details) => {
+                if ("Your changes were stashed as 'Before switching' (stash@{0}); the switch failed:" in summary) {
+                    saw_stashed_fail_alert = true;
+                }
+            });
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                if (destructive == "Stash and Switch") {
+                    fake.fail_next (new NoGit.Core.GitError.FAILED ("forced post-stash switch error"), "switch_to");
+                    return true;
+                }
+                return false;
+            });
+            assert (((Gtk.Widget) f_win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("fail-target")));
+            wait_window_cond ("post-stash forced failure alert shown",
+                () => saw_stashed_fail_alert && st.stashes.size == stashes_before + 1 && !f_sess.operations.busy);
+            OperationFeedback.set_test_hook (null);
+            Confirm.set_test_handler (null);
+
+            // R2: When stash_push saved nothing (clean worktree), failed retry must NOT claim stash@{0} was saved
+            bool f_ref2 = false;
+            f_sess.refresh_now.begin (NoGit.Services.RefreshScope.STATUS | NoGit.Services.RefreshScope.STASHES, (o, r) => {
+                f_sess.refresh_now.end (r);
+                f_ref2 = true;
+            });
+            wait_window_cond ("fake clean refresh done", () => f_ref2);
+
+            int stashes_before_noop = st.stashes.size;
+            bool saw_clean_fail_alert = false;
+            bool wrongly_claimed_stash = false;
+            OperationFeedback.set_test_hook ((outcome, title, summary, details) => {
+                if ("stash@{0}" in summary || "Your changes were stashed" in summary) {
+                    wrongly_claimed_stash = true;
+                }
+                if ("forced clean post-stash error" in summary && title == "Switching branch Failed") {
+                    saw_clean_fail_alert = true;
+                }
+            });
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                if (destructive == "Stash and Switch") {
+                    fake.fail_next (new NoGit.Core.GitError.FAILED ("forced clean post-stash error"), "switch_to");
+                    return true;
+                }
+                return false;
+            });
+            fake.fail_next (
+                new NoGit.Core.GitError.WOULD_OVERWRITE (
+                    "error: Your local changes to the following files would be overwritten by checkout:\n\tstash_fail.txt\nAborting"
+                ),
+                "switch_to"
+            );
+            assert (((Gtk.Widget) f_win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("fail-target")));
+            wait_window_cond ("clean post-stash forced failure alert shown",
+                () => saw_clean_fail_alert && st.stashes.size == stashes_before_noop && !f_sess.operations.busy);
+            assert (!wrongly_claimed_stash);
+            OperationFeedback.set_test_hook (null);
+            Confirm.set_test_handler (null);
+
+            f_win.close ();
+            f_services.shutdown ();
+            f_win = null;
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Step 5.6 review test failed: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
+            InputDialogView.set_test_handler (null);
+            OperationFeedback.set_test_hook (null);
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
+    private static void test_tags_and_stashes_step57_dialogs_menus_and_show_changes () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-tagstash57-XXXXXX");
+            run_git_step56 (tmp, "init -q -b main");
+            run_git_step56 (tmp, "config user.name 'Tag Stash Test'");
+            run_git_step56 (tmp, "config user.email 'tagstash@example.com'");
+            string f_path = Path.build_filename (tmp, "app.txt");
+            FileUtils.set_contents (f_path, "v1\n");
+            run_git_step56 (tmp, "add app.txt");
+            run_git_step56 (tmp, "commit -q -m 'c1 initial'");
+            string c1_hex = git_out_step56 (tmp, "rev-parse HEAD");
+
+            FileUtils.set_contents (f_path, "v2\n");
+            run_git_step56 (tmp, "commit -q -am 'c2 update'");
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new NoGit.Services.AppServices (cli, settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("step57 cli session ready",
+                () => session != null && session.refs != null && session.head != null && !session.is_refreshing);
+
+            var ctx = new ViewContext (services, session, false, false);
+            var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
+            var b = View.builder_of (win);
+            var std_view = View.for_window (win) as StandardWindowView;
+            assert (std_view != null && std_view.graph_vm != null && std_view.branches_vm != null);
+            wait_window_cond ("step57 graph loaded", () => std_view.graph_vm.row_count >= 2);
+            drain_window (win);
+
+            var repo_grp = View.repo_actions_of (win);
+            var apply_act = repo_grp.lookup_action ("apply_stash");
+            var save_act = repo_grp.lookup_action ("save_stash");
+            assert (apply_act != null && !apply_act.get_enabled ());
+            assert (save_act != null && !save_act.get_enabled ());   // Finding 3: disabled on clean tree
+
+            // 1. Add annotated tag at selected graph commit (c1) via repo.add_tag
+            int c1_row = std_view.graph_vm.row_of_oid (c1_hex);
+            assert (c1_row >= 0);
+            std_view.graph_vm.selected_index = c1_row;
+            InputDialogView.set_test_handler ((ivm) => {
+                assert (c1_hex.substring (0, 8) in ivm.banner_subtitle);
+                ivm.value = "v1.0-graph";
+                ivm.message = "Tagged from graph";
+                assert (ivm.can_accept);
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.add_tag", null));
+            wait_window_cond ("v1.0-graph tag visible", () => std_view.branches_vm.tags.get_n_items () == 1 && !session.operations.busy);
+            InputDialogView.set_test_handler (null);
+            assert (git_out_step56 (tmp, "cat-file -t v1.0-graph") == "tag");
+            assert (git_out_step56 (tmp, "rev-parse v1.0-graph^{commit}") == c1_hex);
+
+            // Create lightweight tag via repo.create_tag_at and delete with Confirm via repo.delete_tag
+            InputDialogView.set_test_handler ((ivm) => {
+                ivm.value = "v0.1-lw";
+                assert (ivm.can_accept);
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.create_tag_at", new GLib.Variant.string (c1_hex)));
+            wait_window_cond ("v0.1-lw created", () => std_view.branches_vm.tags.get_n_items () == 2 && !session.operations.busy);
+            InputDialogView.set_test_handler (null);
+
+            bool saw_del_tag_confirm = false;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                if ("v0.1-lw" in title && destructive == "Delete") {
+                    saw_del_tag_confirm = true;
+                }
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.delete_tag", new GLib.Variant.string ("v0.1-lw")));
+            wait_window_cond ("v0.1-lw deleted",
+                () => std_view.branches_vm.tags.get_n_items () == 1 && !session.operations.busy && saw_del_tag_confirm);
+            Confirm.set_test_handler (null);
+
+            // 2. Save Stash with untracked file via repo.save_stash -> enables repo.apply_stash
+            FileUtils.set_contents (f_path, "v2-stashed-edit\n");
+            FileUtils.set_contents (Path.build_filename (tmp, "untr57.txt"), "untracked57\n");
+            bool dirty_sync = false;
+            session.refresh_now.begin (NoGit.Services.RefreshScope.STATUS, (o, r) => {
+                session.refresh_now.end (r);
+                dirty_sync = true;
+            });
+            wait_window_cond ("dirty status enables save_stash", () => dirty_sync && save_act.get_enabled ());
+            InputDialogView.set_test_handler ((ivm) => {
+                assert (ivm.show_check1 && ivm.show_check2 && ivm.allow_empty_entry);
+                ivm.value = "Step 5.7 stash";
+                ivm.check1_active = true;   // Include untracked files
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.save_stash", null));
+            wait_window_cond ("stash saved", () => std_view.branches_vm.has_stashes && !session.operations.busy);
+            InputDialogView.set_test_handler (null);
+            assert (apply_act.get_enabled ());
+            assert (!save_act.get_enabled ());
+            assert (!FileUtils.test (Path.build_filename (tmp, "untr57.txt"), FileTest.EXISTS));
+
+            // 3. Stashes list double-click / "Show Changes" loads real commit & includes -u untracked files (Findings 5 & 6)
+            var exp_st = b.get_object ("standard_expander_stashes") as Gtk.Expander;
+            if (exp_st != null) {
+                exp_st.set_expanded (true);
+                drain_window (win);
+            }
+            var stash_list = b.get_object ("standard_history_stashes_list") as Gtk.ListBox;
+            assert (stash_list != null && stash_list.get_row_at_index (0) != null);
+            Gtk.Window? opened_log = null;
+            View.set_open_window_hook (win, (child) => {
+                opened_log = child;
+            });
+            GLib.Signal.emit_by_name (stash_list, "row_activated", stash_list.get_row_at_index (0));
+            wait_window_cond ("log window opened for stash changes", () => opened_log != null);
+            var log_v = View.for_window (opened_log) as LogWindowView;
+            assert (log_v != null && log_v.details_vm != null && log_v.files_vm != null);
+            wait_window_cond ("stash commit details loaded in log window",
+                () => log_v.details_vm.details != null && log_v.files_vm.total_count >= 2);
+            assert (log_v.details_vm.author == "Tag Stash Test");
+            assert (log_v.details_vm.details.commit.parents.size == 3);
+            assert ("parents " in log_v.details_vm.parents_text);
+            bool saw_tracked_in_stash = false;
+            bool saw_untr_in_stash = false;
+            for (uint fi = 0; fi < log_v.files_vm.files.get_n_items (); fi++) {
+                var fr = log_v.files_vm.files.get_item (fi) as NoGit.ViewModels.FileRow;
+                if (fr != null && fr.path == "app.txt") saw_tracked_in_stash = true;
+                if (fr != null && fr.path == "untr57.txt") saw_untr_in_stash = true;
+            }
+            assert (saw_tracked_in_stash && saw_untr_in_stash);
+            View.set_open_window_hook (win, null);
+            opened_log.close ();
+            opened_log = null;
+            log_v = null;
+            drain_pending ();
+
+            // 4. Stash untracked collision via pop alerts STASH_UNTRACKED_EXISTS without Conflict Solver, then Apply & Drop (Findings 2 & 4)
+            FileUtils.set_contents (Path.build_filename (tmp, "untr57.txt"), "local-existing\n");
+            string stash0_target = "0|%s".printf (std_view.branches_vm.stash_at (0).oid.hex);
+            bool saw_untr_alert = false;
+            OperationFeedback.set_test_hook ((outcome, title, summary, details) => {
+                if (outcome.error is NoGit.Core.GitError.STASH_UNTRACKED_EXISTS
+                    && title == "Untracked Files Not Restored"
+                    && "untr57.txt" in summary
+                    && !("Conflict Solver" in summary)) {
+                    saw_untr_alert = true;
+                }
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.pop_stash_index", new GLib.Variant.string (stash0_target)));
+            wait_window_cond ("stash untracked exists alerted cleanly",
+                () => saw_untr_alert && std_view.branches_vm.has_stashes && !session.operations.busy);
+            OperationFeedback.set_test_hook (null);
+            string app_after_uerr = "";
+            FileUtils.get_contents (f_path, out app_after_uerr);
+            assert (app_after_uerr == "v2-stashed-edit\n");
+            run_git_step56 (tmp, "checkout -- app.txt");
+            FileUtils.remove (Path.build_filename (tmp, "untr57.txt"));
+
+            Confirm.set_choose_test_handler ((title, body, buttons, def_btn, can_btn) => {
+                assert ("Step 5.7 stash" in body);
+                return 1;   // "Apply"
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.apply_stash", null));
+            wait_window_cond ("stash applied without drop",
+                () => FileUtils.test (Path.build_filename (tmp, "untr57.txt"), FileTest.EXISTS)
+                   && std_view.branches_vm.has_stashes && !session.operations.busy);
+            Confirm.set_choose_test_handler (null);
+
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                return ("Step 5.7 stash" in body && destructive == "Drop");
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.drop_stash_index", new GLib.Variant.string (stash0_target)));
+            wait_window_cond ("stash dropped cleanly", () => !std_view.branches_vm.has_stashes && !session.operations.busy);
+            Confirm.set_test_handler (null);
+            assert (!apply_act.get_enabled ());
+
+            // 5. Pop conflicting stash -> leaves conflict, keeps stash, alert points at Conflict Solver
+            FileUtils.remove (Path.build_filename (tmp, "untr57.txt"));
+            FileUtils.set_contents (f_path, "stash-conflict-side\n");
+            InputDialogView.set_test_handler ((ivm) => {
+                ivm.value = "Conflicting stash";
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.save_stash", null));
+            wait_window_cond ("second stash saved", () => std_view.branches_vm.has_stashes && !session.operations.busy);
+            InputDialogView.set_test_handler (null);
+
+            FileUtils.set_contents (f_path, "head-conflict-side\n");
+            run_git_step56 (tmp, "commit -q -am 'c3 conflict'");
+            bool refreshed_c3 = false;
+            session.refresh_now.begin (NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.STATUS, (o, r) => {
+                session.refresh_now.end (r);
+                refreshed_c3 = true;
+            });
+            wait_window_cond ("c3 refreshed", () => refreshed_c3);
+
+            string conflict_target = "0|%s".printf (std_view.branches_vm.stash_at (0).oid.hex);
+            bool saw_conflict_alert = false;
+            OperationFeedback.set_test_hook ((outcome, title, summary, details) => {
+                if (outcome.error is NoGit.Core.GitError.STASH_CONFLICT
+                    && "Conflict Solver" in summary) {
+                    saw_conflict_alert = true;
+                }
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.pop_stash_index", new GLib.Variant.string (conflict_target)));
+            wait_window_cond ("stash pop conflict alerted with Conflict Solver",
+                () => saw_conflict_alert && std_view.branches_vm.has_stashes && !session.operations.busy);
+            OperationFeedback.set_test_hook (null);
+            assert ("UU app.txt" in git_out_step56 (tmp, "status --short"));
+
+            win.close ();
+            services.shutdown ();
+            win = null;
+            std_view = null;
+            b = null;
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Step 5.7 window test failed: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
+            InputDialogView.set_test_handler (null);
+            OperationFeedback.set_test_hook (null);
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -2842,7 +3655,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/standard_mode_switcher", test_standard_mode_switcher);
         Test.add_func ("/windows/text_tags_and_branch_swatches", test_text_tags_and_branch_swatches);
         Test.add_func ("/windows/conflict_solver_merge_below", test_conflict_solver_merge_below);
-        Test.add_func ("/windows/launcher_opens_all_23_screens", test_launcher_opens_all_23_screens);
+        Test.add_func ("/windows/launcher_opens_all_24_screens", test_launcher_opens_all_24_screens);
         Test.add_func ("/windows/cli_list_and_render_all", test_cli_list_and_render_all);
         Test.add_func ("/dialogs/commit_dialog_interactions", test_commit_dialog_interactions);
         Test.add_func ("/dialogs/add_branch_dialog_interactions", test_add_branch_dialog_interactions);
@@ -2866,6 +3679,12 @@ namespace NoGitTests {
             test_commit_ui_box_dialog_hook_retry_and_graph_refresh);
         Test.add_func ("/windows/index_and_compare_editor_step55_round_trip",
             test_index_and_compare_editor_step55_round_trip);
+        Test.add_func ("/windows/branches_step56_dialog_menus_switch_rename_delete_and_stash",
+            test_branches_step56_dialog_menus_switch_rename_delete_and_stash);
+        Test.add_func ("/windows/branches_step56_review_stash_and_errors",
+            test_branches_step56_review_stash_and_errors);
+        Test.add_func ("/windows/tags_and_stashes_step57_dialogs_menus_and_show_changes",
+            test_tags_and_stashes_step57_dialogs_menus_and_show_changes);
 
         return Test.run ();
     }

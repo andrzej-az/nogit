@@ -397,7 +397,7 @@ namespace NoGitTests {
                 try { fake.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
-        assert ((string) st.head_files.get ("pick.txt").get_data () == "staged\n");
+        assert (st.head_files.get ("pick.txt").compare (new GLib.Bytes ("staged\n".data)) == 0);
         assert (!st.head_files.has_key ("stay.txt"));
         assert (st.index_files.has_key ("stay.txt"));
 
@@ -479,6 +479,439 @@ namespace NoGitTests {
         assert (!st.conflict_by_path.has_key ("README.md"));
     }
 
+    private static void test_fake_branch_operations () {
+        var fake = new FakeGitBackend ();
+        RepoInfo? info = null;
+        TestAsync.run ((done) => {
+            fake.open.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+                try { info = fake.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var st = fake.primary_state;
+        st.conflict_by_path.clear ();
+        st.rebuild_status ();
+
+        // Create branch + validation/duplicate error
+        Oid base_oid = st.head.oid;
+        string orig_branch = st.head.branch;
+        TestAsync.run ((done) => {
+            fake.create_branch.begin (info, "feature/new-one", "HEAD", false, null, (o, r) => {
+                try { fake.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        GLib.Error? err = null;
+        TestAsync.run ((done) => {
+            fake.create_branch.begin (info, "feature/new-one", "HEAD", false, null, (o, r) => {
+                try { fake.create_branch.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.BRANCH_EXISTS);
+
+        err = null;
+        TestAsync.run ((done) => {
+            fake.create_branch.begin (info, "bad..name", "HEAD", false, null, (o, r) => {
+                try { fake.create_branch.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.INVALID_REF_NAME);
+
+        // Switch & rename current branch
+        TestAsync.run ((done) => {
+            fake.switch_to.begin (info, new SwitchTarget.local ("feature/new-one"), null, (o, r) => {
+                try { fake.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.head.branch == "feature/new-one");
+        TestAsync.run ((done) => {
+            fake.rename_branch.begin (info, "feature/new-one", "feature/renamed", null, (o, r) => {
+                try { fake.rename_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.head.branch == "feature/renamed");
+
+        // Commit on feature/renamed, switch back, overwrite check + stash_push, then unmerged delete
+        st.worktree_files.set ("dirty_switch.txt", new GLib.Bytes ("v2\n".data));
+        st.index_files.set ("dirty_switch.txt", new GLib.Bytes ("v2\n".data));
+        st.rebuild_status ();
+        Oid? commit_oid = null;
+        TestAsync.run ((done) => {
+            fake.commit.begin (info, new CommitRequest () { message = "Add dirty_switch" }, null, (o, r) => {
+                try { commit_oid = fake.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (commit_oid != null);
+        // Dirty tracked file that changed between orig_branch and feature/renamed
+        st.worktree_files.set ("dirty_switch.txt", new GLib.Bytes ("unsaved edit\n".data));
+        st.rebuild_status ();
+        err = null;
+        TestAsync.run ((done) => {
+            fake.switch_to.begin (info, new SwitchTarget.local (orig_branch), null, (o, r) => {
+                try { fake.switch_to.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.WOULD_OVERWRITE);
+        assert (ErrorMapper.parse_would_overwrite_paths (err.message).contains ("dirty_switch.txt"));
+
+        int stashes_before = st.stashes.size;
+        TestAsync.run ((done) => {
+            fake.stash_push.begin (info, "Fake stash", false, false, null, (o, r) => {
+                try { fake.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.stashes.size == stashes_before + 1);
+        TestAsync.run ((done) => {
+            fake.switch_to.begin (info, new SwitchTarget.local (orig_branch), null, (o, r) => {
+                try { fake.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.head.branch == orig_branch);
+
+        // Unmerged delete fails with NOT_FULLY_MERGED then force deletes
+        err = null;
+        TestAsync.run ((done) => {
+            fake.delete_branch.begin (info, "feature/renamed", false, null, (o, r) => {
+                try { fake.delete_branch.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.NOT_FULLY_MERGED);
+        TestAsync.run ((done) => {
+            fake.delete_branch.begin (info, "feature/renamed", true, null, (o, r) => {
+                try { fake.delete_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+
+        // Switch detached
+        TestAsync.run ((done) => {
+            fake.switch_to.begin (info, new SwitchTarget.detached (base_oid), null, (o, r) => {
+                try { fake.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.head.detached && Oid.equal (st.head.oid, base_oid));
+
+        // delete_branch -d against upstream (mirrors CLI behavior)
+        TestAsync.run ((done) => {
+            fake.switch_to.begin (info, new SwitchTarget.local (orig_branch), null, (o, r) => {
+                try { fake.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            fake.create_branch.begin (info, "merged-to-up", orig_branch, true, null, (o, r) => {
+                try { fake.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        st.worktree_files.set ("up_fake.txt", new GLib.Bytes ("u\n".data));
+        st.index_files.set ("up_fake.txt", new GLib.Bytes ("u\n".data));
+        st.rebuild_status ();
+        Oid? up_oid = null;
+        TestAsync.run ((done) => {
+            fake.commit.begin (info, new CommitRequest () { message = "up commit" }, null, (o, r) => {
+                try { up_oid = fake.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (up_oid != null);
+        st.refs.add (new Ref (
+            "refs/remotes/origin/merged-to-up",
+            "origin/merged-to-up",
+            RefKind.REMOTE_BRANCH,
+            up_oid,
+            up_oid,
+            false,
+            null,
+            null,
+            "origin"
+        ));
+        for (int i = 0; i < st.refs.size; i++) {
+            var rf = st.refs.get (i);
+            if (rf.kind == RefKind.LOCAL_BRANCH && rf.short_name == "merged-to-up") {
+                st.refs.set (i, new Ref (
+                    rf.full_name, rf.short_name, rf.kind, rf.target, rf.peeled, rf.is_head,
+                    rf.symref_target, new UpstreamTrack ("refs/remotes/origin/merged-to-up", 0, 0, false), rf.remote_name
+                ));
+                break;
+            }
+        }
+        TestAsync.run ((done) => {
+            fake.switch_to.begin (info, new SwitchTarget.local (orig_branch), null, (o, r) => {
+                try { fake.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            fake.delete_branch.begin (info, "merged-to-up", false, null, (o, r) => {
+                try { fake.delete_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+
+        // Merged to HEAD only, upstream not merged -> NOT_FULLY_MERGED
+        var orphan_up_oid = st.next_commit_oid ("orphan-upstream");
+        var empty_parents = new Gee.ArrayList<Oid?> ();
+        st.commits.add (new Commit (
+            orphan_up_oid,
+            empty_parents,
+            new Signature ("Test", "t@example.com", new GLib.DateTime.now_utc ()),
+            new Signature ("Test", "t@example.com", new GLib.DateTime.now_utc ()),
+            "Orphan upstream"
+        ));
+        st.refs.add (new Ref (
+            "refs/remotes/origin/orphan-up",
+            "origin/orphan-up",
+            RefKind.REMOTE_BRANCH,
+            orphan_up_oid,
+            orphan_up_oid,
+            false,
+            null,
+            null,
+            "origin"
+        ));
+        st.refs.add (new Ref (
+            "refs/heads/head-only",
+            "head-only",
+            RefKind.LOCAL_BRANCH,
+            base_oid,
+            base_oid,
+            false,
+            null,
+            new UpstreamTrack ("refs/remotes/origin/orphan-up", 0, 1, false)
+        ));
+        err = null;
+        TestAsync.run ((done) => {
+            fake.delete_branch.begin (info, "head-only", false, null, (o, r) => {
+                try { fake.delete_branch.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.NOT_FULLY_MERGED);
+
+        // Unborn repo create_branch with checkout
+        st.head = new HeadInfo ("main", null, false, true);
+        st.refs.clear ();
+        st.rebuild_status ();
+        err = null;
+        TestAsync.run ((done) => {
+            fake.create_branch.begin (info, "no-chk", "", false, null, (o, r) => {
+                try { fake.create_branch.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.NOT_FOUND);
+        TestAsync.run ((done) => {
+            fake.create_branch.begin (info, "feature/first", "", true, null, (o, r) => {
+                try { fake.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.head.unborn && st.head.branch == "feature/first");
+    }
+
+    private static void test_fake_tags_and_stashes () {
+        var fake = new FakeGitBackend ();
+        RepoInfo? info = null;
+        TestAsync.run ((done) => {
+            fake.open.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+                try { info = fake.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var st = fake.primary_state;
+        st.conflict_by_path.clear ();
+        st.rebuild_status ();
+        Oid head_oid = st.head.oid;
+
+        // 1. Lightweight + annotated tags, invalid/duplicate/delete
+        TestAsync.run ((done) => {
+            fake.create_tag.begin (info, "v0.1-lw", "HEAD", null, null, (o, r) => {
+                try { fake.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            fake.create_tag.begin (info, "v1.0-ann", head_oid.hex, "Annotated msg", null, (o, r) => {
+                try { fake.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        bool found_lw = false;
+        bool found_ann = false;
+        foreach (var rf in st.refs) {
+            if (rf.kind == RefKind.TAG && rf.short_name == "v0.1-lw") {
+                found_lw = Oid.equal (rf.target, head_oid) && Oid.equal (rf.peeled, head_oid);
+            }
+            if (rf.kind == RefKind.TAG && rf.short_name == "v1.0-ann") {
+                found_ann = !Oid.equal (rf.target, head_oid) && Oid.equal (rf.peeled, head_oid);
+            }
+        }
+        assert (found_lw && found_ann);
+
+        GLib.Error? bad_tag = null;
+        TestAsync.run ((done) => {
+            fake.create_tag.begin (info, "bad tag", "HEAD", null, null, (o, r) => {
+                try { fake.create_tag.end (r); } catch (GLib.Error e) { bad_tag = e; }
+                done ();
+            });
+        });
+        assert (bad_tag is GitError.INVALID_REF_NAME);
+
+        TestAsync.run ((done) => {
+            fake.delete_tag.begin (info, "v0.1-lw", null, (o, r) => {
+                try { fake.delete_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        foreach (var rf in st.refs) {
+            assert (!(rf.kind == RefKind.TAG && rf.short_name == "v0.1-lw"));
+        }
+
+        // 2. Stash push empty/untracked-only guard, -u commit_details/diff, apply, pop, drop, collisions & stale oid
+        st.conflict_by_path.clear ();
+        st.index_files.clear ();
+        st.worktree_files.clear ();
+        foreach (var he in st.head_files.entries) {
+            st.index_files.set (he.key, he.value);
+            st.worktree_files.set (he.key, he.value);
+        }
+        st.rebuild_status ();
+        GLib.Error? fake_clean_err = null;
+        TestAsync.run ((done) => {
+            fake.stash_push.begin (info, "empty", false, false, null, (o, r) => {
+                try { fake.stash_push.end (r); } catch (GLib.Error e) { fake_clean_err = e; }
+                done ();
+            });
+        });
+        assert (fake_clean_err is GitError.NOTHING_TO_COMMIT);
+
+        st.worktree_files.set ("stash_untr.txt", new GLib.Bytes ("untracked stash\n".data));
+        st.rebuild_status ();
+        GLib.Error? fake_untr_only_err = null;
+        TestAsync.run ((done) => {
+            fake.stash_push.begin (info, "untracked only", false, false, null, (o, r) => {
+                try { fake.stash_push.end (r); } catch (GLib.Error e) { fake_untr_only_err = e; }
+                done ();
+            });
+        });
+        assert (fake_untr_only_err is GitError.NOTHING_TO_COMMIT);
+        assert ("Include untracked files" in fake_untr_only_err.message);
+
+        st.worktree_files.set ("stash_mod.txt", new GLib.Bytes ("base\n".data));
+        st.index_files.set ("stash_mod.txt", new GLib.Bytes ("base\n".data));
+        st.head_files.set ("stash_mod.txt", new GLib.Bytes ("base\n".data));
+        st.worktree_files.set ("stash_clean.txt", new GLib.Bytes ("clean-base\n".data));
+        st.index_files.set ("stash_clean.txt", new GLib.Bytes ("clean-base\n".data));
+        st.head_files.set ("stash_clean.txt", new GLib.Bytes ("clean-base\n".data));
+        st.rebuild_status ();
+        st.worktree_files.set ("stash_mod.txt", new GLib.Bytes ("stashed-edit\n".data));
+        st.worktree_files.set ("stash_clean.txt", new GLib.Bytes ("stashed-clean\n".data));
+        st.rebuild_status ();
+
+        int orig_stashes = st.stashes.size;
+        TestAsync.run ((done) => {
+            fake.stash_push.begin (info, "Fake stash test", true, false, null, (o, r) => {
+                try { fake.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.stashes.size == orig_stashes + 1);
+        assert (!st.worktree_files.has_key ("stash_untr.txt"));
+
+        var stash_oid = st.stashes.get (0).oid;
+        CommitDetails? sdet = null;
+        TestAsync.run ((done) => {
+            fake.commit_details.begin (info, stash_oid, null, (o, r) => {
+                try { sdet = fake.commit_details.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (sdet != null && sdet.changes.size >= 3);
+        Gee.List<FileDiff>? sdiffs = null;
+        TestAsync.run ((done) => {
+            fake.diff.begin (info, new DiffSpec () { kind = DiffKind.COMMIT, oid_a = stash_oid }, null, (o, r) => {
+                try { sdiffs = fake.diff.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (sdiffs != null && sdiffs.size >= 3);
+
+        // Stale entry OID check after pushing a second stash (Finding 2)
+        st.worktree_files.set ("stash_mod.txt", new GLib.Bytes ("second-stash\n".data));
+        st.rebuild_status ();
+        TestAsync.run ((done) => {
+            fake.stash_push.begin (info, "Second stash", false, false, null, (o, r) => {
+                try { fake.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.stashes.size == orig_stashes + 2);
+        foreach (int mode in new int[] { 0, 1, 2 }) {
+            GLib.Error? fake_stale_err = null;
+            TestAsync.run ((done) => {
+                if (mode == 2) {
+                    fake.stash_drop.begin (info, 0, null, stash_oid, (o, r) => {
+                        try { fake.stash_drop.end (r); } catch (GLib.Error e) { fake_stale_err = e; }
+                        done ();
+                    });
+                } else {
+                    fake.stash_apply.begin (info, 0, mode == 1, null, stash_oid, (o, r) => {
+                        try { fake.stash_apply.end (r); } catch (GLib.Error e) { fake_stale_err = e; }
+                        done ();
+                    });
+                }
+            });
+            assert (fake_stale_err is GitError.CONFLICT);
+        }
+        assert (st.stashes.size == orig_stashes + 2);
+        TestAsync.run ((done) => {
+            fake.stash_drop.begin (info, 0, null, st.stashes.get (0).oid, (o, r) => {
+                try { fake.stash_drop.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.stashes.size == orig_stashes + 1);
+
+        TestAsync.run ((done) => {
+            fake.stash_apply.begin (info, 0, false, null, stash_oid, (o, r) => {
+                try { fake.stash_apply.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.stashes.size == orig_stashes + 1);
+        assert (st.worktree_files.get ("stash_untr.txt").compare (new GLib.Bytes ("untracked stash\n".data)) == 0);
+
+        // Untracked collision on clean tracked tree -> applies tracked changes FIRST, throws STASH_UNTRACKED_EXISTS, keeps stash (Finding 4)
+        st.worktree_files.set ("stash_mod.txt", st.head_files.get ("stash_mod.txt"));
+        st.worktree_files.set ("stash_clean.txt", st.head_files.get ("stash_clean.txt"));
+        st.worktree_files.set ("stash_untr.txt", new GLib.Bytes ("existing-untracked\n".data));
+        st.rebuild_status ();
+        GLib.Error? untr_conf = null;
+        TestAsync.run ((done) => {
+            fake.stash_apply.begin (info, 0, true, null, stash_oid, (o, r) => {
+                try { fake.stash_apply.end (r); } catch (GLib.Error e) { untr_conf = e; }
+                done ();
+            });
+        });
+        assert (untr_conf is GitError.STASH_UNTRACKED_EXISTS);
+        assert ("stash_untr.txt" in untr_conf.message);
+        assert (st.worktree_files.get ("stash_mod.txt").compare (new GLib.Bytes ("stashed-edit\n".data)) == 0);
+        assert (st.worktree_files.get ("stash_untr.txt").compare (new GLib.Bytes ("existing-untracked\n".data)) == 0);
+        assert (st.stashes.size == orig_stashes + 1);
+
+        // Divergent HEAD -> content STASH_CONFLICT keeps stash, marks conflict AND still applies non-conflicting stash_clean.txt (Finding 4)
+        st.worktree_files.unset ("stash_untr.txt");
+        st.head_files.set ("stash_mod.txt", new GLib.Bytes ("upstream-edit\n".data));
+        st.index_files.set ("stash_mod.txt", new GLib.Bytes ("upstream-edit\n".data));
+        st.worktree_files.set ("stash_mod.txt", new GLib.Bytes ("upstream-edit\n".data));
+        st.worktree_files.set ("stash_clean.txt", st.head_files.get ("stash_clean.txt"));
+        st.rebuild_status ();
+        GLib.Error? content_conf = null;
+        TestAsync.run ((done) => {
+            fake.stash_apply.begin (info, 0, true, null, stash_oid, (o, r) => {
+                try { fake.stash_apply.end (r); } catch (GLib.Error e) { content_conf = e; }
+                done ();
+            });
+        });
+        assert (content_conf is GitError.STASH_CONFLICT);
+        assert (st.stashes.size == orig_stashes + 1);
+        assert (st.conflict_by_path.has_key ("stash_mod.txt"));
+        assert (st.worktree_files.get ("stash_clean.txt").compare (new GLib.Bytes ("stashed-clean\n".data)) == 0);
+
+        TestAsync.run ((done) => {
+            fake.stash_drop.begin (info, 0, null, stash_oid, (o, r) => {
+                try { fake.stash_drop.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.stashes.size == orig_stashes);
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -488,6 +921,8 @@ namespace NoGitTests {
         Test.add_func ("/fake_ops/commit_amend_only_and_read_git_file", test_fake_commit_amend_only_and_read_git_file);
         Test.add_func ("/fake_ops/commit_index_paths_and_message_only_amend", test_fake_commit_index_paths_and_message_only_amend);
         Test.add_func ("/fake_ops/write_index_entry_mode_and_conflict", test_fake_write_index_entry_preserves_mode_and_clears_conflict);
+        Test.add_func ("/fake_ops/branch_operations", test_fake_branch_operations);
+        Test.add_func ("/fake_ops/tags_and_stashes", test_fake_tags_and_stashes);
 
         return Test.run ();
     }

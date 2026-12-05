@@ -357,7 +357,7 @@ namespace NoGit.ViewModels {
             sync_edit_properties ();
 
             string saved_snapshot = current_buffer_text ();
-            var outcome = yield ops.write_index_entry (target.path, new GLib.Bytes (saved_snapshot.data), loaded_oid);
+            var outcome = yield ops.write_index_entry (target.path, new GLib.Bytes (saved_snapshot.data), loaded_oid, true);
             edit_state.saving = false;
             if (outcome.ok) {
                 string actual = saved_snapshot;

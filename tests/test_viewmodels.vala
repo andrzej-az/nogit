@@ -1572,7 +1572,7 @@ namespace NoGitTests {
             pump_until (() => began);
 
             OpOutcome? conc_out = null;
-            session.operations.write_index_entry.begin ("edit.txt", new Bytes ("v1-concurrent\n".data), null, (o, r) => {
+            session.operations.write_index_entry.begin ("edit.txt", new Bytes ("v1-concurrent\n".data), null, false, (o, r) => {
                 conc_out = session.operations.write_index_entry.end (r);
             });
             pump_until (() => conc_out != null && conc_out.ok);
@@ -1689,6 +1689,214 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_add_branch_and_input_dialog_view_models () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.refs != null && !session.is_refreshing);
+
+        // AddBranchViewModel validation & dynamic suggestions from repo refs
+        var vm = new AddBranchViewModel (session);
+        assert (vm.start_point == "HEAD");
+        assert (session.head.branch in vm.banner_title && session.head.oid.short_hex () in vm.banner_title);
+        assert (!vm.can_create && !vm.has_error);
+        assert (vm.suggestions.size > 0 && vm.suggestions.contains ("feature/"));
+
+        foreach (unowned string bad in new string[] {
+            "-leading", "HEAD", "@", "a..b", "a@{b}", "a//b", "/lead", "trail/",
+            "bad space", "tilde~1", "caret^", "col:on", "q?mark", "star*", "br[ack",
+            ".hidden", "foo/.bar", "foo.lock", "foo.lock/bar", "end."
+        }) {
+            vm.branch_name = bad;
+            assert (!vm.can_create);
+            assert (vm.has_error && vm.error_message != "");
+        }
+
+        // Duplicate local branch
+        vm.branch_name = "develop";
+        assert (!vm.can_create);
+        assert (vm.has_error && "already exists" in vm.error_message);
+
+        // Valid branch name
+        vm.branch_name = "feature/step56-vm";
+        assert (vm.can_create && !vm.has_error && vm.error_message == "");
+        vm.dispose_vm ();
+
+        // Explicit start commit & label
+        var oid = fake.primary_state.head.oid;
+        var vm_at = new AddBranchViewModel (session, oid, "release-tag");
+        assert (vm_at.start_point == oid.hex);
+        assert ("release-tag" in vm_at.banner_title && oid.short_hex () in vm_at.banner_title);
+        vm_at.dispose_vm ();
+
+        // Finding 9: HEAD banner names branch & short commit id when start_commit == null
+        var vm_head = new AddBranchViewModel (session);
+        assert (!vm_head.is_unborn);
+        assert (session.head.branch in vm_head.banner_title && session.head.oid.short_hex () in vm_head.banner_title);
+        vm_head.dispose_vm ();
+
+        // Finding 4: Branch-vs-folder path collision checks in Add Branch & Rename
+        var vm_col = new AddBranchViewModel (session);
+        vm_col.branch_name = "develop/nested";
+        assert (!vm_col.can_create && vm_col.has_error && "can't be both a branch and a folder" in vm_col.error_message);
+        // Existing feature/ branch in demo repo -> creating plain 'feature' is rejected
+        string? nested_prefix_branch = null;
+        foreach (var rf in session.refs) {
+            if (rf.kind == RefKind.LOCAL_BRANCH && "/" in rf.short_name) {
+                nested_prefix_branch = rf.short_name.substring (0, rf.short_name.index_of_char ('/'));
+                break;
+            }
+        }
+        assert (nested_prefix_branch != null);
+        vm_col.branch_name = nested_prefix_branch;
+        assert (!vm_col.can_create && vm_col.has_error && "can't be both a branch and a folder" in vm_col.error_message);
+        vm_col.dispose_vm ();
+
+        // InputDialogViewModel for rename and remote tracking conflict (incl. folder collision)
+        var ren = InputDialogViewModel.for_rename_branch (session, "develop");
+        assert (!ren.can_accept);
+        assert (ren.has_error);
+        ren.value = "bad..branch";
+        assert (!ren.can_accept && ren.has_error);
+        ren.value = "develop/sub";
+        assert (ren.can_accept && !ren.has_error);   // R1: renaming branch into its own subfolder is valid
+        ren.value = nested_prefix_branch;
+        assert (!ren.can_accept && ren.has_error && "can't be both a branch and a folder" in ren.error_message);
+        ren.value = "develop-renamed";
+        assert (ren.can_accept && !ren.has_error);
+
+        // R1 reverse direction: renaming unique nested branch "alone/sub" -> "alone" ignores old name
+        fake.primary_state.refs.add (new Ref (
+            "refs/heads/alone/sub", "alone/sub", RefKind.LOCAL_BRANCH, oid, oid, false
+        ));
+        bool alone_refreshed = false;
+        session.refresh_now.begin (RefreshScope.REFS, (o, r) => {
+            session.refresh_now.end (r);
+            alone_refreshed = true;
+        });
+        pump_until (() => alone_refreshed);
+        var ren_rev = InputDialogViewModel.for_rename_branch (session, "alone/sub");
+        ren_rev.value = "alone";
+        assert (ren_rev.can_accept && !ren_rev.has_error);
+
+        var trk = InputDialogViewModel.for_local_branch_name (session, "origin/develop", "develop");
+        assert (!trk.can_accept && trk.has_error);
+        trk.value = "develop-local";
+        assert (trk.can_accept && !trk.has_error);
+
+        // Finding 5: Unborn repository disables Create, keeps Create and switch working
+        fake.primary_state.head = new HeadInfo ("main", null, false, true);
+        fake.primary_state.refs.clear ();
+        fake.primary_state.conflict_by_path.clear ();
+        fake.primary_state.rebuild_status ();
+        bool unborn_refreshed = false;
+        session.refresh_now.begin (RefreshScope.HEAD | RefreshScope.REFS, (o, r) => {
+            session.refresh_now.end (r);
+            unborn_refreshed = true;
+        });
+        pump_until (() => unborn_refreshed);
+        var vm_unborn = new AddBranchViewModel (session);
+        assert (vm_unborn.is_unborn);
+        assert ("No commits yet" in vm_unborn.banner_subtitle);
+        vm_unborn.branch_name = "feature/unborn";
+        assert (!vm_unborn.can_create_only && vm_unborn.can_create);
+        OpOutcome? unborn_create_out = null;
+        vm_unborn.create.begin (true, false, (o, r) => {
+            unborn_create_out = vm_unborn.create.end (r);
+        });
+        pump_until (() => unborn_create_out != null);
+        assert (unborn_create_out.ok && session.head.unborn && session.head.branch == "feature/unborn");
+        vm_unborn.dispose_vm ();
+
+        services.shutdown ();
+    }
+
+    private static void test_tags_and_stashes_view_models () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.refs != null && !session.is_refreshing);
+
+        var branches = new BranchesPanelViewModel (session);
+        assert (branches.has_stashes);
+        assert (branches.stash_at (0) != null);
+
+        // Add Tag InputDialogViewModel checks invalid, existing, folder-collision (Finding 7), target display & optional message
+        var oid = fake.primary_state.head.oid;
+        fake.primary_state.refs.add (new Ref ("refs/tags/v1", "v1", RefKind.TAG, oid, oid, false));
+        fake.primary_state.refs.add (new Ref ("refs/tags/v2/rc1", "v2/rc1", RefKind.TAG, oid, oid, false));
+        bool tag_ref_sync = false;
+        session.refresh_now.begin (RefreshScope.REFS, (o, r) => {
+            session.refresh_now.end (r);
+            tag_ref_sync = true;
+        });
+        pump_until (() => tag_ref_sync);
+
+        var tag_vm = InputDialogViewModel.for_add_tag (session, oid, "HEAD");
+        assert (tag_vm.show_message && !tag_vm.can_accept);
+        assert (oid.short_hex () in tag_vm.banner_subtitle);
+        tag_vm.value = "bad..tag";
+        assert (!tag_vm.can_accept && tag_vm.has_error);
+        tag_vm.value = "v1/rc1";
+        assert (!tag_vm.can_accept && tag_vm.has_error && "can't be both a tag and a folder" in tag_vm.error_message);
+        tag_vm.value = "v2";
+        assert (!tag_vm.can_accept && tag_vm.has_error && "can't be both a tag and a folder" in tag_vm.error_message);
+        if (branches.tags.get_n_items () > 0) {
+            var existing_tag = branches.tags.get_item (0) as BranchRow;
+            tag_vm.value = existing_tag.name;
+            assert (!tag_vm.can_accept && "already exists" in tag_vm.error_message);
+        }
+        tag_vm.value = "v9.9.9";
+        tag_vm.message = "Release note";
+        assert (tag_vm.can_accept && !tag_vm.has_error);
+
+        // Save Stash InputDialogViewModel allows empty message and shows both checkboxes
+        var stash_vm = InputDialogViewModel.for_save_stash (session);
+        assert (stash_vm.allow_empty_entry && stash_vm.can_accept);
+        assert (stash_vm.show_check1 && stash_vm.check1_label == "Include untracked files");
+        assert (stash_vm.show_check2 && stash_vm.check2_label == "Keep staged changes");
+
+        // BranchesPanelViewModel.has_local_changes tracks clean vs dirty status (Finding 3)
+        assert (branches.has_local_changes);
+        var st_fake = fake.primary_state;
+        st_fake.conflict_by_path.clear ();
+        st_fake.index_files.clear ();
+        st_fake.worktree_files.clear ();
+        foreach (var he in st_fake.head_files.entries) {
+            st_fake.index_files.set (he.key, he.value);
+            st_fake.worktree_files.set (he.key, he.value);
+        }
+        st_fake.rebuild_status ();
+        bool clean_sync = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
+            session.refresh_now.end (r);
+            clean_sync = true;
+        });
+        pump_until (() => clean_sync);
+        assert (!branches.has_local_changes);
+
+        // Dropping all stashes flips BranchesPanelViewModel.has_stashes to false
+        while (branches.has_stashes) {
+            OpOutcome? drop_out = null;
+            session.operations.stash_drop.begin (0, branches.stash_at (0).oid, (o, r) => {
+                drop_out = session.operations.stash_drop.end (r);
+            });
+            pump_until (() => drop_out != null && drop_out.ok);
+        }
+        assert (!branches.has_stashes && branches.stash_at (0) == null);
+
+        branches.dispose_vm ();
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -1726,6 +1934,10 @@ namespace NoGitTests {
             test_index_editor_edit_reads_consistent_oid);
         Test.add_func ("/viewmodels/compare_vm_symlink_and_size_limit",
             test_compare_vm_symlink_and_size_limit);
+        Test.add_func ("/viewmodels/add_branch_and_input_dialog_vm",
+            test_add_branch_and_input_dialog_view_models);
+        Test.add_func ("/viewmodels/tags_and_stashes_vm",
+            test_tags_and_stashes_view_models);
         return Test.run ();
     }
 }
