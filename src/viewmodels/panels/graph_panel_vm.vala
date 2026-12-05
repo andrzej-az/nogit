@@ -25,8 +25,11 @@ namespace NoGit.ViewModels {
         public int max_lanes { get; private set; default = 1; }
         public bool loading { get; private set; default = false; }
         public int selected_index { get; set; default = -1; }
+        public bool has_selection { get; private set; default = false; }
+        public bool can_revert_selection { get; private set; default = false; }
         public string filter_text { get; set; default = ""; }
         public bool filter_active { get; private set; default = false; }
+        public bool show_recyclable { get; set; default = false; }
         /** Scoped file log: only commits touching this path (null = whole repository). */
         public string? scope_path { get; construct; default = null; }
         /** With a scope: follow the file across renames (`git log --follow`). */
@@ -42,6 +45,7 @@ namespace NoGit.ViewModels {
         private GraphLayout layout = new GraphLayout ();
         private RefPills ref_pills = new RefPills ();
         private Gee.Set<string> hidden_branches = new Gee.HashSet<string> ();
+        private Gee.Set<string> recyclable_oids = new Gee.HashSet<string> ();
         private GLib.Cancellable? load_cancel = null;
         private string? keep_selected_oid = null;
         private uint reload_source = 0;
@@ -53,8 +57,17 @@ namespace NoGit.ViewModels {
         construct {
             notify["filter-text"].connect (on_filter_changed);
             notify["follow"].connect (on_follow_changed);
+            notify["show-recyclable"].connect (() => { reload (); });
+            notify["selected-index"].connect (update_selection_flags);
+            rows_changed.connect (update_selection_flags);
             index_refs ();
             reload ();
+        }
+
+        private void update_selection_flags () {
+            var cm = selected_commit;
+            has_selection = (cm != null);
+            can_revert_selection = (cm != null && cm.parents.size <= 1);
         }
 
         public override void dispose_vm () {
@@ -76,6 +89,13 @@ namespace NoGit.ViewModels {
 
         public GraphRow graph_at (int row) {
             return graph_rows.get (commit_index (row));
+        }
+
+        public bool is_recyclable_at (int row) {
+            if (!show_recyclable || row < 0 || row >= row_count) {
+                return false;
+            }
+            return recyclable_oids.contains (commit_at (row).oid.hex);
         }
 
         private int commit_index (int row) {
@@ -163,6 +183,7 @@ namespace NoGit.ViewModels {
             all_commits = new Gee.ArrayList<Commit> ();
             graph_rows = new Gee.ArrayList<GraphRow> ();
             index_by_oid = new Gee.HashMap<string, int> ();
+            recyclable_oids = new Gee.HashSet<string> ();
             layout = new GraphLayout ();
             max_lanes = 1;
             commit_count = 0;
@@ -180,6 +201,12 @@ namespace NoGit.ViewModels {
                 q.follow = follow;
             }
             try {
+                if (show_recyclable) {
+                    recyclable_oids = yield session.backend.recyclable_commits (session.info, cancel);
+                    foreach (string hex in recyclable_oids) {
+                        q.extra_revisions.add (hex);
+                    }
+                }
                 yield session.backend.log (session.info, q, this, cancel);
                 error_message = null;
             } catch (GLib.IOError.CANCELLED e) {
@@ -192,6 +219,7 @@ namespace NoGit.ViewModels {
             if (!cancel.is_cancelled ()) {
                 loading = false;
                 restore_selection ();
+                rows_changed ();
             }
         }
 

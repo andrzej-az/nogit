@@ -20,6 +20,7 @@ namespace NoGit.Git {
         public abstract async string? index_entry_oid (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<ReflogEntry> reflog (RepoInfo r, string refname, int max, GLib.Cancellable? c = null) throws Error;
+        public abstract async Gee.Set<string> recyclable_commits (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async ConfigSnapshot config (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error;

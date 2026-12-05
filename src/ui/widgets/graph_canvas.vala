@@ -92,36 +92,8 @@ namespace NoGit.UI {
                 if (v == null || m == null) {
                     return;
                 }
-                m.remove_all ();
                 int row_idx = (int) ((y + gc.adjustment.get_value ()) / Renderers.GRAPH_ROW_HEIGHT);
-                if (row_idx < 0 || row_idx >= v.row_count) {
-                    return;
-                }
-                v.selected_index = row_idx;
-                var cm = v.selected_commit;
-                if (cm == null) {
-                    return;
-                }
-                var sec1 = new GLib.Menu ();
-                var chk = new GLib.MenuItem ("Check Out…", null);
-                chk.set_action_and_target_value ("repo.checkout_commit", new GLib.Variant.string (cm.oid.hex));
-                sec1.append_item (chk);
-                var cbr = new GLib.MenuItem ("Create Branch Here…", null);
-                cbr.set_action_and_target_value (
-                    "repo.create_branch_at", new GLib.Variant.string ("%s|%s".printf (cm.oid.hex, cm.oid.short_hex ()))
-                );
-                sec1.append_item (cbr);
-                var ctg = new GLib.MenuItem ("Create Tag Here…", null);
-                ctg.set_action_and_target_value ("repo.create_tag_at", new GLib.Variant.string (cm.oid.hex));
-                sec1.append_item (ctg);
-
-                var sec2 = new GLib.Menu ();
-                var cid = new GLib.MenuItem ("Copy Commit ID", null);
-                cid.set_action_and_target_value ("repo.copy_ref_name", new GLib.Variant.string (cm.oid.hex));
-                sec2.append_item (cid);
-
-                m.append_section (null, sec1);
-                m.append_section (null, sec2);
+                populate_menu_for_row (v, m, row_idx);
             });
 
             vm.rows_changed.connect (gc.on_rows_changed);
@@ -214,6 +186,68 @@ namespace NoGit.UI {
             }
             v.selected_index = int.max (0, int.min (v.row_count - 1, sel));
             return true;
+        }
+
+        /** Populates `m` for `row_idx` (selecting the row first), returning false when out of range. */
+        public static bool populate_menu_for_row (GraphPanelViewModel v, GLib.Menu m, int row_idx) {
+            m.remove_all ();
+            if (row_idx < 0 || row_idx >= v.row_count) {
+                return false;
+            }
+            v.selected_index = row_idx;
+            var cm = v.selected_commit;
+            if (cm == null) {
+                return false;
+            }
+            bool is_head = (row_idx == v.head_row ());
+            bool is_merge = (cm.parents.size > 1);
+            bool is_recyclable = v.is_recyclable_at (row_idx);
+
+            var sec1 = new GLib.Menu ();
+            var checkout_item = make_menu_item ("Check Out…", "repo.checkout_commit", cm.oid.hex);
+            var create_branch_item = make_menu_item (
+                "Create Branch Here…", "repo.create_branch_at", "%s|%s".printf (cm.oid.hex, cm.oid.short_hex ())
+            );
+            var create_tag_item = make_menu_item ("Create Tag Here…", "repo.create_tag_at", cm.oid.hex);
+            if (is_recyclable) {
+                sec1.append_item (create_branch_item);
+                sec1.append_item (checkout_item);
+                sec1.append_item (create_tag_item);
+            } else {
+                sec1.append_item (checkout_item);
+                sec1.append_item (create_branch_item);
+                sec1.append_item (create_tag_item);
+            }
+
+            var sec2 = new GLib.Menu ();
+            var reset_sub = new GLib.Menu ();
+            reset_sub.append_item (is_head
+                ? new GLib.MenuItem ("Soft", null)
+                : make_menu_item ("Soft", "repo.reset_commit", "soft|" + cm.oid.hex));
+            reset_sub.append_item (is_head
+                ? new GLib.MenuItem ("Mixed", null)
+                : make_menu_item ("Mixed", "repo.reset_commit", "mixed|" + cm.oid.hex));
+            reset_sub.append_item (make_menu_item ("Hard…", "repo.reset_commit", "hard|" + cm.oid.hex));
+            sec2.append_submenu ("Reset Current Branch Here", reset_sub);
+            sec2.append_item (is_merge
+                ? new GLib.MenuItem ("Revert Commit", null)
+                : make_menu_item ("Revert Commit", "repo.revert_commit", cm.oid.hex));
+            sec2.append_item (make_menu_item ("Cherry-Pick", "repo.cherry_pick_commit", cm.oid.hex));
+
+            var sec3 = new GLib.Menu ();
+            sec3.append_item (make_menu_item ("Copy Commit ID", "repo.copy_ref_name", cm.oid.hex));
+            sec3.append_item (make_menu_item ("Copy Message", "repo.copy_commit_message", cm.oid.hex));
+
+            m.append_section (null, sec1);
+            m.append_section (null, sec2);
+            m.append_section (null, sec3);
+            return true;
+        }
+
+        private static GLib.MenuItem make_menu_item (string label, string action, string target) {
+            var item = new GLib.MenuItem (label, null);
+            item.set_action_and_target_value (action, new GLib.Variant.string (target));
+            return item;
         }
 
         private void redraw () {

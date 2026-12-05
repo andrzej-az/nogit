@@ -206,6 +206,28 @@ namespace NoGit.Git {
                 args.add ("--until=" + q.until.format_iso8601 ());
             }
 
+            Gee.ArrayList<string> extras = new Gee.ArrayList<string> ();
+            extras.add_all (q.extra_revisions);
+            if (q.include_reflog) {
+                var rec = yield recyclable_commits (r, c);
+                foreach (string hex in rec) {
+                    if (!(hex in extras)) {
+                        extras.add (hex);
+                    }
+                }
+            }
+            RunOptions? stream_opts = null;
+            if (extras.size > 0) {
+                var sb = new GLib.StringBuilder ();
+                foreach (string rev in extras) {
+                    sb.append (rev);
+                    sb.append_c ('\n');
+                }
+                // Feed extra revisions (such as long recyclable sets) over stdin so argv cannot hit E2BIG.
+                args.add ("--stdin");
+                stream_opts = new RunOptions ();
+                stream_opts.stdin_bytes = new GLib.Bytes (sb.str.data);
+            }
             if (q.revisions.size > 0) {
                 // Revisions may come from user input: never let one be parsed as an option.
                 args.add ("--end-of-options");
@@ -220,6 +242,7 @@ namespace NoGit.Git {
                 opts.ok_exit_codes = { 0, 1 };
                 var head_chk = yield runner.run (cwd, { "rev-parse", "-q", "--verify", "HEAD^{commit}" }, opts, c);
                 if (head_chk.exit_status == 0) {
+                    args.add ("--end-of-options");
                     args.add ("HEAD");
                 }
             }
@@ -232,7 +255,7 @@ namespace NoGit.Git {
             }
 
             var adapter = new LogParser.StreamAdapter (sink);
-            yield runner.stream (cwd, args.to_array (), 0, adapter, null, c);
+            yield runner.stream (cwd, args.to_array (), 0, adapter, stream_opts, c);
             adapter.finish ();
         }
 
@@ -563,6 +586,51 @@ namespace NoGit.Git {
 
             var res = yield runner.run (repo_cwd (r), args.to_array (), null, c);
             return ReflogParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async Gee.Set<string> recyclable_commits (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            var cwd = repo_cwd (r);
+            var args = new Gee.ArrayList<string> ();
+            args.add ("log");
+            args.add ("--format=%H");
+            args.add ("--reflog");
+            // Exclude live stash tips via stdin (their index/untracked parents drop out via ancestry too).
+            var stash_res = yield runner.run (cwd, { "stash", "list", "--format=%H" }, null, c);
+            var stash_sb = new GLib.StringBuilder ();
+            foreach (unowned string raw in stash_res.stdout_text.split ("\n")) {
+                string hex = raw.strip ();
+                if (hex != "") {
+                    stash_sb.append_c ('^');
+                    stash_sb.append (hex);
+                    stash_sb.append_c ('\n');
+                }
+            }
+            RunOptions? rec_opts = null;
+            if (stash_sb.len > 0) {
+                args.add ("--stdin");
+                rec_opts = new RunOptions ();
+                rec_opts.stdin_bytes = new GLib.Bytes (stash_sb.str.data);
+            }
+            args.add ("--not");
+            args.add ("--branches");
+            args.add ("--tags");
+            args.add ("--remotes");
+            var head_opts = new RunOptions ();
+            head_opts.ok_exit_codes = { 0, 1 };
+            var head_chk = yield runner.run (cwd, { "rev-parse", "-q", "--verify", "HEAD^{commit}" }, head_opts, c);
+            if (head_chk.exit_status == 0) {
+                args.add ("HEAD");
+            }
+
+            var res = yield runner.run (cwd, args.to_array (), rec_opts, c);
+            var oids = new Gee.HashSet<string> ();
+            foreach (unowned string raw in res.stdout_text.split ("\n")) {
+                string hex = raw.strip ();
+                if (hex != "") {
+                    oids.add (hex);
+                }
+            }
+            return oids;
         }
 
         public async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws Error {

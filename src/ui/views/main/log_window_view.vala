@@ -45,12 +45,16 @@ namespace NoGit.UI {
                 act.set_enabled (false);
                 repo_actions.add_action (act);
             }
+            status_vm = new RepositoryStatusViewModel (context.session);
             BranchActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
             TagAndStashActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
+            HistoryActions.install (
+                window, repo_actions, view_actions, context.session, context.services.settings, status_vm, graph_vm
+            );
+            HistoryActions.bind_abort_button (builder.get_object ("log_abort_btn") as Gtk.Button, status_vm);
             if (context.session.operations != null) {
                 OperationFeedback.attach (window, context.session.operations);
             }
-            status_vm = new RepositoryStatusViewModel (context.session);
             bind_status_bar (builder, window, status_vm, graph_vm, files_vm);
             configure_log_window (builder, window);
             // After configure: the dock setup renames the changes toolbar title.

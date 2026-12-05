@@ -613,15 +613,22 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome reset (Oid target, ResetMode mode) {
+            return yield reset_with_summary (target, mode, null);
+        }
+
+        public async OpOutcome reset_with_summary (Oid target, ResetMode mode, string? summary_override) {
             var p = new OpParams ();
             p.oid = target;
             p.reset_mode = mode;
+            string ok_msg = (summary_override != null && summary_override != "")
+                ? summary_override
+                : "Reset to %s".printf (target.short_hex ());
             return yield run_op (
                 "Resetting",
                 RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
                 OpKind.RESET,
                 p,
-                "Reset to %s".printf (target.short_hex ())
+                ok_msg
             );
         }
 

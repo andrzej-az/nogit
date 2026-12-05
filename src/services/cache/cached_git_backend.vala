@@ -216,6 +216,10 @@ namespace NoGit.Services {
             return yield inner.reflog (r, ref_name, limit, c);
         }
 
+        public async Gee.Set<string> recyclable_commits (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.recyclable_commits (r, c);
+        }
+
         public async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.conflicts (r, c);
         }

@@ -9,12 +9,14 @@ namespace NoGit.Git {
 
     public class LogQuery : GLib.Object {
         public Gee.ArrayList<string> revisions { get; set; default = new Gee.ArrayList<string> (); }
+        public Gee.ArrayList<string> extra_revisions { get; set; default = new Gee.ArrayList<string> (); }
         public Gee.ArrayList<string> paths { get; set; default = new Gee.ArrayList<string> (); }
         public int max_count { get; set; default = -1; }
         public int skip { get; set; default = 0; }
         public LogOrder order { get; set; default = LogOrder.TOPO; }
         public bool first_parent { get; set; default = false; }
         public bool follow { get; set; default = false; }
+        public bool include_reflog { get; set; default = false; }
         public string? author { get; set; default = null; }
         public string? grep { get; set; default = null; }
         public GLib.DateTime? since { get; set; default = null; }

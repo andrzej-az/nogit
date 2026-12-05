@@ -1897,6 +1897,159 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static void test_reset_revert_undo_and_recyclable_vm () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+        var st = fake.primary_state;
+        st.conflict_by_path.clear ();
+        st.index_files.clear ();
+        st.worktree_files.clear ();
+        foreach (var he in st.head_files.entries) {
+            st.index_files.set (he.key, he.value);
+            st.worktree_files.set (he.key, he.value);
+        }
+        st.rebuild_status ();
+
+        var status_vm = new RepositoryStatusViewModel (session);
+        var graph = new GraphPanelViewModel (session, settings);
+        var box_vm = new CommitBoxViewModel (session, settings);
+        pump_until (() => !graph.loading);
+
+        // Push a new local commit so branch ahead > 0 -> can_undo_commit becomes true
+        st.worktree_files.set ("vm58.txt", new GLib.Bytes ("hello\n".data));
+        st.index_files.set ("vm58.txt", new GLib.Bytes ("hello\n".data));
+        st.rebuild_status ();
+        Oid base_oid = st.head.oid;
+        OpOutcome? cm_out = null;
+        session.operations.commit.begin (new NoGit.Git.CommitRequest () { message = "Undo target commit" }, (o, r) => {
+            cm_out = session.operations.commit.end (r);
+        });
+        pump_until (() => cm_out != null && cm_out.ok && !graph.loading && graph.row_of_oid (cm_out.commit_oid.hex) >= 0);
+        Oid created_oid = cm_out.commit_oid;
+        assert (graph.row_of_oid (created_oid.hex) >= 0);
+
+        // Set upstream ahead == 0 -> can_undo_commit false, ahead == 1 -> true
+        var orig_br = st.status.branch;
+        st.status = new StatusSnapshot (
+            new BranchStatus (orig_br.oid, orig_br.head, "origin/main", 0, 0, orig_br.stash_count),
+            st.status.entries
+        );
+        bool ref0 = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); ref0 = true; });
+        pump_until (() => ref0);
+        // FakeGitBackend status keeps its own BranchStatus? Test both Ref.upstream and ahead > 0 via state:
+        // Replace current local ref upstream directly to simulate ahead == 0 vs ahead == 1
+        for (int i = 0; i < st.refs.size; i++) {
+            var rf = st.refs.get (i);
+            if (rf.is_head && rf.kind == RefKind.LOCAL_BRANCH) {
+                st.refs.set (i, new Ref (
+                    rf.full_name, rf.short_name, rf.kind, rf.target, rf.peeled, true,
+                    rf.symref_target, new UpstreamTrack ("origin/" + rf.short_name, 0, 0, false), "origin"
+                ));
+            }
+        }
+        bool ref_up0 = false;
+        session.refresh_now.begin (RefreshScope.REFS, (o, r) => { session.refresh_now.end (r); ref_up0 = true; });
+        pump_until (() => ref_up0);
+        assert (!status_vm.can_undo_commit);
+
+        for (int i = 0; i < st.refs.size; i++) {
+            var rf = st.refs.get (i);
+            if (rf.is_head && rf.kind == RefKind.LOCAL_BRANCH) {
+                st.refs.set (i, new Ref (
+                    rf.full_name, rf.short_name, rf.kind, rf.target, rf.peeled, true,
+                    rf.symref_target, new UpstreamTrack ("origin/" + rf.short_name, 1, 0, false), "origin"
+                ));
+            }
+        }
+        bool ref_up1 = false;
+        session.refresh_now.begin (RefreshScope.REFS, (o, r) => { session.refresh_now.end (r); ref_up1 = true; });
+        pump_until (() => ref_up1);
+        pump_until (() => status_vm.can_undo_commit);
+
+        // Soft reset + draft propagation updates CommitBoxViewModel.message
+        OpOutcome? rst_out = null;
+        session.operations.reset.begin (base_oid, NoGit.Git.ResetMode.SOFT, (o, r) => {
+            rst_out = session.operations.reset.end (r);
+        });
+        pump_until (() => rst_out != null && rst_out.ok && !graph.loading && graph.row_of_oid (created_oid.hex) < 0);
+        settings.set_commit_draft (session.repo_key, "Undo target commit");
+        assert (box_vm.message == "Undo target commit");
+
+        // After reset away, created_oid is gone when show_recyclable == false, visible & recyclable when true;
+        // a live stash does not appear as a recyclable commit in GraphPanelViewModel
+        assert (graph.row_of_oid (created_oid.hex) < 0);
+        st.worktree_files.set ("vm_stash58.txt", new GLib.Bytes ("stashed\n".data));
+        st.rebuild_status ();
+        OpOutcome? st_out = null;
+        session.operations.stash_push.begin ("vm live stash", true, false, false, (o, r) => {
+            st_out = session.operations.stash_push.end (r);
+        });
+        pump_until (() => st_out != null && st_out.ok);
+        assert (st.stashes.size >= 1);
+        Oid stash_oid = st.stashes.get (0).oid;
+
+        graph.show_recyclable = true;
+        pump_until (() => !graph.loading && graph.row_of_oid (created_oid.hex) >= 0);
+        int rec_row = graph.row_of_oid (created_oid.hex);
+        assert (graph.is_recyclable_at (rec_row));
+        assert (graph.row_of_oid (stash_oid.hex) < 0);
+
+        // Recovering via creating a branch at created_oid removes it from recyclable set
+        OpOutcome? br_out = null;
+        session.operations.create_branch.begin ("recovered-58", created_oid.hex, false, false, false, (o, r) => {
+            br_out = session.operations.create_branch.end (r);
+        });
+        pump_until (() => br_out != null && br_out.ok && !graph.loading && graph.row_of_oid (created_oid.hex) >= 0 && !graph.is_recyclable_at (graph.row_of_oid (created_oid.hex)));
+        int rec_after = graph.row_of_oid (created_oid.hex);
+        assert (rec_after >= 0 && !graph.is_recyclable_at (rec_after));
+
+        // Merge commit at HEAD -> can_undo_commit == false (Finding 3), REBASING -> can_reset == false (Finding 6)
+        var merge_parents = new Gee.ArrayList<Oid?> ();
+        merge_parents.add (base_oid);
+        merge_parents.add (created_oid);
+        Oid merge_oid = Oid.parse ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        var sig_m = new Signature ("Fake User", "fake@example.com", new GLib.DateTime.now_local ());
+        var merge_cm = new Commit (merge_oid, merge_parents, sig_m, sig_m, "Merge branch 'side'");
+        st.commits.insert (0, merge_cm);
+        st.details_by_oid.set (merge_oid.hex, new CommitDetails (merge_cm, "Merge branch 'side'", "", new Gee.ArrayList<FileChange> ()));
+        st.head = new HeadInfo (st.head.branch, merge_oid, false, false);
+        bool ref_merge = false;
+        session.refresh_now.begin (RefreshScope.HEAD | RefreshScope.REFS, (o, r) => {
+            session.refresh_now.end (r);
+            ref_merge = true;
+        });
+        pump_until (() => ref_merge);
+        for (int k = 0; k < 20; k++) {
+            GLib.MainContext.default ().iteration (false);
+        }
+        assert (!status_vm.can_undo_commit);
+
+        st.state = RepoState.REBASING;
+        bool ref_reb = false;
+        session.refresh_now.begin (RefreshScope.STATE, (o, r) => { session.refresh_now.end (r); ref_reb = true; });
+        pump_until (() => ref_reb && status_vm.in_abortable_state);
+        assert (status_vm.abort_label == "Abort Rebase");
+        assert (!status_vm.can_reset);
+        st.state = RepoState.CLEAN;
+        bool ref_clean = false;
+        session.refresh_now.begin (RefreshScope.STATE, (o, r) => { session.refresh_now.end (r); ref_clean = true; });
+        pump_until (() => ref_clean && !status_vm.in_abortable_state);
+        assert (status_vm.can_reset);
+
+        box_vm.dispose_vm ();
+        graph.dispose_vm ();
+        status_vm.dispose_vm ();
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -1938,6 +2091,8 @@ namespace NoGitTests {
             test_add_branch_and_input_dialog_view_models);
         Test.add_func ("/viewmodels/tags_and_stashes_vm",
             test_tags_and_stashes_view_models);
+        Test.add_func ("/viewmodels/reset_revert_undo_and_recyclable_vm",
+            test_reset_revert_undo_and_recyclable_vm);
         return Test.run ();
     }
 }

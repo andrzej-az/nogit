@@ -39,6 +39,7 @@ namespace NoGit.Fixtures {
         public Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> commit_trees { get; private set; }
         internal Gee.HashMap<string, FakeStashSnapshot> stash_snapshots = new Gee.HashMap<string, FakeStashSnapshot> ();
         internal Gee.HashMap<string, Gee.List<FileDiff>> stash_diffs = new Gee.HashMap<string, Gee.List<FileDiff>> ();
+        internal Gee.HashSet<string> mutated_reflog_oids = new Gee.HashSet<string> ();
         internal Gee.ArrayList<string> path_order = new Gee.ArrayList<string> ();
         private int commit_seq = 0;
 
@@ -521,9 +522,31 @@ namespace NoGit.Fixtures {
             log_calls++;
             yield async_hop ("log", c);
             var st = state_for (r);
-            var selected = select_revisions (st, q.revisions);
+            Gee.Set<string>? selected = null;
+            if (q.revisions.size > 0) {
+                var combined = new Gee.ArrayList<string> ();
+                combined.add_all (q.revisions);
+                combined.add_all (q.extra_revisions);
+                if (q.include_reflog) {
+                    combined.add_all (compute_recyclable (st));
+                }
+                selected = select_revisions (st, combined);
+            }
+            Gee.Set<string>? hide_recyclable = null;
+            if (q.revisions.size == 0 && !q.include_reflog) {
+                hide_recyclable = compute_recyclable (st);
+                if (q.extra_revisions.size > 0) {
+                    var extra = select_revisions (st, q.extra_revisions);
+                    if (extra != null) {
+                        hide_recyclable.remove_all (extra);
+                    }
+                }
+            }
             var filtered = new Gee.ArrayList<Commit> ();
             foreach (var cm in st.commits) {
+                if (hide_recyclable != null && hide_recyclable.contains (cm.oid.hex)) {
+                    continue;
+                }
                 if (selected != null && !selected.contains (cm.oid.hex)) {
                     continue;
                 }
@@ -1071,6 +1094,39 @@ namespace NoGit.Fixtures {
             return list.read_only_view;
         }
 
+        private Gee.Set<string> live_reachable_oids (FakeRepoState st) {
+            var live = new Gee.HashSet<string> ();
+            foreach (var rf in st.refs) {
+                if (rf.kind == RefKind.LOCAL_BRANCH || rf.kind == RefKind.REMOTE_BRANCH || rf.kind == RefKind.TAG) {
+                    live.add_all (reachable (st, rf.peeled.hex));
+                }
+            }
+            if (st.head != null && !st.head.unborn && st.head.oid != null) {
+                live.add_all (reachable (st, st.head.oid.hex));
+            }
+            foreach (var se in st.stashes) {
+                live.add_all (reachable (st, se.oid.hex));
+            }
+            return live;
+        }
+
+        private Gee.Set<string> compute_recyclable (FakeRepoState st) {
+            var out_set = new Gee.HashSet<string> ();
+            if (st.mutated_reflog_oids.size == 0) {
+                return out_set;
+            }
+            foreach (string hex in st.mutated_reflog_oids) {
+                out_set.add_all (reachable (st, hex));
+            }
+            out_set.remove_all (live_reachable_oids (st));
+            return out_set;
+        }
+
+        public async Gee.Set<string> recyclable_commits (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("recyclable_commits", c);
+            return compute_recyclable (state_for (r));
+        }
+
         public async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws Error {
             conflicts_calls++;
             yield async_hop ("conflicts", c);
@@ -1527,18 +1583,20 @@ namespace NoGit.Fixtures {
             var new_details = new CommitDetails (new_commit, final_msg, body, changes,
                 parents.size > 0 ? parents.get (0) : null);
 
-            if (req.amend && amended_idx >= 0) {
-                st.commits.remove_at (amended_idx);
-                st.commits.insert (amended_idx, new_commit);
-                if (st.head.oid != null) {
-                    st.details_by_oid.unset (st.head.oid.hex);
-                }
-            } else {
-                st.commits.insert (0, new_commit);
+            Oid? prev_head = st.head.oid;
+            if (prev_head != null) {
+                st.mutated_reflog_oids.add (prev_head.hex);
             }
+            st.mutated_reflog_oids.add (new_oid.hex);
+            st.commits.insert (0, new_commit);
             ensure_head_tree_saved (st);
             st.details_by_oid.set (new_oid.hex, new_details);
             st.commit_trees.set (new_oid.hex, new_tree);
+            st.reflog_entries.insert (0, new ReflogEntry (
+                new_oid, prev_head, "HEAD",
+                req.amend ? ("commit (amend): " + subject) : ("commit: " + subject),
+                committer
+            ));
 
             st.head_files.clear ();
             foreach (var entry in new_tree.entries) {
@@ -2170,19 +2228,269 @@ namespace NoGit.Fixtures {
             st.rebuild_status ();
         }
 
+        private static Commit? find_commit (FakeRepoState st, string hex) {
+            foreach (var cm in st.commits) {
+                if (cm.oid.hex == hex) {
+                    return cm;
+                }
+            }
+            return null;
+        }
+
+        private static void record_head_move (FakeRepoState st, Oid? old_oid, Oid target_oid, string action_msg, Signature sig) {
+            if (old_oid != null) {
+                st.mutated_reflog_oids.add (old_oid.hex);
+            }
+            st.mutated_reflog_oids.add (target_oid.hex);
+            st.reflog_entries.insert (0, new ReflogEntry (target_oid, old_oid, "HEAD", action_msg, sig));
+        }
+
+        private static void set_head_and_branch_target (FakeRepoState st, Oid new_oid) {
+            string? branch_name = st.head.detached ? null : st.head.branch;
+            st.head = new HeadInfo (branch_name, new_oid, st.head.detached, false);
+            if (!st.head.detached && branch_name != null) {
+                string full_ref = "refs/heads/" + branch_name;
+                for (int i = 0; i < st.refs.size; i++) {
+                    var rf = st.refs.get (i);
+                    if (rf.full_name == full_ref) {
+                        st.refs.set (i, new Ref (
+                            rf.full_name, rf.short_name, rf.kind, new_oid, new_oid,
+                            true, rf.symref_target, rf.upstream, rf.remote_name
+                        ));
+                        break;
+                    }
+                }
+            }
+        }
+
         public async void reset (RepoInfo r, Oid target, ResetMode mode, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("reset", c);
-            throw new GitError.FAILED ("FakeGitBackend.reset implemented in Step 5.8");
+            var st = state_for (r);
+            Commit? target_cm = find_commit (st, target.hex);
+            if (target_cm == null) {
+                throw new GitError.NOT_FOUND ("fatal: Could not parse object '%s'", target.hex);
+            }
+            ensure_head_tree_saved (st);
+            Oid? old_head = st.head.oid;
+            var old_tracked = new Gee.HashSet<string> ();
+            foreach (string k in st.head_files.keys) {
+                old_tracked.add (k);
+            }
+            foreach (string k in st.index_files.keys) {
+                old_tracked.add (k);
+            }
+            foreach (string k in st.conflict_by_path.keys) {
+                old_tracked.add (k);
+            }
+
+            var target_tree = st.commit_trees.get (target.hex);
+            if (target_tree != null) {
+                st.head_files.clear ();
+                foreach (var entry in target_tree.entries) {
+                    if (!(entry.key in st.path_order)) {
+                        st.path_order.add (entry.key);
+                    }
+                    st.head_files.set (entry.key, entry.value);
+                    st.dirty_diff_paths.add (entry.key);
+                }
+                foreach (string p in st.path_order) {
+                    if (!target_tree.has_key (p)) {
+                        st.dirty_diff_paths.add (p);
+                    }
+                }
+            }
+
+            if (mode == ResetMode.MIXED || mode == ResetMode.HARD) {
+                st.index_files.clear ();
+                foreach (var entry in st.head_files.entries) {
+                    st.index_files.set (entry.key, entry.value);
+                }
+            }
+            if (mode == ResetMode.HARD) {
+                var next_wt = new Gee.HashMap<string, GLib.Bytes> ();
+                foreach (var entry in st.worktree_files.entries) {
+                    // Keep untracked files untouched during hard reset, like real git.
+                    if (!old_tracked.contains (entry.key)) {
+                        next_wt.set (entry.key, entry.value);
+                    }
+                }
+                foreach (var entry in st.head_files.entries) {
+                    next_wt.set (entry.key, entry.value);
+                }
+                st.worktree_files.clear ();
+                st.worktree_files.set_all (next_wt);
+            }
+            st.conflict_by_path.clear ();
+            st.git_files.unset ("MERGE_MSG");
+            st.state = RepoState.CLEAN;
+            set_head_and_branch_target (st, target);
+            var sig = new Signature ("Fake User", "fake@example.com", new GLib.DateTime.now_local ());
+            record_head_move (st, old_head, target, "reset: moving to " + target.short_hex (), sig);
+            st.rebuild_status ();
         }
 
         public async OpStatus revert (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("revert", c);
-            throw new GitError.FAILED ("FakeGitBackend.revert implemented in Step 5.8");
+            var st = state_for (r);
+            if (st.state != RepoState.CLEAN || st.conflict_by_path.size > 0) {
+                throw new GitError.CONFLICT ("error: Reverting is not possible because you have unmerged files.");
+            }
+            Commit? target_cm = find_commit (st, commit.hex);
+            if (target_cm == null) {
+                throw new GitError.NOT_FOUND ("fatal: bad revision '%s'", commit.hex);
+            }
+            if (target_cm.parents.size > 1) {
+                throw new GitError.FAILED ("error: commit %s is a merge but no -m option was given.", commit.short_hex ());
+            }
+            ensure_head_tree_saved (st);
+
+            var target_tree = st.commit_trees.get (commit.hex);
+            Gee.HashMap<string, GLib.Bytes>? parent_tree = null;
+            if (target_cm.parents.size == 0) {
+                parent_tree = new Gee.HashMap<string, GLib.Bytes> ();
+            } else {
+                parent_tree = st.commit_trees.get (target_cm.parents.get (0).hex);
+            }
+
+            var reverse_changes = new Gee.ArrayList<string> ();
+            var all_rev_paths = new Gee.TreeSet<string> ();
+            if (target_tree != null && parent_tree != null) {
+                foreach (string p in target_tree.keys) all_rev_paths.add (p);
+                foreach (string p in parent_tree.keys) all_rev_paths.add (p);
+                foreach (string p in all_rev_paths) {
+                    if (!same_bytes (target_tree.get (p), parent_tree.get (p))) {
+                        reverse_changes.add (p);
+                    }
+                }
+            }
+            if (reverse_changes.size == 0) {
+                throw new GitError.NOTHING_TO_COMMIT ("nothing to commit, working tree clean");
+            }
+
+            var overwrite = new Gee.ArrayList<string> ();
+            foreach (string p in reverse_changes) {
+                if (!same_bytes (st.head_files.get (p), st.index_files.get (p))
+                    || !same_bytes (st.index_files.get (p), st.worktree_files.get (p))) {
+                    overwrite.add (p);
+                }
+            }
+            if (overwrite.size > 0) {
+                throw new GitError.WOULD_OVERWRITE (
+                    "error: your local changes to the following files would be overwritten by revert:\n\t%s\nPlease commit your changes or stash them before you revert.",
+                    join_strings (overwrite, "\n\t")
+                );
+            }
+
+            var next_tree = new Gee.HashMap<string, GLib.Bytes> ();
+            foreach (var e in st.head_files.entries) {
+                next_tree.set (e.key, e.value);
+            }
+            var conflicted = new Gee.ArrayList<string> ();
+            var changes = new Gee.ArrayList<FileChange> ();
+            GLib.Bytes? unused_raw = null;
+
+            foreach (string p in reverse_changes) {
+                var t_b = target_tree.get (p);
+                var p_b = parent_tree.get (p);
+                var cur_b = st.head_files.get (p);
+                if (!(p in st.path_order)) {
+                    st.path_order.add (p);
+                }
+                if (!same_bytes (cur_b, t_b) && !same_bytes (cur_b, p_b)) {
+                    conflicted.add (p);
+                    st.conflict_by_path.set (p, ConflictKind.BOTH_MODIFIED);
+                    string cur_txt = cur_b != null ? PathUtil.decode_bytes (cur_b.get_data (), out unused_raw) : "";
+                    string rev_txt = p_b != null ? PathUtil.decode_bytes (p_b.get_data (), out unused_raw) : "";
+                    string marked = "<<<<<<< HEAD\n%s=======\n%s>>>>>>> parent of %s (%s)\n".printf (
+                        cur_txt, rev_txt, target_cm.oid.short_hex (), target_cm.subject
+                    );
+                    st.worktree_files.set (p, new GLib.Bytes (marked.data));
+                    st.dirty_diff_paths.add (p);
+                } else {
+                    if (p_b != null) {
+                        st.index_files.set (p, p_b);
+                        st.worktree_files.set (p, p_b);
+                        next_tree.set (p, p_b);
+                        changes.add (new FileChange (
+                            cur_b == null ? ChangeKind.ADDED : ChangeKind.MODIFIED,
+                            p, null, 0, 1, cur_b == null ? 0 : 1, false,
+                            cur_b == null ? "000000" : "100644", "100644"
+                        ));
+                    } else {
+                        st.index_files.unset (p);
+                        st.worktree_files.unset (p);
+                        next_tree.unset (p);
+                        changes.add (new FileChange (ChangeKind.DELETED, p, null, 0, 0, 1, false, "100644", "000000"));
+                    }
+                    st.dirty_diff_paths.add (p);
+                }
+            }
+
+            string revert_msg = "Revert \"%s\"\n\nThis reverts commit %s.\n".printf (target_cm.subject, commit.hex);
+            if (conflicted.size > 0) {
+                st.git_files.set ("MERGE_MSG", revert_msg);
+                st.state = RepoState.REVERTING;
+                st.rebuild_status ();
+                return OpStatus.CONFLICTS;
+            }
+
+            Oid? old_head = st.head.oid;
+            var parents = new Gee.ArrayList<Oid?> ();
+            if (old_head != null) {
+                parents.add (old_head);
+            }
+            var now = new GLib.DateTime.now_utc ();
+            var sig = new Signature ("Fake User", "fake@example.com", now);
+            Oid new_oid = st.next_commit_oid (revert_msg);
+            string subj = "Revert \"%s\"".printf (target_cm.subject);
+            var new_cm = new Commit (new_oid, parents, sig, sig, subj);
+            var new_det = new CommitDetails (new_cm, revert_msg, "This reverts commit %s.".printf (commit.hex), changes, old_head);
+            st.commits.insert (0, new_cm);
+            st.details_by_oid.set (new_oid.hex, new_det);
+            st.commit_trees.set (new_oid.hex, next_tree);
+            st.head_files.clear ();
+            st.head_files.set_all (next_tree);
+            set_head_and_branch_target (st, new_oid);
+            record_head_move (st, old_head, new_oid, "revert: " + subj, sig);
+            st.state = RepoState.CLEAN;
+            st.rebuild_status ();
+            return OpStatus.OK;
         }
 
         public async void abort_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("abort_operation", c);
-            throw new GitError.FAILED ("FakeGitBackend.abort_operation implemented in Step 5.8");
+            var st = state_for (r);
+            switch (st.state) {
+                case RepoState.REVERTING:
+                case RepoState.MERGING:
+                case RepoState.CHERRY_PICKING:
+                case RepoState.REBASING:
+                case RepoState.REBASE_INTERACTIVE:
+                case RepoState.APPLYING_MAILBOX:
+                    break;
+                default:
+                    throw new GitError.FAILED ("No merge, revert, cherry-pick, or rebase is in progress.");
+            }
+            st.conflict_by_path.clear ();
+            st.index_files.clear ();
+            foreach (var entry in st.head_files.entries) {
+                st.index_files.set (entry.key, entry.value);
+            }
+            var next_wt = new Gee.HashMap<string, GLib.Bytes> ();
+            foreach (var entry in st.worktree_files.entries) {
+                if (!st.head_files.has_key (entry.key) && !st.index_files.has_key (entry.key)) {
+                    next_wt.set (entry.key, entry.value);
+                }
+            }
+            foreach (var entry in st.head_files.entries) {
+                next_wt.set (entry.key, entry.value);
+                st.dirty_diff_paths.add (entry.key);
+            }
+            st.worktree_files.clear ();
+            st.worktree_files.set_all (next_wt);
+            st.git_files.unset ("MERGE_MSG");
+            st.state = RepoState.CLEAN;
+            st.rebuild_status ();
         }
 
         public async void set_config (RepoInfo r, string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {

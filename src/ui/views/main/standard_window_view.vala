@@ -47,6 +47,8 @@ namespace NoGit.UI {
                                         mode_stack, "page_local_files");
             BranchActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
             TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
+            HistoryActions.install (window, repo_actions, view_actions, session, settings, window_vm, graph_vm, mode_stack, commit_box_vm);
+            HistoryActions.bind_abort_button (builder.get_object ("standard_abort_btn") as Gtk.Button, window_vm);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }

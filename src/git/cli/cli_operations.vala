@@ -649,15 +649,58 @@ namespace NoGit.Git {
         }
 
         public async void reset (RepoInfo r, Oid target, ResetMode mode, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.reset implemented in Step 5.8");
+            string flag;
+            switch (mode) {
+                case ResetMode.SOFT:
+                    flag = "--soft";
+                    break;
+                case ResetMode.HARD:
+                    flag = "--hard";
+                    break;
+                default:
+                    flag = "--mixed";
+                    break;
+            }
+            yield run_write (r, { "reset", flag, "--end-of-options", target.hex }, null, null, c);
         }
 
         public async OpStatus revert (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.revert implemented in Step 5.8");
+            string[] args = { "revert", "--no-edit", "--end-of-options", commit.hex };
+            var res = yield run_write (r, args, null, { 0, 1 }, c);
+            if (res.exit_status == 0) {
+                return OpStatus.OK;
+            }
+            if (RepoInfoParser.detect_state (r.git_dir) == RepoState.REVERTING) {
+                return OpStatus.CONFLICTS;
+            }
+            string combined = (res.stderr_text + "\n" + res.stdout_text).strip ();
+            throw ErrorMapper.map (res.exit_status, combined, args);
         }
 
         public async void abort_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.abort_operation implemented in Step 5.8");
+            RepoState state = RepoInfoParser.detect_state (r.git_dir);
+            string[] args;
+            switch (state) {
+                case RepoState.REVERTING:
+                    args = { "revert", "--abort" };
+                    break;
+                case RepoState.MERGING:
+                    args = { "merge", "--abort" };
+                    break;
+                case RepoState.CHERRY_PICKING:
+                    args = { "cherry-pick", "--abort" };
+                    break;
+                case RepoState.REBASING:
+                case RepoState.REBASE_INTERACTIVE:
+                    args = { "rebase", "--abort" };
+                    break;
+                case RepoState.APPLYING_MAILBOX:
+                    args = { "am", "--abort" };
+                    break;
+                default:
+                    throw new GitError.FAILED ("No merge, revert, cherry-pick, or rebase is in progress.");
+            }
+            yield run_write (r, args, null, null, c);
         }
 
         public async void set_config (RepoInfo r, string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {

@@ -374,14 +374,15 @@ namespace NoGit.UI {
             string color_hex,
             bool is_head,
             bool is_merge,
-            string bg_hex
+            string bg_hex,
+            bool dimmed = false
         ) {
             double radius = is_head ? 4.6 : 4.2;
             set_color (cr, bg_hex);
             cr.arc (cx, cy, radius + 1.8, 0.0, 2.0 * Math.PI);
             cr.fill ();
 
-            set_color (cr, is_head ? pal ("ref_head", "#b95835") : color_hex);
+            set_color (cr, is_head ? pal ("ref_head", "#b95835") : color_hex, dimmed ? 0.42 : 1.0);
             cr.arc (cx, cy, radius, 0.0, 2.0 * Math.PI);
             cr.fill ();
 
@@ -467,7 +468,8 @@ namespace NoGit.UI {
             string[] kinds,
             string subject,
             bool is_head,
-            bool is_selected
+            bool is_selected,
+            bool dimmed = false
         ) {
             double cur_x = cursor_x;
             double pill_cap = (max_right - cur_x > 420.0) ? 265.0 : 170.0;
@@ -498,7 +500,7 @@ namespace NoGit.UI {
                 layout.set_width ((int) (avail_subject * Pango.SCALE));
                 layout.set_height (-1);
                 layout.set_ellipsize (Pango.EllipsizeMode.END);
-                set_color (cr, is_selected ? "#ffffff" : pal ("text_primary", "#e0e0e0"));
+                set_color (cr, is_selected ? "#ffffff" : pal ("text_primary", "#e0e0e0"), dimmed ? 0.45 : 1.0);
                 draw_layout_centered_y (cr, layout, cur_x, cy);
             }
         }
@@ -813,7 +815,7 @@ namespace NoGit.UI {
                 double cx = left_pad + (show_lanes ? g.lane : 0) * lane_step;
                 string color = GRAPH_LANE_COLORS[g.color.abs () % GRAPH_LANE_COLORS.length];
                 draw_commit_node (cr, cx, cy, color, i == head_row, g.is_merge,
-                                  row_bg_color (i == vm.selected_index, i));
+                                  row_bg_color (i == vm.selected_index, i), vm.is_recyclable_at (i));
             }
             cr.restore ();
 
@@ -832,7 +834,7 @@ namespace NoGit.UI {
                     string[] kinds;
                     vm.pills_at (i, out labels, out kinds);
                     draw_row_pills_and_subject (cr, cursor_x, cy, w - right_reserve, labels, kinds,
-                                                c.subject, i == head_row, i == vm.selected_index);
+                                                c.subject, i == head_row, i == vm.selected_index, vm.is_recyclable_at (i));
                 }
             }
             cr.restore ();

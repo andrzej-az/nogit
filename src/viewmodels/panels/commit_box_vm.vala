@@ -349,6 +349,7 @@ namespace NoGit.ViewModels {
         private ulong msg_sig = 0;
         private ulong amend_sig = 0;
         private ulong ops_sig = 0;
+        private ulong drafts_sig = 0;
 
         public signal void commit_succeeded ();
 
@@ -363,9 +364,17 @@ namespace NoGit.ViewModels {
             if (session.operations != null) {
                 ops_sig = session.operations.operation_finished.connect (on_operation_finished);
             }
+            if (settings != null) {
+                drafts_sig = settings.changed.connect (on_settings_changed);
+            }
             sync_from_session ();
             recompute ();
             init_draft.begin ();
+        }
+
+        /** Flushes any pending debounced draft immediately so external actions read the latest text. */
+        public void flush_draft () {
+            draft_helper.flush_draft ();
         }
 
         public override void dispose_vm () {
@@ -383,7 +392,25 @@ namespace NoGit.ViewModels {
                 session.operations.disconnect (ops_sig);
                 ops_sig = 0;
             }
+            if (drafts_sig != 0 && settings != null) {
+                settings.disconnect (drafts_sig);
+                drafts_sig = 0;
+            }
             base.dispose_vm ();
+        }
+
+        private void on_settings_changed (string key) {
+            if (key != "commit-drafts") {
+                return;
+            }
+            if (settings == null || amend || committing) {
+                return;
+            }
+            string d = settings.get_commit_draft (session.repo_key);
+            if (d != "" && d != message) {
+                draft_helper.drop_pending ();
+                message = d;
+            }
         }
 
         private async void init_draft () {

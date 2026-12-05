@@ -3,6 +3,13 @@ using NoGit.Git;
 
 namespace NoGitTests {
 
+    private class CliLogSink : GLib.Object, CommitSink {
+        public Gee.ArrayList<Commit> commits_list = new Gee.ArrayList<Commit> ();
+        public void commits (Gee.List<Commit> batch) {
+            commits_list.add_all (batch);
+        }
+    }
+
     private class TestCliOps : CliOperations {
         public TestCliOps (CliBackend backend) {
             base (backend);
@@ -1623,6 +1630,167 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_reset_revert_abort_and_recyclable_cli () {
+        var builder = new RepoBuilder ();
+        try {
+            string repo = builder.build_empty ();
+            builder.write_text (repo, "file.txt", "c1\n");
+            builder.git (repo, { "add", "file.txt" });
+            builder.git (repo, { "commit", "-q", "-m", "c1" });
+            Oid c1 = Oid.parse (builder.git (repo, { "rev-parse", "HEAD" }).strip ());
+
+            builder.write_text (repo, "file.txt", "c2\n");
+            builder.git (repo, { "commit", "-q", "-am", "c2" });
+            Oid c2 = Oid.parse (builder.git (repo, { "rev-parse", "HEAD" }).strip ());
+
+            builder.write_text (repo, "file.txt", "c3\n");
+            builder.git (repo, { "commit", "-q", "-am", "c3" });
+            Oid c3 = Oid.parse (builder.git (repo, { "rev-parse", "HEAD" }).strip ());
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            var info = open_info (backend, repo);
+
+            // 1. Soft reset c3 -> c2 keeps c3 change staged
+            TestAsync.run ((done) => {
+                ops.reset.begin (info, c2, ResetMode.SOFT, null, (o, r) => {
+                    try { ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "rev-parse", "HEAD" }).strip () == c2.hex);
+            assert ("M  file.txt" in builder.git (repo, { "status", "--short" }));
+
+            // 2. Mixed reset c2 -> c1 unstages into working tree
+            TestAsync.run ((done) => {
+                ops.reset.begin (info, c1, ResetMode.MIXED, null, (o, r) => {
+                    try { ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "rev-parse", "HEAD" }).strip () == c1.hex);
+            assert (" M file.txt" in builder.git (repo, { "status", "--short" }));
+            assert (read_worktree_str (repo, "file.txt") == "c3\n");
+
+            // 3. Hard reset discards tracked changes, leaves untracked file alone
+            builder.write_text (repo, "keep_untr.txt", "keep\n");
+            TestAsync.run ((done) => {
+                ops.reset.begin (info, c1, ResetMode.HARD, null, (o, r) => {
+                    try { ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (read_worktree_str (repo, "file.txt") == "c1\n");
+            assert (read_worktree_str (repo, "keep_untr.txt") == "keep\n");
+            FileUtils.remove (Path.build_filename (repo, "keep_untr.txt"));
+
+            // 4. Recyclable commits & LogQuery.include_reflog find c2 & c3 after hard reset, excluding live stashes
+            builder.write_text (repo, "file.txt", "stashed-work\n");
+            TestAsync.run ((done) => {
+                ops.stash_push.begin (info, "live stash", true, false, null, (o, r) => {
+                    try { ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            Gee.Set<string>? rec = null;
+            TestAsync.run ((done) => {
+                backend.recyclable_commits.begin (info, null, (o, r) => {
+                    try { rec = backend.recyclable_commits.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rec != null && rec.size == 2);
+            assert (rec.contains (c2.hex) && rec.contains (c3.hex) && !rec.contains (c1.hex));
+
+            var norm_sink = new CliLogSink ();
+            TestAsync.run ((done) => {
+                backend.log.begin (info, new LogQuery (), norm_sink, null, (o, r) => {
+                    try { backend.log.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (norm_sink.commits_list.size == 1);
+
+            var reflog_sink = new CliLogSink ();
+            TestAsync.run ((done) => {
+                backend.log.begin (info, new LogQuery () { include_reflog = true }, reflog_sink, null, (o, r) => {
+                    try { backend.log.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (reflog_sink.commits_list.size == 3);
+
+            Oid? stash0_oid = null;
+            TestAsync.run ((done) => {
+                backend.stashes.begin (info, null, (o, r) => {
+                    try {
+                        var sl = backend.stashes.end (r);
+                        if (sl.size > 0) stash0_oid = sl.get (0).oid;
+                        done ();
+                    } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (stash0_oid != null);
+            foreach (var cm_item in reflog_sink.commits_list) {
+                assert (!Oid.equal (cm_item.oid, stash0_oid));
+            }
+            TestAsync.run ((done) => {
+                ops.stash_drop.begin (info, 0, null, stash0_oid, (o, r) => {
+                    try { ops.stash_drop.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // Huge extra_revisions list (>2.4MB > E2BIG argv limit) streams cleanly via --stdin
+            var huge_q = new LogQuery ();
+            for (int i = 0; i < 60000; i++) {
+                huge_q.extra_revisions.add ((i % 2 == 0) ? c2.hex : c3.hex);
+            }
+            var huge_sink = new CliLogSink ();
+            TestAsync.run ((done) => {
+                backend.log.begin (info, huge_q, huge_sink, null, (o, r) => {
+                    try { backend.log.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (huge_sink.commits_list.size == 3);
+
+            // 5. Clean revert + conflicting revert + abort
+            builder.write_text (repo, "other.txt", "v1\n");
+            builder.git (repo, { "add", "other.txt" });
+            builder.git (repo, { "commit", "-q", "-m", "add other" });
+            Oid add_other = Oid.parse (builder.git (repo, { "rev-parse", "HEAD" }).strip ());
+
+            OpStatus rev_ok = OpStatus.CONFLICTS;
+            TestAsync.run ((done) => {
+                ops.revert.begin (info, add_other, null, (o, r) => {
+                    try { rev_ok = ops.revert.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rev_ok == OpStatus.OK);
+            assert (!FileUtils.test (Path.build_filename (repo, "other.txt"), FileTest.EXISTS));
+            assert ("Revert \"add other\"" in builder.git (repo, { "log", "-1", "--format=%s" }));
+
+            // Conflicting revert on file.txt: commit A ("file.txt" = a), then B ("file.txt" = b), revert A -> conflict
+            builder.write_text (repo, "file.txt", "side-a\n");
+            builder.git (repo, { "commit", "-q", "-am", "edit a" });
+            Oid edit_a = Oid.parse (builder.git (repo, { "rev-parse", "HEAD" }).strip ());
+            builder.write_text (repo, "file.txt", "side-b\n");
+            builder.git (repo, { "commit", "-q", "-am", "edit b" });
+
+            OpStatus rev_conf = OpStatus.OK;
+            TestAsync.run ((done) => {
+                ops.revert.begin (info, edit_a, null, (o, r) => {
+                    try { rev_conf = ops.revert.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rev_conf == OpStatus.CONFLICTS);
+            assert (RepoInfoParser.detect_state (info.git_dir) == RepoState.REVERTING);
+
+            TestAsync.run ((done) => {
+                ops.abort_operation.begin (info, null, (o, r) => {
+                    try { ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (RepoInfoParser.detect_state (info.git_dir) == RepoState.CLEAN);
+            assert (read_worktree_str (repo, "file.txt") == "side-b\n");
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -1645,6 +1813,8 @@ namespace NoGitTests {
             test_commit_cli_amend_signoff_hooks_only_unborn_utf8_and_read_git_file);
         Test.add_func ("/cli_ops/branch_operations_cli", test_branch_operations_cli);
         Test.add_func ("/cli_ops/tags_and_stashes_cli", test_tags_and_stashes_cli);
+        Test.add_func ("/cli_ops/reset_revert_abort_and_recyclable_cli",
+            test_reset_revert_abort_and_recyclable_cli);
 
         return Test.run ();
     }

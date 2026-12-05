@@ -3640,6 +3640,268 @@ namespace NoGitTests {
         }
     }
 
+    private static void collect_menu_actions (
+        GLib.MenuModel m,
+        Gee.HashMap<string, string?> actions,
+        Gee.ArrayList<string> labels
+    ) {
+        for (int i = 0; i < m.get_n_items (); i++) {
+            string? lbl = null;
+            if (m.get_item_attribute (i, GLib.Menu.ATTRIBUTE_LABEL, "s", out lbl) && lbl != null) {
+                labels.add (lbl);
+                string? act = null;
+                m.get_item_attribute (i, GLib.Menu.ATTRIBUTE_ACTION, "s", out act);
+                actions.set (lbl, act);
+            }
+            var sub = m.get_item_link (i, GLib.Menu.LINK_SUBMENU);
+            if (sub != null) {
+                collect_menu_actions (sub, actions, labels);
+            }
+            var sec = m.get_item_link (i, GLib.Menu.LINK_SECTION);
+            if (sec != null) {
+                collect_menu_actions (sec, actions, labels);
+            }
+        }
+    }
+
+    private static void test_history_step58_context_menu_reset_revert_abort_undo_and_recyclable () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-step58-XXXXXX");
+            run_git_step56 (tmp, "init -q -b main");
+            run_git_step56 (tmp, "config user.name 'Step 5.8 User'");
+            run_git_step56 (tmp, "config user.email 'step58@example.com'");
+            string f_path = Path.build_filename (tmp, "app.txt");
+            FileUtils.set_contents (f_path, "base\n");
+            run_git_step56 (tmp, "add app.txt");
+            run_git_step56 (tmp, "commit -q -m 'c1 base'");
+            string c1_hex = git_out_step56 (tmp, "rev-parse HEAD");
+
+            // Configure origin/main pointing to c1 so ahead == 0 disables repo.undo_commit
+            run_git_step56 (tmp, "update-ref refs/remotes/origin/main HEAD");
+            run_git_step56 (tmp, "config branch.main.remote origin");
+            run_git_step56 (tmp, "config branch.main.merge refs/heads/main");
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new NoGit.Services.AppServices (cli, settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("step58 cli session ready",
+                () => session != null && session.status != null && !session.is_refreshing);
+
+            var ctx = new ViewContext (services, session, false, false);
+            var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
+            var b = View.builder_of (win);
+            var std_view = View.for_window (win) as StandardWindowView;
+            assert (std_view != null && std_view.graph_vm != null && std_view.window_vm != null);
+            wait_window_cond ("step58 initial graph loaded", () => std_view.graph_vm.row_count >= 1);
+            drain_window (win);
+
+            var repo_grp = View.repo_actions_of (win);
+            var undo_act = repo_grp.lookup_action ("undo_commit");
+            var cherry_act = repo_grp.lookup_action ("cherry_pick_commit");
+            var abort_act = repo_grp.lookup_action ("abort_operation");
+            var revert_act = repo_grp.lookup_action ("revert");
+            var reset_act = repo_grp.lookup_action ("reset_commit");
+            var view_grp = std_view.view_actions;
+            var rec_act = view_grp != null ? view_grp.lookup_action ("show_recyclable") : null;
+            var abort_btn = b.get_object ("standard_abort_btn") as Gtk.Button;
+            assert (undo_act != null && cherry_act != null && abort_act != null && revert_act != null && reset_act != null && rec_act != null);
+            assert (abort_btn != null && !abort_btn.get_visible ());
+            assert (!cherry_act.get_enabled ());
+            assert (!undo_act.get_enabled ());   // ahead == 0 on origin/main
+
+            // Add commit c2 and c3 (divergent edits) so ahead > 0 enables undo_commit
+            FileUtils.set_contents (f_path, "side-a\n");
+            run_git_step56 (tmp, "commit -q -am 'c2 side a'");
+            string c2_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            FileUtils.set_contents (f_path, "side-b\n");
+            run_git_step56 (tmp, "commit -q -am 'c3 side b'");
+            bool synced_c3 = false;
+            session.refresh_now.begin (
+                NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.REFS | NoGit.Services.RefreshScope.STATUS,
+                (o, r) => { session.refresh_now.end (r); synced_c3 = true; }
+            );
+            wait_window_cond ("step58 c3 synced and undo enabled",
+                () => synced_c3 && undo_act.get_enabled () && std_view.graph_vm.row_count == 3);
+
+            // 1. Inspect GraphCanvas context menu items (selects row first; normal vs HEAD row differ)
+            var canvas = b.get_object ("standard_graph_canvas") as Gtk.DrawingArea;
+            assert (canvas != null);
+            var g_menu = canvas.get_data<GLib.Menu> ("nogit-graph-menu");
+            assert (g_menu != null);
+            int c2_row_init = std_view.graph_vm.row_of_oid (c2_hex);
+            assert (c2_row_init >= 0);
+            assert (GraphCanvas.populate_menu_for_row (std_view.graph_vm, g_menu, c2_row_init));
+            assert (std_view.graph_vm.selected_index == c2_row_init);
+            var menu_labels = new Gee.ArrayList<string> ();
+            var menu_actions = new Gee.HashMap<string, string?> ();
+            collect_menu_actions (g_menu, menu_actions, menu_labels);
+            foreach (string expected in new string[] {
+                "Check Out…", "Create Branch Here…", "Create Tag Here…",
+                "Reset Current Branch Here", "Soft", "Mixed", "Hard…",
+                "Revert Commit", "Cherry-Pick", "Copy Commit ID", "Copy Message"
+            }) {
+                assert (expected in menu_labels);
+            }
+            assert (menu_labels.index_of ("Check Out…") < menu_labels.index_of ("Create Branch Here…"));
+            assert (menu_actions.get ("Soft") == "repo.reset_commit");
+            assert (menu_actions.get ("Mixed") == "repo.reset_commit");
+            assert (menu_actions.get ("Hard…") == "repo.reset_commit");
+            assert (menu_actions.get ("Revert Commit") == "repo.revert_commit");
+
+            // HEAD row keeps Soft / Mixed insensitive (no action) and Hard… enabled
+            int head_r = std_view.graph_vm.head_row ();
+            assert (head_r >= 0 && GraphCanvas.populate_menu_for_row (std_view.graph_vm, g_menu, head_r));
+            var head_labels = new Gee.ArrayList<string> ();
+            var head_actions = new Gee.HashMap<string, string?> ();
+            collect_menu_actions (g_menu, head_actions, head_labels);
+            assert (head_actions.get ("Soft") == null);
+            assert (head_actions.get ("Mixed") == null);
+            assert (head_actions.get ("Hard…") == "repo.reset_commit");
+            assert (head_actions.get ("Revert Commit") == "repo.revert_commit");
+
+            // 2. Undo Last Commit preserves existing typed draft and reports commit box placement in summary
+            assert (std_view.commit_box_vm != null);
+            std_view.commit_box_vm.message = "Next WIP draft";
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.undo_commit", null));
+            wait_window_cond ("undo soft-reset completed",
+                () => session.head.oid != null && session.head.oid.hex == c2_hex && !session.operations.busy);
+            assert (git_out_step56 (tmp, "rev-parse HEAD") == c2_hex);
+            assert ("M  app.txt" in git_out_step56 (tmp, "status --short"));
+            assert (std_view.commit_box_vm.message == "c3 side b\n\nNext WIP draft");
+            assert ("commit box" in std_view.window_vm.activity_text);
+            std_view.commit_box_vm.message = "";
+
+            // Commit c3 back cleanly so c3 can be discarded & checked via hard reset
+            run_git_step56 (tmp, "commit -q -m 'c3 re-added'");
+            string c3_new_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            FileUtils.set_contents (f_path, "dirty-uncommitted\n");
+            bool synced_dirty = false;
+            session.refresh_now.begin (
+                NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.STATUS,
+                (o, r) => { session.refresh_now.end (r); synced_dirty = true; }
+            );
+            wait_window_cond ("dirty before hard reset", () => synced_dirty && std_view.graph_vm.row_count == 3);
+
+            // 3. Hard reset via repo.reset_commit names uncommitted change count & leaving commits, logs head_before
+            int rec_before = session.operations.log.records.size;
+            bool saw_hard_confirm = false;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                if (destructive == "Hard Reset"
+                    && "1 uncommitted change" in body
+                    && "2 commits will leave branch 'main'" in body) {
+                    saw_hard_confirm = true;
+                }
+                return true;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant (
+                "repo.reset_commit", new GLib.Variant.string ("hard|" + c1_hex)
+            ));
+            wait_window_cond ("hard reset finished",
+                () => session.head.oid != null && session.head.oid.hex == c1_hex
+                   && !session.operations.busy && saw_hard_confirm);
+            assert (git_out_step56 (tmp, "rev-parse HEAD") == c1_hex);
+            Confirm.set_test_handler (null);
+            assert (session.operations.log.records.size > rec_before);
+            var last_rec = session.operations.log.records.get (session.operations.log.records.size - 1);
+            assert (last_rec.head_before != null && last_rec.head_before.hex == c3_new_hex);
+            assert (last_rec.head_after != null && last_rec.head_after.hex == c1_hex);
+
+            // 4. Show Recyclable Commits (view.show_recyclable) reveals & dims reset commits, recovers via branch
+            wait_window_cond ("graph hides reset commits by default",
+                () => !std_view.graph_vm.loading && std_view.graph_vm.row_of_oid (c3_new_hex) < 0);
+            assert (((Gtk.Widget) win).activate_action_variant ("view.show_recyclable", null));
+            wait_window_cond ("show_recyclable reveals orphaned commit",
+                () => std_view.graph_vm.show_recyclable
+                   && !std_view.graph_vm.loading
+                   && std_view.graph_vm.row_of_oid (c3_new_hex) >= 0);
+            int rec_row = std_view.graph_vm.row_of_oid (c3_new_hex);
+            assert (std_view.graph_vm.is_recyclable_at (rec_row));
+            assert (GraphCanvas.populate_menu_for_row (std_view.graph_vm, g_menu, rec_row));
+            var rec_labels = new Gee.ArrayList<string> ();
+            var rec_actions = new Gee.HashMap<string, string?> ();
+            collect_menu_actions (g_menu, rec_actions, rec_labels);
+            assert (rec_labels.index_of ("Create Branch Here…") < rec_labels.index_of ("Check Out…"));
+
+            // 5. Conflicting revert via repo.revert turns REVERTING (disables reset_commit), offers Abort Revert, restores CLEAN
+            run_git_step56 (tmp, "reset --hard " + c3_new_hex);
+            bool synced_reapply = false;
+            session.refresh_now.begin (
+                NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.STATUS | NoGit.Services.RefreshScope.REFS,
+                (o, r) => { session.refresh_now.end (r); synced_reapply = true; }
+            );
+            wait_window_cond ("reapplied c3_new before conflicting revert",
+                () => synced_reapply && std_view.graph_vm.row_of_oid (c2_hex) >= 0);
+
+            int c2_row = std_view.graph_vm.row_of_oid (c2_hex);
+            std_view.graph_vm.selected_index = c2_row;
+            assert (revert_act.get_enabled ());
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.revert", null));
+            wait_window_cond ("conflicting revert enters REVERTING and shows Abort Revert",
+                () => session.state == NoGit.Core.RepoState.REVERTING
+                   && std_view.window_vm.activity_text == "Revert in progress"
+                   && abort_btn.get_visible ()
+                   && abort_btn.get_label () == "Abort Revert"
+                   && !undo_act.get_enabled ()
+                   && !reset_act.get_enabled ());
+
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                return "Abort Revert" in title;
+            });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.abort_operation", null));
+            wait_window_cond ("abort_operation restores CLEAN state",
+                () => session.state == NoGit.Core.RepoState.CLEAN
+                   && !abort_btn.get_visible ()
+                   && std_view.window_vm.activity_text != "Revert in progress"
+                   && reset_act.get_enabled ()
+                   && !session.operations.busy);
+            Confirm.set_test_handler (null);
+
+            // 6. Merge commit row disables Revert Commit in context menu and repo.revert action (Finding 4 & 5)
+            run_git_step56 (tmp, "checkout -q -b side58 " + c1_hex);
+            FileUtils.set_contents (Path.build_filename (tmp, "side58.txt"), "side\n");
+            run_git_step56 (tmp, "add side58.txt");
+            run_git_step56 (tmp, "commit -q -m 'side branch commit'");
+            run_git_step56 (tmp, "checkout -q main");
+            run_git_step56 (tmp, "merge -q --no-ff side58 -m 'Merge side58'");
+            string merge_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            bool synced_merge = false;
+            session.refresh_now.begin (
+                NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.REFS | NoGit.Services.RefreshScope.STATUS,
+                (o, r) => { session.refresh_now.end (r); synced_merge = true; }
+            );
+            wait_window_cond ("merge commit loaded in graph",
+                () => synced_merge && !std_view.graph_vm.loading && std_view.graph_vm.row_of_oid (merge_hex) >= 0);
+            int merge_row = std_view.graph_vm.row_of_oid (merge_hex);
+            assert (GraphCanvas.populate_menu_for_row (std_view.graph_vm, g_menu, merge_row));
+            var merge_labels = new Gee.ArrayList<string> ();
+            var merge_actions = new Gee.HashMap<string, string?> ();
+            collect_menu_actions (g_menu, merge_actions, merge_labels);
+            assert (merge_actions.get ("Revert Commit") == null);
+            assert (!revert_act.get_enabled ());
+
+            win.close ();
+            services.shutdown ();
+            win = null;
+            std_view = null;
+            b = null;
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Step 5.8 window test failed: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -3685,6 +3947,8 @@ namespace NoGitTests {
             test_branches_step56_review_stash_and_errors);
         Test.add_func ("/windows/tags_and_stashes_step57_dialogs_menus_and_show_changes",
             test_tags_and_stashes_step57_dialogs_menus_and_show_changes);
+        Test.add_func ("/windows/history_step58_context_menu_reset_revert_abort_undo_and_recyclable",
+            test_history_step58_context_menu_reset_revert_abort_undo_and_recyclable);
 
         return Test.run ();
     }

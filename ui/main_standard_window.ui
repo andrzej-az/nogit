@@ -14,6 +14,7 @@
     <submenu>
       <attribute name="label">Edit</attribute>
       <item><attribute name="label">Undo</attribute><attribute name="action">view.undo</attribute></item>
+      <item><attribute name="label">Undo Last Commit</attribute><attribute name="action">repo.undo_commit</attribute></item>
       <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
       <item><attribute name="label">Preferences...</attribute><attribute name="action">app.preferences</attribute></item>
     </submenu>
@@ -22,6 +23,7 @@
       <item><attribute name="label">Local Files</attribute><attribute name="action">win.mode_local_files</attribute></item>
       <item><attribute name="label">History</attribute><attribute name="action">win.mode_history</attribute></item>
       <item><attribute name="label">Agents</attribute><attribute name="action">win.mode_agents</attribute></item>
+      <item><attribute name="label">Show Recyclable Commits</attribute><attribute name="action">view.show_recyclable</attribute></item>
       <section id="standard_panels_menu_section">
         <attribute name="label">Panels</attribute>
       </section>
@@ -52,6 +54,7 @@
       <item><attribute name="label">Apply Stash...</attribute><attribute name="action">repo.apply_stash</attribute></item>
       <item><attribute name="label">Merge...</attribute><attribute name="action">repo.merge</attribute></item>
       <item><attribute name="label">Rebase...</attribute><attribute name="action">repo.rebase</attribute></item>
+      <item><attribute name="label">Abort Operation</attribute><attribute name="action">repo.abort_operation</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label">Query</attribute>
@@ -473,7 +476,8 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_history_revert_btn">
+                            <property name="action-name">repo.revert</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -1936,6 +1940,14 @@
             <child>
               <object class="GtkLabel" id="standard_status_label">
                 <property name="label">Ready</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="standard_abort_btn">
+                <property name="label">Abort</property>
+                <property name="visible">false</property>
+                <property name="action-name">repo.abort_operation</property>
+                <style><class name="sg-compact-btn"/></style>
               </object>
             </child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>

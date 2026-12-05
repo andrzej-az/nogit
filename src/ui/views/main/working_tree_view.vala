@@ -38,12 +38,14 @@ namespace NoGit.UI {
             bind_status_bar (builder, working_tree_vm, session);
             install_tools (window, repo_actions, working_tree_vm);
             WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations);
+            status_vm = new RepositoryStatusViewModel (session);
             BranchActions.install (window, repo_actions, session, branches_vm);
             TagAndStashActions.install (window, repo_actions, session, branches_vm);
+            HistoryActions.install (window, repo_actions, view_actions, session, context.services.settings, status_vm, null, null, commit_box_vm);
+            HistoryActions.bind_abort_button (builder.get_object ("wt_abort_btn") as Gtk.Button, status_vm);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
-            status_vm = new RepositoryStatusViewModel (session);
             window.set_title (status_vm.title_for ("Working Tree"));
             var activity = builder.get_object ("wt_status_activity_label") as Gtk.Label;
             if (activity != null) {

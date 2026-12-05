@@ -23,10 +23,17 @@ namespace NoGit.ViewModels {
         public string commit_branch { get; private set; default = ""; }
         /** "repo · HEAD 1a2b3c4d · 5 ahead, 1 behind" (or "· up to date", nothing without an upstream). */
         public string status_text { get; private set; default = ""; }
+        public bool in_abortable_state { get; private set; default = false; }
+        public string abort_label { get; private set; default = ""; }
+        public bool can_undo_commit { get; private set; default = false; }
+        public bool can_reset { get; private set; default = true; }
 
         private uint flash_timeout_id = 0;
         private string? flash_text = null;
         private RepositoryOperations? ops = null;
+        private Oid? tracked_head_oid = null;
+        private bool head_has_single_parent = false;
+        private GLib.Cancellable? head_check_cancel = null;
 
         public RepositoryStatusViewModel (RepositorySession session) {
             Object (session: session);
@@ -49,6 +56,10 @@ namespace NoGit.ViewModels {
 
         public override void dispose_vm () {
             clear_flash_timer ();
+            if (head_check_cancel != null) {
+                head_check_cancel.cancel ();
+                head_check_cancel = null;
+            }
             session.notify["is-refreshing"].disconnect (on_refreshing_changed);
             if (ops != null) {
                 ops.notify["busy"].disconnect (on_ops_busy_changed);
@@ -66,6 +77,7 @@ namespace NoGit.ViewModels {
 
         protected override void on_state_changed () {
             update_activity ();
+            update_abort_and_undo ();
         }
 
         private void on_refreshing_changed () {
@@ -77,6 +89,7 @@ namespace NoGit.ViewModels {
                 clear_flash ();
             }
             update_activity ();
+            update_abort_and_undo ();
         }
 
         private class WeakVmRef : GLib.Object {
@@ -159,18 +172,35 @@ namespace NoGit.ViewModels {
 
         protected override void on_refs_changed () {
             update ();
+            update_abort_and_undo ();
+        }
+
+        protected override void on_status_changed () {
+            update_abort_and_undo ();
         }
 
         private void update () {
             var head = session.head;
             string repo = repo_name;
-            if (head == null || head.oid == null) {
+            if (head == null || head.oid == null || head.unborn) {
+                if (head_check_cancel != null) {
+                    head_check_cancel.cancel ();
+                    head_check_cancel = null;
+                }
+                tracked_head_oid = null;
+                head_has_single_parent = false;
                 head_pill_text = head != null && head.branch != null ? "▶ " + head.branch : "";
                 commit_branch = head != null && head.branch != null ? head.branch : "";
                 ahead_behind = "";
                 push_count_text = "";
                 status_text = repo;
+                update_abort_and_undo ();
                 return;
+            }
+            if (tracked_head_oid == null || !Oid.equal (tracked_head_oid, head.oid)) {
+                tracked_head_oid = head.oid;
+                head_has_single_parent = false;
+                check_head_parent.begin (head.oid);
             }
             string short_id = head.oid.short_hex ();
             head_pill_text = head.branch != null ? "▶ " + head.branch : "HEAD " + short_id;
@@ -198,6 +228,61 @@ namespace NoGit.ViewModels {
                 }
             }
             status_text = "%s · HEAD %s%s".printf (repo, short_id, tracking);
+            update_abort_and_undo ();
+        }
+
+        private async void check_head_parent (Oid oid) {
+            if (head_check_cancel != null) {
+                head_check_cancel.cancel ();
+            }
+            var cancel = new GLib.Cancellable ();
+            head_check_cancel = cancel;
+            try {
+                var det = yield session.backend.commit_details (session.info, oid, cancel);
+                if (!cancel.is_cancelled () && session.head != null && session.head.oid != null
+                    && Oid.equal (session.head.oid, oid)) {
+                    head_has_single_parent = (det.commit.parents.size == 1);
+                    update_abort_and_undo ();
+                }
+            } catch (GLib.Error e) {
+                // Keep false on transient error or cancellation
+            }
+        }
+
+        private void update_abort_and_undo () {
+            string ab = "";
+            switch (session.state) {
+                case RepoState.REVERTING: ab = "Abort Revert"; break;
+                case RepoState.MERGING: ab = "Abort Merge"; break;
+                case RepoState.CHERRY_PICKING: ab = "Abort Cherry-Pick"; break;
+                case RepoState.REBASING:
+                case RepoState.REBASE_INTERACTIVE: ab = "Abort Rebase"; break;
+                case RepoState.APPLYING_MAILBOX: ab = "Abort Apply"; break;
+                default: break;
+            }
+            bool busy_now = ops != null && ops.busy;
+            in_abortable_state = (ab != "");
+            abort_label = ab;
+
+            bool has_head = session.head != null && !session.head.unborn && session.head.oid != null;
+            bool not_in_upstream = true;
+            if (has_head && !session.head.detached && session.head.branch != null) {
+                if (session.status != null && session.status.branch != null
+                    && session.status.branch.upstream != null && session.status.branch.upstream != "") {
+                    not_in_upstream = session.status.branch.ahead > 0;
+                } else if (session.refs != null) {
+                    foreach (var rf in session.refs) {
+                        if (rf.kind == RefKind.LOCAL_BRANCH && rf.is_head && rf.upstream != null && !rf.upstream.gone) {
+                            not_in_upstream = rf.upstream.ahead > 0;
+                            break;
+                        }
+                    }
+                }
+            }
+            can_reset = !busy_now && !in_abortable_state;
+            // Conservative choice: when upstream is [gone], ahead is 0 so Undo stays disabled.
+            can_undo_commit = !busy_now && session.state == RepoState.CLEAN
+                && has_head && head_has_single_parent && not_in_upstream;
         }
     }
 

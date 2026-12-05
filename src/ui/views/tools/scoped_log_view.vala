@@ -27,6 +27,7 @@ namespace NoGit.UI {
             changes_vm = new ChangesPanelViewModel (session, settings);
             BranchActions.install (window, repo_actions, session, branches_vm, graph_vm);
             TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm);
+            HistoryActions.install (window, repo_actions, view_actions, session, settings, null, graph_vm);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
