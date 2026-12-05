@@ -28,7 +28,17 @@ namespace NoGit.Git {
         public bool sign_off { get; set; default = false; }
         public bool no_verify { get; set; default = false; }
         public string? author { get; set; default = null; }
+        /**
+         * Commit the working-tree content of exactly these paths (`git commit --only`), whatever
+         * is staged; untracked ones are added first. With `amend` an empty list amends the
+         * message only (nothing from the index).
+         */
         public Gee.List<string>? only_paths { get; set; default = null; }
+        /**
+         * Commit the *staged* content of exactly these paths; other staged changes stay staged.
+         * (`--only` would take the working-tree content instead.)
+         */
+        public Gee.List<string>? index_paths { get; set; default = null; }
     }
 
     /**

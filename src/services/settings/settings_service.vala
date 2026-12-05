@@ -55,6 +55,7 @@ namespace NoGit.Services {
         public bool using_fallback { get; private set; default = false; }
         private GLib.Settings? gsettings = null;
         private bool syncing_messages = false;
+        private Gee.HashMap<string, string> fallback_drafts = new Gee.HashMap<string, string> ();
 
         public signal void changed (string key);
 
@@ -170,6 +171,50 @@ namespace NoGit.Services {
             } else {
                 changed ("recent-commit-messages");
             }
+        }
+
+        public string get_commit_draft (string repo_key) {
+            if (repo_key == "") {
+                return "";
+            }
+            if (gsettings == null) {
+                return fallback_drafts.has_key (repo_key) ? fallback_drafts.get (repo_key) : "";
+            }
+            var dict = gsettings.get_value ("commit-drafts");
+            string? val = null;
+            if (dict.lookup (repo_key, "s", out val)) {
+                return val ?? "";
+            }
+            return "";
+        }
+
+        public void set_commit_draft (string repo_key, string message) {
+            if (repo_key == "") {
+                return;
+            }
+            if (gsettings == null) {
+                if (message.strip () == "") {
+                    fallback_drafts.unset (repo_key);
+                } else {
+                    fallback_drafts.set (repo_key, message);
+                }
+                changed ("commit-drafts");
+                return;
+            }
+            var builder = new GLib.VariantBuilder (new GLib.VariantType ("a{ss}"));
+            var cur = gsettings.get_value ("commit-drafts");
+            var iter = cur.iterator ();
+            string? k = null;
+            string? v = null;
+            while (iter.next ("{ss}", out k, out v)) {
+                if (k != null && k != repo_key && v != null && v != "") {
+                    builder.add ("{ss}", k, v);
+                }
+            }
+            if (message.strip () != "") {
+                builder.add ("{ss}", repo_key, message);
+            }
+            gsettings.set_value ("commit-drafts", builder.end ());
         }
     }
 }

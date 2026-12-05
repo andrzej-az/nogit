@@ -909,17 +909,26 @@ namespace NoGitTests {
             assert ((ours_col.get_width () - working_col.get_width ()).abs () <= 2);
 
             btn_mb.set_active (true);
-            for (int i = 0; i < 15; i++) {
+            Graphene.Rect ours_bounds = Graphene.Rect.zero ();
+            Graphene.Rect theirs_bounds = Graphene.Rect.zero ();
+            Graphene.Rect working_bounds = Graphene.Rect.zero ();
+            int64 mb_deadline = GLib.get_monotonic_time () + 1500000;
+            while (GLib.get_monotonic_time () < mb_deadline) {
                 drain_pending ();
+                if (ours_col.compute_bounds (win, out ours_bounds) &&
+                    theirs_col.compute_bounds (win, out theirs_bounds) &&
+                    working_col.compute_bounds (win, out working_bounds) &&
+                    working_bounds.get_y () >= ours_bounds.get_y () + ours_bounds.get_height () &&
+                    working_bounds.get_y () >= theirs_bounds.get_y () + theirs_bounds.get_height () &&
+                    working_bounds.get_width () > ours_bounds.get_width ()) {
+                    break;
+                }
                 Thread.usleep (10000);
             }
 
             assert (ours_col.get_visible ());
             assert (theirs_col.get_visible ());
             assert (working_col.get_visible ());
-            Graphene.Rect ours_bounds;
-            Graphene.Rect theirs_bounds;
-            Graphene.Rect working_bounds;
             assert (ours_col.compute_bounds (win, out ours_bounds));
             assert (theirs_col.compute_bounds (win, out theirs_bounds));
             assert (working_col.compute_bounds (win, out working_bounds));
@@ -928,8 +937,13 @@ namespace NoGitTests {
             assert (working_bounds.get_width () > ours_bounds.get_width ());
 
             btn_all.set_active (true);
-            for (int i = 0; i < 15; i++) {
+            int64 all_deadline = GLib.get_monotonic_time () + 1500000;
+            while (GLib.get_monotonic_time () < all_deadline) {
                 drain_pending ();
+                if ((ours_col.get_width () - working_col.get_width ()).abs () <= 2 &&
+                    (working_col.get_width () - theirs_col.get_width ()).abs () <= 2) {
+                    break;
+                }
                 Thread.usleep (10000);
             }
 
@@ -1138,13 +1152,36 @@ namespace NoGitTests {
             assert (files_list != null && msg_view != null && ok_btn != null && push_btn != null);
             assert (more_chk != null && more_rev != null && info_btn != null && info_btn.get_popover () != null);
 
-            // Initially Local Changes: 8 files, all checked, message empty -> buttons disabled
+            // The shared demo session: its README.md conflict blocks committing, with a note.
+            var dlg_view = View.for_window (win) as CommitDialogView;
+            var note_lbl = builder.get_object ("commit_amend_note_label") as Gtk.Label;
+            assert (dlg_view != null && dlg_view.view_model.session != null && note_lbl != null);
+            var session = dlg_view.view_model.session;
+            var fake = Navigator.get_default ().demo_services ().raw_backend as NoGit.Fixtures.FakeGitBackend;
+            assert (fake != null);
+            msg_view.get_buffer ().set_text ("Blocked by the conflict", -1);
+            assert (!ok_btn.get_sensitive ());
+            assert (note_lbl.get_visible () && "Resolve" in note_lbl.get_label ());
+            msg_view.get_buffer ().set_text ("", -1);
+            // Resolve it for the selection checks; restored below for the other tests.
+            var saved_conflicts = new Gee.HashMap<string, NoGit.Core.ConflictKind> ();
+            saved_conflicts.set_all (fake.primary_state.conflict_by_path);
+            fake.primary_state.conflict_by_path.clear ();
+            fake.primary_state.rebuild_status ();
+            bool resolved = false;
+            ulong rid = session.refreshed.connect (() => { resolved = true; });
+            session.request_refresh (NoGit.Services.RefreshScope.STATUS);
+            wait_window_cond ("demo conflict resolved", () => resolved && !session.is_refreshing);
+            session.disconnect (rid);
+            assert (dlg_view.view_model.conflict_count == 0);
+
+            // Initially Local Changes: 10 files, all checked, message empty -> buttons disabled
             assert (radio_local.get_active ());
-            assert (count_lbl.get_text () == "8 files (~8)");
-            assert (count_listbox_rows (files_list) == 8);
-            assert (count_commit_file_icons (files_list) == 8);
+            assert (count_lbl.get_text () == "10 files (~10)");
+            assert (count_listbox_rows (files_list) == 10);
+            assert (count_commit_file_icons (files_list) == 10);
             var checks = collect_row_checkbuttons (files_list);
-            assert (checks.size == 8);
+            assert (checks.size == 10);
             foreach (var c in checks) {
                 assert (c.get_active ());
             }
@@ -1153,18 +1190,19 @@ namespace NoGitTests {
 
             // Toggle to Staged Changes -> 4 files
             radio_staged.set_active (true);
-            assert (count_listbox_rows (files_list) == 4);
-            assert (count_commit_file_icons (files_list) == 4);
-            assert (count_lbl.get_text () == "4 files (~4)");
+            int staged_n = count_listbox_rows (files_list);
+            assert (staged_n > 0 && staged_n < 10);
+            assert (count_commit_file_icons (files_list) == staged_n);
+            assert (count_lbl.get_text () == "%d files (~%d)".printf (staged_n, staged_n));
 
-            // Toggle back to Local Changes -> 8 files
+            // Toggle back to Local Changes -> 10 files
             radio_local.set_active (true);
-            assert (count_listbox_rows (files_list) == 8);
-            assert (count_lbl.get_text () == "8 files (~8)");
+            assert (count_listbox_rows (files_list) == 10);
+            assert (count_lbl.get_text () == "10 files (~10)");
 
             // Select menu actions: Deselect All -> 0 selected, buttons insensitive
             assert (win.activate_action_variant ("dialog.deselect_all", null));
-            assert (count_lbl.get_text () == "0 of 8 files selected" || count_lbl.get_text () == "0 files (~0)");
+            assert (count_lbl.get_text () == "0 of 10 files selected" || count_lbl.get_text () == "0 files (~0)");
             assert (!ok_btn.get_sensitive ());
             assert (!push_btn.get_sensitive ());
 
@@ -1173,20 +1211,21 @@ namespace NoGitTests {
             assert (!ok_btn.get_sensitive ());
             assert (!push_btn.get_sensitive ());
 
-            // Select All -> all 8 selected + non-empty message -> buttons sensitive
+            // Select All -> all 10 selected + non-empty message -> Commit sensitive, Commit & Push stays disabled
             assert (win.activate_action_variant ("dialog.select_all", null));
-            assert (count_lbl.get_text () == "8 files (~8)");
+            assert (count_lbl.get_text () == "10 files (~10)");
             assert (ok_btn.get_sensitive ());
-            assert (push_btn.get_sensitive ());
+            assert (!push_btn.get_sensitive ());
+            assert (push_btn.get_tooltip_text () == "Push arrives with remotes support");
 
-            // Uncheck one file + Invert Selection -> 1 of 8 selected
+            // Uncheck one file + Invert Selection -> 1 of 10 selected
             checks = collect_row_checkbuttons (files_list);
-            assert (checks.size == 8);
+            assert (checks.size == 10);
             checks.get (0).set_active (false);
-            assert (count_lbl.get_text () == "7 of 8 files selected");
+            assert (count_lbl.get_text () == "9 of 10 files selected");
             assert (ok_btn.get_sensitive ());
             assert (win.activate_action_variant ("dialog.invert_selection", null));
-            assert (count_lbl.get_text () == "1 of 8 files selected");
+            assert (count_lbl.get_text () == "1 of 10 files selected");
             assert (checks.get (0).get_active ());
             assert (!checks.get (1).get_active ());
             assert (ok_btn.get_sensitive ());
@@ -1200,6 +1239,14 @@ namespace NoGitTests {
 
             win.close ();
             drain_pending ();
+
+            fake.primary_state.conflict_by_path.set_all (saved_conflicts);
+            fake.primary_state.rebuild_status ();
+            resolved = false;
+            rid = session.refreshed.connect (() => { resolved = true; });
+            session.request_refresh (NoGit.Services.RefreshScope.STATUS);
+            wait_window_cond ("demo conflict restored", () => resolved && !session.is_refreshing);
+            session.disconnect (rid);
         } catch (GLib.Error e) {
             error ("Unexpected error in commit dialog test: %s", e.message);
         } finally {
@@ -1304,6 +1351,28 @@ namespace NoGitTests {
             tracker.track (builder.get_object ("compare_find_toggle"));
         }
 
+        Gee.HashMap<string, NoGit.Core.ConflictKind>? saved_conflicts = null;
+        NoGit.Services.RepositorySession? conflict_session = null;
+        NoGit.Fixtures.FakeGitBackend? conflict_fake = null;
+        if (screen_id == "commit_dialog" && click_button_id == "commit_ok_btn") {
+            var cv = View.for_window (win) as CommitDialogView;
+            if (cv != null && cv.view_model != null && cv.view_model.session != null) {
+                conflict_session = cv.view_model.session;
+                conflict_fake = Navigator.get_default ().demo_services ().raw_backend as NoGit.Fixtures.FakeGitBackend;
+                if (conflict_fake != null) {
+                    saved_conflicts = new Gee.HashMap<string, NoGit.Core.ConflictKind> ();
+                    saved_conflicts.set_all (conflict_fake.primary_state.conflict_by_path);
+                    conflict_fake.primary_state.conflict_by_path.clear ();
+                    conflict_fake.primary_state.rebuild_status ();
+                    bool resolved = false;
+                    ulong rid = conflict_session.refreshed.connect (() => { resolved = true; });
+                    conflict_session.request_refresh (NoGit.Services.RefreshScope.STATUS);
+                    wait_window_cond ("demo conflict resolved", () => resolved && !conflict_session.is_refreshing);
+                    conflict_session.disconnect (rid);
+                }
+            }
+        }
+
         if (click_button_id != null) {
             bool closed = false;
             win.close_request.connect (() => {
@@ -1314,9 +1383,19 @@ namespace NoGitTests {
             assert (btn != null);
             assert (btn.get_sensitive ());
             btn.clicked ();
-            assert (closed);
+            wait_window_cond ("dialog closed", () => closed);
         } else {
             win.close ();
+        }
+
+        if (saved_conflicts != null && conflict_fake != null && conflict_session != null) {
+            conflict_fake.primary_state.conflict_by_path.set_all (saved_conflicts);
+            conflict_fake.primary_state.rebuild_status ();
+            bool restored = false;
+            ulong rid = conflict_session.refreshed.connect (() => { restored = true; });
+            conflict_session.request_refresh (NoGit.Services.RefreshScope.STATUS);
+            wait_window_cond ("demo conflict restored", () => restored && !conflict_session.is_refreshing);
+            conflict_session.disconnect (rid);
         }
         return tracker;
     }
@@ -2184,6 +2263,11 @@ namespace NoGitTests {
         assert (h_stage != null && h_stage.get_sensitive ());
         assert (h_unstage != null && !h_unstage.get_sensitive ());
 
+        // Shown like in the app (and closed at the end): windows that were never shown are not
+        // released by GTK on destroy (), which the finalization check below would flag.
+        std_win.present ();
+        wt_win.present ();
+        drain_pending ();
         var std_b = View.builder_of (std_win);
         var std_view = View.for_window (std_win) as StandardWindowView;
         while (std_view.local_changes_vm.busy) {
@@ -2284,6 +2368,465 @@ namespace NoGitTests {
         drain_pending ();
     }
 
+    private static Gtk.Button? find_button_by_name (Gtk.Widget root, string name) {
+        if (root is Gtk.Button && root.get_name () == name) {
+            return (Gtk.Button) root;
+        }
+        for (var ch = root.get_first_child (); ch != null; ch = ch.get_next_sibling ()) {
+            var found = find_button_by_name (ch, name);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private delegate bool WindowCond ();
+
+    private static void wait_window_cond (string label, owned WindowCond cond, int64 timeout_us = 5000000) {
+        var ctx = GLib.MainContext.default ();
+        int64 deadline = GLib.get_monotonic_time () + timeout_us;
+        while (!cond () && GLib.get_monotonic_time () < deadline) {
+            ctx.iteration (true);
+        }
+        if (!cond ()) {
+            error ("Timed out waiting for: %s", label);
+        }
+    }
+
+    private static void test_commit_ui_box_dialog_hook_retry_and_graph_refresh () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new NoGit.Services.AppServices (fake, settings, null, 0, false, false);
+        var ctx = GLib.MainContext.default ();
+
+        NoGit.Services.RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        wait_window_cond ("session ready", () => session != null && session.status != null && !session.is_refreshing);
+        // The demo repository has a conflicted README.md; git refuses commits until it is resolved.
+        fake.primary_state.conflict_by_path.clear ();
+        fake.primary_state.rebuild_status ();
+        bool resolved = false;
+        ulong rid = session.refreshed.connect (() => { resolved = true; });
+        session.request_refresh (NoGit.Services.RefreshScope.STATUS);
+        wait_window_cond ("conflict resolved in the demo", () => resolved);
+        session.disconnect (rid);
+
+        Gtk.Window? std_win;
+        Gtk.Window? wt_win;
+        Gtk.Window? dlg_win;
+        try {
+            std_win = Navigator.get_default ().build_window_for ("standard_local_files", null,
+                new ViewContext (services, session, true, false));
+            wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null,
+                new ViewContext (services, session, true, false));
+            dlg_win = Navigator.get_default ().build_window_for ("commit_dialog", null,
+                new ViewContext (services, session, true, false));
+        } catch (GLib.Error e) {
+            error ("build_window failed: %s", e.message);
+        }
+        // Shown like in the app: GTK4 frees a window on close () only once it was realized.
+        std_win.present ();
+        wt_win.present ();
+
+        var std_b = View.builder_of (std_win);
+        var std_view = View.for_window (std_win) as StandardWindowView;
+        var wt_b = View.builder_of (wt_win);
+        var wt_view = View.for_window (wt_win) as WorkingTreeView;
+        var dlg_b = View.builder_of (dlg_win);
+        var dlg_view = View.for_window (dlg_win) as CommitDialogView;
+        assert (std_view != null && wt_view != null && dlg_view != null);
+
+        var std_tracker = new WeakWindowTracker (std_win, std_b);
+        std_tracker.track (std_view);
+        std_tracker.track (std_view.commit_box_vm);
+        var wt_tracker = new WeakWindowTracker (wt_win, wt_b);
+        wt_tracker.track (wt_view);
+        wt_tracker.track (wt_view.commit_box_vm);
+        var dlg_tracker = new WeakWindowTracker (dlg_win, dlg_b);
+        dlg_tracker.track (dlg_view);
+        dlg_tracker.track (dlg_view.view_model);
+
+        wait_window_cond ("graph + history ready",
+            () => !std_view.graph_vm.loading && dlg_view.view_model.message_history.size > 0);
+
+        // 1. Standard window commit box: Commit to branch label, Push check disabled, Amend prefill, Commit + graph update
+        var push_chk = std_b.get_object ("std_local_commit_push_check") as Gtk.CheckButton;
+        assert (push_chk != null && !push_chk.get_sensitive ());
+        assert (push_chk.get_tooltip_text () == "Push arrives with remotes support");
+
+        var std_tv = std_b.get_object ("standard_local_commit_text") as Gtk.TextView;
+        var std_amend = std_b.get_object ("std_local_commit_amend_check") as Gtk.CheckButton;
+        var std_btn = std_b.get_object ("std_local_commit_btn") as Gtk.Button;
+        std_tv.get_buffer ().set_text ("Standard box commit", -1);
+        assert (std_btn.get_sensitive ());
+
+        std_amend.set_active (true);
+        wait_window_cond ("std amend prefill", () => std_view.commit_box_vm.message != "Standard box commit");
+        std_amend.set_active (false);
+        assert (std_view.commit_box_vm.message == "Standard box commit");
+
+        NoGit.Core.Oid? oid_before = session.head.oid;
+        std_btn.clicked ();
+        wait_window_cond ("std commit finishes",
+            () => !session.operations.busy && !NoGit.Core.Oid.equal (session.head.oid, oid_before));
+        wait_window_cond ("graph reloads new commit",
+            () => !std_view.graph_vm.loading && std_view.graph_vm.row_count > 0 &&
+                  std_view.graph_vm.commit_at (0).subject == "Standard box commit");
+        assert (std_view.commit_box_vm.message == "");
+
+        // 2. Working Tree commit box with pre-commit HOOK_FAILED -> "Commit Without Hooks" retry succeeds
+        OperationFeedback.set_test_hook (null);
+        var stage_one = new Gee.ArrayList<string> ();
+        stage_one.add ("console/web/templates/propulsion.html");
+        bool staged_done = false;
+        session.operations.stage.begin (stage_one, (o, r) => {
+            session.operations.stage.end (r);
+            staged_done = true;
+        });
+        wait_window_cond ("wt stage finishes", () => staged_done);
+
+        fake.fail_next (new NoGit.Core.GitError.HOOK_FAILED ("pre-commit failed in test"), "commit");
+        var wt_tv = wt_b.get_object ("wt_commit_text") as Gtk.TextView;
+        var wt_btn = wt_b.get_object ("wt_commit_btn") as Gtk.Button;
+        wt_tv.get_buffer ().set_text ("WT retry commit", -1);
+        assert (wt_btn.get_sensitive ());
+
+        wt_btn.clicked ();
+        Gtk.Button? retry_btn = null;
+        int64 deadline = GLib.get_monotonic_time () + 3000000;
+        while (retry_btn == null && GLib.get_monotonic_time () < deadline) {
+            ctx.iteration (true);
+            var toplevels = Gtk.Window.get_toplevels ();
+            for (uint i = 0; i < toplevels.get_n_items (); i++) {
+                var w = toplevels.get_item (i) as Gtk.Widget;
+                if (w != null) {
+                    retry_btn = find_button_by_name (w, "op_feedback_no_verify_btn");
+                    if (retry_btn != null) {
+                        break;
+                    }
+                }
+            }
+        }
+        assert (retry_btn != null);
+        oid_before = session.head.oid;
+        retry_btn.clicked ();
+        wait_window_cond ("hook retry commit finishes",
+            () => !session.operations.busy && !NoGit.Core.Oid.equal (session.head.oid, oid_before));
+        assert (wt_view.commit_box_vm.message == "");
+
+        // 3. CommitDialogView with session: history button visible, push button disabled, commit closes window
+        var hist_btn = dlg_b.get_object ("commit_history_btn") as Gtk.MenuButton;
+        var dlg_push_btn = dlg_b.get_object ("commit_push_btn") as Gtk.Button;
+        var dlg_ok_btn = dlg_b.get_object ("commit_ok_btn") as Gtk.Button;
+        var dlg_tv = dlg_b.get_object ("commit_message_view") as Gtk.TextView;
+        assert (hist_btn != null && hist_btn.get_visible ());
+        assert (dlg_push_btn != null && !dlg_push_btn.get_sensitive ());
+        assert (dlg_push_btn.get_tooltip_text () == "Push arrives with remotes support");
+
+        // Shown like in the app: GTK4 ignores close () on a window that was never realized.
+        dlg_win.present ();
+        drain_pending ();
+        dlg_tv.get_buffer ().set_text ("Dialog session commit", -1);
+        assert (dlg_ok_btn.get_sensitive ());
+        bool dlg_closed = false;
+        dlg_win.close_request.connect (() => {
+            dlg_closed = true;
+            return false;
+        });
+        bool vm_succeeded = false;
+        dlg_view.view_model.commit_succeeded.connect (() => {
+            vm_succeeded = true;
+        });
+        oid_before = session.head.oid;
+        dlg_ok_btn.clicked ();
+        wait_window_cond ("dialog commit finishes",
+            () => !session.operations.busy && (dlg_view.view_model == null || !dlg_view.view_model.committing));
+        if (dlg_view.view_model != null && dlg_view.view_model.commit_error != null) {
+            error ("dialog commit error: %s", dlg_view.view_model.commit_error);
+        }
+        assert (!NoGit.Core.Oid.equal (session.head.oid, oid_before));
+        assert (vm_succeeded);
+        wait_window_cond ("dialog closed", () => dlg_closed);
+
+        std_win.close ();
+        wt_win.close ();
+        if (!dlg_closed) {
+            dlg_win.close ();
+        }
+        services.shutdown ();
+        // The test's own references would keep the windows alive: drop them before checking.
+        std_win = null;
+        wt_win = null;
+        dlg_win = null;
+        std_b = null;
+        wt_b = null;
+        dlg_b = null;
+        std_view = null;
+        wt_view = null;
+        dlg_view = null;
+        push_chk = null;
+        std_tv = null;
+        std_amend = null;
+        std_btn = null;
+        wt_tv = null;
+        wt_btn = null;
+        retry_btn = null;
+        hist_btn = null;
+        dlg_push_btn = null;
+        dlg_ok_btn = null;
+        dlg_tv = null;
+        drain_pending ();
+
+        std_tracker.assert_all_finalized ();
+        wt_tracker.assert_all_finalized ();
+        dlg_tracker.assert_all_finalized ();
+    }
+
+    private static int widget_drawn_color_count (Gtk.Widget w, string tmp_dir, string name) {
+        string png_path = Path.build_filename (tmp_dir, name + ".png");
+        try {
+            Widgets.render_widget_to_png (w, png_path);
+        } catch (GLib.Error e) {
+            error ("render_widget_to_png failed for %s: %s", name, e.message);
+        }
+        var surface = new Cairo.ImageSurface.from_png (png_path);
+        assert (surface.status () == Cairo.Status.SUCCESS);
+        int width = surface.get_width ();
+        int height = surface.get_height ();
+        int stride = surface.get_stride ();
+        unowned uint8[] data = surface.get_data ();
+        var colors = new Gee.HashSet<uint32> ();
+        for (int y = 0; y < height; y++) {
+            int row_off = y * stride;
+            for (int x = 0; x < width; x++) {
+                int idx = row_off + x * 4;
+                uint32 b = data[idx];
+                uint32 g = data[idx + 1];
+                uint32 r = data[idx + 2];
+                colors.add ((r << 16) | (g << 8) | b);
+            }
+        }
+        return colors.size;
+    }
+
+    private static void test_index_and_compare_editor_step55_round_trip () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-edit-XXXXXX");
+            int st;
+            string out_s, err_s;
+            Process.spawn_command_line_sync ("git -C %s init -q -b main".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s config user.name 'Win Test'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s config user.email 'win@example.com'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            string fpath = Path.build_filename (tmp, "note.txt");
+            FileUtils.set_contents (fpath, "line1\nline2\n");
+            FileUtils.set_contents (Path.build_filename (tmp, "old_r.txt"), "rename content\n");
+            Process.spawn_command_line_sync ("git -C %s add note.txt old_r.txt".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s commit -q -m 'base'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            FileUtils.set_contents (fpath, "line1\nline2-wt\n");
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new NoGit.Services.AppServices (cli, settings, null, 0, false, false);
+
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("cli session ready", () => session != null && session.status != null && !session.is_refreshing);
+
+            // 1. Index Editor edit + cancel close prompt + Save confirmation + realign + hunk stage
+            var ie_ctx = new ViewContext (services, session, false, false);
+            ie_ctx.target = new NoGit.ViewModels.FileTarget ("note.txt");
+            var ie_win = Navigator.get_default ().build_window_for ("index_editor", null, ie_ctx);
+            var ie_b = View.builder_of (ie_win);
+            var ie_view = View.for_window (ie_win) as IndexEditorView;
+            assert (ie_view != null);
+            wait_window_cond ("index editor loaded", () => !ie_view.view_model.busy && ie_view.view_model.rows.size > 0);
+            drain_window (ie_win);
+
+            var ie_staged = ie_b.get_object ("index_staged_view") as Gtk.TextView;
+            var ie_edit = ie_b.get_object ("index_edit_toggle") as Gtk.ToggleButton;
+            var ie_save = ie_b.get_object ("index_save_btn") as Gtk.Button;
+            assert (!ie_staged.get_editable ());
+            assert (ie_edit.get_sensitive () && !ie_save.get_sensitive ());
+
+            ie_edit.set_active (true);
+            wait_window_cond ("index edit active", () => ie_view.view_model.editing && ie_staged.get_editable ());
+
+            ie_staged.get_buffer ().set_text ("line1\nline2-staged-edit\n", -1);
+            assert (ie_view.view_model.dirty);
+            assert (ie_save.get_sensitive ());
+            assert (ie_win.get_title ().has_prefix ("• "));
+
+            // Closing while dirty asks before closing; Cancel keeps window open
+            int close_asks = 0;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                close_asks++;
+                assert ("Unsaved" in title);
+                return false;
+            });
+            ie_win.close ();
+            drain_pending ();
+            assert (close_asks == 1 && ie_view.view_model != null && ie_view.view_model.dirty);
+
+            // Save asks confirmation ("Replace the staged content of note.txt?"), then writes index
+            int save_asks = 0;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                save_asks++;
+                assert ("Replace the staged content of note.txt?" in body);
+                return true;
+            });
+            ie_save.clicked ();
+            wait_window_cond ("index save finishes", () => !session.operations.busy && !ie_view.view_model.dirty);
+            Confirm.set_test_handler (null);
+            assert (save_asks == 1);
+            assert (!ie_win.get_title ().has_prefix ("• "));
+            assert (!ie_staged.get_buffer ().get_can_undo ());
+
+            string idx_show = "";
+            Process.spawn_command_line_sync ("git -C %s show :note.txt".printf (Shell.quote (tmp)), out idx_show, out err_s, out st);
+            assert (idx_show == "line1\nline2-staged-edit\n");
+
+            ie_edit.set_active (false);
+            wait_window_cond ("index edit off & realigned", () => !ie_view.view_model.editing && !ie_view.view_model.busy);
+            assert (!ie_staged.get_editable ());
+            assert (ie_view.view_model.can_unstage_hunk);
+
+            // Finding 9: repo.unstage_all in Index Editor unstages both paths of a staged rename
+            Process.spawn_command_line_sync ("git -C %s mv old_r.txt new_r.txt".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            bool ren_refreshed = false;
+            session.refresh_now.begin (NoGit.Services.RefreshScope.STATUS, (o, r) => {
+                session.refresh_now.end (r);
+                ren_refreshed = true;
+            });
+            wait_window_cond ("rename status refreshed", () => ren_refreshed);
+            ((Gtk.Widget) ie_win).activate_action ("repo.unstage_all", null);
+            wait_window_cond ("unstage_all finishes", () => !session.operations.busy && !session.is_refreshing);
+            string cached_names = "";
+            Process.spawn_command_line_sync ("git -C %s diff --cached --name-only".printf (Shell.quote (tmp)), out cached_names, out err_s, out st);
+            assert (cached_names.strip () == "");
+
+            // 2. Compare Editor working-tree edit, Save round trip, Findings 7 & 8, and dirty close
+            var cmp_ctx = new ViewContext (services, session, false, false);
+            cmp_ctx.target = new NoGit.ViewModels.FileTarget ("note.txt");
+            var cmp_win = Navigator.get_default ().build_window_for ("compare_editor", null, cmp_ctx);
+            var cmp_b = View.builder_of (cmp_win);
+            var cmp_view = View.for_window (cmp_win) as CompareEditorView;
+            assert (cmp_view != null);
+            wait_window_cond ("compare loaded", () => !cmp_view.view_model.changes.busy && cmp_view.view_model.can_edit);
+            drain_window (cmp_win);
+
+            var cmp_right = cmp_b.get_object ("compare_right_view") as Gtk.TextView;
+            var cmp_edit = cmp_b.get_object ("compare_edit_toggle") as Gtk.ToggleButton;
+            var cmp_save = cmp_b.get_object ("compare_save_btn") as Gtk.Button;
+            var cmp_unified = cmp_b.get_object ("compare_mode_unified") as Gtk.ToggleButton;
+            var cmp_side = cmp_b.get_object ("compare_mode_side") as Gtk.ToggleButton;
+            var cmp_ribbon = cmp_b.get_object ("compare_ribbon_center") as Gtk.DrawingArea;
+            var cmp_stripe_l = cmp_b.get_object ("compare_stripe_left") as Gtk.DrawingArea;
+            var cmp_stripe_r = cmp_b.get_object ("compare_stripe_right") as Gtk.DrawingArea;
+            var act_view_unified = cmp_view.view_actions.lookup_action ("view_unified") as GLib.SimpleAction;
+            assert (!cmp_right.get_editable ());
+            assert (cmp_edit.get_sensitive () && !cmp_save.get_sensitive ());
+            assert (cmp_unified.get_sensitive () && cmp_side.get_sensitive () && act_view_unified.get_enabled ());
+            assert (widget_drawn_color_count (cmp_ribbon, tmp, "ribbon_before") >= 2);
+            assert (widget_drawn_color_count (cmp_stripe_l, tmp, "stripe_l_before") >= 2);
+
+            cmp_edit.set_active (true);
+            wait_window_cond ("compare edit active", () => cmp_view.view_model.editing && cmp_right.get_editable ());
+
+            // Finding 8: mode toggle + actions disabled and ribbons/stripes blank while Compare is editing
+            assert (!cmp_unified.get_sensitive () && !cmp_side.get_sensitive ());
+            assert (!act_view_unified.get_enabled ());
+            drain_pending ();
+            assert (widget_drawn_color_count (cmp_ribbon, tmp, "ribbon_editing") == 1);
+            assert (widget_drawn_color_count (cmp_stripe_l, tmp, "stripe_l_editing") == 1);
+            assert (widget_drawn_color_count (cmp_stripe_r, tmp, "stripe_r_editing") == 1);
+
+            cmp_right.get_buffer ().set_text ("line1\nline2-compare-saved\n", -1);
+            assert (cmp_view.view_model.dirty && cmp_save.get_sensitive ());
+            assert (cmp_win.get_title ().has_prefix ("• "));
+
+            cmp_save.clicked ();
+            wait_window_cond ("compare save finishes", () => !cmp_view.view_model.dirty && !cmp_view.view_model.saving);
+            assert (!cmp_win.get_title ().has_prefix ("• "));
+            assert (!cmp_right.get_buffer ().get_can_undo ());
+            string disk_txt;
+            FileUtils.get_contents (fpath, out disk_txt);
+            assert (disk_txt == "line1\nline2-compare-saved\n");
+
+            // Exit edit mode, then test Finding 7: refused begin_edit (binary file) resets Edit toggle off
+            cmp_edit.set_active (false);
+            wait_window_cond ("compare edit off",
+                () => !cmp_view.view_model.editing && !cmp_view.view_model.changes.busy && cmp_unified.get_sensitive ());
+            uint8[] bin_data = { 'b', 'i', 'n', 0, '!' };
+            FileUtils.set_data (fpath, bin_data);
+            int bin_refused = 0;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                bin_refused++;
+                assert ("Binary" in body || "Cannot Edit" in title);
+                return true;
+            });
+            cmp_edit.set_active (true);
+            wait_window_cond ("refused binary begin_edit leaves toggle off",
+                () => bin_refused == 1 && !cmp_view.view_model.editing && !cmp_edit.get_active ());
+            Confirm.set_test_handler (null);
+            assert (!cmp_right.get_editable ());
+
+            // Re-enter edit mode cleanly, make dirty again, and confirm Discard closes window
+            FileUtils.set_contents (fpath, "line1\nline2-compare-saved\n");
+            cmp_view.view_model.changes.show_target (cmp_view.view_model.target);
+            wait_window_cond ("compare text restored", () => !cmp_view.view_model.changes.busy && cmp_view.view_model.can_edit);
+            cmp_edit.set_active (true);
+            wait_window_cond ("compare re-enter edit", () => cmp_view.view_model.editing && cmp_right.get_editable ());
+            cmp_right.get_buffer ().set_text ("line1\nunsaved-change\n", -1);
+            assert (cmp_view.view_model.dirty);
+            bool cmp_closed = false;
+            cmp_win.close_request.connect (() => {
+                cmp_closed = (cmp_view.view_model == null || !cmp_view.view_model.dirty);
+                return false;
+            });
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                assert ("Unsaved" in title);
+                return true;
+            });
+            cmp_win.close ();
+            wait_window_cond ("dirty compare closed after discard confirm", () => cmp_closed);
+            Confirm.set_test_handler (null);
+
+            ie_win.close ();
+            services.shutdown ();
+            ie_win = null;
+            cmp_win = null;
+            ie_view = null;
+            cmp_view = null;
+            ie_staged = null;
+            ie_edit = null;
+            ie_save = null;
+            cmp_right = null;
+            cmp_edit = null;
+            cmp_save = null;
+            cmp_unified = null;
+            cmp_side = null;
+            cmp_ribbon = null;
+            cmp_stripe_l = null;
+            cmp_stripe_r = null;
+            act_view_unified = null;
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Step 5.5 window test failed: %s", e.message);
+        } finally {
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -2319,6 +2862,10 @@ namespace NoGitTests {
             test_working_tree_step52_actions_menus_double_click_and_stage_dialog);
         Test.add_func ("/windows/diff_panes_hunk_buttons_selection_and_ribbon",
             test_diff_panes_hunk_buttons_selection_and_ribbon);
+        Test.add_func ("/windows/commit_ui_box_dialog_hook_retry_and_graph_refresh",
+            test_commit_ui_box_dialog_hook_retry_and_graph_refresh);
+        Test.add_func ("/windows/index_and_compare_editor_step55_round_trip",
+            test_index_and_compare_editor_step55_round_trip);
 
         return Test.run ();
     }

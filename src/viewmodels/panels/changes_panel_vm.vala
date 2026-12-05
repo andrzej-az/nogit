@@ -206,6 +206,21 @@ namespace NoGit.ViewModels {
         STAGED
     }
 
+    public class PatchPrepResult : GLib.Object {
+        public GLib.Bytes? patch { get; construct; default = null; }
+        public string? refused_title { get; construct; default = null; }
+        public string? refused_message { get; construct; default = null; }
+        public bool needs_reload { get; construct; default = false; }
+
+        public PatchPrepResult.ok (GLib.Bytes patch) {
+            Object (patch: patch);
+        }
+
+        public PatchPrepResult.refuse (string title, string message, bool needs_reload = false) {
+            Object (refused_title: title, refused_message: message, needs_reload: needs_reload);
+        }
+    }
+
     /**
      * Diff of one file of a commit against its first parent, as aligned side-by-side rows (the
      * whole file, so the view can show it in full) and as unified text. Removed lines followed by
@@ -715,35 +730,28 @@ namespace NoGit.ViewModels {
             }
 
             FileDiff diff_for_patch = current_diff;
-            if (ignore_whitespace && !current_diff.binary && current_diff.kind != ChangeKind.RENAMED) {
-                try {
-                    diff_for_patch = yield fetch_exact_diff (working);
-                    if (diff_for_patch == null) {
-                        refused ("Cannot Apply Patch", "No changes match the current file state.");
+            var prep = yield prepare_patch_for_selection (
+                session, settings, diff_for_patch,
+                working.staged ? DiffKind.INDEX_VS_HEAD : DiffKind.WORKTREE_VS_INDEX,
+                working.path, working.old_path,
+                selected_refs, selected_old_lines, selected_new_lines,
+                dir, ignore_whitespace
+            );
+            if (prep.patch == null) {
+                if (prep.refused_message != null) {
+                    error_message = prep.refused_message;
+                    refused (prep.refused_title ?? "Cannot Apply Patch", prep.refused_message);
+                    if (prep.needs_reload) {
                         yield reload ();
-                        return null;
                     }
-                    selected_refs = match_lines_in_diff (diff_for_patch, selected_old_lines, selected_new_lines);
-                } catch (GLib.Error e) {
-                    error_message = e.message;
-                    refused ("Cannot Apply Patch", e.message);
-                    return null;
                 }
-            }
-
-            GLib.Bytes patch;
-            try {
-                patch = PatchBuilder.for_lines (diff_for_patch, selected_refs, dir);
-            } catch (GLib.Error e) {
-                error_message = e.message;
-                refused ("Cannot Apply Patch", e.message);
                 return null;
             }
 
             ApplyTarget target = (dir == PatchDirection.REVERT) ? ApplyTarget.WORKTREE : ApplyTarget.INDEX;
             bool reverse = (dir == PatchDirection.UNSTAGE || dir == PatchDirection.REVERT);
             uint reloads_before = reload_count;
-            var outcome = yield ops.apply_patch (patch, target, reverse);
+            var outcome = yield ops.apply_patch (prep.patch, target, reverse);
             if (!outcome.ok) {
                 error_message = outcome.error != null ? outcome.error.message : "Patch failed to apply";
             }
@@ -753,6 +761,50 @@ namespace NoGit.ViewModels {
                 yield reload ();
             }
             return outcome;
+        }
+
+        public static async PatchPrepResult prepare_patch_for_selection (
+            RepositorySession session,
+            SettingsService settings,
+            FileDiff current_diff,
+            DiffKind kind,
+            string path,
+            string? old_path,
+            Gee.Set<LineRef> selected_refs_in,
+            Gee.Set<int> selected_old_lines,
+            Gee.Set<int> selected_new_lines,
+            PatchDirection dir,
+            bool ignore_whitespace
+        ) {
+            if (current_diff.truncated) {
+                return new PatchPrepResult.refuse (
+                    "Cannot Apply Patch",
+                    "This diff was cut at the size limit, so parts of the file cannot be staged line by line. Stage or discard the whole file instead."
+                );
+            }
+            FileDiff diff_for_patch = current_diff;
+            Gee.Set<LineRef> selected_refs = selected_refs_in;
+            if (ignore_whitespace && !current_diff.binary && current_diff.kind != ChangeKind.RENAMED) {
+                try {
+                    diff_for_patch = yield fetch_exact_diff_for (session, settings, kind, path, old_path);
+                    if (diff_for_patch == null) {
+                        return new PatchPrepResult.refuse (
+                            "Cannot Apply Patch",
+                            "No changes match the current file state.",
+                            true
+                        );
+                    }
+                    selected_refs = match_lines_in_diff (diff_for_patch, selected_old_lines, selected_new_lines);
+                } catch (GLib.Error e) {
+                    return new PatchPrepResult.refuse ("Cannot Apply Patch", e.message);
+                }
+            }
+            try {
+                var patch = PatchBuilder.for_lines (diff_for_patch, selected_refs, dir);
+                return new PatchPrepResult.ok (patch);
+            } catch (GLib.Error e) {
+                return new PatchPrepResult.refuse ("Cannot Apply Patch", e.message);
+            }
         }
 
         private bool working_entry_exists () {
@@ -773,19 +825,25 @@ namespace NoGit.ViewModels {
             return false;
         }
 
-        private async FileDiff? fetch_exact_diff (WorkingFileRow w) throws GLib.Error {
+        private static async FileDiff? fetch_exact_diff_for (
+            RepositorySession session,
+            SettingsService settings,
+            DiffKind kind,
+            string path,
+            string? old_path
+        ) throws GLib.Error {
             var spec = new DiffSpec ();
-            spec.kind = w.staged ? DiffKind.INDEX_VS_HEAD : DiffKind.WORKTREE_VS_INDEX;
-            spec.paths.add (w.path);
-            if (w.old_path != null && w.old_path != w.path) {
-                spec.paths.add (w.old_path);
+            spec.kind = kind;
+            spec.paths.add (path);
+            if (old_path != null && old_path != path) {
+                spec.paths.add (old_path);
             }
             spec.context_lines = FULL_CONTEXT;
             spec.whitespace = DiffWhitespace.NONE;
             spec.max_bytes = (uint64) settings.max_diff_bytes;
             var diffs = yield session.backend.diff (session.info, spec);
             foreach (var d in diffs) {
-                if (d.new_path == w.path || d.old_path == w.path) {
+                if (d.new_path == path || d.old_path == path) {
                     return d;
                 }
             }

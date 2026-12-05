@@ -16,7 +16,7 @@ namespace NoGit.App {
             return expand_home (SampleData.repositories ().get (0).path);
         }
 
-        /* Demo mode never touches the disk: "trashing" removes the file from the fake repository. */
+        /* Demo mode never touches the disk: "trashing" and worktree writes edit the fake repository. */
         private class DemoTrashService : GLib.Object, TrashService {
             private FakeGitBackend fake;
 
@@ -33,12 +33,65 @@ namespace NoGit.App {
             }
         }
 
+        private class DemoWorktreeWriter : GLib.Object, WorktreeWriter {
+            private FakeGitBackend fake;
+
+            public DemoWorktreeWriter (FakeGitBackend fake) {
+                this.fake = fake;
+            }
+
+            public async GLib.FileType file_type (NoGit.Core.RepoInfo r, string path, GLib.Cancellable? c = null) {
+                return fake.fake_worktree_file_type (r, path);
+            }
+
+            public async WorktreeSnapshot read (NoGit.Core.RepoInfo r, string path, int64 max_bytes = -1, GLib.Cancellable? c = null) throws GLib.Error {
+                var ft = fake.fake_worktree_file_type (r, path);
+                if (ft == GLib.FileType.SYMBOLIC_LINK) {
+                    throw new GLib.IOError.FAILED ("Symbolic links cannot be edited (%s).", path);
+                }
+                if (ft != GLib.FileType.REGULAR) {
+                    throw new GLib.IOError.NOT_FOUND ("%s no longer exists on disk.", path);
+                }
+                string? etag;
+                var bytes = fake.read_fake_worktree (r, path, out etag);
+                if (bytes == null) {
+                    throw new GLib.IOError.NOT_FOUND ("%s no longer exists on disk.", path);
+                }
+                if (max_bytes > 0 && (int64) bytes.get_size () > max_bytes) {
+                    throw new NoGit.Core.GitError.TOO_LARGE ("File is too large to edit (%zu bytes; limit is %lld).", bytes.get_size (), max_bytes);
+                }
+                return new WorktreeSnapshot (bytes, 0, 0, etag);
+            }
+
+            public async WorktreeSnapshot write (NoGit.Core.RepoInfo r, string path, GLib.Bytes content, WorktreeSnapshot expected, GLib.Cancellable? c = null) throws GLib.Error {
+                var ft = fake.fake_worktree_file_type (r, path);
+                if (ft != GLib.FileType.REGULAR) {
+                    throw new GLib.IOError.NOT_FOUND ("%s no longer exists on disk.", path);
+                }
+                string? next_etag = fake.write_fake_worktree (r, path, content, expected.etag);
+                if (next_etag == null) {
+                    throw new GLib.IOError.WRONG_ETAG ("%s changed since it was loaded. Reload before saving.", path);
+                }
+                return new WorktreeSnapshot (content, 0, 0, next_etag);
+            }
+        }
+
         public static AppServices create () {
             // Sample dates are relative to a fixed reference time; format them against it.
             NoGit.ViewModels.Format.fixed_now = SampleRepository.reference_now ();
             var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var backend = new FakeGitBackend (new SampleRepository (main_repository_path ()));
-            var services = new AppServices (backend, settings, null, 0, false, false, null, new DemoTrashService (backend));
+            var services = new AppServices (
+                backend,
+                settings,
+                null,
+                0,
+                false,
+                false,
+                null,
+                new DemoTrashService (backend),
+                new DemoWorktreeWriter (backend)
+            );
             seed_registry (services.registry);
             return services;
         }

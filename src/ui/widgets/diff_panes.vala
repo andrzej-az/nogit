@@ -18,6 +18,23 @@ namespace NoGit.UI {
         private GLib.WeakRef right_ref;
         private GLib.WeakRef ribbon_ref;
         private GLib.WeakRef vm_ref;
+        private Gee.List<WeakObjectRef> stripe_refs = new Gee.ArrayList<WeakObjectRef> ();
+        private bool syncing_scroll = false;
+
+        private bool _right_editing = false;
+        public bool right_editing {
+            get { return _right_editing; }
+            set {
+                if (_right_editing == value) {
+                    return;
+                }
+                _right_editing = value;
+                if (!value) {
+                    on_diff_changed ();
+                }
+                redraw_decorations ();
+            }
+        }
 
         private DiffPanes () {
         }
@@ -34,13 +51,38 @@ namespace NoGit.UI {
             dp.ribbon_ref = GLib.WeakRef (ribbon);
             dp.vm_ref = GLib.WeakRef (vm);
             left.set_data<DiffPanes> (DATA_KEY, dp);
+            var dp_weak = new WeakObjectRef (dp);
+            left.set_data<WeakObjectRef> ("nogit-diff-panes-weak", dp_weak);
+            right.set_data<WeakObjectRef> ("nogit-diff-panes-weak", dp_weak);
+            prevalidate_on_frame (left, new Gtk.TextView[] { left, right });
 
-            // Aligned rows: one vertical scroll position for both panes.
+            // Keep each ScrolledWindow's own vadjustment and mirror vertical scroll without clamping
+            // left to a shorter editing right pane (proportional while editing, 1:1 while aligned).
             var left_sw = left.get_ancestor (typeof (Gtk.ScrolledWindow)) as Gtk.ScrolledWindow;
             var right_sw = right.get_ancestor (typeof (Gtk.ScrolledWindow)) as Gtk.ScrolledWindow;
             if (left_sw != null && right_sw != null) {
-                right_sw.set_vadjustment (left_sw.get_vadjustment ());
-                left_sw.get_vadjustment ().value_changed.connect (dp.on_scrolled);
+                var left_vadj = left_sw.get_vadjustment ();
+                var right_vadj = right_sw.get_vadjustment ();
+                var lv_ref = new WeakObjectRef (left_vadj);
+                var rv_ref = new WeakObjectRef (right_vadj);
+                left_vadj.value_changed.connect (() => {
+                    var d = dp_weak.get_obj () as DiffPanes;
+                    var src = lv_ref.get_obj () as Gtk.Adjustment;
+                    var dst = rv_ref.get_obj () as Gtk.Adjustment;
+                    if (d != null && src != null && dst != null) {
+                        d.sync_vadj (src, dst, d.right_editing);
+                        d.on_scrolled ();
+                    }
+                });
+                right_vadj.value_changed.connect (() => {
+                    var d = dp_weak.get_obj () as DiffPanes;
+                    var src = rv_ref.get_obj () as Gtk.Adjustment;
+                    var dst = lv_ref.get_obj () as Gtk.Adjustment;
+                    if (d != null && src != null && dst != null) {
+                        d.sync_vadj (src, dst, d.right_editing);
+                        d.on_scrolled ();
+                    }
+                });
             }
             if (ribbon != null) {
                 var dp_ref = new WeakObjectRef (dp);
@@ -336,7 +378,21 @@ namespace NoGit.UI {
         public static void attach_overview (Gtk.DrawingArea stripe, Gtk.TextView view, ChangesPanelViewModel vm) {
             var vm_ref = new WeakObjectRef (vm);
             var view_ref = new WeakObjectRef (view);
+            var owner_weak = view.get_data<WeakObjectRef> ("nogit-diff-panes-weak");
+            var stripe_ref = new WeakObjectRef (stripe);
+            if (owner_weak != null) {
+                var owner = owner_weak.get_obj () as DiffPanes;
+                if (owner != null) {
+                    owner.stripe_refs.add (stripe_ref);
+                }
+            }
             stripe.set_draw_func ((da, cr, w, h) => {
+                if (owner_weak != null) {
+                    var owner = owner_weak.get_obj () as DiffPanes;
+                    if (owner != null && owner.right_editing) {
+                        return;
+                    }
+                }
                 var v = vm_ref.get_obj () as ChangesPanelViewModel;
                 var tv = view_ref.get_obj () as Gtk.TextView;
                 var markers = new Gee.ArrayList<NoGit.Fixtures.RibbonSpec> ();
@@ -360,7 +416,6 @@ namespace NoGit.UI {
                 }
                 Renderers.draw_overview_stripe (da, cr, w, h, markers, t0, double.min (1.0, t1));
             });
-            var stripe_ref = new WeakObjectRef (stripe);
             vm.diff_changed.connect (() => {
                 var st = stripe_ref.get_obj () as Gtk.Widget;
                 if (st != null) {
@@ -405,10 +460,14 @@ namespace NoGit.UI {
 
             if (vm.notice != null) {
                 left.get_buffer ().set_text (vm.notice, -1);
-                right.get_buffer ().set_text ("", -1);
+                if (!right_editing) {
+                    right.get_buffer ().set_text ("", -1);
+                }
             } else if (vm.unified) {
                 Widgets.populate_unified_diff_view (left, vm.unified_text);
-                right.get_buffer ().set_text ("", -1);
+                if (!right_editing) {
+                    right.get_buffer ().set_text ("", -1);
+                }
             } else {
                 var left_lines = new Gee.ArrayList<NoGit.Fixtures.DiffLine> ();
                 var right_lines = new Gee.ArrayList<NoGit.Fixtures.DiffLine> ();
@@ -417,9 +476,151 @@ namespace NoGit.UI {
                     right_lines.add (side_line (row.right_no, row.right_text, row.kind, false));
                 }
                 Widgets.populate_diff_side (left, left_lines, right_lines, false);
-                Widgets.populate_diff_side (right, right_lines, left_lines, true);
+                validate_text_view (left);
+                if (!right_editing) {
+                    Widgets.populate_diff_side (right, right_lines, left_lines, true);
+                    validate_text_view (right);
+                }
             }
             redraw_ribbons ();
+        }
+
+        private void sync_vadj (Gtk.Adjustment src, Gtk.Adjustment dst, bool proportional) {
+            sync_adjustments_guarded (src, dst, proportional, ref syncing_scroll);
+        }
+
+        internal static void sync_adjustments_guarded (
+            Gtk.Adjustment src,
+            Gtk.Adjustment dst,
+            bool proportional,
+            ref bool syncing_guard
+        ) {
+            if (syncing_guard) {
+                return;
+            }
+            syncing_guard = true;
+            double src_lo = src.get_lower ();
+            double dst_lo = dst.get_lower ();
+            double src_span = double.max (0.0, src.get_upper () - src.get_page_size () - src_lo);
+            double dst_span = double.max (0.0, dst.get_upper () - dst.get_page_size () - dst_lo);
+            if (proportional) {
+                if (src_span > 0.0 && dst_span > 0.0) {
+                    double frac = ((src.get_value () - src_lo) / src_span).clamp (0.0, 1.0);
+                    dst.set_value (dst_lo + frac * dst_span);
+                }
+            } else {
+                dst.set_value ((src.get_value () - src_lo).clamp (0.0, dst_span) + dst_lo);
+            }
+            syncing_guard = false;
+        }
+
+        /* Pre-validates line layout outside snapshot so draw_func never triggers queue_resize mid-paint. */
+        internal static void validate_text_view (Gtk.TextView? view) {
+            if (view == null || !view.get_realized () || view.get_width () <= 0) {
+                return;
+            }
+            Gtk.TextIter end;
+            view.get_buffer ().get_end_iter (out end);
+            Gdk.Rectangle rect;
+            view.get_iter_location (end, out rect);
+        }
+
+        private class FrameTextPrevalidator : GLib.Object {
+            public Gee.ArrayList<WeakObjectRef> view_refs = new Gee.ArrayList<WeakObjectRef> ();
+            public WeakObjectRef? clock_ref = null;
+            public ulong update_sig = 0;
+            public ulong layout_sig = 0;
+
+            private void validate_all () {
+                foreach (var r in view_refs) {
+                    validate_text_view (r.get_obj () as Gtk.TextView);
+                }
+            }
+
+            public void attach_clock (Gtk.Widget host) {
+                detach_clock ();
+                var nat = host.get_native ();
+                var surf = nat != null ? nat.get_surface () : null;
+                var clock = surf != null ? surf.get_frame_clock () : null;
+                if (clock == null) {
+                    return;
+                }
+                clock_ref = new WeakObjectRef (clock);
+                var self_ref = new WeakObjectRef (this);
+                // Connect after host.map so we run strictly after GTK's own update CSS restyle,
+                // allowing any resulting queue_resize to trigger PHASE_LAYOUT before PHASE_PAINT.
+                update_sig = clock.update.connect_after (() => {
+                    var p = self_ref.get_obj () as FrameTextPrevalidator;
+                    if (p != null) {
+                        p.validate_all ();
+                    }
+                });
+                layout_sig = clock.layout.connect (() => {
+                    var p = self_ref.get_obj () as FrameTextPrevalidator;
+                    if (p != null) {
+                        p.validate_all ();
+                    }
+                });
+            }
+
+            public void detach_clock () {
+                if (clock_ref != null) {
+                    var clk = clock_ref.get_obj () as Gdk.FrameClock;
+                    if (clk != null) {
+                        if (update_sig != 0) {
+                            clk.disconnect (update_sig);
+                        }
+                        if (layout_sig != 0) {
+                            clk.disconnect (layout_sig);
+                        }
+                    }
+                }
+                update_sig = 0;
+                layout_sig = 0;
+                clock_ref = null;
+            }
+        }
+
+        /**
+         * Re-validates TextView layouts right after GdkFrameClock::update (CSS style/state pass)
+         * and before LAYOUT/PAINT so :backdrop style changes cannot queue a resize mid-snapshot.
+         */
+        internal static void prevalidate_on_frame (Gtk.Widget host, Gtk.TextView[] views) {
+            var pv = new FrameTextPrevalidator ();
+            foreach (var v in views) {
+                pv.view_refs.add (new WeakObjectRef (v));
+            }
+            host.set_data<FrameTextPrevalidator> ("nogit-frame-text-preval", pv);
+            var pv_ref = new WeakObjectRef (pv);
+            var host_ref = new WeakObjectRef (host);
+            host.map.connect_after (() => {
+                var p = pv_ref.get_obj () as FrameTextPrevalidator;
+                var h = host_ref.get_obj () as Gtk.Widget;
+                if (p != null && h != null) {
+                    p.attach_clock (h);
+                }
+            });
+            host.unmap.connect (() => {
+                var p = pv_ref.get_obj () as FrameTextPrevalidator;
+                if (p != null) {
+                    p.detach_clock ();
+                }
+            });
+            host.unrealize.connect (() => {
+                var p = pv_ref.get_obj () as FrameTextPrevalidator;
+                if (p != null) {
+                    p.detach_clock ();
+                }
+            });
+            host.destroy.connect (() => {
+                var p = pv_ref.get_obj () as FrameTextPrevalidator;
+                if (p != null) {
+                    p.detach_clock ();
+                }
+            });
+            if (host.get_mapped ()) {
+                pv.attach_clock (host);
+            }
         }
 
         /* Display line for one side, in the form Widgets.populate_diff_side understands. */
@@ -467,7 +668,20 @@ namespace NoGit.UI {
             }
         }
 
+        private void redraw_decorations () {
+            redraw_ribbons ();
+            foreach (var sr in stripe_refs) {
+                var st = sr.get_obj () as Gtk.Widget;
+                if (st != null) {
+                    st.queue_draw ();
+                }
+            }
+        }
+
         private void on_ribbon_clicked (double y) {
+            if (right_editing) {
+                return;
+            }
             var vm = vm_ref.get () as ChangesPanelViewModel;
             var left = left_ref.get () as Gtk.TextView;
             var right = right_ref.get () as Gtk.TextView;
@@ -498,6 +712,9 @@ namespace NoGit.UI {
 
         /* One ribbon per change block, measured from the panes' line positions. */
         private void draw_ribbons (Cairo.Context cr, int w, int h) {
+            if (right_editing) {
+                return;
+            }
             var vm = vm_ref.get () as ChangesPanelViewModel;
             var left = left_ref.get () as Gtk.TextView;
             var right = right_ref.get () as Gtk.TextView;
@@ -522,7 +739,8 @@ namespace NoGit.UI {
                                        out double top, out double bottom) {
             top = -1;
             bottom = -1;
-            if (view == null || target == null) {
+            if (view == null || target == null || !view.get_mapped () ||
+                view.get_width () <= 0 || view.get_height () <= 0) {
                 return;
             }
             Gtk.TextIter a;

@@ -64,9 +64,10 @@ namespace NoGit.Git {
             string[] args,
             GLib.Bytes? stdin_bytes = null,
             int[]? ok_exit_codes = null,
-            GLib.Cancellable? c = null
+            GLib.Cancellable? c = null,
+            RunOptions? base_opts = null
         ) throws GLib.Error {
-            var res = yield run_write_in_dir (repo_cwd (r), args, stdin_bytes, ok_exit_codes, c);
+            var res = yield run_write_in_dir (repo_cwd (r), args, stdin_bytes, ok_exit_codes, c, base_opts);
             // Reset long-lived `cat-file --batch` reader so subsequent index/ref reads see writes.
             if (backend != null) {
                 backend.close (r);
@@ -79,7 +80,8 @@ namespace NoGit.Git {
             string[] args,
             GLib.Bytes? stdin_bytes = null,
             int[]? ok_exit_codes = null,
-            GLib.Cancellable? c = null
+            GLib.Cancellable? c = null,
+            RunOptions? base_opts = null
         ) throws GLib.Error {
             // Async methods do not copy array parameters, and callers pass temporaries: keep our
             // own copy for the retry after the first yield.
@@ -87,6 +89,9 @@ namespace NoGit.Git {
             var opts = new RunOptions ();
             opts.optional_locks = true;
             opts.stdin_bytes = stdin_bytes ?? new GLib.Bytes ({});
+            if (base_opts != null) {
+                opts.index_file = base_opts.index_file;
+            }
             if (ok_exit_codes != null) {
                 opts.ok_exit_codes = ok_exit_codes;
             }
@@ -240,13 +245,14 @@ namespace NoGit.Git {
          * `hook_names` is installed is reported as GitError.HOOK_FAILED with that output.
          */
         protected async GitResult run_with_hooks (RepoInfo r, string[] args, GLib.Bytes? stdin_bytes,
-                                                  string[] hook_names, GLib.Cancellable? c = null) throws GLib.Error {
+                                                  string[] hook_names, GLib.Cancellable? c = null,
+                                                  RunOptions? base_opts = null) throws GLib.Error {
             // Async methods do not copy array parameters: keep our own before the first yield.
             string[] hooks = hook_names;
             string[] argv = args;
             GitError? failure = null;
             try {
-                return yield run_write (r, argv, stdin_bytes, null, c);
+                return yield run_write (r, argv, stdin_bytes, null, c, base_opts);
             } catch (GitError e) {
                 failure = e;   // no `yield` inside a catch clause: Vala's async code breaks there
             }
@@ -291,33 +297,195 @@ namespace NoGit.Git {
             yield run_write (r, args.to_array (), patch, null, c);
         }
 
-        public async void write_index_entry (RepoInfo r, string path, GLib.Bytes content, GLib.Cancellable? c = null) throws GLib.Error {
-            // Preserve existing index mode if tracked, else default 100644.
-            // Literal: a name like "[ab].txt" must not match other files. A conflicted path has
-            // stages 1–3; prefer stage 0, else the first stage listed.
-            var ls_res = yield runner.run (repo_cwd (r), { "--literal-pathspecs", "ls-files", "-s", "-z", "--", path }, null, c);
-            string mode = "100644";
-            foreach (string record in PathUtil.split_nul (ls_res.stdout_bytes)) {
-                // "<mode> <oid> <stage>\t<path>"
-                int tab = record.index_of_char ('\t');
-                if (tab < 0 || record.substring (tab + 1) != path) {
-                    continue;
-                }
-                string[] meta = record.substring (0, tab).split (" ");
-                if (meta.length == 3 && meta[0].length == 6) {
-                    mode = meta[0];
-                    if (meta[2] == "0") {
-                        break;
-                    }
-                }
+        public async void write_index_entry (
+            RepoInfo r,
+            string path,
+            GLib.Bytes content,
+            string? expected_oid = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string mode;
+            string? stage0_oid;
+            yield CliBackend.read_index_entry_meta (runner, r, path, c, out mode, out stage0_oid);
+            if (expected_oid != null && (stage0_oid == null || stage0_oid != expected_oid)) {
+                throw new GitError.CONFLICT ("The staged content of %s changed since editing started", path);
             }
-            var hash_res = yield run_write (r, { "hash-object", "-w", "--stdin", "--path=" + path }, content, null, c);
+            // Store the exact edited index bytes without running clean/eol filters (--no-filters).
+            var hash_res = yield run_write (r, { "hash-object", "-w", "--stdin", "--no-filters" }, content, null, c);
             string oid_hex = hash_res.stdout_text.strip ();
             yield run_write (r, { "update-index", "--add", "--cacheinfo", "%s,%s,%s".printf (mode, oid_hex, path) }, null, null, c);
         }
 
         public async Oid commit (RepoInfo r, CommitRequest req, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.commit implemented in Step 5.4");
+            if (req.message.strip ().length == 0) {
+                throw new GitError.FAILED ("Commit message cannot be empty.");
+            }
+            var only = req.only_paths;
+            var index_paths = req.index_paths;
+            if (only != null && only.size == 0 && !req.amend) {
+                throw new GitError.NOTHING_TO_COMMIT ("No files selected to commit.");
+            }
+            if (index_paths != null && index_paths.size == 0) {
+                throw new GitError.NOTHING_TO_COMMIT ("No files selected to commit.");
+            }
+
+            // The message goes in a private temporary file: stdin carries the path list.
+            string msg_path;
+            int fd = GLib.FileUtils.open_tmp ("nogit-commit-msg-XXXXXX", out msg_path);
+            GLib.FileUtils.close (fd);
+            string? tmp_index = null;
+            var staged_untracked = new Gee.ArrayList<string> ();
+            try {
+                GLib.FileUtils.set_data (msg_path, req.message.data);
+                var args = new Gee.ArrayList<string> ();
+                args.add ("--literal-pathspecs");   // "[ab].txt" is a file name, not a pattern
+                args.add ("commit");
+                if (req.amend) {
+                    args.add ("--amend");
+                }
+                if (req.sign_off) {
+                    args.add ("--signoff");
+                }
+                if (req.no_verify) {
+                    args.add ("--no-verify");
+                }
+                if (req.author != null && req.author.strip () != "") {
+                    args.add ("--author=" + req.author.strip ());
+                }
+                args.add ("-F");
+                args.add (msg_path);
+
+                GLib.Bytes? stdin_data = null;
+                var run_opts = new RunOptions ();
+                if (only != null) {
+                    args.add ("--only");
+                    if (only.size > 0) {
+                        // `--only` needs untracked files in the index first; undone on failure.
+                        staged_untracked.add_all (yield untracked_among (r, only, c));
+                        if (staged_untracked.size > 0) {
+                            yield stage (r, staged_untracked, c);
+                        }
+                        args.add ("--pathspec-from-file=-");
+                        args.add ("--pathspec-file-nul");
+                        stdin_data = encode_nul_paths (only);
+                    }
+                } else if (index_paths != null) {
+                    tmp_index = yield build_partial_index (r, index_paths, c);
+                    run_opts.index_file = tmp_index;
+                }
+
+                string[] hooks = req.no_verify ? new string[] {}
+                                               : new string[] { "pre-commit", "prepare-commit-msg", "commit-msg" };
+                GLib.Error? failure = null;
+                try {
+                    yield run_with_hooks (r, args.to_array (), stdin_data, hooks, c, run_opts);
+                } catch (GLib.Error e) {
+                    failure = e;
+                }
+                if (failure != null) {
+                    if (staged_untracked.size > 0) {
+                        try {
+                            yield unstage (r, staged_untracked, null);   // leave the index as it was
+                        } catch (GLib.Error e2) {
+                            // The commit error is what matters to the user.
+                        }
+                    }
+                    throw failure;
+                }
+            } finally {
+                GLib.FileUtils.unlink (msg_path);
+                if (tmp_index != null) {
+                    GLib.FileUtils.unlink (tmp_index);
+                    GLib.FileUtils.unlink (tmp_index + ".lock");
+                }
+            }
+
+            var head_res = yield runner.run (repo_cwd (r), { "rev-parse", "HEAD" }, null, c);
+            return ParserUtil.parse_oid_or_throw (head_res.stdout_text.strip (), "commit HEAD");
+        }
+
+        /* Which of `paths` are untracked (not in the index, not ignored). */
+        private async Gee.List<string> untracked_among (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c) throws GLib.Error {
+            var wanted = new Gee.HashSet<string> ();
+            wanted.add_all (paths);
+            var res = yield runner.run (repo_cwd (r), { "ls-files", "--others", "--exclude-standard", "-z" }, null, c);
+            var result = new Gee.ArrayList<string> ();
+            foreach (string p in PathUtil.split_nul (res.stdout_bytes)) {
+                if (p != "" && wanted.contains (p)) {
+                    result.add (p);
+                }
+            }
+            return result;
+        }
+
+        /*
+         * A temporary index with HEAD's tree plus the staged entries of `paths` (a path missing from
+         * the index is a staged deletion). Committing it records exactly those staged changes; the
+         * real index keeps everything else staged.
+         */
+        private async string build_partial_index (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c) throws GLib.Error {
+            string tmp_index;
+            int fd = GLib.FileUtils.open_tmp ("nogit-index-XXXXXX", out tmp_index);
+            GLib.FileUtils.close (fd);
+            GLib.FileUtils.unlink (tmp_index);   // git creates it; an empty file is not a valid index
+            var tmp_opts = new RunOptions ();
+            tmp_opts.index_file = tmp_index;
+            tmp_opts.optional_locks = true;
+            var head = yield runner.run (repo_cwd (r), { "rev-parse", "-q", "--verify", "HEAD^{commit}" },
+                                         ok_codes (0, 1), c);
+            if (head.exit_status == 0) {
+                yield runner.run (repo_cwd (r), { "read-tree", "HEAD" }, tmp_opts, c);
+            } else {
+                yield runner.run (repo_cwd (r), { "read-tree", "--empty" }, tmp_opts, c);
+            }
+            // Staged entries (stage 0) of the selected paths, from the real index.
+            var wanted = new Gee.HashSet<string> ();
+            wanted.add_all (paths);
+            var ls = yield runner.run (repo_cwd (r), { "ls-files", "-s", "-z" }, null, c);
+            var info = new GLib.ByteArray ();
+            var present = new Gee.HashSet<string> ();
+            foreach (string record in PathUtil.split_nul (ls.stdout_bytes)) {
+                int tab = record.index_of_char ('\t');
+                if (tab < 0) {
+                    continue;
+                }
+                string path = record.substring (tab + 1);
+                string[] meta = record.substring (0, tab).split (" ");
+                if (!wanted.contains (path) || meta.length != 3 || meta[2] != "0") {
+                    continue;
+                }
+                present.add (path);
+                info.append ("%s %s\t".printf (meta[0], meta[1]).data);
+                info.append (path.data);
+                info.append ({ 0 });
+            }
+            if (info.len > 0) {
+                var opts = new RunOptions ();
+                opts.index_file = tmp_index;
+                opts.optional_locks = true;
+                opts.stdin_bytes = GLib.ByteArray.free_to_bytes ((owned) info);
+                yield runner.run (repo_cwd (r), { "update-index", "-z", "--index-info" }, opts, c);
+            }
+            var removed = new Gee.ArrayList<string> ();
+            foreach (string p in paths) {
+                if (!present.contains (p)) {
+                    removed.add (p);
+                }
+            }
+            if (removed.size > 0) {
+                var opts = new RunOptions ();
+                opts.index_file = tmp_index;
+                opts.optional_locks = true;
+                opts.stdin_bytes = encode_nul_paths (removed);
+                yield runner.run (repo_cwd (r), { "update-index", "-z", "--force-remove", "--stdin" }, opts, c);
+            }
+            return tmp_index;
+        }
+
+        private static RunOptions ok_codes (int a, int b) {
+            var o = new RunOptions ();
+            o.ok_exit_codes = { a, b };
+            return o;
         }
 
         public async void create_branch (RepoInfo r, string name, string start, bool checkout, GLib.Cancellable? c = null) throws GLib.Error {

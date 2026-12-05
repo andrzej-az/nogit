@@ -1063,6 +1063,632 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static void test_commit_box_vm_drafts_amend_identity_and_commit () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+        fake.primary_state.git_files.set ("MERGE_MSG", "Merge branch 'feature'\n");
+        // The demo's conflicted README.md would block committing (as git does): resolve it.
+        fake.primary_state.conflict_by_path.clear ();
+        fake.primary_state.rebuild_status ();
+        bool resolved = false;
+        session.refreshed.connect (() => { resolved = true; });
+        session.request_refresh (RefreshScope.STATUS);
+        pump_until (() => resolved);
+
+        var vm = new CommitBoxViewModel (session, settings);
+        pump_until (() => vm.message == "Merge branch 'feature'");
+
+        // Draft persistence per repository
+        vm.message = "Draft commit msg";
+        // Drafts are written after typing pauses (CommitDraftHelper.DRAFT_SAVE_DELAY_MS), not per keystroke.
+        assert (settings.get_commit_draft (session.repo_key) != "Draft commit msg");
+        pump_until (() => settings.get_commit_draft (session.repo_key) == "Draft commit msg");
+        assert (settings.get_commit_draft (session.repo_key) == "Draft commit msg");
+        assert (vm.can_amend);
+        assert (vm.can_commit);
+
+        // Amend prefill + note, then restore draft on uncheck
+        vm.amend = true;
+        assert (vm.amend_note != null && vm.amend_note.has_prefix ("Amending "));
+        pump_until (() => vm.message != "Draft commit msg" && vm.message != "");
+        vm.amend = false;
+        assert (vm.amend_note == null);
+        assert (vm.message == "Draft commit msg");
+
+        // Only a commit clears the box: another operation (staging) finishing keeps the message.
+        var stage_paths = new Gee.ArrayList<string> ();
+        stage_paths.add ("console/web/templates/propulsion.html");
+        bool staged = false;
+        session.operations.stage.begin (stage_paths, (o, r) => {
+            session.operations.stage.end (r);
+            staged = true;
+        });
+        pump_until (() => staged && !session.operations.busy);
+        assert (vm.message == "Draft commit msg");
+
+        // Identity missing disables commit
+        fake.primary_state.config_entries.clear ();
+        fake.primary_state.rebuild_config ();
+        bool refreshed = false;
+        session.refresh_now.begin (RefreshScope.CONFIG, (o, r) => {
+            session.refresh_now.end (r);
+            refreshed = true;
+        });
+        pump_until (() => refreshed);
+        assert (vm.identity_missing);
+        assert (!vm.can_commit);
+
+        // Restore identity & commit
+        fake.primary_state.config_entries.add (new ConfigEntry (ConfigScope.GLOBAL, "git", "user.name", "Stuart Corrans"));
+        fake.primary_state.config_entries.add (new ConfigEntry (ConfigScope.GLOBAL, "git", "user.email", "stuart.corrans@orbital.example"));
+        fake.primary_state.rebuild_config ();
+        refreshed = false;
+        session.refresh_now.begin (RefreshScope.CONFIG, (o, r) => {
+            session.refresh_now.end (r);
+            refreshed = true;
+        });
+        pump_until (() => refreshed && !vm.identity_missing);
+        assert (vm.can_commit);
+
+        Oid? before_head = session.head.oid;
+        bool ok = false;
+        bool done = false;
+        vm.commit.begin ((o, r) => {
+            ok = vm.commit.end (r);
+            done = true;
+        });
+        pump_until (() => done);
+        assert (ok);
+        assert (vm.message == "");
+        assert (settings.get_commit_draft (session.repo_key) == "");
+        assert (!Oid.equal (session.head.oid, before_head));
+
+        // A pending draft is written when the box goes away (no lost text on close).
+        vm.message = "Typed just before closing";
+        vm.dispose_vm ();
+        assert (settings.get_commit_draft (session.repo_key) == "Typed just before closing");
+        services.shutdown ();
+    }
+
+    private static void test_commit_dialog_vm_session_options_validation_and_only () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+        var vm = new CommitDialogViewModel.for_session (session, services.settings);
+        pump_until (() => vm.message_history.size > 0);
+        assert (!vm.identity_missing);
+        vm.message = "Commit selected paths only";
+        // The demo's conflicted README.md blocks committing, with a note (git refuses too).
+        assert (vm.conflict_count == 1 && !vm.can_commit && "Resolve" in vm.state_note);
+        fake.primary_state.conflict_by_path.clear ();
+        fake.primary_state.rebuild_status ();
+        bool resolved = false;
+        session.refreshed.connect (() => { resolved = true; });
+        session.request_refresh (RefreshScope.STATUS);
+        pump_until (() => resolved);
+        assert (vm.conflict_count == 0 && vm.state_note == null);
+        assert (vm.can_commit);
+
+        // Author validation
+        vm.author = "not-an-author";
+        assert (vm.author_error != null);
+        assert (!vm.can_commit);
+        vm.author = "Alice Dev <alice@example.com>";
+        assert (vm.author_error == null);
+        assert (vm.can_commit);
+
+        // Failing hook keeps message & sets commit_error
+        fake.fail_next (new GitError.HOOK_FAILED ("pre-commit rejected"), "commit");
+        bool ok = true;
+        bool done = false;
+        vm.commit.begin ((o, r) => {
+            ok = vm.commit.end (r);
+            done = true;
+        });
+        pump_until (() => done);
+        assert (!ok);
+        assert (vm.commit_error != null && "pre-commit" in vm.commit_error);
+        assert (vm.message == "Commit selected paths only");
+
+        // Uncheck all staged items in local mode except one unstaged item, then commit
+        vm.set_all_checked (false);
+        for (uint i = 0; i < vm.files.get_n_items (); i++) {
+            var item = (CommitFileItem) vm.files.get_item (i);
+            if (item.path == "console/web/templates/propulsion.html") {
+                item.checked = true;
+                break;
+            }
+        }
+        done = false;
+        vm.commit.begin ((o, r) => {
+            ok = vm.commit.end (r);
+            done = true;
+        });
+        pump_until (() => done);
+        assert (ok);
+        assert (vm.message == "");
+
+        // Concluding a merge commits the whole index (git refuses partial commits then).
+        fake.current_state = RepoState.MERGING;
+        bool state_refreshed = false;
+        session.refreshed.connect (() => { state_refreshed = true; });
+        session.request_refresh (RefreshScope.STATE);
+        pump_until (() => state_refreshed);
+        assert (vm.concluding_operation && "merge" in vm.state_note);
+
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    /* Review A (5.5): the recorded index oid belongs to the content in the buffer. */
+    private static void test_index_editor_edit_reads_consistent_oid () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+        string path = "console/web/templates/propulsion.html";
+        var ie = new IndexEditorViewModel (session, settings, new FileTarget (path));
+        pump_until (() => !ie.busy && ie.rows.size > 0);
+        assert (ie.can_edit);
+
+        // Another tool stages new content right after the editor read the blob.
+        bool blob_read = false;
+        bool changed = false;
+        ulong hid = fake.method_entered.connect ((m) => {
+            if (m == "read_blob") {
+                blob_read = true;
+            } else if (m == "index_entry_oid" && blob_read && !changed) {
+                changed = true;
+                fake.primary_state.index_files.set (path, new GLib.Bytes ("staged elsewhere\n".data));
+            }
+        });
+        bool began = false;
+        ie.begin_edit.begin ((o, r) => { assert (ie.begin_edit.end (r)); began = true; });
+        pump_until (() => began);
+        fake.disconnect (hid);
+        assert (changed);
+        assert (ie.editable_text == "staged elsewhere\n");
+
+        // The guard holds that version: saving an edit of it succeeds (no false conflict).
+        ie.editable_text = "edited\n";
+        ie.set_buffer_dirty (true);
+        OpOutcome? outcome = null;
+        ie.save.begin ((o, r) => { outcome = ie.save.end (r); });
+        pump_until (() => outcome != null);
+        assert (outcome.ok);
+        assert ((string) fake.primary_state.index_files.get (path).get_data () == "edited\n");
+
+        ie.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_index_editor_vm_edit_save_and_hunk_actions () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+        string path = "console/web/templates/propulsion.html";
+        var changes = new ChangesPanelViewModel (session, settings);
+        changes.show_working_file (new WorkingFileRow (
+            new StatusEntry (path, null, FileStatus.UNMODIFIED, FileStatus.MODIFIED), false
+        ));
+        pump_until (() => !changes.busy && changes.blocks.size >= 2);
+        bool staged_one = false;
+        changes.stage_block.begin (0, (o, r) => {
+            var res = changes.stage_block.end (r);
+            assert (res != null && res.ok);
+            staged_one = true;
+        });
+        pump_until (() => staged_one && !changes.busy);
+        changes.dispose_vm ();
+
+        var ie = new IndexEditorViewModel (session, settings, new FileTarget (path));
+        pump_until (() => !ie.busy && ie.rows.size > 0);
+        assert (ie.can_edit && !ie.editing && !ie.dirty && !ie.can_save);
+        assert (ie.can_stage_hunk && ie.can_unstage_hunk && ie.can_revert_hunk);
+        int initial_staged = ie.staged_blocks.size;
+        int initial_unstaged = ie.unstaged_blocks.size;
+        assert (initial_staged >= 1 && initial_unstaged >= 1);
+
+        // Plain-text editing of index entry, dirty title bullet, save via write_index_entry
+        bool began = false;
+        ie.begin_edit.begin ((o, r) => {
+            assert (ie.begin_edit.end (r));
+            began = true;
+        });
+        pump_until (() => began);
+        assert (ie.editing && !ie.dirty && !ie.can_save && !ie.can_stage_hunk);
+        assert (!ie.editable_text.has_prefix ("  1  "));
+
+        ie.editable_text = ie.editable_text + "// index-edit-marker\n";
+        assert (ie.dirty && ie.can_save);
+        assert (ie.window_title.has_prefix ("• "));
+
+        OpOutcome? save_out = null;
+        ie.save.begin ((o, r) => {
+            save_out = ie.save.end (r);
+        });
+        pump_until (() => save_out != null && !ie.busy);
+        assert (save_out.ok);
+        assert (!ie.dirty && !ie.can_save && !ie.window_title.has_prefix ("• "));
+        assert ("index-edit-marker" in (string) fake.primary_state.index_files.get (path).get_data ());
+
+        // Exiting edit mode realigns rows
+        ie.stop_editing ();
+        pump_until (() => !ie.busy && !ie.editing);
+        assert (ie.can_unstage_hunk);
+
+        // Stage / unstage hunk directly through IndexEditorViewModel
+        if (ie.unstaged_blocks.size > 0) {
+            OpOutcome? h_out = null;
+            ie.stage_block.begin (0, (o, r) => { h_out = ie.stage_block.end (r); });
+            pump_until (() => h_out != null && !ie.busy);
+            assert (h_out.ok);
+        }
+        if (ie.staged_blocks.size > 0) {
+            int before_s = ie.staged_blocks.size;
+            OpOutcome? u_out = null;
+            ie.unstage_block.begin (0, (o, r) => { u_out = ie.unstage_block.end (r); });
+            pump_until (() => u_out != null && !ie.busy);
+            assert (u_out.ok && ie.staged_blocks.size < before_s);
+        }
+
+        ie.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void run_git_sync (string dir, string argv_cmd) {
+        try {
+            string out_s, err_s;
+            int st;
+            bool ok = Process.spawn_command_line_sync ("git -C %s %s".printf (Shell.quote (dir), argv_cmd),
+                                                       out out_s, out err_s, out st);
+            assert (ok && st == 0);
+        } catch (GLib.Error e) {
+            error ("git command failed: %s", e.message);
+        }
+    }
+
+    private static void test_compare_vm_edit_save_conflict_and_permissions () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-compare-vm-XXXXXX");
+            run_git_sync (tmp, "init -q -b main");
+            run_git_sync (tmp, "config user.name 'Test User'");
+            run_git_sync (tmp, "config user.email 'test@example.com'");
+            string fpath = Path.build_filename (tmp, "run.sh");
+            FileUtils.set_contents (fpath, "#!/bin/sh\necho base\n");
+            FileUtils.chmod (fpath, 0755);
+            run_git_sync (tmp, "add run.sh");
+            run_git_sync (tmp, "commit -q -m 'init'");
+            FileUtils.set_contents (fpath, "#!/bin/sh\necho edited-wt\n");
+            FileUtils.chmod (fpath, 0755);
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new AppServices (cli, settings, null, 0, false, false);
+            RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+            // 1. Commit target is read-only
+            var commit_cmp = new CompareViewModel (session, settings, new FileTarget ("run.sh", null, session.head.oid));
+            pump_until (() => !commit_cmp.changes.busy);
+            assert (!commit_cmp.can_edit);
+            commit_cmp.dispose_vm ();
+
+            // 2. Working-tree target can edit, marks dirty with "•", saves preserving 0755 mode
+            var cmp = new CompareViewModel (session, settings, new FileTarget ("run.sh"));
+            pump_until (() => !cmp.changes.busy);
+            assert (cmp.can_edit && !cmp.editing && !cmp.dirty && !cmp.can_save);
+
+            bool began = false;
+            cmp.begin_edit.begin ((o, r) => {
+                assert (cmp.begin_edit.end (r));
+                began = true;
+            });
+            pump_until (() => began);
+            assert (cmp.editing && !cmp.dirty && !cmp.can_save);
+
+            cmp.editable_text = "#!/bin/sh\necho saved-from-compare\n";
+            assert (cmp.dirty && cmp.can_save && cmp.window_title.has_prefix ("• "));
+
+            bool? saved_ok = null;
+            cmp.save.begin ((o, r) => {
+                saved_ok = cmp.save.end (r);
+            });
+            pump_until (() => saved_ok != null);
+            assert (saved_ok == true);
+            assert (!cmp.dirty && !cmp.can_save && !cmp.window_title.has_prefix ("• "));
+
+            string disk_text;
+            FileUtils.get_contents (fpath, out disk_text);
+            assert (disk_text == "#!/bin/sh\necho saved-from-compare\n");
+            var finfo = File.new_for_path (fpath).query_info (FileAttribute.UNIX_MODE, FileQueryInfoFlags.NONE);
+            assert ((finfo.get_attribute_uint32 (FileAttribute.UNIX_MODE) & 0777) == 0755);
+
+            // 3. External change on disk (content + bumped mtime) causes save refusal
+            FileUtils.set_contents (fpath, "#!/bin/sh\necho external-writer\n");
+            var touch_info = File.new_for_path (fpath).query_info (FileAttribute.TIME_MODIFIED, FileQueryInfoFlags.NONE);
+            uint64 cur_mt = touch_info.get_attribute_uint64 (FileAttribute.TIME_MODIFIED);
+            var bump = new FileInfo ();
+            bump.set_attribute_uint64 (FileAttribute.TIME_MODIFIED, cur_mt + 5);
+            File.new_for_path (fpath).set_attributes_from_info (bump, FileQueryInfoFlags.NONE);
+
+            cmp.editable_text = "#!/bin/sh\necho stale-editor-overwrite\n";
+            assert (cmp.dirty && cmp.can_save);
+            bool failed_emitted = false;
+            cmp.save_failed.connect ((t, m) => { failed_emitted = true; });
+            saved_ok = null;
+            cmp.save.begin ((o, r) => {
+                saved_ok = cmp.save.end (r);
+            });
+            pump_until (() => saved_ok != null);
+            assert (saved_ok == false);
+            assert (failed_emitted && cmp.save_error != null && "changed on disk" in cmp.save_error);
+            assert (cmp.dirty);
+            FileUtils.get_contents (fpath, out disk_text);
+            assert (disk_text == "#!/bin/sh\necho external-writer\n");
+
+            cmp.dispose_vm ();
+            services.shutdown ();
+        } catch (GLib.Error e) {
+            error ("Compare VM test failed: %s", e.message);
+        } finally {
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
+    private static void test_index_editor_vm_conflict_deleted_utf8_lost_update_and_unstage_rename () {
+        // 1. Demo conflicted README.md: can_edit == false with Conflict Solver note
+        var fake = new FakeGitBackend ();
+        var fake_settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake_services = new AppServices (fake, fake_settings, null, 0, false, false);
+        RepositorySession? fake_session = null;
+        fake_services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { fake_session = fake_services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => fake_session != null && fake_session.status != null && !fake_session.is_refreshing);
+        var ie_conf = new IndexEditorViewModel (fake_session, fake_settings, new FileTarget ("README.md"));
+        pump_until (() => !ie_conf.busy);
+        assert (!ie_conf.can_edit);
+        assert (ie_conf.notice == "Resolve the conflict first (Conflict Solver)");
+        bool conf_res = true;
+        bool conf_done = false;
+        ie_conf.begin_edit.begin ((o, r) => { conf_res = ie_conf.begin_edit.end (r); conf_done = true; });
+        pump_until (() => conf_done);
+        assert (!conf_res && !ie_conf.editing);
+        ie_conf.dispose_vm ();
+        fake_services.shutdown ();
+
+        // 2. Real git repo: staged-deleted, non-UTF-8 (0xE9), lost-update conflict, and unstage_all rename
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-ie-review-XXXXXX");
+            run_git_sync (tmp, "init -q -b main");
+            run_git_sync (tmp, "config user.name 'Test User'");
+            run_git_sync (tmp, "config user.email 'test@example.com'");
+
+            FileUtils.set_contents (Path.build_filename (tmp, "del.txt"), "bye\n");
+            uint8[] latin_idx = { 'c', 'a', 'f', 0xe9, '\n' };
+            FileUtils.set_data (Path.build_filename (tmp, "latin.txt"), latin_idx);
+            FileUtils.set_contents (Path.build_filename (tmp, "edit.txt"), "v1\n");
+            FileUtils.set_contents (Path.build_filename (tmp, "old_r.txt"), "rename body\n");
+            run_git_sync (tmp, "add del.txt latin.txt edit.txt old_r.txt");
+            run_git_sync (tmp, "commit -q -m 'base'");
+
+            run_git_sync (tmp, "rm -q del.txt");
+            uint8[] latin_wt = { 'c', 'a', 'f', 0xe9, '!', '\n' };
+            FileUtils.set_data (Path.build_filename (tmp, "latin.txt"), latin_wt);
+            FileUtils.set_contents (Path.build_filename (tmp, "edit.txt"), "v1-wt\n");
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new AppServices (cli, settings, null, 0, false, false);
+            RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+            // Staged-deleted entry
+            var ie_del = new IndexEditorViewModel (session, settings, new FileTarget ("del.txt"));
+            pump_until (() => !ie_del.busy);
+            assert (!ie_del.can_edit);
+            assert (ie_del.notice == "Deleted in the index");
+            bool del_res = true;
+            bool del_done = false;
+            ie_del.begin_edit.begin ((o, r) => { del_res = ie_del.begin_edit.end (r); del_done = true; });
+            pump_until (() => del_done);
+            assert (!del_res && !ie_del.editing);
+            ie_del.dispose_vm ();
+
+            // Non-UTF-8 (0xE9): both IndexEditorViewModel and CompareViewModel refuse editing cleanly
+            var ie_lat = new IndexEditorViewModel (session, settings, new FileTarget ("latin.txt"));
+            pump_until (() => !ie_lat.busy);
+            bool lat_res = true;
+            bool lat_done = false;
+            ie_lat.begin_edit.begin ((o, r) => { lat_res = ie_lat.begin_edit.end (r); lat_done = true; });
+            pump_until (() => lat_done);
+            assert (!lat_res && !ie_lat.editing);
+            assert (ie_lat.edit_error == "Only UTF-8 text files can be edited");
+            ie_lat.dispose_vm ();
+
+            var cmp_lat = new CompareViewModel (session, settings, new FileTarget ("latin.txt"));
+            pump_until (() => !cmp_lat.changes.busy && !cmp_lat.probing_file);
+            lat_res = true;
+            lat_done = false;
+            cmp_lat.begin_edit.begin ((o, r) => { lat_res = cmp_lat.begin_edit.end (r); lat_done = true; });
+            pump_until (() => lat_done);
+            assert (!lat_res && !cmp_lat.editing);
+            assert (cmp_lat.save_error == "Only UTF-8 text files can be edited");
+            cmp_lat.dispose_vm ();
+
+            uint8[] wt_after;
+            FileUtils.get_data (Path.build_filename (tmp, "latin.txt"), out wt_after);
+            assert (wt_after.length == latin_wt.length && Memory.cmp (wt_after, latin_wt, latin_wt.length) == 0);
+            Bytes? idx_after = null;
+            bool idx_done = false;
+            cli.read_blob.begin (session.info, new NoGit.Git.BlobSpec (NoGit.Git.BlobKind.INDEX, "latin.txt"), null, (o, r) => {
+                try { idx_after = cli.read_blob.end (r); } catch (GLib.Error e) { error (e.message); }
+                idx_done = true;
+            });
+            pump_until (() => idx_done);
+            assert (idx_after.compare (new Bytes (latin_idx)) == 0);
+
+            // Lost-update guard in IndexEditorViewModel + reload_edit_from_index
+            var ie = new IndexEditorViewModel (session, settings, new FileTarget ("edit.txt"));
+            pump_until (() => !ie.busy);
+            bool began = false;
+            ie.begin_edit.begin ((o, r) => { assert (ie.begin_edit.end (r)); began = true; });
+            pump_until (() => began);
+
+            OpOutcome? conc_out = null;
+            session.operations.write_index_entry.begin ("edit.txt", new Bytes ("v1-concurrent\n".data), null, (o, r) => {
+                conc_out = session.operations.write_index_entry.end (r);
+            });
+            pump_until (() => conc_out != null && conc_out.ok);
+
+            ie.editable_text = "v1-stale\n";
+            OpOutcome? stale_out = null;
+            ie.save.begin ((o, r) => { stale_out = ie.save.end (r); });
+            pump_until (() => stale_out != null);
+            assert (!stale_out.ok && stale_out.error is GitError.CONFLICT);
+            assert (ie.edit_error != null && "changed since editing started" in ie.edit_error);
+
+            string idx_show = "";
+            string err_s = "";
+            int st = 0;
+            Process.spawn_command_line_sync ("git -C %s show :edit.txt".printf (Shell.quote (tmp)), out idx_show, out err_s, out st);
+            assert (idx_show == "v1-concurrent\n");
+
+            bool rel_ok = false;
+            bool rel_done = false;
+            ie.reload_edit_from_index.begin ((o, r) => { rel_ok = ie.reload_edit_from_index.end (r); rel_done = true; });
+            pump_until (() => rel_done);
+            assert (rel_ok && !ie.dirty && ie.editable_text == "v1-concurrent\n");
+            ie.dispose_vm ();
+
+            // unstage_all with staged rename leaves nothing staged
+            run_git_sync (tmp, "mv old_r.txt new_r.txt");
+            bool ref_done = false;
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
+                session.refresh_now.end (r);
+                ref_done = true;
+            });
+            pump_until (() => ref_done);
+            OpOutcome? uns_out = null;
+            session.operations.unstage_all.begin ((o, r) => { uns_out = session.operations.unstage_all.end (r); });
+            pump_until (() => uns_out != null && uns_out.ok);
+            Process.spawn_command_line_sync ("git -C %s diff --cached --name-only".printf (Shell.quote (tmp)), out idx_show, out err_s, out st);
+            assert (idx_show.strip () == "");
+
+            services.shutdown ();
+        } catch (GLib.Error e) {
+            error ("Index Editor review VM test failed: %s", e.message);
+        } finally {
+            if (tmp != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp)); } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
+    private static void test_compare_vm_symlink_and_size_limit () {
+        string? tmp = null;
+        string? outside_dir = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-cmp-sym-XXXXXX");
+            outside_dir = DirUtils.make_tmp ("nogit-cmp-out-XXXXXX");
+            string outside_file = Path.build_filename (outside_dir, "secret.txt");
+            FileUtils.set_contents (outside_file, "outside-secret\n");
+
+            run_git_sync (tmp, "init -q -b main");
+            run_git_sync (tmp, "config user.name 'Test User'");
+            run_git_sync (tmp, "config user.email 'test@example.com'");
+            FileUtils.set_contents (Path.build_filename (tmp, "big.txt"), "small\n");
+            FileUtils.symlink ("initial-target", Path.build_filename (tmp, "ext_link.txt"));
+            run_git_sync (tmp, "add ext_link.txt big.txt");
+            run_git_sync (tmp, "commit -q -m 'base'");
+            FileUtils.unlink (Path.build_filename (tmp, "ext_link.txt"));
+            FileUtils.symlink (outside_file, Path.build_filename (tmp, "ext_link.txt"));
+            FileUtils.set_contents (Path.build_filename (tmp, "big.txt"), string.nfill (1200, 'x') + "\n");
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            settings.max_diff_bytes = 1024;
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new AppServices (cli, settings, null, 0, false, false);
+            RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+            // Symlink in work tree to outside file: can_edit == false, forced begin_edit refused
+            var cmp_link = new CompareViewModel (session, settings, new FileTarget ("ext_link.txt"));
+            pump_until (() => !cmp_link.changes.busy && !cmp_link.probing_file);
+            assert (!cmp_link.can_edit);
+            assert (cmp_link.right_note == "Symbolic link — read-only");
+            bool link_ok = true;
+            bool link_done = false;
+            cmp_link.begin_edit.begin ((o, r) => { link_ok = cmp_link.begin_edit.end (r); link_done = true; });
+            pump_until (() => link_done);
+            assert (!link_ok && !cmp_link.editing && cmp_link.save_error != null);
+            string ext_after;
+            FileUtils.get_contents (outside_file, out ext_after);
+            assert (ext_after == "outside-secret\n");
+            cmp_link.dispose_vm ();
+
+            // File above settings.max_diff_bytes refuses editing cleanly
+            var cmp_big = new CompareViewModel (session, settings, new FileTarget ("big.txt"));
+            pump_until (() => !cmp_big.changes.busy && !cmp_big.probing_file);
+            bool big_ok = true;
+            bool big_done = false;
+            cmp_big.begin_edit.begin ((o, r) => { big_ok = cmp_big.begin_edit.end (r); big_done = true; });
+            pump_until (() => big_done);
+            assert (!big_ok && !cmp_big.editing && cmp_big.save_error != null);
+            cmp_big.dispose_vm ();
+
+            services.shutdown ();
+        } catch (GLib.Error e) {
+            error ("Compare symlink/size VM test failed: %s", e.message);
+        } finally {
+            if (tmp != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp)); } catch (GLib.Error _e) {}
+            }
+            if (outside_dir != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (outside_dir)); } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -1086,6 +1712,20 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/discard_trash_fallback_and_refusals", test_discard_trash_fallback_and_refusals);
         Test.add_func ("/viewmodels/changes_panel_hunk_and_row_patching", test_changes_panel_hunk_and_row_patching);
         Test.add_func ("/viewmodels/hunk_stage_reloads_diff_once", test_hunk_stage_reloads_diff_once);
+        Test.add_func ("/viewmodels/commit_box_vm_drafts_amend_identity_and_commit",
+            test_commit_box_vm_drafts_amend_identity_and_commit);
+        Test.add_func ("/viewmodels/commit_dialog_vm_session_options_validation_and_only",
+            test_commit_dialog_vm_session_options_validation_and_only);
+        Test.add_func ("/viewmodels/index_editor_vm_edit_save_and_hunk_actions",
+            test_index_editor_vm_edit_save_and_hunk_actions);
+        Test.add_func ("/viewmodels/compare_vm_edit_save_conflict_and_permissions",
+            test_compare_vm_edit_save_conflict_and_permissions);
+        Test.add_func ("/viewmodels/index_editor_vm_conflict_deleted_utf8_lost_update_and_unstage_rename",
+            test_index_editor_vm_conflict_deleted_utf8_lost_update_and_unstage_rename);
+        Test.add_func ("/viewmodels/index_editor_edit_reads_consistent_oid",
+            test_index_editor_edit_reads_consistent_oid);
+        Test.add_func ("/viewmodels/compare_vm_symlink_and_size_limit",
+            test_compare_vm_symlink_and_size_limit);
         return Test.run ();
     }
 }

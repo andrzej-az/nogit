@@ -278,7 +278,7 @@ t_window_instantiation = executable(
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
-test('window_instantiation', t_window_instantiation, suite: 'integration', timeout: 90,
+test('window_instantiation', t_window_instantiation, suite: 'integration', timeout: 180,
   env: {'NOGIT_CLI': nogit_exe.full_path()}, depends: [nogit_exe])
 
 # Visual regression against committed PNGs in tests/baseline/.

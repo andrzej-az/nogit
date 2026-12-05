@@ -96,6 +96,11 @@
       <summary>Recent commit messages</summary>
     </key>
 
+    <key name="commit-drafts" type="a{ss}">
+      <default>{}</default>
+      <summary>Per-repository commit message drafts</summary>
+    </key>
+
     <key name="reopen-last-repositories" type="b">
       <default>true</default>
       <summary>Reopen last repositories on startup</summary>

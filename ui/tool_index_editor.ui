@@ -333,6 +333,13 @@
                       </object>
                     </child>
                     <child>
+                      <object class="GtkToggleButton" id="index_edit_toggle">
+                        <property name="label">Edit</property>
+                        <property name="tooltip-text">Toggle plain-text editing of the Index entry</property>
+                        <style><class name="flat"/></style>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkLabel" id="index_staged_badge_label">
                         <property name="label">Staged</property>
                         <style><class name="sg-badge-pass"/></style>
@@ -346,7 +353,7 @@
                     <property name="vexpand">true</property>
                     <property name="child">
                       <object class="GtkTextView" id="index_staged_view">
-                        <property name="editable">true</property>
+                        <property name="editable">false</property>
                         <property name="monospace">true</property>
                         <property name="left-margin">8</property>
                         <property name="right-margin">8</property>
@@ -436,7 +443,7 @@
                     <property name="vexpand">true</property>
                     <property name="child">
                       <object class="GtkTextView" id="index_wt_view">
-                        <property name="editable">true</property>
+                        <property name="editable">false</property>
                         <property name="monospace">true</property>
                         <property name="left-margin">8</property>
                         <property name="right-margin">8</property>

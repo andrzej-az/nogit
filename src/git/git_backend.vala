@@ -17,10 +17,12 @@ namespace NoGit.Git {
         public abstract async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, GLib.Cancellable? c = null) throws Error;
         public abstract async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error;
         public abstract async GLib.Bytes read_blob (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws Error;
+        public abstract async string? index_entry_oid (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<ReflogEntry> reflog (RepoInfo r, string refname, int max, GLib.Cancellable? c = null) throws Error;
         public abstract async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async ConfigSnapshot config (RepoInfo r, GLib.Cancellable? c = null) throws Error;
+        public abstract async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error;
         public abstract void close (RepoInfo r);
     }
 
@@ -38,7 +40,7 @@ namespace NoGit.Git {
         public abstract async Gee.List<string> discard (RepoInfo r, Gee.List<string> paths, bool include_staged, GLib.Cancellable? c = null) throws GLib.Error;
         /** `patch` is raw bytes: file content need not be UTF-8. */
         public abstract async void apply_patch (RepoInfo r, GLib.Bytes patch, ApplyTarget target, bool reverse, GLib.Cancellable? c = null) throws GLib.Error;
-        public abstract async void write_index_entry (RepoInfo r, string path, GLib.Bytes content, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void write_index_entry (RepoInfo r, string path, GLib.Bytes content, string? expected_oid = null, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async Oid commit (RepoInfo r, CommitRequest req, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void create_branch (RepoInfo r, string name, string start, bool checkout, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void switch_to (RepoInfo r, SwitchTarget target, GLib.Cancellable? c = null) throws GLib.Error;

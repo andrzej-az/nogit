@@ -686,11 +686,33 @@
                                   </object>
                                 </child>
                                 <child>
+                                  <object class="GtkBox" id="wt_commit_status_box">
+                                    <property name="orientation">horizontal</property>
+                                    <property name="spacing">8</property>
+                                    <property name="visible">false</property>
+                                    <child>
+                                      <object class="GtkLabel" id="wt_commit_status_label">
+                                        <property name="xalign">0</property>
+                                        <property name="wrap">true</property>
+                                        <property name="hexpand">true</property>
+                                        <style><class name="sg-muted"/></style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkButton" id="wt_commit_settings_btn">
+                                        <property name="label">Repository Settings…</property>
+                                        <property name="visible">false</property>
+                                        <style><class name="flat"/></style>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
                                   <object class="GtkBox">
                                     <property name="orientation">horizontal</property><property name="spacing">8</property>
-                                    <child><object class="GtkCheckButton"><property name="label">Amend last commit</property></object></child>
+                                    <child><object class="GtkCheckButton" id="wt_commit_amend_check"><property name="label">Amend last commit</property></object></child>
                                     <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                    <child><object class="GtkButton"><property name="label">Commit</property><style><class name="sg-primary-btn"/></style></object></child>
+                                    <child><object class="GtkButton" id="wt_commit_btn"><property name="label">Commit</property><style><class name="sg-primary-btn"/></style></object></child>
                                   </object>
                                 </child>
                               </object>

@@ -27,7 +27,10 @@ namespace NoGit.Fixtures {
         public Gee.HashMap<string, string> file_modes { get; private set; }
         public Gee.HashMap<string, ConflictKind> conflict_by_path { get; private set; }
         public Gee.HashSet<string> dirty_diff_paths { get; private set; }
+        public Gee.HashMap<string, string> git_files { get; private set; }
+        public Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> commit_trees { get; private set; }
         private Gee.ArrayList<string> path_order = new Gee.ArrayList<string> ();
+        private int commit_seq = 0;
 
         public FakeRepoState.from_sample (SampleRepository sample, RepoInfo? override_info = null) {
             info = override_info ?? sample.repo_info;
@@ -67,7 +70,19 @@ namespace NoGit.Fixtures {
             file_modes = new Gee.HashMap<string, string> ();
             conflict_by_path = new Gee.HashMap<string, ConflictKind> ();
             dirty_diff_paths = new Gee.HashSet<string> ();
+            git_files = new Gee.HashMap<string, string> ();
+            commit_trees = new Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> ();
             seed_sample_files ();
+        }
+
+        public Oid next_commit_oid (string seed_text) {
+            commit_seq++;
+            var cs = new GLib.Checksum (info.object_format == "sha256"
+                ? GLib.ChecksumType.SHA256
+                : GLib.ChecksumType.SHA1);
+            string payload = "%d:%s:%s".printf (commit_seq, head.oid != null ? head.oid.hex : "unborn", seed_text);
+            cs.update (payload.data, payload.data.length);
+            return Oid.parse (cs.get_string ());
         }
 
         /** Replaces the status and seeds file contents from it (other sample repositories). */
@@ -79,6 +94,8 @@ namespace NoGit.Fixtures {
             file_modes.clear ();
             conflict_by_path.clear ();
             dirty_diff_paths.clear ();
+            git_files.clear ();
+            commit_trees.clear ();
             path_order.clear ();
             foreach (var e in status.entries) {
                 path_order.add (e.path);
@@ -369,10 +386,14 @@ namespace NoGit.Fixtures {
             queued_error_method = method;
         }
 
+        /** Tests: emitted when a backend method starts, before it reads the state. */
+        public signal void method_entered (string method);
+
         private async void async_hop (string method, GLib.Cancellable? c) throws Error {
             if (c != null) {
                 c.set_error_if_cancelled ();
             }
+            method_entered (method);
             uint delay = method_delays.has_key (method) ? method_delays.get (method) : default_delay_ms;
             GLib.SourceFunc cb = async_hop.callback;
             var main_ctx = GLib.MainContext.ref_thread_default ();
@@ -486,6 +507,13 @@ namespace NoGit.Fixtures {
                 if (q.paths.size > 0) {
                     var det = st.details_by_oid.get (cm.oid.hex);
                     if (det == null || !matches_any_path (det, q.paths)) {
+                        continue;
+                    }
+                }
+                if (q.author != null && q.author.strip () != "") {
+                    string needle = q.author.strip ().down ();
+                    string haystack = "%s <%s>".printf (cm.author.name, cm.author.email).down ();
+                    if (!haystack.contains (needle)) {
                         continue;
                     }
                 }
@@ -1006,6 +1034,11 @@ namespace NoGit.Fixtures {
             return state_for (r).config;
         }
 
+        public async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("read_git_file", c);
+            return state_for (r).git_files.get (name);
+        }
+
         public void close (RepoInfo r) {
             close_calls++;
         }
@@ -1213,14 +1246,278 @@ namespace NoGit.Fixtures {
             return -1;
         }
 
-        public async void write_index_entry (RepoInfo r, string path, GLib.Bytes content, GLib.Cancellable? c = null) throws GLib.Error {
+        public static string fake_index_oid (GLib.Bytes data) {
+            return GLib.Checksum.compute_for_bytes (GLib.ChecksumType.SHA1, data);
+        }
+
+        public async string? index_entry_oid (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("index_entry_oid", c);
+            var st = state_for (r);
+            if (st.conflict_by_path.has_key (path) || !st.index_files.has_key (path)) {
+                return null;
+            }
+            return fake_index_oid (st.index_files.get (path));
+        }
+
+        public async void write_index_entry (
+            RepoInfo r,
+            string path,
+            GLib.Bytes content,
+            string? expected_oid = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
             yield async_hop ("write_index_entry", c);
-            throw new GitError.FAILED ("FakeGitBackend.write_index_entry implemented in Step 5.5");
+            var st = state_for (r);
+            if (expected_oid != null) {
+                var cur = st.index_files.get (path);
+                if (st.conflict_by_path.has_key (path) || cur == null || fake_index_oid (cur) != expected_oid) {
+                    throw new GitError.CONFLICT ("The staged content of %s changed since editing started", path);
+                }
+            }
+            st.index_files.set (path, content);
+            if (!st.file_modes.has_key (path)) {
+                st.file_modes.set (path, "100644");
+            }
+            st.conflict_by_path.unset (path);
+            st.dirty_diff_paths.add (path);
+            st.rebuild_status ();
+        }
+
+        public GLib.FileType fake_worktree_file_type (RepoInfo r, string path) {
+            var st = state_for (r);
+            if (st.file_modes.get (path) == "120000" && st.worktree_files.has_key (path)) {
+                return GLib.FileType.SYMBOLIC_LINK;
+            }
+            var cp = SampleData.conflict_panes ();
+            if (path == cp.file || st.worktree_files.has_key (path)) {
+                return GLib.FileType.REGULAR;
+            }
+            return GLib.FileType.UNKNOWN;
+        }
+
+        public GLib.Bytes? read_fake_worktree (RepoInfo r, string path, out string? etag) {
+            var st = state_for (r);
+            var bytes = st.worktree_files.get (path);
+            if (bytes == null) {
+                var cp = SampleData.conflict_panes ();
+                if (path == cp.file) {
+                    bytes = new GLib.Bytes (cp.working.text.data);
+                }
+            }
+            etag = (bytes != null) ? fake_index_oid (bytes) : null;
+            return bytes;
+        }
+
+        /** Demo fallback helper when no real working tree directory exists on disk. */
+        public string? write_fake_worktree (RepoInfo r, string path, GLib.Bytes content, string? expected_etag = null) {
+            var st = state_for (r);
+            var cur = st.worktree_files.get (path);
+            if (expected_etag != null && (cur == null || fake_index_oid (cur) != expected_etag)) {
+                return null;
+            }
+            st.worktree_files.set (path, content);
+            st.dirty_diff_paths.add (path);
+            st.rebuild_status ();
+            return fake_index_oid (content);
         }
 
         public async Oid commit (RepoInfo r, CommitRequest req, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("commit", c);
-            throw new GitError.FAILED ("FakeGitBackend.commit implemented in Step 5.4");
+            string trimmed_msg = req.message != null ? req.message.strip () : "";
+            if (trimmed_msg == "") {
+                throw new GitError.FAILED ("Aborting commit due to empty commit message");
+            }
+            var st = state_for (r);
+            string? cfg_name = st.config.get_string ("user.name");
+            string? cfg_email = st.config.get_string ("user.email");
+            if (cfg_name == null || cfg_name.strip () == "" || cfg_email == null || cfg_email.strip () == "") {
+                throw new GitError.FAILED ("Please tell me who you are (user.name / user.email not set)");
+            }
+
+            if (req.amend && (st.head.unborn || st.head.oid == null)) {
+                throw new GitError.FAILED ("Cannot amend on an unborn branch");
+            }
+
+            var now = new GLib.DateTime.now_local ();
+            var committer = new Signature (cfg_name.strip (), cfg_email.strip (), now);
+            Signature author = committer;
+            Commit? amended_commit = null;
+            CommitDetails? amended_details = null;
+            int amended_idx = -1;
+            if (req.amend && st.head.oid != null) {
+                for (int i = 0; i < st.commits.size; i++) {
+                    if (Oid.equal (st.commits.get (i).oid, st.head.oid)) {
+                        amended_commit = st.commits.get (i);
+                        amended_idx = i;
+                        break;
+                    }
+                }
+                amended_details = st.details_by_oid.get (st.head.oid.hex);
+                if (amended_commit != null) {
+                    author = amended_commit.author;
+                }
+            }
+            if (req.author != null && req.author.strip () != "") {
+                string a = req.author.strip ();
+                int lt = a.index_of_char ('<');
+                int gt = a.last_index_of_char ('>');
+                if (lt <= 0 || gt <= lt + 1) {
+                    throw new GitError.FAILED ("Invalid author format: %s", req.author);
+                }
+                author = new Signature (a.substring (0, lt).strip (), a.substring (lt + 1, gt - lt - 1).strip (), now);
+            }
+
+            string final_msg = req.message.chomp ();
+            if (req.sign_off) {
+                string sob = "Signed-off-by: %s <%s>".printf (committer.name, committer.email);
+                if (!final_msg.has_suffix (sob)) {
+                    final_msg = "%s\n\n%s".printf (final_msg, sob);
+                }
+            }
+
+            var new_tree = new Gee.HashMap<string, GLib.Bytes> ();
+            if (req.only_paths != null && req.only_paths.size == 0 && req.amend) {
+                // Amend the message only: the tree stays HEAD's, the index is not committed.
+                foreach (var entry in st.head_files.entries) {
+                    new_tree.set (entry.key, entry.value);
+                }
+            } else if (req.index_paths != null) {
+                // Staged content of the selected paths only; other staged changes stay staged.
+                foreach (var entry in st.head_files.entries) {
+                    new_tree.set (entry.key, entry.value);
+                }
+                foreach (string p in req.index_paths) {
+                    if (st.index_files.has_key (p)) {
+                        new_tree.set (p, st.index_files.get (p));
+                    } else {
+                        new_tree.unset (p);
+                    }
+                    st.dirty_diff_paths.add (p);
+                }
+            } else if (req.only_paths != null && req.only_paths.size > 0) {
+                foreach (var entry in st.head_files.entries) {
+                    new_tree.set (entry.key, entry.value);
+                }
+                foreach (string p in req.only_paths) {
+                    if (st.worktree_files.has_key (p)) {
+                        var wb = st.worktree_files.get (p);
+                        new_tree.set (p, wb);
+                        st.index_files.set (p, wb);
+                    } else {
+                        new_tree.unset (p);
+                        st.index_files.unset (p);
+                    }
+                    st.conflict_by_path.unset (p);
+                    st.dirty_diff_paths.add (p);
+                }
+            } else {
+                foreach (var entry in st.index_files.entries) {
+                    new_tree.set (entry.key, entry.value);
+                }
+            }
+
+            var parents = new Gee.ArrayList<Oid?> ();
+            if (req.amend && amended_commit != null) {
+                parents.add_all (amended_commit.parents);
+            } else if (!st.head.unborn && st.head.oid != null) {
+                parents.add (st.head.oid);
+            }
+
+            var base_tree = new Gee.HashMap<string, GLib.Bytes> ();
+            if (req.amend && amended_commit != null) {
+                if (amended_commit.parent_count > 0 && st.commit_trees.has_key (amended_commit.parent_hex (0))) {
+                    base_tree = st.commit_trees.get (amended_commit.parent_hex (0));
+                } else if (amended_commit.parent_count > 0) {
+                    foreach (var entry in st.head_files.entries) {
+                        base_tree.set (entry.key, entry.value);
+                    }
+                }
+            } else if (!st.head.unborn) {
+                base_tree = st.head_files;
+            }
+
+            var changes = new Gee.ArrayList<FileChange> ();
+            var all_tree_paths = new Gee.TreeSet<string> ();
+            foreach (string p in base_tree.keys) all_tree_paths.add (p);
+            foreach (string p in new_tree.keys) all_tree_paths.add (p);
+            foreach (string p in all_tree_paths) {
+                var ob = base_tree.get (p);
+                var nb = new_tree.get (p);
+                if (ob == null && nb != null) {
+                    changes.add (new FileChange (ChangeKind.ADDED, p, null, 0, 1, 0, false, "000000", "100644"));
+                } else if (ob != null && nb == null) {
+                    changes.add (new FileChange (ChangeKind.DELETED, p, null, 0, 0, 1, false, "100644", "000000"));
+                } else if (ob != null && nb != null && ob.compare (nb) != 0) {
+                    changes.add (new FileChange (ChangeKind.MODIFIED, p, null, 0, 1, 1, false, "100644", "100644"));
+                }
+            }
+            if (req.amend && amended_details != null && (amended_commit == null || amended_commit.parent_count == 0 ||
+                !st.commit_trees.has_key (amended_commit.parent_hex (0)))) {
+                foreach (var old_ch in amended_details.changes) {
+                    bool seen = false;
+                    foreach (var ch in changes) {
+                        if (ch.path == old_ch.path) {
+                            seen = true;
+                            break;
+                        }
+                    }
+                    if (!seen) {
+                        changes.add (old_ch);
+                    }
+                }
+            }
+            if (!req.amend && changes.size == 0) {
+                throw new GitError.FAILED ("nothing to commit");
+            }
+
+            Oid new_oid = st.next_commit_oid (final_msg);
+            int nl = final_msg.index_of_char ('\n');
+            string subject = (nl >= 0) ? final_msg.substring (0, nl) : final_msg;
+            string body = (nl >= 0) ? final_msg.substring (nl + 1).strip () : "";
+            var new_commit = new Commit (new_oid, parents, author, committer, subject);
+            var new_details = new CommitDetails (new_commit, final_msg, body, changes,
+                parents.size > 0 ? parents.get (0) : null);
+
+            if (req.amend && amended_idx >= 0) {
+                st.commits.remove_at (amended_idx);
+                st.commits.insert (amended_idx, new_commit);
+                if (st.head.oid != null) {
+                    st.details_by_oid.unset (st.head.oid.hex);
+                }
+            } else {
+                st.commits.insert (0, new_commit);
+            }
+            st.details_by_oid.set (new_oid.hex, new_details);
+            st.commit_trees.set (new_oid.hex, new_tree);
+
+            st.head_files.clear ();
+            foreach (var entry in new_tree.entries) {
+                st.head_files.set (entry.key, entry.value);
+            }
+
+            st.head = new HeadInfo (st.head.branch, new_oid, st.head.detached, false);
+            if (!st.head.detached && st.head.branch != null) {
+                string full_ref = "refs/heads/" + st.head.branch;
+                bool updated = false;
+                for (int i = 0; i < st.refs.size; i++) {
+                    var rf = st.refs.get (i);
+                    if (rf.full_name == full_ref) {
+                        st.refs.set (i, new Ref (rf.full_name, rf.short_name, rf.kind,
+                            new_oid, new_oid, true, rf.symref_target, rf.upstream, rf.remote_name));
+                        updated = true;
+                        break;
+                    }
+                }
+                if (!updated) {
+                    st.refs.add (new Ref (full_ref, st.head.branch, RefKind.LOCAL_BRANCH,
+                        new_oid, new_oid, true));
+                }
+            }
+
+            st.git_files.unset ("MERGE_MSG");
+            st.state = RepoState.CLEAN;
+            st.rebuild_status ();
+            return new_oid;
         }
 
         public async void create_branch (RepoInfo r, string name, string start, bool checkout, GLib.Cancellable? c = null) throws GLib.Error {

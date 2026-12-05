@@ -204,6 +204,10 @@ namespace NoGit.Services {
             return box.blob_bytes;
         }
 
+        public async string? index_entry_oid (RepoInfo r, string path, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.index_entry_oid (r, path, c);
+        }
+
         public async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.stashes (r, c);
         }
@@ -218,6 +222,10 @@ namespace NoGit.Services {
 
         public async ConfigSnapshot config (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.config (r, c);
+        }
+
+        public async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.read_git_file (r, name, c);
         }
 
         private delegate void AsyncBoxLoader (GLib.Cancellable shared_c, BoxSink sink);

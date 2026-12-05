@@ -15,6 +15,7 @@ namespace NoGit.UI {
         public WorkingTreeViewModel? working_tree_vm { get; private set; }
         public ChangesPanelViewModel? changes_vm { get; private set; }
         public JournalPanelViewModel? journal_vm { get; private set; }
+        public CommitBoxViewModel? commit_box_vm { get; private set; }
         public RepositoryStatusViewModel? status_vm { get; private set; }
 
         protected override void configure () {
@@ -24,6 +25,7 @@ namespace NoGit.UI {
             working_tree_vm = new WorkingTreeViewModel (session);
             changes_vm = new ChangesPanelViewModel (session, context.services.settings);
             journal_vm = new JournalPanelViewModel (session);
+            commit_box_vm = new CommitBoxViewModel (session, context.services.settings);
 
             PanelRows.bind_repositories (builder.get_object ("wt_repos_list") as Gtk.ListBox,
                                          repositories_vm, window, screen_id, false);
@@ -47,10 +49,17 @@ namespace NoGit.UI {
             }
             bind_journal (builder, journal_vm);
 
-            var commit_tv = builder.get_object ("wt_commit_text") as Gtk.TextView;
-            if (commit_tv != null) {
-                commit_tv.get_buffer ().set_text ("", -1);
-            }
+            CommitBoxBinder.bind (
+                builder,
+                window,
+                commit_box_vm,
+                "wt_commit_text",
+                "wt_commit_amend_check",
+                "wt_commit_btn",
+                "wt_commit_status_box",
+                "wt_commit_status_label",
+                "wt_commit_settings_btn"
+            );
             var left = builder.get_object ("wt_diff_left") as Gtk.TextView;
             var right = builder.get_object ("wt_diff_right") as Gtk.TextView;
             if (left != null && right != null) {
@@ -94,6 +103,10 @@ namespace NoGit.UI {
             if (journal_vm != null) {
                 journal_vm.dispose_vm ();
                 journal_vm = null;
+            }
+            if (commit_box_vm != null) {
+                commit_box_vm.dispose_vm ();
+                commit_box_vm = null;
             }
             if (status_vm != null) {
                 status_vm.dispose_vm ();

@@ -25,6 +25,11 @@ namespace NoGit.Services {
         public string? current_operation_title { get; private set; default = null; }
 
         private int active_count = 0;
+        private CommitRequest? last_failed_commit_req = null;
+
+        public bool can_retry_commit_without_hooks {
+            get { return last_failed_commit_req != null; }
+        }
 
         public signal void operation_finished (OpOutcome outcome);
 
@@ -140,7 +145,7 @@ namespace NoGit.Services {
                         yield b.apply_patch (s.info, params.bytes, params.apply_target, params.flag_a, ctx.cancellable);
                         break;
                     case OpKind.WRITE_INDEX_ENTRY:
-                        yield b.write_index_entry (s.info, params.str_a, params.bytes, ctx.cancellable);
+                        yield b.write_index_entry (s.info, params.str_a, params.bytes, params.str_b, ctx.cancellable);
                         break;
                     case OpKind.COMMIT:
                         commit_oid = yield b.commit (s.info, params.commit_req, ctx.cancellable);
@@ -302,6 +307,17 @@ namespace NoGit.Services {
 
             log.record (new OperationRecord (title, head_before, head_after, outcome_kind));
 
+            if (kind == OpKind.COMMIT) {
+                if (outcome_kind == OpOutcomeKind.FAILED && op_err is GitError.HOOK_FAILED &&
+                    params.commit_req != null && !params.commit_req.no_verify) {
+                    last_failed_commit_req = params.commit_req;
+                } else {
+                    last_failed_commit_req = null;
+                }
+            } else if (outcome_kind == OpOutcomeKind.OK) {
+                last_failed_commit_req = null;
+            }
+
             active_count--;
             if (active_count <= 0) {
                 active_count = 0;
@@ -320,6 +336,7 @@ namespace NoGit.Services {
                 final_summary
             );
             outcome.paths_left_untracked = params.result_paths;
+            outcome.is_commit = kind == OpKind.COMMIT;
             operation_finished (outcome);
             return outcome;
         }
@@ -346,6 +363,30 @@ namespace NoGit.Services {
             return yield run_op ("Unstaging", RefreshScope.STATUS, OpKind.UNSTAGE, p, label);
         }
 
+        public async OpOutcome? unstage_all () {
+            var s = session;
+            if (s == null || s.status == null) {
+                return null;
+            }
+            var paths = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (var e in s.status.entries) {
+                if (!e.staged) {
+                    continue;
+                }
+                if (seen.add (e.path)) {
+                    paths.add (e.path);
+                }
+                if (e.orig_path != null && e.orig_path != "" && seen.add (e.orig_path)) {
+                    paths.add (e.orig_path);
+                }
+            }
+            if (paths.size == 0) {
+                return null;
+            }
+            return yield unstage (paths);
+        }
+
         public async OpOutcome discard (Gee.List<string> paths, bool include_staged) {
             var p = new OpParams ();
             p.paths = paths;
@@ -368,9 +409,10 @@ namespace NoGit.Services {
             return yield run_op (title, RefreshScope.STATUS, OpKind.APPLY_PATCH, p, done_label);
         }
 
-        public async OpOutcome write_index_entry (string path, GLib.Bytes content) {
+        public async OpOutcome write_index_entry (string path, GLib.Bytes content, string? expected_oid = null) {
             var p = new OpParams ();
             p.str_a = path;
+            p.str_b = expected_oid;
             p.bytes = content;
             return yield run_op ("Saving index", RefreshScope.STATUS, OpKind.WRITE_INDEX_ENTRY, p, "Saved index entry");
         }
@@ -384,6 +426,23 @@ namespace NoGit.Services {
                 OpKind.COMMIT,
                 p
             );
+        }
+
+        public async OpOutcome? retry_commit_without_hooks () {
+            var prev = last_failed_commit_req;
+            if (prev == null) {
+                return null;
+            }
+            last_failed_commit_req = null;
+            var retry_req = new CommitRequest () {
+                message = prev.message,
+                amend = prev.amend,
+                sign_off = prev.sign_off,
+                no_verify = true,
+                author = prev.author,
+                only_paths = prev.only_paths
+            };
+            return yield commit (retry_req);
         }
 
         public async OpOutcome create_branch (string name, string start, bool checkout) {

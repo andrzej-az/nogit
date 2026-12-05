@@ -3,15 +3,15 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * Compare Editor: two-pane diff with ribbons, overview stripes and find bar. Stage 4.8: read
-     * side, bound to a CompareViewModel for the window's file (saving edits is Stage 5).
+     * Compare Editor: two-pane diff with ribbons, overview stripes, find bar, and working-tree
+     * editing with safe mtime/etag save checks via {@link NoGit.Services.WorktreeWriter} (Stage 5.5).
      */
     public class CompareEditorView : View {
         public CompareViewModel? view_model { get; private set; }
 
         protected override void configure () {
             view_model = new CompareViewModel (context.session, context.services.settings, context.target);
-            bind (builder, window, view_model);
+            bind (builder, window, view_model, view_actions);
             configure_compare_editor (builder);
         }
 
@@ -22,12 +22,19 @@ namespace NoGit.UI {
             }
         }
 
-        private static void bind (Gtk.Builder builder, Gtk.Window window, CompareViewModel vm) {
+        private static void bind (
+            Gtk.Builder builder,
+            Gtk.Window window,
+            CompareViewModel vm,
+            GLib.SimpleActionGroup view_actions
+        ) {
             var changes = vm.changes;
             var left = builder.get_object ("compare_left_view") as Gtk.TextView;
             var right = builder.get_object ("compare_right_view") as Gtk.TextView;
+            DiffPanes? dp = null;
             if (left != null && right != null) {
-                DiffPanes.attach (left, right, builder.get_object ("compare_ribbon_center") as Gtk.DrawingArea, changes);
+                dp = DiffPanes.attach (left, right, builder.get_object ("compare_ribbon_center") as Gtk.DrawingArea, changes);
+                vm.bind_property ("editing", dp, "right-editing", GLib.BindingFlags.SYNC_CREATE);
                 var stripe_l = builder.get_object ("compare_stripe_left") as Gtk.DrawingArea;
                 var stripe_r = builder.get_object ("compare_stripe_right") as Gtk.DrawingArea;
                 if (stripe_l != null) {
@@ -37,12 +44,48 @@ namespace NoGit.UI {
                     DiffPanes.attach_overview (stripe_r, right, changes);
                 }
             }
+            var unified_btn = builder.get_object ("compare_mode_unified") as Gtk.ToggleButton;
+            var side_btn = builder.get_object ("compare_mode_side") as Gtk.ToggleButton;
+            var ignore_ws_btn = builder.get_object ("compare_ignore_ws_btn") as Gtk.ToggleButton;
+            var prev_btn = builder.get_object ("compare_prev_change_btn") as Gtk.Button;
+            var next_btn = builder.get_object ("compare_next_change_btn") as Gtk.Button;
             DiffPanes.bind_toolbar (changes, null,
-                                    builder.get_object ("compare_mode_unified") as Gtk.ToggleButton,
-                                    builder.get_object ("compare_mode_side") as Gtk.ToggleButton,
-                                    builder.get_object ("compare_ignore_ws_btn") as Gtk.ToggleButton,
-                                    builder.get_object ("compare_prev_change_btn") as Gtk.Button,
-                                    builder.get_object ("compare_next_change_btn") as Gtk.Button);
+                                    unified_btn,
+                                    side_btn,
+                                    ignore_ws_btn,
+                                    prev_btn,
+                                    next_btn);
+            foreach (var w in new Gtk.Widget?[] { unified_btn, side_btn, ignore_ws_btn, prev_btn, next_btn }) {
+                if (w != null) {
+                    vm.bind_property ("editing", w, "sensitive",
+                                      GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                }
+            }
+
+            EditorHelpers.bind_dirty_close (window, vm);
+            var win_ref = new WeakWindowRef (window);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.save_failed.connect ((title, msg) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    Confirm.inform.begin (w, title, msg);
+                }
+            });
+
+            if (right != null) {
+                EditorHelpers.bind_editable_pane (right, vm, "editing", "editable-text");
+            }
+            var edit_toggle = builder.get_object ("compare_edit_toggle") as Gtk.ToggleButton;
+            if (edit_toggle != null) {
+                EditorHelpers.bind_edit_toggle (
+                    edit_toggle, window, vm, "can-edit", "editing",
+                    (v, done) => {
+                        var cvm = (CompareViewModel) v;
+                        cvm.begin_edit.begin ((_o, r) => done (cvm.begin_edit.end (r)));
+                    },
+                    (v) => { ((CompareViewModel) v).stop_editing (); }
+                );
+            }
 
             vm.bind_property ("window-title", window, "title", GLib.BindingFlags.SYNC_CREATE);
             bind_text (builder, "compare_title_label", vm, "window-title");
@@ -54,18 +97,112 @@ namespace NoGit.UI {
             bind_text (builder, "compare_status_changes_label", vm, "summary-text");
             bind_text (builder, "compare_status_right_label", vm, "status-text");
             set_text (builder, "compare_left_note_label", "Read-Only");
-            set_text (builder, "compare_right_note_label", "Read-Only");
-            // No editing yet: no cursor position, nothing to save.
+            bind_text (builder, "compare_right_note_label", vm, "right-note");
             hide (builder, "compare_status_pos_label");
-            var save = builder.get_object ("compare_save_btn") as Gtk.Widget;
-            if (save != null) {
-                save.set_sensitive (false);
+
+            var save_btn = builder.get_object ("compare_save_btn") as Gtk.Button;
+            if (save_btn != null) {
+                vm.bind_property ("can-save", save_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                save_btn.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as CompareViewModel;
+                    if (v != null) {
+                        v.save.begin ();
+                    }
+                });
             }
+
+            if (left != null && right != null) {
+                EditorHelpers.bind_word_wrap (
+                    builder.get_object ("compare_wrap_btn") as Gtk.ToggleButton,
+                    view_actions,
+                    { left, right }
+                );
+            }
+            install_view_actions (view_actions, vm_ref, vm, changes, ignore_ws_btn);
+
             foreach (unowned string id in new string[] { "compare_replace_btn", "compare_replace_all_btn", "compare_replace_entry" }) {
                 var w = builder.get_object (id) as Gtk.Widget;
                 if (w != null) {
                     w.set_sensitive (false);
                 }
+            }
+        }
+
+        private static void install_view_actions (
+            GLib.SimpleActionGroup actions,
+            WeakObjectRef vm_ref,
+            CompareViewModel vm,
+            ChangesPanelViewModel changes,
+            Gtk.ToggleButton? ignore_ws_btn
+        ) {
+            if (actions.lookup_action ("save") == null) {
+                var act = new GLib.SimpleAction ("save", null);
+                vm.bind_property ("can-save", act, "enabled", GLib.BindingFlags.SYNC_CREATE);
+                act.activate.connect (() => {
+                    var v = vm_ref.get_obj () as CompareViewModel;
+                    if (v != null) v.save.begin ();
+                });
+                actions.add_action (act);
+            }
+            if (actions.lookup_action ("reload") == null) {
+                var act = new GLib.SimpleAction ("reload", null);
+                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                act.activate.connect (() => {
+                    var v = vm_ref.get_obj () as CompareViewModel;
+                    if (v != null && !v.dirty && !v.editing) v.changes.show_target (v.target);
+                });
+                actions.add_action (act);
+            }
+            var ch_ref = new WeakObjectRef (changes);
+            if (actions.lookup_action ("view_unified") == null) {
+                var act = new GLib.SimpleAction ("view_unified", null);
+                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                act.activate.connect (() => {
+                    var ch = ch_ref.get_obj () as ChangesPanelViewModel;
+                    var v = vm_ref.get_obj () as CompareViewModel;
+                    if (ch != null && (v == null || !v.editing)) ch.unified = true;
+                });
+                actions.add_action (act);
+            }
+            if (actions.lookup_action ("view_side_by_side") == null) {
+                var act = new GLib.SimpleAction ("view_side_by_side", null);
+                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                act.activate.connect (() => {
+                    var ch = ch_ref.get_obj () as ChangesPanelViewModel;
+                    var v = vm_ref.get_obj () as CompareViewModel;
+                    if (ch != null && (v == null || !v.editing)) ch.unified = false;
+                });
+                actions.add_action (act);
+            }
+            if (actions.lookup_action ("ignore_ws") == null && ignore_ws_btn != null) {
+                var btn_ref = new WeakObjectRef (ignore_ws_btn);
+                var act = new GLib.SimpleAction ("ignore_ws", null);
+                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                act.activate.connect (() => {
+                    var b = btn_ref.get_obj () as Gtk.ToggleButton;
+                    if (b != null) b.set_active (!b.get_active ());
+                });
+                actions.add_action (act);
+            }
+            if (actions.lookup_action ("prev_change") == null) {
+                var act = new GLib.SimpleAction ("prev_change", null);
+                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                act.activate.connect (() => {
+                    var ch = ch_ref.get_obj () as ChangesPanelViewModel;
+                    var v = vm_ref.get_obj () as CompareViewModel;
+                    if (ch != null && (v == null || !v.editing)) ch.prev_change ();
+                });
+                actions.add_action (act);
+            }
+            if (actions.lookup_action ("next_change") == null) {
+                var act = new GLib.SimpleAction ("next_change", null);
+                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                act.activate.connect (() => {
+                    var ch = ch_ref.get_obj () as ChangesPanelViewModel;
+                    var v = vm_ref.get_obj () as CompareViewModel;
+                    if (ch != null && (v == null || !v.editing)) ch.next_change ();
+                });
+                actions.add_action (act);
             }
         }
 

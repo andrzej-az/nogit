@@ -1,3 +1,4 @@
+using NoGit.Core;
 using NoGit.Git;
 using NoGit.Services;
 
@@ -163,10 +164,17 @@ namespace NoGit.UI {
                 return;
             }
 
-            show_error_dialog (win, title, summary, full_err);
+            // Index Editor handles lost-update save conflicts itself with an interactive Reload prompt.
+            if (outcome.error is GitError.CONFLICT && outcome.title == "Saving index") {
+                return;
+            }
+
+            bool offer_no_verify = (outcome.error is GitError.HOOK_FAILED)
+                && operations.can_retry_commit_without_hooks;
+            show_error_dialog (win, title, summary, full_err, offer_no_verify);
         }
 
-        private void show_error_dialog (Gtk.Window parent, string title, string summary, string details) {
+        private void show_error_dialog (Gtk.Window parent, string title, string summary, string details, bool offer_no_verify = false) {
             if (active_dialog != null) {
                 active_dialog.destroy ();
                 active_dialog = null;
@@ -216,9 +224,25 @@ namespace NoGit.UI {
 
             var btn_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
             btn_row.set_halign (Gtk.Align.END);
+            var dlg_ref = new WeakWindowRef (dlg);
+            var self_ref = new WeakObjectRef (this);
+            if (offer_no_verify) {
+                var retry_btn = new Gtk.Button.with_label ("Commit Without Hooks");
+                retry_btn.set_name ("op_feedback_no_verify_btn");
+                retry_btn.clicked.connect (() => {
+                    var w = dlg_ref.get_window ();
+                    if (w != null) {
+                        w.destroy ();
+                    }
+                    var fb = self_ref.get_obj () as OperationFeedback;
+                    if (fb != null) {
+                        fb.operations.retry_commit_without_hooks.begin ();
+                    }
+                });
+                btn_row.append (retry_btn);
+            }
             var close_btn = new Gtk.Button.with_label ("Close");
             close_btn.add_css_class ("suggested-action");
-            var dlg_ref = new WeakWindowRef (dlg);
             close_btn.clicked.connect (() => {
                 var w = dlg_ref.get_window ();
                 if (w != null) {
@@ -231,7 +255,6 @@ namespace NoGit.UI {
             dlg.set_child (root);
             dlg.set_default_widget (close_btn);
             Escape.close_on_escape (dlg);
-            var self_ref = new WeakObjectRef (this);
             ((Gtk.Widget) dlg).destroy.connect (() => {
                 var fb = self_ref.get_obj () as OperationFeedback;
                 if (fb != null && fb.active_dialog == dlg) {

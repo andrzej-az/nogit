@@ -23,6 +23,8 @@ namespace NoGit.Services {
         public string? summary { get; construct; }
         /** Discard: paths that were staged but not in HEAD, now untracked (the caller trashes them). */
         public Gee.List<string>? paths_left_untracked { get; set; default = null; }
+        /** The outcome of a commit (including a retry without hooks). */
+        public bool is_commit { get; set; default = false; }
 
         public bool ok { get { return kind == OpOutcomeKind.OK; } }
         public bool failed { get { return kind == OpOutcomeKind.FAILED; } }

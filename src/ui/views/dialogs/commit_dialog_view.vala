@@ -12,10 +12,15 @@ namespace NoGit.UI {
         public CommitDialogViewModel? view_model { get; private set; }
 
         protected override void configure () {
-            view_model = new CommitDialogViewModel (
-                SampleRepository.commit_local_entries (),
-                SampleRepository.commit_staged_entries ()
-            );
+            if (context != null && context.session != null) {
+                var settings = context.services != null ? context.services.settings : null;
+                view_model = new CommitDialogViewModel.for_session (context.session, settings);
+            } else {
+                view_model = new CommitDialogViewModel (
+                    SampleRepository.commit_local_entries (),
+                    SampleRepository.commit_staged_entries ()
+                );
+            }
             bind_widgets (builder, window, view_model);
         }
 
@@ -29,6 +34,16 @@ namespace NoGit.UI {
             var push_btn = builder.get_object ("commit_push_btn") as Gtk.Button;
             var more_chk = builder.get_object ("commit_more_options_check") as Gtk.CheckButton;
             var more_rev = builder.get_object ("commit_more_options_revealer") as Gtk.Revealer;
+            var amend_chk = builder.get_object ("commit_amend_check") as Gtk.CheckButton;
+            var amend_note_lbl = builder.get_object ("commit_amend_note_label") as Gtk.Label;
+            var signoff_chk = builder.get_object ("commit_signoff_check") as Gtk.CheckButton;
+            var noverify_chk = builder.get_object ("commit_noverify_check") as Gtk.CheckButton;
+            var author_entry = builder.get_object ("commit_author_entry") as Gtk.Entry;
+            var author_err_lbl = builder.get_object ("commit_author_error_label") as Gtk.Label;
+            var err_box = builder.get_object ("commit_error_box") as Gtk.Widget;
+            var err_lbl = builder.get_object ("commit_error_label") as Gtk.Label;
+            var settings_btn = builder.get_object ("commit_repo_settings_btn") as Gtk.Button;
+            var history_btn = builder.get_object ("commit_history_btn") as Gtk.MenuButton;
 
             window.insert_action_group ("dialog", vm.actions);
 
@@ -44,7 +59,8 @@ namespace NoGit.UI {
                 vm.bind_property ("can-commit", ok_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
             }
             if (push_btn != null) {
-                vm.bind_property ("can-commit", push_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                push_btn.set_sensitive (false);
+                push_btn.set_tooltip_text ("Push arrives with remotes support");
             }
             if (radio_staged != null) {
                 vm.bind_property (
@@ -53,7 +69,17 @@ namespace NoGit.UI {
                 );
             }
             if (msg_view != null) {
-                forward_message (msg_view.get_buffer (), vm);
+                CommitBoxBinder.bind_text_view (msg_view, vm, "message");
+            }
+            if (amend_chk != null) {
+                vm.bind_property (
+                    "amend", amend_chk, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
+                vm.bind_property ("can-amend", amend_chk, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+            }
+            if (amend_note_lbl != null) {
+                bind_amend_note (amend_note_lbl, vm);
             }
             if (more_chk != null) {
                 vm.bind_property (
@@ -64,10 +90,46 @@ namespace NoGit.UI {
             if (more_rev != null) {
                 vm.bind_property ("more-options", more_rev, "reveal-child", GLib.BindingFlags.SYNC_CREATE);
             }
+            if (signoff_chk != null) {
+                vm.bind_property (
+                    "sign-off", signoff_chk, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
+            }
+            if (noverify_chk != null) {
+                vm.bind_property (
+                    "no-verify", noverify_chk, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
+            }
+            if (author_entry != null) {
+                vm.bind_property (
+                    "author", author_entry, "text",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
+            }
+            if (author_err_lbl != null) {
+                bind_author_error (author_err_lbl, vm);
+            }
+            if (settings_btn != null) {
+                CommitBoxBinder.wire_repo_settings_button (settings_btn, window);
+            }
+            if (err_box != null && err_lbl != null) {
+                bind_dialog_error (err_box, err_lbl, settings_btn, vm);
+            }
+            if (history_btn != null) {
+                bind_history_menu (history_btn, vm);
+            }
 
             ViewHelpers.wire_close_button (builder, "commit_cancel_btn", window);
-            ViewHelpers.wire_close_button (builder, "commit_ok_btn", window);
-            ViewHelpers.wire_close_button (builder, "commit_push_btn", window);
+            if (vm.session == null) {
+                ViewHelpers.wire_close_button (builder, "commit_ok_btn", window);
+            } else {
+                if (ok_btn != null) {
+                    wire_commit_submit (ok_btn, vm);
+                }
+                close_on_commit_succeeded (window, vm);
+            }
         }
 
         protected override void cleanup () {
@@ -75,6 +137,183 @@ namespace NoGit.UI {
                 view_model.dispose_vm ();
                 view_model = null;
             }
+        }
+
+        private static void wire_commit_submit (Gtk.Button btn, CommitDialogViewModel vm) {
+            var vm_ref = new WeakObjectRef (vm);
+            btn.clicked.connect (() => {
+                var target = vm_ref.get_obj () as CommitDialogViewModel;
+                if (target != null) {
+                    target.commit.begin ();
+                }
+            });
+        }
+
+        private static void close_on_commit_succeeded (Gtk.Window window, CommitDialogViewModel vm) {
+            var win_ref = new WeakWindowRef (window);
+            vm.commit_succeeded.connect (() => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    w.close ();
+                }
+            });
+        }
+
+        private static void bind_amend_note (Gtk.Label lbl, CommitDialogViewModel vm) {
+            var lbl_ref = new WeakObjectRef (lbl);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.notify["amend-note"].connect (() => {
+                update_amend_note (lbl_ref.get_obj () as Gtk.Label, vm_ref.get_obj () as CommitDialogViewModel);
+            });
+            vm.notify["state-note"].connect (() => {
+                update_amend_note (lbl_ref.get_obj () as Gtk.Label, vm_ref.get_obj () as CommitDialogViewModel);
+            });
+            update_amend_note (lbl, vm);
+        }
+
+        private static void update_amend_note (Gtk.Label? lbl, CommitDialogViewModel? vm) {
+            if (lbl == null || vm == null) {
+                return;
+            }
+            // Conflicts / concluding a merge take precedence over the amend note.
+            string? text = (vm.state_note != null && vm.state_note != "") ? vm.state_note : vm.amend_note;
+            bool show = text != null && text != "";
+            lbl.set_label (show ? text : "");
+            lbl.set_visible (show);
+        }
+
+        private static void bind_author_error (Gtk.Label lbl, CommitDialogViewModel vm) {
+            var lbl_ref = new WeakObjectRef (lbl);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.notify["author-error"].connect (() => {
+                update_author_error (lbl_ref.get_obj () as Gtk.Label, vm_ref.get_obj () as CommitDialogViewModel);
+            });
+            update_author_error (lbl, vm);
+        }
+
+        private static void update_author_error (Gtk.Label? lbl, CommitDialogViewModel? vm) {
+            if (lbl == null || vm == null) {
+                return;
+            }
+            bool show = vm.author_error != null && vm.author_error != "";
+            lbl.set_label (show ? vm.author_error : "");
+            lbl.set_visible (show);
+        }
+
+        private static void bind_dialog_error (
+            Gtk.Widget box,
+            Gtk.Label lbl,
+            Gtk.Button? settings_btn,
+            CommitDialogViewModel vm
+        ) {
+            var box_ref = new WeakObjectRef (box);
+            var lbl_ref = new WeakObjectRef (lbl);
+            var btn_ref = new WeakObjectRef (settings_btn);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.notify["commit-error"].connect (() => {
+                update_dialog_error (
+                    box_ref.get_obj () as Gtk.Widget,
+                    lbl_ref.get_obj () as Gtk.Label,
+                    btn_ref.get_obj () as Gtk.Button,
+                    vm_ref.get_obj () as CommitDialogViewModel
+                );
+            });
+            vm.notify["identity-missing"].connect (() => {
+                update_dialog_error (
+                    box_ref.get_obj () as Gtk.Widget,
+                    lbl_ref.get_obj () as Gtk.Label,
+                    btn_ref.get_obj () as Gtk.Button,
+                    vm_ref.get_obj () as CommitDialogViewModel
+                );
+            });
+            update_dialog_error (box, lbl, settings_btn, vm);
+        }
+
+        private static void update_dialog_error (
+            Gtk.Widget? box,
+            Gtk.Label? lbl,
+            Gtk.Button? settings_btn,
+            CommitDialogViewModel? vm
+        ) {
+            if (box == null || lbl == null || vm == null) {
+                return;
+            }
+            if (vm.identity_missing) {
+                lbl.set_label ("Configure user.name and user.email before committing.");
+                if (settings_btn != null) {
+                    settings_btn.set_visible (true);
+                }
+                box.set_visible (true);
+            } else if (vm.commit_error != null && vm.commit_error != "") {
+                lbl.set_label (vm.commit_error);
+                if (settings_btn != null) {
+                    settings_btn.set_visible (false);
+                }
+                box.set_visible (true);
+            } else {
+                if (settings_btn != null) {
+                    settings_btn.set_visible (false);
+                }
+                box.set_visible (false);
+            }
+        }
+
+        private static void bind_history_menu (Gtk.MenuButton btn, CommitDialogViewModel vm) {
+            var btn_ref = new WeakObjectRef (btn);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.history_changed.connect (() => {
+                rebuild_history_popover (
+                    btn_ref.get_obj () as Gtk.MenuButton,
+                    vm_ref.get_obj () as CommitDialogViewModel
+                );
+            });
+            rebuild_history_popover (btn, vm);
+        }
+
+        private static void rebuild_history_popover (Gtk.MenuButton? btn, CommitDialogViewModel? vm) {
+            if (btn == null || vm == null) {
+                return;
+            }
+            if (vm.session == null || vm.message_history.size == 0) {
+                btn.set_visible (false);
+                btn.set_popover (null);
+                return;
+            }
+            var pop = new Gtk.Popover ();
+            var vbox = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+            vbox.set_margin_top (4);
+            vbox.set_margin_bottom (4);
+            vbox.set_margin_start (4);
+            vbox.set_margin_end (4);
+
+            var pop_ref = new WeakObjectRef (pop);
+            var vm_ref = new WeakObjectRef (vm);
+            foreach (string msg in vm.message_history) {
+                var item_btn = new Gtk.Button ();
+                item_btn.add_css_class ("flat");
+                var lbl = Widgets.make_label (msg, null, 0.0f, true, Pango.EllipsizeMode.END, false, 60);
+                item_btn.set_child (lbl);
+                string captured = msg;
+                item_btn.clicked.connect (() => {
+                    var target_vm = vm_ref.get_obj () as CommitDialogViewModel;
+                    if (target_vm != null) {
+                        target_vm.message = captured;
+                    }
+                    var p = pop_ref.get_obj () as Gtk.Popover;
+                    if (p != null) {
+                        p.popdown ();
+                    }
+                });
+                vbox.append (item_btn);
+            }
+            var scroller = new Gtk.ScrolledWindow ();
+            scroller.set_policy (Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
+            scroller.set_max_content_height (260);
+            scroller.set_propagate_natural_height (true);
+            scroller.set_child (vbox);
+            pop.set_child (scroller);
+            btn.set_popover (pop);
+            btn.set_visible (true);
         }
 
         /*
@@ -86,21 +325,6 @@ namespace NoGit.UI {
             var list_ref = new WeakObjectRef (list);
             files.items_changed.connect (() => {
                 Widgets.select_row (list_ref.get_obj () as Gtk.ListBox, 0);
-            });
-        }
-
-        /* Weak: the buffer may outlive the dialog until GTK's idle work is done. */
-        private static void forward_message (Gtk.TextBuffer buffer, CommitDialogViewModel vm) {
-            var vm_ref = new WeakObjectRef (vm);
-            buffer.changed.connect ((b) => {
-                var target = vm_ref.get_obj () as CommitDialogViewModel;
-                if (target == null) {
-                    return;
-                }
-                Gtk.TextIter start_iter;
-                Gtk.TextIter end_iter;
-                b.get_bounds (out start_iter, out end_iter);
-                target.message = b.get_text (start_iter, end_iter, false);
             });
         }
 

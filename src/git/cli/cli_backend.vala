@@ -434,6 +434,42 @@ namespace NoGit.Git {
             return yield reader.read_object (rev_spec, c);
         }
 
+        public async string? index_entry_oid (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error {
+            string mode;
+            string? oid;
+            yield read_index_entry_meta (runner, r, path, c, out mode, out oid);
+            return oid;
+        }
+
+        internal static async void read_index_entry_meta (
+            GitRunner runner,
+            RepoInfo r,
+            string path,
+            GLib.Cancellable? c,
+            out string mode,
+            out string? stage0_oid
+        ) throws Error {
+            // Literal: a name like "[ab].txt" must not match other files. A conflicted path has
+            // stages 1–3 only (stage0_oid stays null).
+            var ls_res = yield runner.run (repo_cwd (r), { "--literal-pathspecs", "ls-files", "-s", "-z", "--", path }, null, c);
+            mode = "100644";
+            stage0_oid = null;
+            foreach (string record in PathUtil.split_nul (ls_res.stdout_bytes)) {
+                int tab = record.index_of_char ('\t');
+                if (tab < 0 || record.substring (tab + 1) != path) {
+                    continue;
+                }
+                string[] meta = record.substring (0, tab).split (" ");
+                if (meta.length == 3 && meta[0].length == 6) {
+                    mode = meta[0];
+                    if (meta[2] == "0") {
+                        stage0_oid = meta[1];
+                        break;
+                    }
+                }
+            }
+        }
+
         public async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws Error {
             var res = yield runner.run (
                 repo_cwd (r),
@@ -479,6 +515,33 @@ namespace NoGit.Git {
                 c
             );
             return ConfigParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error {
+            if (name.strip () == "" || name.has_prefix ("-")) {
+                return null;
+            }
+            var gp = yield runner.run (
+                repo_cwd (r),
+                { "rev-parse", "--path-format=absolute", "--git-path", name },
+                null,
+                c
+            );
+            string abs = gp.stdout_text.strip ();
+            if (abs == "") {
+                return null;
+            }
+            var f = GLib.File.new_for_path (abs);
+            try {
+                uint8[] contents;
+                yield f.load_contents_async (c, out contents, null);
+                if (contents.length == 0) {
+                    return "";
+                }
+                return ((string) contents).make_valid ((ssize_t) contents.length);
+            } catch (GLib.IOError.NOT_FOUND e) {
+                return null;
+            }
         }
     }
 }

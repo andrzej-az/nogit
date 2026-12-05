@@ -12,6 +12,7 @@ namespace NoGit.Services {
         public GitBackend backend { get; construct; }
         public GitOperations? git_operations { get; construct; }
         public TrashService? trash_service { get; construct; }
+        public WorktreeWriter? worktree_writer { get; construct; }
         public JobQueue? job_queue { get; construct; }
         public string repo_key { get; construct; }
 
@@ -69,13 +70,15 @@ namespace NoGit.Services {
                                   JobQueue? job_queue = null,
                                   string? repo_key = null,
                                   GitOperations? git_operations = null,
-                                  TrashService? trash_service = null) {
+                                  TrashService? trash_service = null,
+                                  WorktreeWriter? worktree_writer = null) {
             string key = (repo_key != null && repo_key != "") ? repo_key : info.git_dir.get_path ();
             Object (
                 info: info,
                 backend: backend,
                 git_operations: git_operations,
                 trash_service: trash_service,
+                worktree_writer: worktree_writer,
                 job_queue: job_queue,
                 repo_key: key
             );

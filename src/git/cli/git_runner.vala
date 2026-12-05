@@ -12,6 +12,8 @@ namespace NoGit.Git {
          * `truncated = true` (run() only; used for diffs).
          */
         public bool truncate_at_limit { get; set; default = false; }
+        /** GIT_INDEX_FILE for this command (a temporary index), null = the repository's index. */
+        public string? index_file { get; set; default = null; }
         public int[] ok_exit_codes = {};
     }
 
@@ -156,6 +158,9 @@ namespace NoGit.Git {
             string[] argv = build_argv (owned_args);
             int64 t0 = GLib.get_monotonic_time ();
             var launcher = create_launcher (cwd, effective.stdin_bytes != null, effective.optional_locks);
+            if (effective.index_file != null) {
+                launcher.setenv ("GIT_INDEX_FILE", effective.index_file, true);
+            }
             GLib.Subprocess proc;
             try {
                 proc = launcher.spawnv (argv);
@@ -229,6 +234,9 @@ namespace NoGit.Git {
             string[] owned_display = copy_args (display_args);
             int64 t0 = GLib.get_monotonic_time ();
             var launcher = create_launcher (cwd, opts.stdin_bytes != null, opts.optional_locks);
+            if (opts.index_file != null) {
+                launcher.setenv ("GIT_INDEX_FILE", opts.index_file, true);
+            }
             GLib.Subprocess proc;
             try {
                 proc = launcher.spawnv (argv);

@@ -2773,9 +2773,26 @@
                 <property name="orientation">vertical</property>
                 <property name="spacing">6</property>
                 <child>
-                  <object class="GtkLabel">
-                    <property name="label">Commit Message:</property>
-                    <property name="xalign">0</property>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">8</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Commit Message:</property>
+                        <property name="xalign">0</property>
+                        <property name="hexpand">true</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkMenuButton" id="commit_history_btn">
+                        <property name="label">History</property>
+                        <property name="tooltip-text">Recent commit messages by current user</property>
+                        <property name="visible">false</property>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <child>
@@ -2806,8 +2823,23 @@
                 <property name="orientation">vertical</property>
                 <property name="spacing">6</property>
                 <child>
-                  <object class="GtkCheckButton" id="commit_amend_check">
-                    <property name="label">Amend last commit</property>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">8</property>
+                    <child>
+                      <object class="GtkCheckButton" id="commit_amend_check">
+                        <property name="label">Amend last commit</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="commit_amend_note_label">
+                        <property name="visible">false</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="sg-muted"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <child>
@@ -2820,28 +2852,69 @@
                     <property name="reveal-child">false</property>
                     <property name="child">
                       <object class="GtkBox">
-                        <property name="orientation">horizontal</property>
-                        <property name="spacing">12</property>
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">4</property>
                         <property name="margin-top">4</property>
                         <property name="margin-start">20</property>
                         <child>
-                          <object class="GtkCheckButton" id="commit_signoff_check">
-                            <property name="label">Sign off (-s)</property>
+                          <object class="GtkBox">
+                            <property name="orientation">horizontal</property>
+                            <property name="spacing">12</property>
+                            <child>
+                              <object class="GtkCheckButton" id="commit_signoff_check">
+                                <property name="label">Sign off (-s)</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkCheckButton" id="commit_noverify_check">
+                                <property name="label">Bypass hooks (--no-verify)</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkEntry" id="commit_author_entry">
+                                <property name="placeholder-text">Override author (Name &lt;email&gt;)</property>
+                                <property name="hexpand">true</property>
+                              </object>
+                            </child>
                           </object>
                         </child>
                         <child>
-                          <object class="GtkCheckButton" id="commit_noverify_check">
-                            <property name="label">Bypass hooks (--no-verify)</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkEntry" id="commit_author_entry">
-                            <property name="placeholder-text">Override author (Name &lt;email&gt;)</property>
-                            <property name="hexpand">true</property>
+                          <object class="GtkLabel" id="commit_author_error_label">
+                            <property name="visible">false</property>
+                            <property name="xalign">0</property>
+                            <style>
+                              <class name="error"/>
+                            </style>
                           </object>
                         </child>
                       </object>
                     </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="commit_error_box">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">8</property>
+                    <property name="visible">false</property>
+                    <child>
+                      <object class="GtkLabel" id="commit_error_label">
+                        <property name="xalign">0</property>
+                        <property name="wrap">true</property>
+                        <property name="hexpand">true</property>
+                        <style>
+                          <class name="error"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="commit_repo_settings_btn">
+                        <property name="label">Repository Settings…</property>
+                        <property name="visible">false</property>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>
@@ -2887,6 +2960,7 @@
               <object class="GtkButton" id="commit_push_btn">
                 <property name="label">Commit &amp; Push</property>
                 <property name="sensitive">false</property>
+                <property name="tooltip-text">Push arrives with remotes support</property>
               </object>
             </child>
           </object>

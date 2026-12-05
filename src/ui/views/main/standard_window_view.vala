@@ -21,6 +21,7 @@ namespace NoGit.UI {
         public WorkingTreeViewModel? working_tree_vm { get; private set; }
         public ChangesPanelViewModel? local_changes_vm { get; private set; }
         public JournalPanelViewModel? journal_vm { get; private set; }
+        public CommitBoxViewModel? commit_box_vm { get; private set; }
 
         protected override void configure () {
             var session = context.session;
@@ -35,10 +36,11 @@ namespace NoGit.UI {
             working_tree_vm = new WorkingTreeViewModel (session);
             local_changes_vm = new ChangesPanelViewModel (session, settings);
             journal_vm = new JournalPanelViewModel (session);
+            commit_box_vm = new CommitBoxViewModel (session, settings);
 
             bind_header (builder, window_vm, working_tree_vm);
             bind_history (builder, branches_vm, reflog_vm, graph_vm, details_vm, files_vm, history_changes_vm);
-            bind_local_files (builder, window_vm, working_tree_vm, local_changes_vm, journal_vm);
+            bind_local_files (builder, window, window_vm, working_tree_vm, local_changes_vm, journal_vm, commit_box_vm);
             var mode_stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
             install_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
             WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations,
@@ -78,7 +80,8 @@ namespace NoGit.UI {
 
         protected override void cleanup () {
             ViewModel?[] vms = { window_vm, branches_vm, reflog_vm, graph_vm, details_vm, files_vm,
-                                 history_changes_vm, working_tree_vm, local_changes_vm, journal_vm };
+                                 history_changes_vm, working_tree_vm, local_changes_vm, journal_vm,
+                                 commit_box_vm };
             foreach (var vm in vms) {
                 if (vm != null) {
                     vm.dispose_vm ();
@@ -94,6 +97,7 @@ namespace NoGit.UI {
             working_tree_vm = null;
             local_changes_vm = null;
             journal_vm = null;
+            commit_box_vm = null;
         }
 
         /* Tool windows open for the selected file of the visible mode (History: commit file, Local Files: working file). */
@@ -240,9 +244,10 @@ namespace NoGit.UI {
 
         // ---- Local Files mode --------------------------------------------------------------------
 
-        private static void bind_local_files (Gtk.Builder builder, StandardWindowViewModel window_vm,
+        private static void bind_local_files (Gtk.Builder builder, Gtk.Window window,
+                                              StandardWindowViewModel window_vm,
                                               WorkingTreeViewModel wt, ChangesPanelViewModel changes,
-                                              JournalPanelViewModel journal) {
+                                              JournalPanelViewModel journal, CommitBoxViewModel commit_box) {
             StatusLists.bind_directories (builder.get_object ("standard_local_dirs_list") as Gtk.ListBox, wt);
             StatusLists.bind (builder.get_object ("standard_local_files_list") as Gtk.ListBox,
                               builder.get_object ("standard_local_staged_list") as Gtk.ListBox,
@@ -262,9 +267,21 @@ namespace NoGit.UI {
                 update_local_count (count, wt);
             }
 
-            var commit_tv = builder.get_object ("standard_local_commit_text") as Gtk.TextView;
-            if (commit_tv != null) {
-                commit_tv.get_buffer ().set_text ("", -1);
+            CommitBoxBinder.bind (
+                builder,
+                window,
+                commit_box,
+                "standard_local_commit_text",
+                "std_local_commit_amend_check",
+                "std_local_commit_btn",
+                "std_local_commit_status_box",
+                "std_local_commit_status_label",
+                "std_local_commit_settings_btn"
+            );
+            var push_chk = builder.get_object ("std_local_commit_push_check") as Gtk.Widget;
+            if (push_chk != null) {
+                push_chk.set_sensitive (false);
+                push_chk.set_tooltip_text ("Push arrives with remotes support");
             }
             var mini = builder.get_object ("standard_mini_graph") as Gtk.DrawingArea;
             if (mini != null) {

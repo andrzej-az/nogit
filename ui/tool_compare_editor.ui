@@ -458,6 +458,13 @@
                         <style><class name="sg-muted"/></style>
                       </object>
                     </child>
+                    <child>
+                      <object class="GtkToggleButton" id="compare_edit_toggle">
+                        <property name="label">Edit</property>
+                        <property name="tooltip-text">Toggle editing of Working Tree file</property>
+                        <style><class name="flat"/></style>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <child>
@@ -466,7 +473,7 @@
                     <property name="vexpand">true</property>
                     <property name="child">
                       <object class="GtkTextView" id="compare_right_view">
-                        <property name="editable">true</property>
+                        <property name="editable">false</property>
                         <property name="monospace">true</property>
                         <property name="left-margin">8</property>
                         <property name="right-margin">8</property>

@@ -1,4 +1,6 @@
 using NoGit.Core;
+using NoGit.Git;
+using NoGit.Services;
 
 namespace NoGit.ViewModels {
 
@@ -7,6 +9,9 @@ namespace NoGit.ViewModels {
         public string path { get; construct; }
         public string name { get; construct; }
         public string relative_dir { get; construct; }
+        /** Old path of a rename (committed together with the new path). */
+        public string? orig_path { get; construct; }
+        public bool is_conflict { get; construct; }
         public FileStatus status { get; construct; }
         /** Position in the list (used by the view for alternating row colours). */
         public uint position { get; construct; }
@@ -22,6 +27,8 @@ namespace NoGit.ViewModels {
                 path: entry.path,
                 name: GLib.Path.get_basename (entry.path),
                 relative_dir: GLib.Path.get_dirname (entry.path),
+                orig_path: entry.orig_path,
+                is_conflict: entry.conflict != ConflictKind.NONE,
                 status: status,
                 position: position,
                 checked: initially_checked
@@ -40,6 +47,17 @@ namespace NoGit.ViewModels {
         private Gee.Set<string> unchecked_paths;
         private bool bulk_update = false;
 
+        public RepositorySession? session { get; private set; default = null; }
+        public SettingsService? settings { get; private set; default = null; }
+        private CommitDraftHelper? draft_helper = null;
+        private bool awaiting_retry = false;
+
+        private ulong status_sig = 0;
+        private ulong head_sig = 0;
+        private ulong config_sig = 0;
+        private ulong state_sig = 0;
+        private ulong ops_sig = 0;
+
         /** CommitFileItem rows for the current mode. */
         public GLib.ListStore files { get; private set; }
 
@@ -47,12 +65,34 @@ namespace NoGit.ViewModels {
         public bool staged_mode { get; set; default = false; }
         public string message { get; set; default = ""; }
         public bool more_options { get; set; default = false; }
+        public bool amend { get; set; default = false; }
+        public bool can_amend { get; private set; default = true; }
+        public string? amend_note { get; private set; default = null; }
+        public bool sign_off { get; set; default = false; }
+        public bool no_verify { get; set; default = false; }
+        public string author { get; set; default = ""; }
+        public string? author_error { get; private set; default = null; }
+        public bool committing { get; private set; default = false; }
+        public string? commit_error { get; private set; default = null; }
+        public bool identity_missing { get; private set; default = false; }
+        public Gee.List<string> message_history { get; private set; }
 
         public uint total_count { get; private set; default = 0; }
         public uint checked_count { get; private set; default = 0; }
         /** "8 files (~8)" when all are checked, otherwise "3 of 8 files selected". */
         public string summary_text { get; private set; default = ""; }
         public bool can_commit { get; private set; default = false; }
+        /**
+         * Why the commit works differently or not at all right now: a merge (cherry-pick,
+         * revert) in progress commits the whole index; unresolved conflicts block committing.
+         */
+        public string? state_note { get; private set; default = null; }
+        /** A merge / cherry-pick / revert is being concluded: the whole index is committed. */
+        public bool concluding_operation { get; private set; default = false; }
+        public uint conflict_count { get; private set; default = 0; }
+
+        public signal void history_changed ();
+        public signal void commit_succeeded ();
 
         public CommitDialogViewModel (
             Gee.List<StatusEntry> local_files,
@@ -63,14 +103,189 @@ namespace NoGit.ViewModels {
             this.staged_files = staged_files;
             this.unchecked_paths = unchecked_paths ?? new Gee.HashSet<string> ();
             files = new GLib.ListStore (typeof (CommitFileItem));
+            message_history = new Gee.ArrayList<string> ().read_only_view;
 
+            init_commands_and_signals ();
+            reload ();
+        }
+
+        public CommitDialogViewModel.for_session (
+            RepositorySession session,
+            SettingsService? settings = null
+        ) {
+            this.session = session;
+            this.settings = settings;
+            this.local_files = new Gee.ArrayList<StatusEntry> ();
+            this.staged_files = new Gee.ArrayList<StatusEntry> ();
+            this.unchecked_paths = new Gee.HashSet<string> ();
+            this.draft_helper = new CommitDraftHelper (session, settings);
+            files = new GLib.ListStore (typeof (CommitFileItem));
+            message_history = new Gee.ArrayList<string> ().read_only_view;
+
+            init_commands_and_signals ();
+            status_sig = session.status_changed.connect (on_session_status_changed);
+            head_sig = session.head_changed.connect (on_session_head_changed);
+            config_sig = session.config_changed.connect (on_session_config_changed);
+            state_sig = session.state_changed.connect (on_session_config_changed);   // merge started / ended
+            if (session.operations != null) {
+                ops_sig = session.operations.operation_finished.connect (on_operation_finished);
+            }
+
+            sync_session_entries ();
+            sync_session_meta ();
+            reload ();
+            load_session_extras.begin ();
+        }
+
+        private void init_commands_and_signals () {
             add_command ("select_all").activate.connect (on_select_all);
             add_command ("deselect_all").activate.connect (on_deselect_all);
             add_command ("invert_selection").activate.connect (on_invert_selection);
 
             notify["staged-mode"].connect (on_mode_changed);
             notify["message"].connect (on_message_changed);
+            notify["amend"].connect (on_amend_changed);
+            notify["author"].connect (on_author_changed);
+        }
+
+        public override void dispose_vm () {
+            if (draft_helper != null) {
+                draft_helper.cancel_pending ();
+                draft_helper.flush_draft ();
+            }
+            if (session != null) {
+                if (status_sig != 0) {
+                    session.disconnect (status_sig);
+                    status_sig = 0;
+                }
+                if (head_sig != 0) {
+                    session.disconnect (head_sig);
+                    head_sig = 0;
+                }
+                if (config_sig != 0) {
+                    session.disconnect (config_sig);
+                    config_sig = 0;
+                }
+                if (state_sig != 0) {
+                    session.disconnect (state_sig);
+                    state_sig = 0;
+                }
+                if (ops_sig != 0 && session.operations != null) {
+                    session.operations.disconnect (ops_sig);
+                    ops_sig = 0;
+                }
+            }
+            base.dispose_vm ();
+        }
+
+        private async void load_session_extras () {
+            if (draft_helper == null || session == null) {
+                return;
+            }
+            string? initial = yield draft_helper.load_initial_draft ();
+            if (initial != null && !amend && message == "") {
+                message = initial;
+            }
+            var hist = yield CommitHelpers.load_message_history (session, settings);
+            message_history = hist;
+            history_changed ();
+        }
+
+        private void sync_session_entries () {
+            var loc = new Gee.ArrayList<StatusEntry> ();
+            var stg = new Gee.ArrayList<StatusEntry> ();
+            if (session != null && session.status != null) {
+                foreach (var e in session.status.entries) {
+                    if (e.worktree_status != FileStatus.UNMODIFIED || e.index_status != FileStatus.UNMODIFIED) {
+                        loc.add (e);
+                    }
+                    if (e.index_status != FileStatus.UNMODIFIED && e.index_status != FileStatus.UNTRACKED) {
+                        stg.add (e);
+                    }
+                }
+            }
+            local_files = loc;
+            staged_files = stg;
+        }
+
+        private void sync_session_meta () {
+            if (session == null) {
+                return;
+            }
+            bool unborn = (session.head == null || session.head.unborn || session.head.oid == null);
+            can_amend = !unborn;
+            if (amend && !can_amend) {
+                amend = false;
+                amend_note = null;
+            } else if (amend) {
+                amend_note = CommitHelpers.format_amend_note (session.head);
+            }
+            identity_missing = !CommitHelpers.has_identity (session.config);
+            var st = session.state;
+            concluding_operation = st == RepoState.MERGING || st == RepoState.CHERRY_PICKING
+                || st == RepoState.REVERTING;
+            uint conflicts = 0;
+            if (session.status != null) {
+                foreach (var e in session.status.entries) {
+                    if (e.conflict != ConflictKind.NONE) {
+                        conflicts++;
+                    }
+                }
+            }
+            conflict_count = conflicts;
+            if (conflicts > 0) {
+                state_note = conflicts == 1 ? "Resolve the conflicted file before committing."
+                                            : "Resolve the %u conflicted files before committing.".printf (conflicts);
+            } else if (concluding_operation) {
+                state_note = "Concluding the %s: all staged changes are committed.".printf (
+                    st == RepoState.MERGING ? "merge" : (st == RepoState.CHERRY_PICKING ? "cherry-pick" : "revert"));
+            } else {
+                state_note = null;
+            }
+        }
+
+        private void on_session_status_changed () {
+            var preserve = new Gee.HashSet<string> ();
+            for (uint i = 0; i < files.get_n_items (); i++) {
+                var item = (CommitFileItem) files.get_item (i);
+                if (!item.checked) {
+                    preserve.add (item.path);
+                }
+            }
+            sync_session_entries ();
+            // Keep what the user unchecked (also for later mode switches), then show the new status.
+            var merged = new Gee.HashSet<string> ();
+            merged.add_all (unchecked_paths);
+            merged.add_all (preserve);
+            unchecked_paths = merged;
+            sync_session_meta ();
             reload ();
+        }
+
+        private void on_session_head_changed () {
+            sync_session_meta ();
+            recompute ();
+        }
+
+        private void on_session_config_changed () {
+            sync_session_meta ();
+            recompute ();
+        }
+
+        private void on_operation_finished (OpOutcome outcome) {
+            if (!awaiting_retry || session == null || !outcome.is_commit) {
+                return;   // other operations do not end the wait for a retried commit
+            }
+            awaiting_retry = false;
+            if (outcome.ok && outcome.commit_oid != null) {
+                CommitHelpers.record_commit_success (session, settings, message);
+                commit_error = null;
+                amend = false;
+                amend_note = null;
+                message = "";
+                recompute ();
+                commit_succeeded ();
+            }
         }
 
         public void set_all_checked (bool active) {
@@ -127,7 +342,9 @@ namespace NoGit.ViewModels {
             summary_text = (checked == total)
                 ? "%u files (~%u)".printf (total, total)
                 : "%u of %u files selected".printf (checked, total);
-            can_commit = checked > 0 && message.strip ().length > 0;
+            bool has_files = concluding_operation ? (staged_files.size > 0 || amend) : (checked > 0 || amend);
+            can_commit = !committing && !identity_missing && author_error == null && conflict_count == 0
+                && has_files && message.strip ().length > 0;
         }
 
         private void on_item_checked () {
@@ -141,7 +358,125 @@ namespace NoGit.ViewModels {
         }
 
         private void on_message_changed () {
+            commit_error = null;
+            if (draft_helper != null) {
+                draft_helper.save_draft (message, amend);
+            }
             recompute ();
+        }
+
+        private void on_author_changed () {
+            commit_error = null;
+            author_error = CommitHelpers.validate_author (author);
+            recompute ();
+        }
+
+        private void on_amend_changed () {
+            commit_error = null;
+            if (amend) {
+                if (!can_amend) {
+                    amend = false;
+                    return;
+                }
+                if (session != null) {
+                    amend_note = CommitHelpers.format_amend_note (session.head);
+                }
+                if (draft_helper != null) {
+                    draft_helper.begin_amend_toggle (message, true);
+                    apply_amend_prefill.begin ();
+                }
+            } else {
+                amend_note = null;
+                if (draft_helper != null) {
+                    string? restored = draft_helper.begin_amend_toggle (message, false);
+                    if (restored != null) {
+                        message = restored;
+                    }
+                    draft_helper.finish_restore ();
+                }
+            }
+            recompute ();
+        }
+
+        private async void apply_amend_prefill () {
+            if (draft_helper == null) {
+                return;
+            }
+            string? msg = yield draft_helper.fetch_amend_message ();
+            if (msg != null && amend) {
+                message = msg.chomp ();
+            }
+        }
+
+        public Gee.List<string> selected_paths () {
+            var list = new Gee.ArrayList<string> ();
+            for (uint i = 0; i < files.get_n_items (); i++) {
+                var item = (CommitFileItem) files.get_item (i);
+                if (item.checked) {
+                    list.add (item.path);
+                    if (item.orig_path != null && item.orig_path != "" && item.orig_path != item.path) {
+                        list.add (item.orig_path);   // a rename commits both sides
+                    }
+                }
+            }
+            return list;
+        }
+
+        public async bool commit () {
+            if (session == null) {
+                commit_succeeded ();
+                return true;
+            }
+            if (committing) {
+                return false;
+            }
+            committing = true;
+            commit_error = null;
+            recompute ();
+
+            var selected = selected_paths ();
+            Gee.List<string>? only_paths = null;
+            Gee.List<string>? index_paths = null;
+            if (concluding_operation) {
+                // git refuses partial commits while concluding a merge: commit the whole index.
+            } else if (staged_mode) {
+                if (selected.size > 0 && selected.size < (int) files.get_n_items ()) {
+                    index_paths = selected;   // their staged content; the rest stays staged
+                }
+            } else {
+                // Local changes: exactly the checked files' working-tree content. With amend and
+                // nothing checked this amends the message only (the index is not swept in).
+                only_paths = selected;
+            }
+
+            string? author_val = (author.strip () != "") ? author.strip () : null;
+            var req = new CommitRequest () {
+                message = message,
+                amend = amend,
+                sign_off = sign_off,
+                no_verify = no_verify,
+                author = author_val,
+                only_paths = only_paths,
+                index_paths = index_paths
+            };
+            string? err;
+            var outcome = yield CommitHelpers.execute_commit (session, settings, req, out err);
+
+            committing = false;
+            if (outcome != null && outcome.ok) {
+                awaiting_retry = false;
+                commit_error = null;
+                amend = false;
+                amend_note = null;
+                message = "";
+                recompute ();
+                commit_succeeded ();
+                return true;
+            }
+            awaiting_retry = (outcome != null && outcome.error is GitError.HOOK_FAILED && !no_verify);
+            commit_error = err ?? "Commit failed";
+            recompute ();
+            return false;
         }
 
         private void on_select_all () {
