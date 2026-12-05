@@ -704,27 +704,93 @@ namespace NoGit.Git {
         }
 
         public async void set_config (RepoInfo r, string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.set_config implemented in Step 5.9");
+            string k = key.strip ();
+            if (k == "") {
+                throw new GitError.FAILED ("Config key cannot be empty.");
+            }
+            reject_option_like (k);
+            if (value == null) {
+                yield run_write (r, { "config", "--local", "--unset-all", "--", k }, null, { 0, 5 }, c);
+            } else {
+                yield run_write (r, { "config", "--local", "--", k, value }, null, null, c);
+            }
         }
 
         public async void remote_add (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.remote_add implemented in Step 5.9");
+            string n = name.strip ();
+            string u = url.strip ();
+            if (n == "" || u == "") {
+                throw new GitError.FAILED ("Remote name and URL cannot be empty.");
+            }
+            reject_option_like (n);
+            reject_option_like (u);
+            yield run_write (r, { "remote", "add", "--", n, u }, null, null, c);
         }
 
         public async void remote_rename (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.remote_rename implemented in Step 5.9");
+            string o = old_name.strip ();
+            string n = new_name.strip ();
+            if (o == "" || n == "") {
+                throw new GitError.FAILED ("Remote names cannot be empty.");
+            }
+            reject_option_like (o);
+            reject_option_like (n);
+            yield run_write (r, { "remote", "rename", "--", o, n }, null, null, c);
         }
 
         public async void remote_remove (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.remote_remove implemented in Step 5.9");
+            string n = name.strip ();
+            if (n == "") {
+                throw new GitError.FAILED ("Remote name cannot be empty.");
+            }
+            reject_option_like (n);
+            yield run_write (r, { "remote", "remove", "--", n }, null, null, c);
         }
 
         public async void remote_set_url (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.remote_set_url implemented in Step 5.9");
+            string n = name.strip ();
+            string u = url.strip ();
+            if (n == "" || u == "") {
+                throw new GitError.FAILED ("Remote name and URL cannot be empty.");
+            }
+            reject_option_like (n);
+            reject_option_like (u);
+            yield run_write (r, { "remote", "set-url", "--", n, u }, null, null, c);
         }
 
         public async RepoInfo init (GLib.File directory, string? initial_branch, GLib.Cancellable? c = null) throws GLib.Error {
-            throw new GitError.FAILED ("CliOperations.init implemented in Step 5.9");
+            string? dir_path = directory.get_path ();
+            if (dir_path == null || dir_path == "") {
+                throw new GitError.FAILED ("Target directory has no local path.");
+            }
+            string branch = (initial_branch != null) ? initial_branch.strip () : "";
+            if (branch == "") {
+                var cfg_opts = new RunOptions ();
+                cfg_opts.ok_exit_codes = { 0, 1 };
+                // Read outside any enclosing repo so global/system init.defaultBranch governs.
+                var cfg_res = yield runner.run (
+                    GLib.File.new_for_path ("/"),
+                    { "config", "--get", "init.defaultBranch" },
+                    cfg_opts,
+                    c
+                );
+                if (cfg_res.exit_status == 0) {
+                    branch = cfg_res.stdout_text.strip ();
+                }
+                if (branch == "") {
+                    branch = "main";
+                }
+            }
+            string? br_err = RefNameRules.validate_branch_name (branch);
+            if (br_err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", br_err);
+            }
+            if (GLib.DirUtils.create_with_parents (dir_path, 0755) != 0) {
+                throw new GitError.FAILED ("Failed to create directory '%s'.", dir_path);
+            }
+            yield run_write_in_dir (directory, { "init", "--initial-branch=" + branch }, null, null, c);
+            var opener = backend ?? new CliBackend (runner);
+            return yield opener.open (directory, c);
         }
     }
 }

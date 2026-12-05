@@ -260,8 +260,10 @@ namespace NoGit.App {
                     return new InputDialogView ();
                 case "stage_view":
                     return new StageDialogView ();
+                case "repo_settings":
+                    return new RepoSettingsView ();
                 default:
-                    // clone_wizard, repo_settings, interactive_rebase,
+                    // clone_wizard, interactive_rebase,
                     // merge_rebase_cherrypick, credential_helper
                     return new WorkflowDialogView ();
             }

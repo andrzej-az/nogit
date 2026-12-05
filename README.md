@@ -2,15 +2,19 @@
 
 A desktop git client for Linux, built with **Vala + GTK 4 + Meson**.
 
-Current status: **read-only git client** (roadmap Stage 4 done). NoGit opens real repositories
-through the git CLI and shows them live: history graph (virtualised, 100 000+ commits), branches,
+Current status: **local git client** (roadmap Stage 5 done). NoGit opens and initializes real
+repositories through the git CLI and keeps Working Tree, Log, and Standard windows live across
+concurrent operations: virtualised history graph (100 000+ commits, recyclable commits), branches,
 tags, stashes and reflog, commit details, file diffs, working-tree status, the journal of the
-current branch against its upstream, and the Compare, Blame (with line history), Index Editor and
-scoped file log tool windows. The views update when the repository changes on disk. Changing the
-repository (stage, commit, branch, merge, …) starts with Stage 5; the Conflict Solver,
-Investigate, the agents panels and the workflow dialogs still show sample data. The roadmap is in
-[git-backend.md](git-backend.md); the Stage 4 plan and its measurements are in
-[docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md).
+current branch against its upstream, and live editing in Compare and the Index Editor. Local write
+operations work end-to-end (stage/unstage/discard files and hunks/lines with trash support, commit
+with amend/sign-off/author/no-verify/hook retry, branch add/switch/rename/delete with stash-and-retry,
+tag add/delete, stash save/apply/pop/drop/inspect, soft/mixed/hard reset, revert, undo last commit,
+and local config/remote settings); remotes network sync, merge/rebase/cherry-pick/Conflict Solver,
+Investigate, the agents panels, and the workflow dialogs await Stages 6–8. The roadmap is in
+[git-backend.md](git-backend.md); the Stage 5 plan and its measurements are in
+[docs/plans/stage-5-local-writes.md](docs/plans/stage-5-local-writes.md) (Stage 4:
+[docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md)).
 
 ## Identity
 

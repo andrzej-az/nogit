@@ -302,12 +302,96 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_watcher_real_op_single_refresh_and_external_edit () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        rb.write_text (repo, "tracked.txt", "initial\n");
+        rb.commit_file (repo, "tracked.txt", "initial\n", "Base tracked");
+
+        var repo_file = GLib.File.new_for_path (repo);
+        var backend = new CliBackend ();
+        var queue = new JobQueue ();
+        var mgr = make_manager (backend, queue);
+
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            mgr.acquire.begin (repo_file, null, (o, r) => {
+                try { session = mgr.acquire.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        sync_initial (session);
+
+        // Make a clean edit on disk and let watcher deliver it.
+        rb.write_text (repo, "tracked.txt", "modified-1\n");
+        assert (WatchHelpers.wait_until (() => status_has_path (session.status, "tracked.txt"), 2000));
+        WatchHelpers.settle (350);
+
+        // 1. Real RepositoryOperations write (stage + commit) with watcher ON causes ONE refresh each.
+        int refreshes = 0;
+        ulong ref_id = session.refreshed.connect (() => { refreshes++; });
+
+        var paths = new Gee.ArrayList<string> ();
+        paths.add ("tracked.txt");
+        TestAsync.run ((done) => {
+            session.operations.stage.begin (paths, (o, r) => {
+                var res = session.operations.stage.end (r);
+                assert (res.ok);
+                done ();
+            });
+        });
+        WatchHelpers.settle (350);
+        assert (refreshes == 1);
+
+        refreshes = 0;
+        var req = new CommitRequest () { message = "Real watcher commit" };
+        TestAsync.run ((done) => {
+            session.operations.commit.begin (req, (o, r) => {
+                var res = session.operations.commit.end (r);
+                assert (res.ok);
+                done ();
+            });
+        });
+        WatchHelpers.settle (350);
+        assert (refreshes == 1);
+        assert (session.head != null);
+        session.disconnect (ref_id);
+
+        // 2. Concurrent external change made during an active write operation arrives once it finishes.
+        refreshes = 0;
+        ulong ref_id2 = session.refreshed.connect (() => { refreshes++; });
+
+        var slow_write = new SuspendedWriteJob (session.repo_key, repo_file);
+        queue.submit (slow_write, session);
+        WatchHelpers.settle (100);
+        assert (slow_write.state == JobState.RUNNING);
+        // External editor touches a new file in the repository while the write job is running.
+        rb.write_text (repo, "external_concurrent.txt", "from-terminal\n");
+        // While suspended, watcher stays quiet.
+        WatchHelpers.settle (100);
+        assert (refreshes == 0);
+
+        // After the write job finishes, resume + external change deliver the update.
+        assert (WatchHelpers.wait_until (() => {
+            return slow_write.state == JobState.COMPLETED
+                && refreshes >= 1
+                && status_has_path (session.status, "written_during_job.txt")
+                && status_has_path (session.status, "external_concurrent.txt");
+        }, 3000));
+        WatchHelpers.settle (350);
+        assert (refreshes <= 2);
+
+        session.disconnect (ref_id2);
+        mgr.close_all ();
+        rb.cleanup ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/watcher/file_events_and_ignore", test_watcher_file_events_and_ignore);
         Test.add_func ("/services/watcher/git_cli_refs_stash_conflict", test_watcher_git_cli_refs_stash_conflict);
         Test.add_func ("/services/watcher/linked_worktree_shared_refs", test_watcher_linked_worktree_shared_refs);
         Test.add_func ("/services/watcher/budget_fallback_and_suspend_resume", test_watcher_budget_fallback_and_suspend_resume);
+        Test.add_func ("/services/watcher/real_op_single_refresh_and_external_edit", test_watcher_real_op_single_refresh_and_external_edit);
         return Test.run ();
     }
 }

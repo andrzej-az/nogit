@@ -38,6 +38,13 @@ namespace NoGit.UI {
                 bind_status_list (staged, unstaged, vm.staged, vm_ref, sync, context_menu);
             }
 
+            var u_mirror = unstaged != null ? unstaged.get_data<ChunkedListMirror> ("nogit-status-mirror") : null;
+            var s_mirror = staged != null ? staged.get_data<ChunkedListMirror> ("nogit-status-mirror") : null;
+            GLib.ListStore? u_ui = u_mirror != null ? u_mirror.ui_model : vm.unstaged;
+            GLib.ListStore? s_ui = s_mirror != null ? s_mirror.ui_model : vm.staged;
+            var u_ui_ref = new WeakObjectRef (u_ui);
+            var s_ui_ref = new WeakObjectRef (s_ui);
+
             vm.selection_changed.connect (() => {
                 var v = vm_ref.get_obj () as WorkingTreeViewModel;
                 var c = c_ref.get_obj () as ChangesPanelViewModel;
@@ -46,8 +53,14 @@ namespace NoGit.UI {
                 }
                 if (!sync.syncing) {
                     sync.syncing = true;
-                    follow_selection (u_ref.get_obj () as Gtk.ListBox, v.unstaged, v.selection);
-                    follow_selection (s_ref.get_obj () as Gtk.ListBox, v.staged, v.selection);
+                    var uui = u_ui_ref.get_obj () as GLib.ListStore;
+                    var sui = s_ui_ref.get_obj () as GLib.ListStore;
+                    if (uui != null) {
+                        follow_selection (u_ref.get_obj () as Gtk.ListBox, uui, v.selection);
+                    }
+                    if (sui != null) {
+                        follow_selection (s_ref.get_obj () as Gtk.ListBox, sui, v.selection);
+                    }
                     sync.syncing = false;
                 }
                 if (c != null) {
@@ -56,8 +69,12 @@ namespace NoGit.UI {
             });
 
             sync.syncing = true;
-            follow_selection (unstaged, vm.unstaged, vm.selection);
-            follow_selection (staged, vm.staged, vm.selection);
+            if (u_ui != null) {
+                follow_selection (unstaged, u_ui, vm.selection);
+            }
+            if (s_ui != null) {
+                follow_selection (staged, s_ui, vm.selection);
+            }
             sync.syncing = false;
             changes.show_working_file (vm.selected);
 
@@ -82,10 +99,29 @@ namespace NoGit.UI {
             Widgets.disable_horizontal_scroll (list);
             list.set_selection_mode (Gtk.SelectionMode.MULTIPLE);
             list.set_activate_on_single_click (false);
-            list.bind_model (model, create_status_row);
-
-            var m_ref = new WeakObjectRef (model);
             var list_ref = new WeakObjectRef (list);
+            ChunkedListMirror? mirror = null;
+            mirror = new ChunkedListMirror (
+                model, list, typeof (WorkingFileRow),
+                ChunkedListMirror.DEFAULT_CHUNK_ROWS, 0,
+                (start, end) => {
+                    var v = vm_ref.get_obj () as WorkingTreeViewModel;
+                    var lb = list_ref.get_obj () as Gtk.ListBox;
+                    if (v != null && lb != null && v.selection.size > 0) {
+                        var ui_m = lb.get_data<ChunkedListMirror> ("nogit-status-mirror");
+                        if (ui_m != null) {
+                            select_matching_in_range (lb, ui_m.ui_model, start, end, v.selection);
+                        }
+                    }
+                },
+                (active) => {
+                    sync.syncing = active;
+                }
+            );
+            list.set_data<ChunkedListMirror> ("nogit-status-mirror", mirror);
+            list.bind_model (mirror.ui_model, create_status_row);
+
+            var m_ref = new WeakObjectRef (mirror.ui_model);
             var other_ref = (other_list != null) ? new WeakObjectRef (other_list) : null;
 
             list.selected_rows_changed.connect (() => {
@@ -168,7 +204,21 @@ namespace NoGit.UI {
                 return;
             }
             list.unselect_all ();
-            for (uint i = 0; i < model.get_n_items (); i++) {
+            select_matching_in_range (list, model, 0, model.get_n_items (), selection_keys);
+        }
+
+        private static void select_matching_in_range (
+            Gtk.ListBox list,
+            GLib.ListStore model,
+            uint start,
+            uint end,
+            Gee.Set<string> selection_keys
+        ) {
+            if (selection_keys.size == 0) {
+                return;
+            }
+            uint limit = uint.min (end, model.get_n_items ());
+            for (uint i = start; i < limit; i++) {
                 var item = model.get_item (i) as WorkingFileRow;
                 if (item != null && selection_keys.contains (item.row_key)) {
                     var row = list.get_row_at_index ((int) i);

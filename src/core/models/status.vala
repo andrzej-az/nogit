@@ -145,11 +145,25 @@ namespace NoGit.Core {
 
         public BranchStatus branch { get; construct; }
         public Gee.List<StatusEntry> entries { owned get { return _entries.read_only_view; } }
+        public bool has_staged { get; private set; default = false; }
+        public uint conflict_count { get; private set; default = 0; }
 
         public StatusSnapshot (BranchStatus branch, Gee.List<StatusEntry> entries) {
             Object (branch: branch);
             _entries = new Gee.ArrayList<StatusEntry> ();
             _entries.add_all (entries);
+            uint conflicts = 0;
+            bool staged = false;
+            foreach (var e in _entries) {
+                if (!staged && e.index_status != FileStatus.UNMODIFIED && e.index_status != FileStatus.UNTRACKED) {
+                    staged = true;
+                }
+                if (e.conflict != ConflictKind.NONE) {
+                    conflicts++;
+                }
+            }
+            has_staged = staged;
+            conflict_count = conflicts;
         }
 
         public bool equal_to (StatusSnapshot? other) {

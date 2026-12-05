@@ -530,7 +530,7 @@ branches, diffs, blame; no main-loop stall > 50 ms (measure with `NOGIT_DEBUG=pe
   (unscheduled), Conflict Solver / Investigate / agents / workflow dialogs on sample data
   (Stages 5–8), editing in Compare and Index Editor (Stage 5).
 
-### Stage 5 — Local write operations (5–6 days)
+### Stage 5 — Local write operations (5–6 days) — ✅ DONE (2026-12-05)
 
 Detailed implementation plan: [docs/plans/stage-5-local-writes.md](docs/plans/stage-5-local-writes.md)
 (re-estimated at 8–10 days; steps 5.1–5.11).
@@ -558,6 +558,33 @@ Rules: every destructive op shows a confirmation; every op records the pre-op HE
 
 Exit: a full local workflow (edit → stage hunks → commit → branch → stash → switch) works from the UI
 against a fixture repo; integration test per row in the table.
+
+**Result (2026-12-05):**
+
+- [x] Foundations & CLI/Fake parity (`GitOperations`, `CliOperations`, `ErrorMapper`, `FakeGitBackend`,
+  `RepositoryOperations`, `OperationLog`, `OperationFeedback`, `Confirm`, `ActionState`): serialized
+  write jobs with index-lock retry, watcher suspend/resume (single refresh per write operation,
+  while concurrent external disk edits arrive once resumed), non-blocking trash (`TrashService`),
+  literal NUL pathspecs and stdin patch/message feeding, pre-commit hook failure retry.
+- [x] Complete local workflow from the UI across simultaneously-open Working Tree and Log windows
+  (`test_local_workflow`): working-tree & Stage dialog file stage/unstage/discard, `PatchBuilder`
+  hunk/line stage/unstage/revert, Commit Box & Commit Dialog (`--amend`, `--signoff`,
+  `--no-verify`, `--author`, drafts, `MERGE_MSG`, message history), live Compare & Index Editor
+  editing with `--no-filters` & lost-update conflict guard, Add Branch dialog + double-click/menu
+  switch/rename/delete (with auto-stash retry), tags + `-u` stash save/apply/pop/drop/Show Changes,
+  graph context menu soft/mixed/hard reset, revert, abort, undo commit, recyclable commits
+  (`--stdin`), and `repo_settings` + `git init`.
+- [x] Main-loop responsiveness under bulk local writes (`test_perf_large_repo_writes`): offloaded
+  `StatusV2Parser` and `DiffTreeParser` in `CliBackend` via `AsyncUtil.run_in_thread`, precomputed
+  `StatusSnapshot` flags, and added `ChunkedListMirror` (16-row idle chunks, 200-row UI cap) for
+  status and commit file lists (`WorkingTreeViewModel.MAX_LIST_ROWS = 200`). Measured with both
+  Working Tree and Log windows open (`PerfMonitor.stall_count == 0`): stage(6k) 998 ms (max stall
+  27 ms), unstage(6k) 474 ms (19 ms), commit(6k) 376 ms (29 ms), discard(6k) 485 ms (11 ms),
+  branch switch(5k) 280 ms (24 ms).
+- Still open (later stages): Commit & Push button disabled pending remotes/push (Stage 6),
+  Cherry-Pick / Conflict Solver / merge & rebase flows (Stage 7), Credential Helper / Tag-Grouping /
+  Git LFS placeholder tabs in Repository Settings (Stage 6/8), and `Gtk.ColumnView` / virtualized
+  file/branch lists if lifting the 200-row UI cap is needed (Stage 9).
 
 ### Stage 6 — Remotes, network & credentials (4–5 days)
 

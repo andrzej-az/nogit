@@ -44,10 +44,6 @@ namespace NoGit.UI {
                     Widgets.select_row (clone_list, 0);
                 }
                 ViewHelpers.wire_close_button (builder, "clone_cancel_btn", window);
-            } else if (screen_id == "repo_settings") {
-                Widgets.select_row (builder.get_object ("repo_settings_tabs_list") as Gtk.ListBox, 2);
-                ViewHelpers.wire_close_button (builder, "repo_settings_cancel_btn", window);
-                ViewHelpers.wire_close_button (builder, "repo_settings_ok_btn", window);
             } else if (screen_id == "interactive_rebase") {
                 var graph_commits = SampleData.graph_commits ();
                 var rebase_list = builder.get_object ("rebase_commits_list") as Gtk.ListBox;

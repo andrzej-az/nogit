@@ -54,6 +54,12 @@ namespace NoGit.App {
             quit_action.activate.connect (on_quit);
             add_action (quit_action);
             set_accels_for_action ("app.quit", { "<Control>q" });
+
+            var init_action = new GLib.SimpleAction ("repo_init", null);
+            init_action.activate.connect (() => {
+                NoGit.UI.RepoSelectionView.open_init_from_app (get_active_window (), services);
+            });
+            add_action (init_action);
         }
 
         protected override void shutdown () {

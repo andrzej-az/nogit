@@ -112,6 +112,7 @@ namespace NoGit.Git {
                 || "not a valid object name" in lower
                 || "invalid reference" in lower
                 || ("log for '" in lower && "only has " in lower)
+                || "no such remote" in lower
                 || "no such path" in lower) {
                 return new GitError.NOT_FOUND ("%s", msg);
             }

@@ -281,6 +281,22 @@ t_window_instantiation = executable(
 test('window_instantiation', t_window_instantiation, suite: 'integration', timeout: 180,
   env: {'NOGIT_CLI': nogit_exe.full_path()}, depends: [nogit_exe])
 
+t_local_workflow = executable(
+  'test-local-workflow',
+  ['support/repo_builder.vala', 'test_local_workflow.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args,
+)
+test('local_workflow', t_local_workflow, suite: 'integration', timeout: 180,
+  is_parallel: false,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+  },
+  depends: [compiled_schemas],
+)
+
 # Visual regression against committed PNGs in tests/baseline/.
 # Refresh the baselines after an intended UI change with:
 #   meson compile -C build update-baseline

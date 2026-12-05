@@ -489,7 +489,7 @@
       <object class="GtkHeaderBar">
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="repo_settings_header_title">
             <property name="label">Repository Settings — features-odyssey</property>
             <style>
               <class name="title"/>
@@ -566,10 +566,6 @@
                         </child>
                         <child>
                           <object class="GtkListBoxRow">
-                            <style>
-                              <class name="sg-card"/>
-                              <class name="selected"/>
-                            </style>
                             <property name="child">
                               <object class="GtkLabel">
                                 <property name="label">Tag-Grouping</property>
@@ -608,7 +604,7 @@
               </object>
             </property>
 
-            <!-- Right Tag-Grouping & Credential Helper Pane -->
+            <!-- Right Tab Stack Pane -->
             <property name="end-child">
               <object class="GtkBox">
                 <property name="orientation">vertical</property>
@@ -624,15 +620,15 @@
                       <class name="active"/>
                     </style>
                     <child>
-                      <object class="GtkLabel">
-                        <property name="label">Tag-Grouping</property>
+                      <object class="GtkLabel" id="repo_settings_section_label">
+                        <property name="label">Git Config</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                         <property name="ellipsize">end</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="repo_settings_path_label">
                         <property name="label">~/Projects/orbital/features-odyssey</property>
                         <property name="ellipsize">end</property>
                         <style>
@@ -647,129 +643,440 @@
                   <object class="GtkScrolledWindow">
                     <property name="vexpand">true</property>
                     <property name="child">
-                      <object class="GtkBox">
-                        <property name="orientation">vertical</property>
-                        <property name="spacing">14</property>
-                        <property name="margin-top">16</property>
-                        <property name="margin-bottom">16</property>
-                        <property name="margin-start">18</property>
-                        <property name="margin-end">18</property>
+                      <object class="GtkStack" id="repo_settings_stack">
+                        <property name="transition-type">none</property>
 
+                        <!-- Page 0: Identity / Git Config -->
                         <child>
-                          <object class="GtkCheckButton" id="repo_settings_tag_group_enable">
-                            <property name="label">Group tags matching patterns in Graph &amp; Branches tree</property>
-                            <property name="active">true</property>
+                          <object class="GtkStackPage">
+                            <property name="name">identity</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">12</property>
+                                <property name="margin-top">16</property>
+                                <property name="margin-bottom">16</property>
+                                <property name="margin-start">18</property>
+                                <property name="margin-end">18</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Local Git Identity (.git/config)</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="sg-secondary"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkGrid">
+                                    <property name="row-spacing">10</property>
+                                    <property name="column-spacing">12</property>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">User Name:</property>
+                                        <property name="xalign">0</property>
+                                        <property name="valign">center</property>
+                                        <layout>
+                                          <property name="column">0</property>
+                                          <property name="row">0</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkEntry" id="repo_settings_user_name_entry">
+                                        <property name="placeholder-text">Leave blank to inherit global user.name</property>
+                                        <property name="hexpand">true</property>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">0</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">User Email:</property>
+                                        <property name="xalign">0</property>
+                                        <property name="valign">center</property>
+                                        <layout>
+                                          <property name="column">0</property>
+                                          <property name="row">1</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkEntry" id="repo_settings_user_email_entry">
+                                        <property name="placeholder-text">Leave blank to inherit global user.email</property>
+                                        <property name="hexpand">true</property>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">1</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="repo_settings_identity_hint_label">
+                                    <property name="label">Leave both fields empty to use your global Git identity.</property>
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                    <style>
+                                      <class name="sg-muted"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="repo_settings_identity_error_label">
+                                    <property name="visible">false</property>
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                    <style>
+                                      <class name="sg-error-text"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
                           </object>
                         </child>
 
+                        <!-- Page 1: Credential Helper (Stage 8 placeholder, disabled) -->
                         <child>
-                          <object class="GtkGrid">
-                            <property name="row-spacing">10</property>
-                            <property name="column-spacing">12</property>
-
-                            <child>
-                              <object class="GtkLabel">
-                                <property name="label">Release Pattern:</property>
-                                <property name="xalign">0</property>
-                                <property name="valign">center</property>
-                                <layout>
-                                  <property name="column">0</property>
-                                  <property name="row">0</property>
-                                </layout>
+                          <object class="GtkStackPage">
+                            <property name="name">credential</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">10</property>
+                                <property name="margin-top">16</property>
+                                <property name="margin-bottom">16</property>
+                                <property name="margin-start">18</property>
+                                <property name="margin-end">18</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Credential Helper (arrives in Stage 8)</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="sg-secondary"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkCheckButton" id="repo_settings_cred_helper_toggle">
+                                    <property name="label">Configure NoGit as credential helper for origin</property>
+                                    <property name="active">true</property>
+                                    <property name="sensitive">false</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Allows command-line git fetch/push operations to reuse NoGit's encrypted token store.</property>
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                    <style>
+                                      <class name="sg-muted"/>
+                                    </style>
+                                  </object>
+                                </child>
                               </object>
-                            </child>
-                            <child>
-                              <object class="GtkEntry" id="repo_settings_tag_release_pattern">
-                                <property name="text">v(?&lt;group&gt;\d+\.\d+).*</property>
-                                <property name="hexpand">true</property>
-                                <layout>
-                                  <property name="column">1</property>
-                                  <property name="row">0</property>
-                                </layout>
-                              </object>
-                            </child>
-
-                            <child>
-                              <object class="GtkLabel">
-                                <property name="label">Milestone Pattern:</property>
-                                <property name="xalign">0</property>
-                                <property name="valign">center</property>
-                                <layout>
-                                  <property name="column">0</property>
-                                  <property name="row">1</property>
-                                </layout>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkEntry" id="repo_settings_tag_milestone_pattern">
-                                <property name="text">(?&lt;group&gt;review-milestone|flight-gate)-.*</property>
-                                <property name="hexpand">true</property>
-                                <layout>
-                                  <property name="column">1</property>
-                                  <property name="row">1</property>
-                                </layout>
-                              </object>
-                            </child>
-
-                            <child>
-                              <object class="GtkLabel">
-                                <property name="label">Fallback Group:</property>
-                                <property name="xalign">0</property>
-                                <property name="valign">center</property>
-                                <layout>
-                                  <property name="column">0</property>
-                                  <property name="row">2</property>
-                                </layout>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkEntry" id="repo_settings_tag_fallback_entry">
-                                <property name="text">milestones</property>
-                                <property name="hexpand">true</property>
-                                <layout>
-                                  <property name="column">1</property>
-                                  <property name="row">2</property>
-                                </layout>
-                              </object>
-                            </child>
+                            </property>
                           </object>
                         </child>
 
+                        <!-- Page 2: Tag-Grouping (Stage 6 placeholder, disabled) -->
                         <child>
-                          <object class="GtkSeparator">
-                            <property name="orientation">horizontal</property>
+                          <object class="GtkStackPage">
+                            <property name="name">tag_group</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">14</property>
+                                <property name="margin-top">16</property>
+                                <property name="margin-bottom">16</property>
+                                <property name="margin-start">18</property>
+                                <property name="margin-end">18</property>
+                                <child>
+                                  <object class="GtkCheckButton" id="repo_settings_tag_group_enable">
+                                    <property name="label">Group tags matching patterns in Graph &amp; Branches tree</property>
+                                    <property name="active">true</property>
+                                    <property name="sensitive">false</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkGrid">
+                                    <property name="row-spacing">10</property>
+                                    <property name="column-spacing">12</property>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Release Pattern:</property>
+                                        <property name="xalign">0</property>
+                                        <property name="valign">center</property>
+                                        <layout>
+                                          <property name="column">0</property>
+                                          <property name="row">0</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkEntry" id="repo_settings_tag_release_pattern">
+                                        <property name="text">v(?&lt;group&gt;\d+\.\d+).*</property>
+                                        <property name="hexpand">true</property>
+                                        <property name="sensitive">false</property>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">0</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Milestone Pattern:</property>
+                                        <property name="xalign">0</property>
+                                        <property name="valign">center</property>
+                                        <layout>
+                                          <property name="column">0</property>
+                                          <property name="row">1</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkEntry" id="repo_settings_tag_milestone_pattern">
+                                        <property name="text">(?&lt;group&gt;review-milestone|flight-gate)-.*</property>
+                                        <property name="hexpand">true</property>
+                                        <property name="sensitive">false</property>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">1</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Fallback Group:</property>
+                                        <property name="xalign">0</property>
+                                        <property name="valign">center</property>
+                                        <layout>
+                                          <property name="column">0</property>
+                                          <property name="row">2</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkEntry" id="repo_settings_tag_fallback_entry">
+                                        <property name="text">milestones</property>
+                                        <property name="hexpand">true</property>
+                                        <property name="sensitive">false</property>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">2</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Tag grouping configuration arrives in Stage 6.</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="sg-muted"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
                           </object>
                         </child>
 
+                        <!-- Page 3: Remotes -->
                         <child>
-                          <object class="GtkBox">
-                            <property name="orientation">vertical</property>
-                            <property name="spacing">8</property>
-                            <child>
-                              <object class="GtkLabel">
-                                <property name="label">Credential Helper</property>
-                                <property name="xalign">0</property>
-                                <style>
-                                  <class name="sg-secondary"/>
-                                </style>
+                          <object class="GtkStackPage">
+                            <property name="name">remotes</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">10</property>
+                                <property name="margin-top">14</property>
+                                <property name="margin-bottom">14</property>
+                                <property name="margin-start">16</property>
+                                <property name="margin-end">16</property>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="orientation">horizontal</property>
+                                    <property name="spacing">8</property>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Configured Remotes</property>
+                                        <property name="xalign">0</property>
+                                        <property name="hexpand">true</property>
+                                        <style>
+                                          <class name="sg-secondary"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkButton" id="repo_settings_remote_add_btn">
+                                        <property name="label">Add…</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkButton" id="repo_settings_remote_remove_btn">
+                                        <property name="label">Remove</property>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkScrolledWindow">
+                                    <property name="vexpand">true</property>
+                                    <property name="min-content-height">140</property>
+                                    <property name="child">
+                                      <object class="GtkListBox" id="repo_settings_remotes_list">
+                                        <property name="selection-mode">single</property>
+                                        <style>
+                                          <class name="sg-card"/>
+                                        </style>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkSeparator">
+                                    <property name="orientation">horizontal</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">8</property>
+                                    <child>
+                                      <object class="GtkLabel" id="repo_settings_remote_form_title">
+                                        <property name="label">Selected Remote</property>
+                                        <property name="xalign">0</property>
+                                        <style>
+                                          <class name="sg-secondary"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkGrid">
+                                        <property name="row-spacing">8</property>
+                                        <property name="column-spacing">12</property>
+                                        <child>
+                                          <object class="GtkLabel">
+                                            <property name="label">Name:</property>
+                                            <property name="xalign">0</property>
+                                            <property name="valign">center</property>
+                                            <layout>
+                                              <property name="column">0</property>
+                                              <property name="row">0</property>
+                                            </layout>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkEntry" id="repo_settings_remote_name_entry">
+                                            <property name="placeholder-text">origin</property>
+                                            <property name="hexpand">true</property>
+                                            <layout>
+                                              <property name="column">1</property>
+                                              <property name="row">0</property>
+                                            </layout>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkLabel">
+                                            <property name="label">URL:</property>
+                                            <property name="xalign">0</property>
+                                            <property name="valign">center</property>
+                                            <layout>
+                                              <property name="column">0</property>
+                                              <property name="row">1</property>
+                                            </layout>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkEntry" id="repo_settings_remote_url_entry">
+                                            <property name="placeholder-text">https://host/org/repo.git or git@host:org/repo.git</property>
+                                            <property name="hexpand">true</property>
+                                            <layout>
+                                              <property name="column">1</property>
+                                              <property name="row">1</property>
+                                            </layout>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel" id="repo_settings_remote_error_label">
+                                        <property name="visible">false</property>
+                                        <property name="xalign">0</property>
+                                        <property name="wrap">true</property>
+                                        <style>
+                                          <class name="sg-error-text"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="orientation">horizontal</property>
+                                        <property name="spacing">8</property>
+                                        <property name="halign">end</property>
+                                        <child>
+                                          <object class="GtkButton" id="repo_settings_remote_cancel_btn">
+                                            <property name="label">Cancel Add</property>
+                                            <property name="visible">false</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton" id="repo_settings_remote_apply_btn">
+                                            <property name="label">Save Remote</property>
+                                            <style>
+                                              <class name="sg-primary-btn"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
                               </object>
-                            </child>
-                            <child>
-                              <object class="GtkCheckButton" id="repo_settings_cred_helper_toggle">
-                                <property name="label">Configure NoGit as credential helper for origin</property>
-                                <property name="active">true</property>
+                            </property>
+                          </object>
+                        </child>
+
+                        <!-- Page 4: Git LFS -->
+                        <child>
+                          <object class="GtkStackPage">
+                            <property name="name">lfs</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">10</property>
+                                <property name="margin-top">16</property>
+                                <property name="margin-bottom">16</property>
+                                <property name="margin-start">18</property>
+                                <property name="margin-end">18</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Git LFS</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="sg-secondary"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Git LFS repository configuration is not yet available.</property>
+                                    <property name="xalign">0</property>
+                                    <property name="sensitive">false</property>
+                                    <style>
+                                      <class name="sg-muted"/>
+                                    </style>
+                                  </object>
+                                </child>
                               </object>
-                            </child>
-                            <child>
-                              <object class="GtkLabel">
-                                <property name="label">Allows command-line git fetch/push operations to reuse NoGit's encrypted token store.</property>
-                                <property name="xalign">0</property>
-                                <property name="wrap">true</property>
-                                <style>
-                                  <class name="sg-muted"/>
-                                </style>
-                              </object>
-                            </child>
+                            </property>
                           </object>
                         </child>
                       </object>

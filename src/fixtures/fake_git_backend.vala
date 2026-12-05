@@ -97,6 +97,38 @@ namespace NoGit.Fixtures {
             }
         }
 
+        public FakeRepoState.empty_initialized (GLib.File directory, string branch) {
+            var git_dir = directory.get_child (".git");
+            info = new RepoInfo (directory, git_dir, git_dir, false, "sha1", false);
+            head = new HeadInfo (branch, null, false, true);
+            state = RepoState.CLEAN;
+            refs = new Gee.ArrayList<Ref> ();
+            commits = new Gee.ArrayList<Commit> ();
+            details_by_oid = new Gee.HashMap<string, CommitDetails> ();
+            sample_diffs = new Gee.ArrayList<FileDiff> ();
+            stashes = new Gee.ArrayList<StashEntry> ();
+            reflog_entries = new Gee.ArrayList<ReflogEntry> ();
+            conflicts = new ConflictSet (new Gee.ArrayList<ConflictEntry> ());
+            config_entries = new Gee.ArrayList<ConfigEntry> ();
+            config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "core.bare", "false"));
+            config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "init.defaultbranch", branch));
+            rebuild_config ();
+
+            head_files = new Gee.HashMap<string, GLib.Bytes> ();
+            index_files = new Gee.HashMap<string, GLib.Bytes> ();
+            worktree_files = new Gee.HashMap<string, GLib.Bytes> ();
+            file_modes = new Gee.HashMap<string, string> ();
+            conflict_by_path = new Gee.HashMap<string, ConflictKind> ();
+            dirty_diff_paths = new Gee.HashSet<string> ();
+            git_files = new Gee.HashMap<string, string> ();
+            commit_trees = new Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> ();
+            status = new StatusSnapshot (
+                new BranchStatus (null, branch, null, 0, 0, 0),
+                new Gee.ArrayList<StatusEntry> ()
+            );
+            rebuild_status ();
+        }
+
         public Oid next_commit_oid (string seed_text) {
             commit_seq++;
             var cs = new GLib.Checksum (info.object_format == "sha256"
@@ -238,9 +270,9 @@ namespace NoGit.Fixtures {
             var br = new BranchStatus (
                 head.oid,
                 head.branch,
-                status.branch.upstream,
-                status.branch.ahead,
-                status.branch.behind,
+                (status != null && status.branch != null) ? status.branch.upstream : null,
+                (status != null && status.branch != null) ? status.branch.ahead : 0,
+                (status != null && status.branch != null) ? status.branch.behind : 0,
                 stashes.size
             );
             status = new StatusSnapshot (br, entries);
@@ -442,6 +474,14 @@ namespace NoGit.Fixtures {
         public async RepoInfo open (GLib.File path, GLib.Cancellable? c = null) throws Error {
             open_calls++;
             yield async_hop ("open", c);
+            string direct_key = path.get_path () ?? "";
+            if (states_by_key.has_key (direct_key)) {
+                return states_by_key.get (direct_key).info;
+            }
+            string dotgit_key = path.get_child (".git").get_path () ?? "";
+            if (states_by_key.has_key (dotgit_key)) {
+                return states_by_key.get (dotgit_key).info;
+            }
             var other = secondary_repo (path.get_basename ());
             if (other != null) {
                 var info = new RepoInfo (path, path.get_child (".git"), path.get_child (".git"), false, "sha1", false);
@@ -2493,34 +2533,195 @@ namespace NoGit.Fixtures {
             st.rebuild_status ();
         }
 
+        private static string canonical_config_key (string key) {
+            int first_dot = key.index_of_char ('.');
+            if (first_dot < 0) {
+                return key.ascii_down ();
+            }
+            int last_dot = key.last_index_of_char ('.');
+            string section = key.substring (0, first_dot).ascii_down ();
+            if (first_dot == last_dot) {
+                string variable = key.substring (first_dot + 1).ascii_down ();
+                return "%s.%s".printf (section, variable);
+            }
+            string subsection = key.substring (first_dot + 1, last_dot - first_dot - 1);
+            string variable = key.substring (last_dot + 1).ascii_down ();
+            return "%s.%s.%s".printf (section, subsection, variable);
+        }
+
         public async void set_config (RepoInfo r, string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("set_config", c);
-            throw new GitError.FAILED ("FakeGitBackend.set_config implemented in Step 5.9");
+            string k = key.strip ();
+            if (k == "" || k.has_prefix ("-")) {
+                throw new GitError.FAILED ("Invalid config key '%s'.", key);
+            }
+            var st = state_for (r);
+            string target = canonical_config_key (k);
+            for (int i = st.config_entries.size - 1; i >= 0; i--) {
+                var e = st.config_entries.get (i);
+                if (e.scope == ConfigScope.LOCAL && canonical_config_key (e.key) == target) {
+                    st.config_entries.remove_at (i);
+                }
+            }
+            if (value != null) {
+                st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", target, value));
+            }
+            st.rebuild_config ();
+        }
+
+        private static bool remote_exists_in_state (FakeRepoState st, string name) {
+            string prefix = "remote.%s.".printf (name);
+            foreach (var e in st.config_entries) {
+                if (e.key.has_prefix (prefix)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public async void remote_add (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("remote_add", c);
-            throw new GitError.FAILED ("FakeGitBackend.remote_add implemented in Step 5.9");
+            string n = name.strip ();
+            string u = url.strip ();
+            if (n == "" || u == "") {
+                throw new GitError.FAILED ("Remote name and URL cannot be empty.");
+            }
+            var st = state_for (r);
+            if (remote_exists_in_state (st, n)) {
+                throw new GitError.FAILED ("error: remote %s already exists.", n);
+            }
+            st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.%s.url".printf (n), u));
+            st.config_entries.add (new ConfigEntry (
+                ConfigScope.LOCAL, "file:.git/config",
+                "remote.%s.fetch".printf (n), "+refs/heads/*:refs/remotes/%s/*".printf (n)
+            ));
+            st.rebuild_config ();
         }
 
         public async void remote_rename (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("remote_rename", c);
-            throw new GitError.FAILED ("FakeGitBackend.remote_rename implemented in Step 5.9");
+            string o = old_name.strip ();
+            string n = new_name.strip ();
+            var st = state_for (r);
+            if (!remote_exists_in_state (st, o)) {
+                throw new GitError.NOT_FOUND ("error: No such remote: '%s'", o);
+            }
+            if (o != n && remote_exists_in_state (st, n)) {
+                throw new GitError.FAILED ("error: remote %s already exists.", n);
+            }
+            string old_prefix = "remote.%s.".printf (o);
+            string new_prefix = "remote.%s.".printf (n);
+            for (int i = 0; i < st.config_entries.size; i++) {
+                var e = st.config_entries.get (i);
+                if (e.key.has_prefix (old_prefix)) {
+                    string suffix = e.key.substring (old_prefix.length);
+                    string? val = e.value;
+                    if (suffix == "fetch" && val == "+refs/heads/*:refs/remotes/%s/*".printf (o)) {
+                        val = "+refs/heads/*:refs/remotes/%s/*".printf (n);
+                    }
+                    st.config_entries.set (i, new ConfigEntry (e.scope, e.origin, new_prefix + suffix, val));
+                } else if (e.key.has_prefix ("branch.") && e.key.has_suffix (".remote") && e.value == o) {
+                    st.config_entries.set (i, new ConfigEntry (e.scope, e.origin, e.key, n));
+                }
+            }
+            string old_ref_prefix = "refs/remotes/" + o + "/";
+            string new_ref_prefix = "refs/remotes/" + n + "/";
+            for (int i = 0; i < st.refs.size; i++) {
+                var rf = st.refs.get (i);
+                if (rf.kind == RefKind.REMOTE_BRANCH && rf.full_name.has_prefix (old_ref_prefix)) {
+                    string bpart = rf.full_name.substring (old_ref_prefix.length);
+                    st.refs.set (i, new Ref (
+                        new_ref_prefix + bpart, n + "/" + bpart,
+                        RefKind.REMOTE_BRANCH, rf.target, rf.peeled, rf.is_head,
+                        rf.symref_target, rf.upstream, n
+                    ));
+                } else if (rf.kind == RefKind.LOCAL_BRANCH && rf.upstream != null && rf.upstream.upstream_ref.has_prefix (o + "/")) {
+                    string rest = rf.upstream.upstream_ref.substring (o.length + 1);
+                    st.refs.set (i, new Ref (
+                        rf.full_name, rf.short_name, rf.kind, rf.target, rf.peeled, rf.is_head,
+                        rf.symref_target,
+                        new UpstreamTrack (n + "/" + rest, rf.upstream.ahead, rf.upstream.behind, rf.upstream.gone),
+                        n
+                    ));
+                }
+            }
+            st.rebuild_config ();
+            st.rebuild_status ();
         }
 
         public async void remote_remove (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("remote_remove", c);
-            throw new GitError.FAILED ("FakeGitBackend.remote_remove implemented in Step 5.9");
+            string n = name.strip ();
+            var st = state_for (r);
+            if (!remote_exists_in_state (st, n)) {
+                throw new GitError.NOT_FOUND ("error: No such remote: '%s'", n);
+            }
+            string prefix = "remote.%s.".printf (n);
+            for (int i = st.config_entries.size - 1; i >= 0; i--) {
+                var e = st.config_entries.get (i);
+                if (e.key.has_prefix (prefix)
+                    || (e.key.has_prefix ("branch.") && e.key.has_suffix (".remote") && e.value == n)) {
+                    st.config_entries.remove_at (i);
+                }
+            }
+            string ref_prefix = "refs/remotes/" + n + "/";
+            for (int i = st.refs.size - 1; i >= 0; i--) {
+                var rf = st.refs.get (i);
+                if (rf.kind == RefKind.REMOTE_BRANCH && rf.full_name.has_prefix (ref_prefix)) {
+                    st.refs.remove_at (i);
+                } else if (rf.kind == RefKind.LOCAL_BRANCH && rf.remote_name == n) {
+                    st.refs.set (i, new Ref (
+                        rf.full_name, rf.short_name, rf.kind, rf.target, rf.peeled, rf.is_head,
+                        rf.symref_target, null, null
+                    ));
+                }
+            }
+            st.rebuild_config ();
+            st.rebuild_status ();
         }
 
         public async void remote_set_url (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("remote_set_url", c);
-            throw new GitError.FAILED ("FakeGitBackend.remote_set_url implemented in Step 5.9");
+            string n = name.strip ();
+            string u = url.strip ();
+            if (n == "" || u == "") {
+                throw new GitError.FAILED ("Remote name and URL cannot be empty.");
+            }
+            var st = state_for (r);
+            if (!remote_exists_in_state (st, n)) {
+                throw new GitError.NOT_FOUND ("error: No such remote '%s'", n);
+            }
+            string key = "remote.%s.url".printf (n);
+            bool replaced = false;
+            for (int i = 0; i < st.config_entries.size; i++) {
+                var e = st.config_entries.get (i);
+                if (canonical_config_key (e.key) == canonical_config_key (key)) {
+                    st.config_entries.set (i, new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", key, u));
+                    replaced = true;
+                }
+            }
+            if (!replaced) {
+                st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", key, u));
+            }
+            st.rebuild_config ();
         }
 
         public async RepoInfo init (GLib.File directory, string? initial_branch, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("init", c);
-            throw new GitError.FAILED ("FakeGitBackend.init implemented in Step 5.9");
+            string? dir_path = directory.get_path ();
+            if (dir_path == null || dir_path == "") {
+                throw new GitError.FAILED ("Target directory has no local path.");
+            }
+            string branch = (initial_branch != null && initial_branch.strip () != "")
+                ? initial_branch.strip ()
+                : (primary_state.config.get_string ("init.defaultBranch") ?? "main");
+            string? br_err = RefNameRules.validate_branch_name (branch);
+            if (br_err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", br_err);
+            }
+            var st = new FakeRepoState.empty_initialized (directory, branch);
+            register_state (st);
+            return st.info;
         }
     }
 }

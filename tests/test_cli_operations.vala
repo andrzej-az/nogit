@@ -1791,6 +1791,151 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_config_remotes_and_init_cli () {
+        var builder = new RepoBuilder ();
+        string? orig_cfg_global = Environment.get_variable ("GIT_CONFIG_GLOBAL");
+        string? orig_cfg_nosys = Environment.get_variable ("GIT_CONFIG_NOSYSTEM");
+        string? extra_tmp = null;
+        try {
+            extra_tmp = DirUtils.make_tmp ("nogit-cli-step59-XXXXXX");
+            string repo = builder.build_empty ();
+            builder.write_text (repo, "f.txt", "1\n");
+            builder.git (repo, { "add", "f.txt" });
+            builder.git (repo, { "commit", "-q", "-m", "c1" });
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            var info = open_info (backend, repo);
+
+            // 1. Config set & unset (local overrides, exit 5 unset when missing tolerated)
+            TestAsync.run ((done) => {
+                ops.set_config.begin (info, "user.name", "-Dash Local Name", null, (o, r) => {
+                    try { ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                ops.set_config.begin (info, "user.email", "cli59@example.com", null, (o, r) => {
+                    try { ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ConfigSnapshot? cfg = null;
+            TestAsync.run ((done) => {
+                backend.config.begin (info, null, (o, r) => {
+                    try { cfg = backend.config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cfg != null && cfg.get_string ("user.name") == "-Dash Local Name");
+            assert (cfg.get_string ("user.email") == "cli59@example.com");
+
+            TestAsync.run ((done) => {
+                ops.set_config.begin (info, "user.name", null, null, (o, r) => {
+                    try { ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            // Unsetting an already unset key succeeds cleanly
+            TestAsync.run ((done) => {
+                ops.set_config.begin (info, "user.name", null, null, (o, r) => {
+                    try { ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                backend.config.begin (info, null, (o, r) => {
+                    try { cfg = backend.config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            bool has_local_name = false;
+            foreach (var e in cfg.entries) {
+                if (e.scope == ConfigScope.LOCAL && e.key.ascii_down () == "user.name") {
+                    has_local_name = true;
+                }
+            }
+            assert (!has_local_name);
+
+            // 2. Remotes: add / set-url / rename / remove + missing error
+            TestAsync.run ((done) => {
+                ops.remote_add.begin (info, "origin", "https://example.com/a.git", null, (o, r) => {
+                    try { ops.remote_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert ("https://example.com/a.git" in builder.git (repo, { "remote", "-v" }));
+
+            TestAsync.run ((done) => {
+                ops.remote_set_url.begin (info, "origin", "git@example.com:team/b.git", null, (o, r) => {
+                    try { ops.remote_set_url.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert ("git@example.com:team/b.git" in builder.git (repo, { "remote", "-v" }));
+
+            TestAsync.run ((done) => {
+                ops.remote_rename.begin (info, "origin", "upstream", null, (o, r) => {
+                    try { ops.remote_rename.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert ("upstream\tgit@example.com:team/b.git" in builder.git (repo, { "remote", "-v" }));
+
+            TestAsync.run ((done) => {
+                ops.remote_remove.begin (info, "upstream", null, (o, r) => {
+                    try { ops.remote_remove.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (repo, { "remote" }).strip () == "");
+
+            GLib.Error? miss_err = null;
+            TestAsync.run ((done) => {
+                ops.remote_remove.begin (info, "upstream", null, (o, r) => {
+                    try { ops.remote_remove.end (r); } catch (GLib.Error e) { miss_err = e; }
+                    done ();
+                });
+            });
+            assert (miss_err is GitError.NOT_FOUND);
+
+            // 3. Init: explicit branch, global init.defaultBranch fallback, and default 'main'
+            string gcfg = Path.build_filename (extra_tmp, "gitconfig");
+            FileUtils.set_contents (gcfg, "[init]\n\tdefaultBranch = trunk\n");
+            Environment.set_variable ("GIT_CONFIG_GLOBAL", gcfg, true);
+            Environment.set_variable ("GIT_CONFIG_NOSYSTEM", "1", true);
+
+            string init_trunk = Path.build_filename (extra_tmp, "repo-trunk");
+            RepoInfo? trunk_info = null;
+            TestAsync.run ((done) => {
+                ops.init.begin (File.new_for_path (init_trunk), null, null, (o, r) => {
+                    try { trunk_info = ops.init.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (trunk_info != null);
+            assert (builder.git (init_trunk, { "symbolic-ref", "--short", "HEAD" }).strip () == "trunk");
+
+            // Empty defaultBranch falls back to 'main'
+            FileUtils.set_contents (gcfg, "");
+            string init_main = Path.build_filename (extra_tmp, "repo-main");
+            RepoInfo? main_info = null;
+            TestAsync.run ((done) => {
+                ops.init.begin (File.new_for_path (init_main), null, null, (o, r) => {
+                    try { main_info = ops.init.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (main_info != null);
+            assert (builder.git (init_main, { "symbolic-ref", "--short", "HEAD" }).strip () == "main");
+
+            string init_explicit = Path.build_filename (extra_tmp, "repo-dev");
+            TestAsync.run ((done) => {
+                ops.init.begin (File.new_for_path (init_explicit), "develop", null, (o, r) => {
+                    try { ops.init.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (init_explicit, { "symbolic-ref", "--short", "HEAD" }).strip () == "develop");
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            restore_env ("GIT_CONFIG_GLOBAL", orig_cfg_global);
+            restore_env ("GIT_CONFIG_NOSYSTEM", orig_cfg_nosys);
+            if (extra_tmp != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (extra_tmp)); } catch (GLib.Error _e) {}
+            }
+            builder.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -1815,6 +1960,7 @@ namespace NoGitTests {
         Test.add_func ("/cli_ops/tags_and_stashes_cli", test_tags_and_stashes_cli);
         Test.add_func ("/cli_ops/reset_revert_abort_and_recyclable_cli",
             test_reset_revert_abort_and_recyclable_cli);
+        Test.add_func ("/cli_ops/config_remotes_and_init_cli", test_config_remotes_and_init_cli);
 
         return Test.run ();
     }

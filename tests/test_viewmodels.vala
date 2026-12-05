@@ -2050,6 +2050,118 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static void test_repo_settings_and_init_vm () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.config != null && !session.is_refreshing);
+
+        var vm = new RepoSettingsViewModel (session);
+        assert (vm.user_name == "" && vm.user_email == "");
+        assert ("Stuart Corrans" in vm.effective_identity_hint);
+        assert (vm.remotes.get_n_items () == 1);
+        assert (vm.selected_remote != null && vm.selected_remote.name == "origin");
+
+        // Identity save sets local overrides; empty save unsets back to global
+        vm.user_name = "Local Author";
+        vm.user_email = "local@example.com";
+        bool id_saved = false;
+        vm.save_identity.begin ((o, r) => { id_saved = vm.save_identity.end (r); });
+        pump_until (() => id_saved);
+        assert (session.config.get_string ("user.name") == "Local Author");
+        assert (session.config.get_string ("user.email") == "local@example.com");
+
+        vm.user_name = "";
+        vm.user_email = "";
+        bool id_cleared = false;
+        vm.save_identity.begin ((o, r) => { id_cleared = vm.save_identity.end (r); });
+        pump_until (() => id_cleared);
+        assert (session.config.get_string ("user.name") == "Stuart Corrans");
+
+        // Syntactic URL validation + add / rename / set-url / remove
+        assert (NoGit.Git.RefNameRules.validate_remote_url ("https://example.com/org/repo.git") == null);
+        assert (NoGit.Git.RefNameRules.validate_remote_url ("git@github.com:org/repo.git") == null);
+        assert (NoGit.Git.RefNameRules.validate_remote_url ("/tmp/bare-repo.git") == null);
+        assert (NoGit.Git.RefNameRules.validate_remote_url ("not a url") != null);
+        assert (NoGit.Git.RefNameRules.validate_remote_url ("https://") != null);
+        assert (NoGit.Git.RefNameRules.validate_remote_url ("-opt") != null);
+
+        vm.begin_add_remote ();
+        vm.remote_name_input = "upstream";
+        vm.remote_url_input = "bad url";
+        assert (!vm.can_apply_remote && vm.remote_validation_error != null);
+
+        vm.remote_url_input = "https://example.com/upstream.git";
+        assert (vm.can_apply_remote && vm.remote_validation_error == null);
+        bool added = false;
+        vm.apply_remote_form.begin ((o, r) => { added = vm.apply_remote_form.end (r); });
+        pump_until (() => added && session.config.get_string ("remote.upstream.url") != null);
+        assert (vm.remotes.get_n_items () == 2);
+
+        vm.select_remote_by_name ("upstream");
+        vm.remote_name_input = "mirror";
+        vm.remote_url_input = "git@example.com:team/mirror.git";
+        assert (vm.can_apply_remote);
+        bool updated = false;
+        vm.apply_remote_form.begin ((o, r) => { updated = vm.apply_remote_form.end (r); });
+        pump_until (() => updated && session.config.get_string ("remote.mirror.url") == "git@example.com:team/mirror.git");
+        assert (session.config.get_string ("remote.upstream.url") == null);
+
+        vm.select_remote_by_name ("mirror");
+        bool removed = false;
+        vm.remove_selected_remote.begin ((o, r) => { removed = vm.remove_selected_remote.end (r); });
+        pump_until (() => removed && vm.remotes.get_n_items () == 1);
+
+        // RepoSelectionViewModel init + nested repo refusal on disk
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-vm-init-XXXXXX");
+            var sel_vm = new RepoSelectionViewModel (services);
+            assert (sel_vm.can_init);
+            string repo_dir = Path.build_filename (tmp, "fresh-repo");
+            DirUtils.create_with_parents (repo_dir, 0755);
+            NoGit.ViewModels.RepoRow? inited_row = null;
+            sel_vm.init_repository.begin (repo_dir, null, false, (o, r) => {
+                try { inited_row = sel_vm.init_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            pump_until (() => inited_row != null);
+            assert (inited_row.path == NoGit.Core.PathUtil.canonical_path (repo_dir));
+
+            // Real .git folder inside repo_dir/sub triggers nested refusal unless allow_nested == true
+            string sub = Path.build_filename (repo_dir, "nested");
+            DirUtils.create_with_parents (Path.build_filename (repo_dir, ".git"), 0755);
+            DirUtils.create_with_parents (sub, 0755);
+            GLib.Error? nested_err = null;
+            bool nested_done = false;
+            sel_vm.init_repository.begin (sub, "main", false, (o, r) => {
+                try { sel_vm.init_repository.end (r); } catch (GLib.Error e) { nested_err = e; }
+                nested_done = true;
+            });
+            pump_until (() => nested_done);
+            assert (nested_err != null && "already inside" in nested_err.message);
+
+            NoGit.ViewModels.RepoRow? nested_ok = null;
+            sel_vm.init_repository.begin (sub, "main", true, (o, r) => {
+                try { nested_ok = sel_vm.init_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            pump_until (() => nested_ok != null);
+            sel_vm.dispose_vm ();
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (tmp != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp)); } catch (GLib.Error _e) {}
+            }
+        }
+
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -2093,6 +2205,7 @@ namespace NoGitTests {
             test_tags_and_stashes_view_models);
         Test.add_func ("/viewmodels/reset_revert_undo_and_recyclable_vm",
             test_reset_revert_undo_and_recyclable_vm);
+        Test.add_func ("/viewmodels/repo_settings_and_init_vm", test_repo_settings_and_init_vm);
         return Test.run ();
     }
 }

@@ -1068,6 +1068,87 @@ namespace NoGitTests {
         assert (st.worktree_files.get ("rev_c.txt").compare (new GLib.Bytes ("val-b\n".data)) == 0);
     }
 
+    private static void test_fake_config_remotes_and_init () {
+        var fake = new FakeGitBackend ();
+        RepoInfo? info = null;
+        TestAsync.run ((done) => {
+            fake.open.begin (GLib.File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+                try { info = fake.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var st = fake.primary_state;
+
+        // 1. Local config set / unset preserves inherited global fallback
+        TestAsync.run ((done) => {
+            fake.set_config.begin (info, "user.name", "Fake Local", null, (o, r) => {
+                try { fake.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.config.get_string ("user.name") == "Fake Local");
+        TestAsync.run ((done) => {
+            fake.set_config.begin (info, "user.name", null, null, (o, r) => {
+                try { fake.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.config.get_string ("user.name") == "Stuart Corrans");
+
+        // 2. Remote add / set-url / rename / remove + NOT_FOUND on missing remote
+        TestAsync.run ((done) => {
+            fake.remote_add.begin (info, "upstream", "https://example.com/upstream.git", null, (o, r) => {
+                try { fake.remote_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.config.get_string ("remote.upstream.url") == "https://example.com/upstream.git");
+
+        TestAsync.run ((done) => {
+            fake.remote_set_url.begin (info, "upstream", "git@example.com:team/up.git", null, (o, r) => {
+                try { fake.remote_set_url.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.config.get_string ("remote.upstream.url") == "git@example.com:team/up.git");
+
+        TestAsync.run ((done) => {
+            fake.remote_rename.begin (info, "upstream", "mirror", null, (o, r) => {
+                try { fake.remote_rename.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.config.get_string ("remote.upstream.url") == null);
+        assert (st.config.get_string ("remote.mirror.url") == "git@example.com:team/up.git");
+
+        TestAsync.run ((done) => {
+            fake.remote_remove.begin (info, "mirror", null, (o, r) => {
+                try { fake.remote_remove.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (st.config.get_string ("remote.mirror.url") == null);
+
+        GLib.Error? rm_err = null;
+        TestAsync.run ((done) => {
+            fake.remote_remove.begin (info, "missing", null, (o, r) => {
+                try { fake.remote_remove.end (r); } catch (GLib.Error e) { rm_err = e; }
+                done ();
+            });
+        });
+        assert (rm_err is GitError.NOT_FOUND);
+
+        // 3. Init creates an unborn empty repository openable via fake.open
+        var init_dir = GLib.File.new_for_path ("/tmp/fake-init-59");
+        RepoInfo? inited = null;
+        TestAsync.run ((done) => {
+            fake.init.begin (init_dir, "trunk", null, (o, r) => {
+                try { inited = fake.init.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (inited != null && inited.work_tree.get_path () == "/tmp/fake-init-59");
+        HeadInfo? h = null;
+        TestAsync.run ((done) => {
+            fake.head.begin (inited, null, (o, r) => {
+                try { h = fake.head.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (h != null && h.unborn && h.branch == "trunk");
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -1081,6 +1162,7 @@ namespace NoGitTests {
         Test.add_func ("/fake_ops/tags_and_stashes", test_fake_tags_and_stashes);
         Test.add_func ("/fake_ops/reset_revert_abort_and_recyclable",
             test_fake_reset_revert_abort_and_recyclable);
+        Test.add_func ("/fake_ops/config_remotes_and_init", test_fake_config_remotes_and_init);
 
         return Test.run ();
     }

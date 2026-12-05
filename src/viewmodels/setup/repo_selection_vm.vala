@@ -78,7 +78,7 @@ namespace NoGit.ViewModels {
         public bool can_open { get; private set; default = false; }
         /** Clone and init arrive in Stages 6 and 5. */
         public bool can_clone { get; private set; default = false; }
-        public bool can_init { get; private set; default = false; }
+        public bool can_init { get; private set; default = true; }
 
         /** The view opens this repository's main window. */
         public signal void open_requested (string path);
@@ -135,6 +135,82 @@ namespace NoGit.ViewModels {
                 error_message = e.message;
                 return null;
             }
+        }
+
+        /**
+         * Walks {@link path} and its parent directories to find an existing `.git` directory/file.
+         * Returns the containing folder path, or `null` when none exists.
+         */
+        public static string? find_enclosing_repo_root (string path) {
+            GLib.File? cur = GLib.File.new_for_path (path);
+            while (cur != null) {
+                if (cur.get_child (".git").query_exists ()) {
+                    return cur.get_path ();
+                }
+                cur = cur.get_parent ();
+            }
+            return null;
+        }
+
+        /**
+         * Checks whether {@link path} is inside an existing repository (ancestor `.git`, bare repo,
+         * or worktree), returning that repository's root path or `null`.
+         */
+        public async string? check_inside_repository (string path) {
+            string? dotgit_root = find_enclosing_repo_root (path);
+            if (dotgit_root != null) {
+                return dotgit_root;
+            }
+            if (GLib.FileUtils.test (path, GLib.FileTest.IS_DIR)) {
+                try {
+                    var info = yield services.backend.open (GLib.File.new_for_path (path), lifetime);
+                    var root = info.work_tree ?? info.git_dir;
+                    string? root_path = root.get_path ();
+                    if (root_path != null && (root_path == path
+                        || path.has_prefix (root_path == "/" ? "/" : root_path + "/"))) {
+                        return root_path;
+                    }
+                } catch (GLib.Error e) {
+                    // Not inside a repository
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Initializes a repository at {@link path}, adds it to the registry, and returns its row.
+         * Refuses folders inside an existing repository unless {@link allow_nested} is true.
+         */
+        public async RepoRow? init_repository (
+            string path,
+            string? initial_branch = null,
+            bool allow_nested = false
+        ) throws GLib.Error {
+            if (!allow_nested) {
+                string? enclosing = yield check_inside_repository (path);
+                if (enclosing != null) {
+                    var err = new NoGit.Core.GitError.FAILED (
+                        "The folder '%s' is already inside repository '%s'.", path, enclosing
+                    );
+                    error_message = err.message;
+                    throw err;
+                }
+            }
+            var info = yield services.operations.init (
+                GLib.File.new_for_path (path), initial_branch, lifetime
+            );
+            var root = info.work_tree ?? info.git_dir;
+            string repo_path = root.get_path () ?? path;
+            var entry = services.registry.add (repo_path);
+            services.registry.touch_opened (entry);
+            error_message = null;
+            selected_group = 0;
+            filter_text = "";
+            var row = rows_by_id.get (entry.id);
+            if (row != null) {
+                selected = row;
+            }
+            return row;
         }
 
         public void toggle_favorite (RepoRow row) {

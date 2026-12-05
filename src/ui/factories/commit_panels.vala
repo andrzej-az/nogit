@@ -112,14 +112,36 @@ namespace NoGit.UI {
         }
 
         private static void bind_files_list (Gtk.ListBox list, FilesPanelViewModel files, bool with_state) {
-            list.bind_model (files.files, with_state ? (Gtk.ListBoxCreateWidgetFunc) create_file_row
-                                                     : (Gtk.ListBoxCreateWidgetFunc) create_compact_file_row);
             var f_ref = new WeakObjectRef (files);
             var l_ref = new WeakObjectRef (list);
+            var mirror = new ChunkedListMirror (
+                files.files, list, typeof (FileRow),
+                ChunkedListMirror.DEFAULT_CHUNK_ROWS, ChunkedListMirror.DEFAULT_MAX_ROWS,
+                (start, end) => {
+                    var f = f_ref.get_obj () as FilesPanelViewModel;
+                    var l = l_ref.get_obj () as Gtk.ListBox;
+                    if (f == null || l == null || f.selected == null) {
+                        return;
+                    }
+                    var m = l.get_data<ChunkedListMirror> ("nogit-files-mirror");
+                    if (m == null) {
+                        return;
+                    }
+                    uint pos = 0;
+                    if (m.ui_model.find (f.selected, out pos) && pos >= start && pos < end) {
+                        Widgets.select_row (l, (int) pos);
+                    }
+                }
+            );
+            list.set_data<ChunkedListMirror> ("nogit-files-mirror", mirror);
+            list.bind_model (mirror.ui_model, with_state ? (Gtk.ListBoxCreateWidgetFunc) create_file_row
+                                                          : (Gtk.ListBoxCreateWidgetFunc) create_compact_file_row);
+            var ui_ref = new WeakObjectRef (mirror.ui_model);
             list.row_selected.connect ((row) => {
                 var f = f_ref.get_obj () as FilesPanelViewModel;
-                if (f != null && row != null) {
-                    var item = f.files.get_item ((uint) row.get_index ()) as FileRow;
+                var m = ui_ref.get_obj () as GLib.ListStore;
+                if (f != null && m != null && row != null) {
+                    var item = m.get_item ((uint) row.get_index ()) as FileRow;
                     if (item != null && item != f.selected) {
                         f.selected = item;
                     }
@@ -129,8 +151,9 @@ namespace NoGit.UI {
             files.notify["selected"].connect (() => {
                 var f = f_ref.get_obj () as FilesPanelViewModel;
                 var l = l_ref.get_obj () as Gtk.ListBox;
+                var m = ui_ref.get_obj () as GLib.ListStore;
                 uint pos = 0;
-                if (f != null && l != null && f.selected != null && f.files.find (f.selected, out pos)) {
+                if (f != null && l != null && m != null && f.selected != null && m.find (f.selected, out pos)) {
                     var current = l.get_selected_row ();
                     if (current == null || current.get_index () != (int) pos) {
                         Widgets.select_row (l, (int) pos);

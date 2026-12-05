@@ -28,6 +28,116 @@ namespace NoGit.Git {
         }
 
         /**
+         * Validates `raw` against git remote naming rules. Returns `null` when valid, or a
+         * user-facing explanation when invalid.
+         */
+        public static string? validate_remote_name (string? raw) {
+            return validate_name (raw, "Remote", false);
+        }
+
+        /**
+         * Validates `raw` as a new/renamed remote name against `existing_names` (ignoring
+         * `exclude_name` when renaming). Returns `null` when valid, else an error message.
+         */
+        public static string? validate_unique_remote_name (
+            Gee.Collection<string>? existing_names,
+            string? raw,
+            string? exclude_name = null
+        ) {
+            string? fmt_err = validate_remote_name (raw);
+            if (fmt_err != null) {
+                return fmt_err;
+            }
+            if (existing_names != null) {
+                foreach (string existing in existing_names) {
+                    if (exclude_name != null && existing == exclude_name) {
+                        continue;
+                    }
+                    if (existing == raw) {
+                        return "Remote '%s' already exists.".printf (raw);
+                    }
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Syntactic validation of a git remote URL (scheme://..., [user@]host:path, or local path).
+         * Returns `null` when syntactically valid, else a user-facing explanation.
+         */
+        public static string? validate_remote_url (string? raw) {
+            if (raw == null || raw.strip ().length == 0) {
+                return "Remote URL cannot be empty.";
+            }
+            string url = raw.strip ();
+            if (url.has_prefix ("-")) {
+                return "Remote URL cannot start with '-'.";
+            }
+            for (int i = 0; i < url.length; i++) {
+                uint8 ch = (uint8) url[i];
+                if (ch < 0x20 || ch == 0x7f) {
+                    return "Remote URL cannot contain control characters.";
+                }
+            }
+            int scheme_sep = url.index_of ("://");
+            if (scheme_sep >= 0) {
+                string scheme = url.substring (0, scheme_sep);
+                string rest = url.substring (scheme_sep + 3);
+                if (!is_valid_url_scheme (scheme) || rest.length == 0) {
+                    return "Enter a valid URL after '%s://'.".printf (scheme);
+                }
+                if (scheme.ascii_down () == "file") {
+                    return null;
+                }
+                if (" " in rest || "\t" in rest) {
+                    return "Remote URL cannot contain spaces.";
+                }
+                int slash = rest.index_of_char ('/');
+                string authority = (slash >= 0) ? rest.substring (0, slash) : rest;
+                if (authority.length == 0 || authority.has_prefix ("@") || authority.has_suffix ("@")) {
+                    return "Remote URL must specify a host.";
+                }
+                return null;
+            }
+            if (url.has_prefix ("/") || url.has_prefix ("./") || url.has_prefix ("../") || url.has_prefix ("~/")) {
+                if (url.length <= 1 || url == "./" || url == "../" || url == "~/") {
+                    return "Enter a repository path.";
+                }
+                return null;
+            }
+            int colon = url.index_of_char (':');
+            if (colon >= 0) {
+                if (" " in url || "\t" in url) {
+                    return "Remote URL cannot contain spaces.";
+                }
+                string host_part = url.substring (0, colon);
+                string path_part = url.substring (colon + 1);
+                if (host_part.length == 0 || path_part.length == 0 || "/" in host_part) {
+                    return "Use 'user@host:path' or a full URL like 'https://host/repo.git'.";
+                }
+                int at = host_part.index_of_char ('@');
+                if (at == 0 || at == host_part.length - 1) {
+                    return "Use 'user@host:path' with both user and host.";
+                }
+                return null;
+            }
+            return "Enter a valid remote URL (https://…, ssh://…, user@host:path, or local path).";
+        }
+
+        private static bool is_valid_url_scheme (string s) {
+            if (s.length == 0 || !((char) s[0]).isalpha ()) {
+                return false;
+            }
+            for (int i = 1; i < s.length; i++) {
+                char c = (char) s[i];
+                if (!c.isalnum () && c != '+' && c != '.' && c != '-') {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
          * Validates `raw` format plus duplicate and folder-path collisions against existing
          * refs of `kind`. Pass `exclude_name` when renaming so the old name is ignored.
          */

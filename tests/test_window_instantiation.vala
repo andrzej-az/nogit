@@ -3902,6 +3902,189 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_repo_settings_and_init_window () {
+        string? tmp = null;
+        var nav = Navigator.get_default ();
+        var orig_nav_services = nav.services;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-step59-XXXXXX");
+            string repo = Path.build_filename (tmp, "main-repo");
+            DirUtils.create_with_parents (repo, 0755);
+            run_git_step56 (repo, "init -q -b main");
+            run_git_step56 (repo, "config user.name 'Seed'");
+            run_git_step56 (repo, "config user.email 'seed@example.com'");
+            FileUtils.set_contents (Path.build_filename (repo, "a.txt"), "hi\n");
+            run_git_step56 (repo, "add a.txt");
+            run_git_step56 (repo, "commit -q -m 'initial'");
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var services = new NoGit.Services.AppServices (new NoGit.Git.CliBackend (), settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("step59 cli session ready",
+                () => session != null && session.config != null && !session.is_refreshing);
+
+            // Part A: repo_settings dialog opened from repo.repo_settings action saves Identity + Remotes
+            var ctx = new ViewContext (services, session, false, false);
+            var win = nav.build_window_for ("standard_history", null, ctx);
+            drain_window (win);
+
+            Gtk.Window? settings_win = null;
+            View.set_open_window_hook (win, (child) => { settings_win = child; });
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.repo_settings", null));
+            drain_pending ();
+            assert (settings_win != null);
+            var sv = View.for_window (settings_win) as RepoSettingsView;
+            assert (sv != null && sv.view_model != null);
+            drain_window (settings_win);
+
+            var sb = View.builder_of (settings_win);
+            assert (sb != null);
+            // Tag-group and credential-helper sample widgets stay disabled
+            var cred_w = sb.get_object ("repo_settings_cred_helper_toggle") as Gtk.Widget;
+            var tag_en_w = sb.get_object ("repo_settings_tag_group_enable") as Gtk.Widget;
+            var tag_rel_w = sb.get_object ("repo_settings_tag_release_pattern") as Gtk.Widget;
+            assert (cred_w != null && !cred_w.get_sensitive ());
+            assert (tag_en_w != null && !tag_en_w.get_sensitive ());
+            assert (tag_rel_w != null && !tag_rel_w.get_sensitive ());
+
+            // Identity tab: save user.name + user.email -> persists to .git/config and closes dialog
+            var name_entry = sb.get_object ("repo_settings_user_name_entry") as Gtk.Entry;
+            var email_entry = sb.get_object ("repo_settings_user_email_entry") as Gtk.Entry;
+            var ok_btn = sb.get_object ("repo_settings_ok_btn") as Gtk.Button;
+            name_entry.set_text ("Step59 Window");
+            email_entry.set_text ("win59@example.com");
+            ok_btn.clicked ();
+            wait_window_cond ("repo_settings identity saved and closed",
+                () => session.config.get_string ("user.name") == "Step59 Window"
+                   && session.config.get_string ("user.email") == "win59@example.com"
+                   && !settings_win.get_visible ());
+            assert (git_out_step56 (repo, "config --local --get user.name") == "Step59 Window");
+
+            // Re-open repo_settings -> Remotes tab: Add -> Rename & Set URL -> Remove
+            settings_win = null;
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.repo_settings", null));
+            drain_pending ();
+            assert (settings_win != null);
+            drain_window (settings_win);
+            sb = View.builder_of (settings_win);
+            var tabs_list = sb.get_object ("repo_settings_tabs_list") as Gtk.ListBox;
+            tabs_list.select_row (tabs_list.get_row_at_index (3));
+            drain_pending ();
+
+            var r_add_btn = sb.get_object ("repo_settings_remote_add_btn") as Gtk.Button;
+            var r_rem_btn = sb.get_object ("repo_settings_remote_remove_btn") as Gtk.Button;
+            var r_name_entry = sb.get_object ("repo_settings_remote_name_entry") as Gtk.Entry;
+            var r_url_entry = sb.get_object ("repo_settings_remote_url_entry") as Gtk.Entry;
+            var r_apply_btn = sb.get_object ("repo_settings_remote_apply_btn") as Gtk.Button;
+            var r_cancel_btn = sb.get_object ("repo_settings_cancel_btn") as Gtk.Button;
+
+            r_add_btn.clicked ();
+            r_name_entry.set_text ("origin");
+            r_url_entry.set_text ("not a valid url");
+            assert (!r_apply_btn.get_sensitive ());
+            r_url_entry.set_text ("https://example.com/app59.git");
+            assert (r_apply_btn.get_sensitive ());
+            r_apply_btn.clicked ();
+            wait_window_cond ("remote origin added",
+                () => session.config.get_string ("remote.origin.url") == "https://example.com/app59.git"
+                   && !session.operations.busy);
+            assert ("https://example.com/app59.git" in git_out_step56 (repo, "remote -v"));
+
+            r_name_entry.set_text ("mirror");
+            r_url_entry.set_text ("git@example.com:team/app59.git");
+            assert (r_apply_btn.get_sensitive ());
+            r_apply_btn.clicked ();
+            wait_window_cond ("remote renamed and url updated",
+                () => session.config.get_string ("remote.mirror.url") == "git@example.com:team/app59.git"
+                   && !session.operations.busy);
+
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => true);
+            assert (r_rem_btn.get_sensitive ());
+            r_rem_btn.clicked ();
+            wait_window_cond ("remote mirror removed",
+                () => session.config.get_string ("remote.mirror.url") == null && !session.operations.busy);
+            Confirm.set_test_handler (null);
+            r_cancel_btn.clicked ();
+            drain_pending ();
+
+            win.close ();
+            services.shutdown ();
+            drain_pending ();
+
+            // Part B: RepoSelectionView Init refuses nested folder when unconfirmed, creates & opens main window on fresh folder
+            var init_settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            init_settings.main_window_style = NoGit.Services.MainWindowStyle.WORKING_TREE;
+            var init_services = new NoGit.Services.AppServices (new NoGit.Git.CliBackend (), init_settings, null, 0, false, false);
+            nav.services = init_services;
+
+            var sel_win = nav.build_window_for ("repo_selection_view", null, null);
+            drain_window (sel_win);
+            var sel_b = View.builder_of (sel_win);
+            var sel_init_btn = sel_b.get_object ("repo_sel_init_btn") as Gtk.Button;
+            assert (sel_init_btn != null && sel_init_btn.get_sensitive ());
+            var sel_view = View.for_window (sel_win) as RepoSelectionView;
+            assert (sel_view != null && sel_view.view_model != null);
+
+            // Refuses subfolder inside existing repo when confirmation cancelled
+            string nested_dir = Path.build_filename (repo, "nested-sub");
+            DirUtils.create_with_parents (nested_dir, 0755);
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => false);
+            bool nested_result = true;
+            bool nested_done = false;
+            RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, nested_dir, null, true, (o, r) => {
+                nested_result = RepoSelectionView.run_init_folder.end (r);
+                nested_done = true;
+            });
+            wait_window_cond ("nested init refused", () => nested_done);
+            Confirm.set_test_handler (null);
+            assert (!nested_result);
+            assert (!FileUtils.test (Path.build_filename (nested_dir, ".git"), FileTest.EXISTS));
+
+            // Fresh directory outside any repo: creates repo, registers it, opens WorkingTree window, closes selector
+            string fresh_dir = Path.build_filename (tmp, "fresh-step59");
+            DirUtils.create_with_parents (fresh_dir, 0755);
+            bool init_done = false;
+            bool init_ok = false;
+            RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, fresh_dir, "main", true, (o, r) => {
+                init_ok = RepoSelectionView.run_init_folder.end (r);
+                init_done = true;
+            });
+            Gtk.Window? opened_main = null;
+            wait_window_cond ("init opens configured Working Tree window and closes selector", () => {
+                if (!init_done) {
+                    return false;
+                }
+                foreach (var w in Gtk.Window.list_toplevels ()) {
+                    if (w != sel_win && View.for_window (w) is WorkingTreeView) {
+                        opened_main = w;
+                        return !sel_win.get_visible ();
+                    }
+                }
+                return false;
+            });
+            assert (init_ok && opened_main != null);
+            assert (FileUtils.test (Path.build_filename (fresh_dir, ".git"), FileTest.EXISTS));
+            assert (init_services.registry.entries.get_n_items () == 1);
+
+            opened_main.close ();
+            init_services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Step 5.9 window test failed: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            nav.services = orig_nav_services;
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -3949,6 +4132,7 @@ namespace NoGitTests {
             test_tags_and_stashes_step57_dialogs_menus_and_show_changes);
         Test.add_func ("/windows/history_step58_context_menu_reset_revert_abort_undo_and_recyclable",
             test_history_step58_context_menu_reset_revert_abort_undo_and_recyclable);
+        Test.add_func ("/windows/repo_settings_and_init_step59", test_repo_settings_and_init_window);
 
         return Test.run ();
     }

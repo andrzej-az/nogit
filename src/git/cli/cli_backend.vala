@@ -152,7 +152,10 @@ namespace NoGit.Git {
             }
 
             var res = yield runner.run (repo_cwd (r), args.to_array (), null, c);
-            return StatusV2Parser.parse_bytes (res.stdout_bytes);
+            var stdout_bytes = res.stdout_bytes;
+            return yield AsyncUtil.run_in_thread<StatusSnapshot> (() => {
+                return StatusV2Parser.parse_bytes (stdout_bytes);
+            }, c);
         }
 
         public async Gee.List<Ref> refs (RepoInfo r, GLib.Cancellable? c = null) throws Error {
@@ -301,7 +304,10 @@ namespace NoGit.Git {
             }
 
             var dt_res = yield runner.run (cwd, dt_args.to_array (), null, c);
-            var changes = DiffTreeParser.parse_bytes (dt_res.stdout_bytes);
+            var dt_bytes = dt_res.stdout_bytes;
+            var changes = yield AsyncUtil.run_in_thread<Gee.List<FileChange>> (() => {
+                return DiffTreeParser.parse_bytes (dt_bytes);
+            }, c);
             if (commit.parents.size == 3) {
                 Oid p3 = commit.parents.get (2);
                 if (yield is_stash_untracked_commit (cwd, p3, c)) {

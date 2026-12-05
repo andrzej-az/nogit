@@ -402,6 +402,8 @@ namespace NoGit.Fixtures {
             cfg.add (new ConfigEntry (ConfigScope.GLOBAL, "file:~/.gitconfig", "user.email", "stuart.corrans@orbital.example"));
             cfg.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "core.bare", "false"));
             cfg.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "init.defaultbranch", "main"));
+            cfg.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.url", "https://github.com/nogit-examples/features-odyssey.git"));
+            cfg.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"));
             config_snapshot = new ConfigSnapshot (cfg);
         }
 

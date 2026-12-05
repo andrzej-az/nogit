@@ -189,7 +189,7 @@ namespace NoGit.ViewModels {
          * files are not listed): building thousands of rows would stall the window, and a list
          * that long is read through the filter anyway.
          */
-        public const int MAX_LIST_ROWS = 500;
+        public const int MAX_LIST_ROWS = 200;
 
         public GLib.ListStore unstaged { get; private set; }
         public GLib.ListStore staged { get; private set; }
@@ -230,7 +230,10 @@ namespace NoGit.ViewModels {
 
         public TrashService trash { get; private set; }
         private RepositoryOperations? ops = null;
-        private string last_signature = "";
+        private StatusSnapshot? last_status = null;
+        private string last_filter = "";
+        private string last_dir = "";
+        private bool has_built = false;
         private bool internal_selection_update = false;
 
         public WorkingTreeViewModel (RepositorySession session, TrashService? trash = null) {
@@ -641,11 +644,15 @@ namespace NoGit.ViewModels {
         private void rebuild () {
             var status = session.status;
             // A refresh without changes (the watcher fires often) must not rebuild every row.
-            string signature = signature_of (status);
-            if (signature == last_signature) {
+            bool same_status = (status == last_status)
+                || (status != null && last_status != null && status.equal_to (last_status));
+            if (has_built && same_status && filter_text == last_filter && directory == last_dir) {
                 return;
             }
-            last_signature = signature;
+            has_built = true;
+            last_status = status;
+            last_filter = filter_text;
+            last_dir = directory;
             string needle = filter_text.strip ().casefold ();
             var keep = selected;
             var keep_keys = new Gee.HashSet<string> ();
@@ -658,6 +665,8 @@ namespace NoGit.ViewModels {
             uint changed = 0;
             uint staged_n = 0;
             var dirs = new Gee.TreeSet<string> ();
+            var seen_dirs = new Gee.HashSet<string> ();
+            string? prev_dir = null;
             uint unstaged_cut = 0;
             uint staged_cut = 0;
             string dir_prefix = directory == "" ? "" : directory + "/";
@@ -670,15 +679,19 @@ namespace NoGit.ViewModels {
                     bool in_index = e.staged && e.conflict == ConflictKind.NONE;
                     if (in_worktree || in_index) {
                         changed++;
+                        int slash = e.path.last_index_of_char ('/');
+                        if (slash > 0) {
+                            if (prev_dir == null || prev_dir.length != slash || !e.path.has_prefix (prev_dir)) {
+                                string dir = e.path.substring (0, slash);
+                                prev_dir = dir;
+                                if (seen_dirs.add (dir)) {
+                                    dirs.add (dir);
+                                }
+                            }
+                        }
                     }
                     if (in_index) {
                         staged_n++;
-                    }
-                    if (in_worktree || in_index) {
-                        string dir = GLib.Path.get_dirname (e.path);
-                        if (dir != ".") {
-                            dirs.add (dir);
-                        }
                     }
                     if (needle != "" && !(needle in e.path.casefold ())) {
                         continue;
@@ -759,21 +772,6 @@ namespace NoGit.ViewModels {
             internal_selection_update = false;
             update_can_flags ();
             selection_changed ();
-        }
-
-        /* Everything the rows depend on: entries, filter, directory. */
-        private string signature_of (StatusSnapshot? status) {
-            var sb = new GLib.StringBuilder ();
-            sb.append (filter_text).append_c ('\x1f').append (directory).append_c ('\x1f');
-            if (status != null) {
-                foreach (var e in status.entries) {
-                    sb.append (e.path).append_c ('\x1e').append (e.orig_path ?? "")
-                      .append_printf ("\x1e%d%d%d\x1f", (int) e.index_status, (int) e.worktree_status, (int) e.conflict);
-                }
-            } else {
-                sb.append ("(none)");
-            }
-            return sb.str;
         }
 
         /* Replaced only when the set of directories changes, so a list selection survives refreshes. */

@@ -80,16 +80,7 @@ namespace NoGit.ViewModels {
         }
 
         public static bool has_staged_entries (StatusSnapshot? status) {
-            if (status == null) {
-                return false;
-            }
-            foreach (var entry in status.entries) {
-                if (entry.index_status != FileStatus.UNMODIFIED &&
-                    entry.index_status != FileStatus.UNTRACKED) {
-                    return true;
-                }
-            }
-            return false;
+            return status != null && status.has_staged;
         }
 
         public static async string? load_amend_message (RepositorySession session, GLib.Cancellable? c = null) {
@@ -498,14 +489,7 @@ namespace NoGit.ViewModels {
             branch_label = CommitHelpers.format_branch_target (session.head);
             identity_missing = !CommitHelpers.has_identity (session.config);
             bool has_staged = CommitHelpers.has_staged_entries (session.status);
-            uint conflicts = 0;
-            if (session.status != null) {
-                foreach (var e in session.status.entries) {
-                    if (e.conflict != ConflictKind.NONE) {
-                        conflicts++;
-                    }
-                }
-            }
+            uint conflicts = session.status != null ? session.status.conflict_count : 0;
             conflict_count = conflicts;
             can_commit = !committing && !identity_missing && conflicts == 0 && message.strip () != ""
                 && (has_staged || amend);

@@ -152,6 +152,17 @@ namespace NoGit.UI {
                 repo_group.add_action (act);
             }
 
+            if (repo_group.lookup_action ("repo_settings") == null) {
+                var act = new GLib.SimpleAction ("repo_settings", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    if (w != null) {
+                        View.open_from (w, "repo_settings", true);
+                    }
+                });
+                repo_group.add_action (act);
+            }
+
             if (view_group != null && graph != null && view_group.lookup_action ("show_recyclable") == null) {
                 var act = new GLib.SimpleAction.stateful (
                     "show_recyclable", null, new GLib.Variant.boolean (graph.show_recyclable)

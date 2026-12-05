@@ -51,13 +51,15 @@ namespace NoGit.UI {
             if (open_btn != null) {
                 connect_open_folder (open_btn, window, vm);
             }
-            foreach (string id in new string[] { "repo_sel_clone_btn", "repo_sel_init_btn" }) {
-                var btn = builder.get_object (id) as Gtk.Button;
-                if (btn != null) {
-                    vm.bind_property (id == "repo_sel_clone_btn" ? "can-clone" : "can-init",
-                                      btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
-                    btn.set_tooltip_text ("Not available yet");
-                }
+            var clone_btn = builder.get_object ("repo_sel_clone_btn") as Gtk.Button;
+            if (clone_btn != null) {
+                vm.bind_property ("can-clone", clone_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                clone_btn.set_tooltip_text ("Not available yet");
+            }
+            var init_btn = builder.get_object ("repo_sel_init_btn") as Gtk.Button;
+            if (init_btn != null) {
+                vm.bind_property ("can-init", init_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                connect_init_folder (init_btn, window, vm);
             }
 
             connect_open_requested (vm, window);
@@ -134,6 +136,128 @@ namespace NoGit.UI {
                     }
                 });
             });
+        }
+
+        private static void connect_init_folder (Gtk.Button btn, Gtk.Window window, RepoSelectionViewModel vm) {
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+            btn.clicked.connect (() => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                if (w != null && v != null) {
+                    prompt_init (w, v);
+                }
+            });
+        }
+
+        public static void prompt_init (Gtk.Window window, RepoSelectionViewModel vm) {
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+            var dialog = new Gtk.FileDialog ();
+            dialog.set_title ("Initialize Git Repository");
+            dialog.select_folder.begin (window, null, (o, res) => {
+                try {
+                    var folder = dialog.select_folder.end (res);
+                    var w = win_ref.get_window ();
+                    var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                    string? path = (folder != null) ? folder.get_path () : null;
+                    if (w != null && v != null && path != null) {
+                        run_init_folder.begin (w, v, path);
+                    }
+                } catch (GLib.Error e) {
+                    // dismissed
+                }
+            });
+        }
+
+        /** Opens folder chooser for Init from `app.repo_init`. */
+        public static void open_init_from_app (Gtk.Window? active_window, AppServices services) {
+            var sel_view = (active_window != null) ? (View.for_window (active_window) as RepoSelectionView) : null;
+            if (sel_view != null && sel_view.view_model != null) {
+                prompt_init (active_window, sel_view.view_model);
+                return;
+            }
+            if (active_window == null) {
+                return;
+            }
+            var win_ref = new WeakWindowRef (active_window);
+            var svc_ref = new WeakObjectRef (services);
+            var dialog = new Gtk.FileDialog ();
+            dialog.set_title ("Initialize Git Repository");
+            dialog.select_folder.begin (active_window, null, (o, res) => {
+                try {
+                    var folder = dialog.select_folder.end (res);
+                    var w = win_ref.get_window ();
+                    var s = svc_ref.get_obj () as AppServices;
+                    string? path = (folder != null) ? folder.get_path () : null;
+                    if (w != null && s != null && path != null) {
+                        run_init_from_services.begin (w, s, path);
+                    }
+                } catch (GLib.Error e) {
+                    // dismissed
+                }
+            });
+        }
+
+        private static async void run_init_from_services (Gtk.Window window, AppServices services, string path) {
+            var vm = new RepoSelectionViewModel (services);
+            var win_ref = new WeakWindowRef (window);
+            bool ok = yield run_init_folder (window, vm, path, null, false);
+            var w = win_ref.get_window ();
+            if (ok && w != null) {
+                yield open_main_window (w, vm, path, services.settings.main_window_style.screen_id ());
+            }
+            vm.dispose_vm ();
+        }
+
+        /**
+         * Checks whether {@link path} is already inside a Git repository (requiring confirmation
+         * for nested init), initializes it via {@link RepoSelectionViewModel.init_repository}, and
+         * requests opening it when {@link open_when_done} is true.
+         */
+        public static async bool run_init_folder (
+            Gtk.Window window,
+            RepoSelectionViewModel vm,
+            string path,
+            string? initial_branch = null,
+            bool open_when_done = true
+        ) {
+            var win_ref = new WeakWindowRef (window);
+            string? enclosing = yield vm.check_inside_repository (path);
+            bool allow_nested = false;
+            if (enclosing != null) {
+                var w = win_ref.get_window ();
+                if (w == null) {
+                    return false;
+                }
+                bool confirmed = yield Confirm.ask (
+                    w,
+                    "Folder Already Inside a Repository",
+                    "\"%s\" is already inside Git repository \"%s\".\n\nInitialize a nested repository anyway?".printf (
+                        path, enclosing
+                    ),
+                    "Initialize Anyway",
+                    "Cancel"
+                );
+                if (!confirmed) {
+                    return false;
+                }
+                allow_nested = true;
+            }
+            try {
+                var row = yield vm.init_repository (path, initial_branch, allow_nested);
+                if (open_when_done && row != null) {
+                    vm.selected = row;
+                    vm.open_selected ();
+                }
+                return true;
+            } catch (GLib.Error e) {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    yield Confirm.inform (w, "Could Not Initialize Repository", e.message);
+                }
+                return false;
+            }
         }
 
         private static async void add_and_open (RepoSelectionViewModel vm, string path) {
