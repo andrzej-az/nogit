@@ -6,4 +6,5 @@ if [[ ! -f "${ROOT}/build/build.ninja" ]]; then
 fi
 meson compile -C "${ROOT}/build" >/dev/null
 export GSETTINGS_SCHEMA_DIR="${GSETTINGS_SCHEMA_DIR:-${ROOT}/build/data}"
+export NOGIT_ASKPASS_BIN="${NOGIT_ASKPASS_BIN:-${ROOT}/build/src/askpass/nogit-askpass}"
 exec "${ROOT}/build/src/app/nogit" "$@"

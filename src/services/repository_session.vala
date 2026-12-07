@@ -13,6 +13,7 @@ namespace NoGit.Services {
         public GitOperations? git_operations { get; construct; }
         public TrashService? trash_service { get; construct; }
         public WorktreeWriter? worktree_writer { get; construct; }
+        public CredentialService? credentials { get; construct; }
         public JobQueue? job_queue { get; construct; }
         public string repo_key { get; construct; }
 
@@ -22,7 +23,7 @@ namespace NoGit.Services {
                 if (_operations == null) {
                     GitOperations? ops = resolve_operations ();
                     if (ops != null) {
-                        _operations = new RepositoryOperations (this, ops, job_queue);
+                        _operations = new RepositoryOperations (this, ops, job_queue, credentials);
                     }
                 }
                 return _operations;
@@ -43,6 +44,7 @@ namespace NoGit.Services {
         public GLib.Error? last_error { get; private set; default = null; }
         public bool is_refreshing { get; private set; default = false; }
         public bool closed { get; private set; default = false; }
+        public string? background_note { get; set; default = null; }
 
         private RefreshScope pending_scope = RefreshScope.NONE;
         private bool scheduled = false;
@@ -71,7 +73,8 @@ namespace NoGit.Services {
                                   string? repo_key = null,
                                   GitOperations? git_operations = null,
                                   TrashService? trash_service = null,
-                                  WorktreeWriter? worktree_writer = null) {
+                                  WorktreeWriter? worktree_writer = null,
+                                  CredentialService? credentials = null) {
             string key = (repo_key != null && repo_key != "") ? repo_key : info.git_dir.get_path ();
             Object (
                 info: info,
@@ -79,6 +82,7 @@ namespace NoGit.Services {
                 git_operations: git_operations,
                 trash_service: trash_service,
                 worktree_writer: worktree_writer,
+                credentials: credentials,
                 job_queue: job_queue,
                 repo_key: key
             );

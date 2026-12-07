@@ -80,6 +80,7 @@
   <!-- Dropdown Menus -->
   <menu id="log_pull_menu">
     <item><attribute name="label">Pull...</attribute><attribute name="action">repo.pull</attribute></item>
+    <item><attribute name="label">Pull Options...</attribute><attribute name="action">repo.pull_dialog</attribute></item>
     <item><attribute name="label">Fetch</attribute><attribute name="action">repo.fetch</attribute></item>
   </menu>
   <menu id="log_sync_menu">

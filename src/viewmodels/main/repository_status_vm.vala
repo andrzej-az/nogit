@@ -3,6 +3,14 @@ using NoGit.Services;
 
 namespace NoGit.ViewModels {
 
+    /** Live status of an active network job (fetch / push) for the repository status bar. */
+    public class NetworkJobStatus : GLib.Object {
+        public string title { get; set; default = ""; }
+        public string phase_text { get; set; default = ""; }
+        public double fraction { get; set; default = -1.0; }
+        public bool can_cancel { get; set; default = true; }
+    }
+
     /**
      * Title, header and status bar of a repository window: the repository name, the checked-out
      * branch, how far it is from its upstream, a one-line summary and what the repository is
@@ -27,10 +35,21 @@ namespace NoGit.ViewModels {
         public string abort_label { get; private set; default = ""; }
         public bool can_undo_commit { get; private set; default = false; }
         public bool can_reset { get; private set; default = true; }
+        public NetworkJobStatus? network_job { get; private set; default = null; }
+        public string? background_note { get; set; default = null; }
+        public string? server_messages_text { get; private set; default = null; }
+        public string server_messages_title { get; private set; default = ""; }
 
         private uint flash_timeout_id = 0;
         private string? flash_text = null;
         private RepositoryOperations? ops = null;
+        private JobQueue? job_queue = null;
+        private Job? tracked_network_job = null;
+        private ulong net_started_sig = 0;
+        private ulong net_finished_sig = 0;
+        private ulong net_frac_sig = 0;
+        private ulong net_msg_sig = 0;
+        private ulong bg_note_sig = 0;
         private Oid? tracked_head_oid = null;
         private bool head_has_single_parent = false;
         private GLib.Cancellable? head_check_cancel = null;
@@ -43,12 +62,24 @@ namespace NoGit.ViewModels {
             var dir = session.info.work_tree ?? session.info.git_dir;
             repo_name = dir.get_basename () ?? "";
             session.notify["is-refreshing"].connect (on_refreshing_changed);
+            bg_note_sig = session.notify["background-note"].connect (on_session_bg_note_changed);
+            background_note = session.background_note;
             notify["error-message"].connect (update_activity);
+            notify["background-note"].connect (update_activity);
             ops = session.operations;
             if (ops != null) {
                 ops.notify["busy"].connect (on_ops_busy_changed);
                 ops.notify["current-operation-title"].connect (on_ops_busy_changed);
                 ops.operation_finished.connect (on_operation_finished);
+            }
+            job_queue = session.job_queue;
+            if (job_queue != null) {
+                net_started_sig = job_queue.job_started.connect (on_job_started);
+                net_finished_sig = job_queue.job_finished.connect (on_job_finished);
+                var existing_net = job_queue.active_network_job (session.repo_key);
+                if (existing_net != null) {
+                    attach_network_job (existing_net);
+                }
             }
             update ();
             update_activity ();
@@ -56,11 +87,27 @@ namespace NoGit.ViewModels {
 
         public override void dispose_vm () {
             clear_flash_timer ();
+            detach_network_job ();
+            if (job_queue != null) {
+                if (net_started_sig != 0) {
+                    job_queue.disconnect (net_started_sig);
+                    net_started_sig = 0;
+                }
+                if (net_finished_sig != 0) {
+                    job_queue.disconnect (net_finished_sig);
+                    net_finished_sig = 0;
+                }
+                job_queue = null;
+            }
             if (head_check_cancel != null) {
                 head_check_cancel.cancel ();
                 head_check_cancel = null;
             }
             session.notify["is-refreshing"].disconnect (on_refreshing_changed);
+            if (bg_note_sig != 0) {
+                session.disconnect (bg_note_sig);
+                bg_note_sig = 0;
+            }
             if (ops != null) {
                 ops.notify["busy"].disconnect (on_ops_busy_changed);
                 ops.notify["current-operation-title"].disconnect (on_ops_busy_changed);
@@ -68,6 +115,74 @@ namespace NoGit.ViewModels {
                 ops = null;
             }
             base.dispose_vm ();
+        }
+
+        public void cancel_network_job () {
+            if (tracked_network_job != null) {
+                tracked_network_job.cancel ();
+            }
+        }
+
+        private void on_job_started (Job job) {
+            if (job.kind == JobKind.NETWORK && job.repo_key == session.repo_key) {
+                attach_network_job (job);
+            }
+        }
+
+        private void on_job_finished (Job job, JobState state) {
+            if (job == tracked_network_job) {
+                detach_network_job ();
+                update_activity ();
+            }
+        }
+
+        private void attach_network_job (Job job) {
+            detach_network_job ();
+            tracked_network_job = job;
+            net_frac_sig = job.progress.notify["fraction"].connect (sync_network_progress);
+            net_msg_sig = job.progress.notify["message"].connect (sync_network_progress);
+            network_job = new NetworkJobStatus () {
+                title = job.title,
+                phase_text = format_network_phase (job),
+                fraction = job.progress.fraction,
+                can_cancel = !job.is_cancelled
+            };
+            update_activity ();
+        }
+
+        private void detach_network_job () {
+            if (tracked_network_job != null) {
+                if (net_frac_sig != 0) {
+                    tracked_network_job.progress.disconnect (net_frac_sig);
+                    net_frac_sig = 0;
+                }
+                if (net_msg_sig != 0) {
+                    tracked_network_job.progress.disconnect (net_msg_sig);
+                    net_msg_sig = 0;
+                }
+                tracked_network_job = null;
+            }
+            if (network_job != null) {
+                network_job = null;
+            }
+        }
+
+        private void sync_network_progress () {
+            if (tracked_network_job == null || network_job == null) {
+                return;
+            }
+            network_job.phase_text = format_network_phase (tracked_network_job);
+            network_job.fraction = tracked_network_job.progress.fraction;
+            network_job.can_cancel = !tracked_network_job.is_cancelled;
+            update_activity ();
+        }
+
+        private static string format_network_phase (Job job) {
+            string msg = job.progress.message.strip ();
+            if (msg == "") {
+                return job.title;
+            }
+            return "%s — %s".printf (job.title, msg);
         }
 
         /** Window title: "features-odyssey - NoGit (Log)". */
@@ -84,6 +199,10 @@ namespace NoGit.ViewModels {
             update_activity ();
         }
 
+        private void on_session_bg_note_changed () {
+            background_note = session.background_note;
+        }
+
         private void on_ops_busy_changed () {
             if (ops != null && ops.busy) {
                 clear_flash ();
@@ -98,13 +217,49 @@ namespace NoGit.ViewModels {
             public RepositoryStatusViewModel? get_vm () { return _ref.get () as RepositoryStatusViewModel; }
         }
 
+        public void clear_server_messages () {
+            server_messages_text = null;
+            server_messages_title = "";
+        }
+
         private void on_operation_finished (OpOutcome outcome) {
             clear_flash_timer ();
             if (outcome.ok && outcome.summary != null && outcome.summary != "") {
                 flash_text = outcome.summary;
                 flash_timeout_id = start_flash_timer (new WeakVmRef (this));
             }
+            if (outcome.server_messages != null && outcome.server_messages.size > 0) {
+                var sb = new GLib.StringBuilder ();
+                foreach (string msg in outcome.server_messages) {
+                    if (sb.len > 0) {
+                        sb.append_c ('\n');
+                    }
+                    sb.append (msg);
+                }
+                server_messages_text = sb.str;
+                string remote = extract_remote_for_messages (outcome.title);
+                server_messages_title = "Messages from %s".printf (remote);
+            } else if (outcome.push_result != null || outcome.pull_result != null ||
+                       outcome.title.has_prefix ("Fetching")) {
+                clear_server_messages ();
+            }
             update_activity ();
+        }
+
+        private static string extract_remote_for_messages (string op_title) {
+            if (op_title.has_prefix ("Pushing to ")) {
+                return op_title.substring ("Pushing to ".length);
+            }
+            if (op_title.has_prefix ("Fetching ")) {
+                string r = op_title.substring ("Fetching ".length);
+                return (r == "all remotes" || r == "") ? "remote" : r;
+            }
+            if (op_title.has_prefix ("Pulling ")) {
+                string r = op_title.substring ("Pulling ".length);
+                int slash = r.index_of_char ('/');
+                return (slash > 0) ? r.substring (0, slash) : r;
+            }
+            return "remote";
         }
 
         /* Static so the timeout closure holds only the weak reference (instance closures capture `this`). */
@@ -136,6 +291,8 @@ namespace NoGit.ViewModels {
             string text;
             if (error_message != null) {
                 text = "Refresh failed: " + error_message;
+            } else if (network_job != null) {
+                text = network_job.phase_text;
             } else if (ops != null && ops.busy) {
                 string op_title = ops.current_operation_title ?? "Working";
                 text = (op_title.has_suffix ("…") || op_title.has_suffix ("..."))
@@ -155,6 +312,8 @@ namespace NoGit.ViewModels {
                             text = "Refreshing…";
                         } else if (flash_text != null) {
                             text = flash_text;
+                        } else if (background_note != null && background_note != "") {
+                            text = background_note;
                         } else {
                             text = "Ready";
                         }

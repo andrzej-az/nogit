@@ -61,5 +61,11 @@ namespace NoGit.Git {
         public abstract async void remote_remove (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void remote_set_url (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async RepoInfo init (GLib.File directory, string? initial_branch, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void fetch (RepoInfo r, FetchRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
+        public abstract async PullResult pull_integrate (RepoInfo r, PullRequest req, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async PullResult pull (RepoInfo r, PullRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
+        public abstract async PushResult push (RepoInfo r, PushRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
+        public abstract async PushResult push_delete (RepoInfo r, string remote, string ref_name, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
+        public abstract async RepoInfo clone (CloneRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
     }
 }

@@ -4,7 +4,8 @@ namespace NoGit.Services {
      */
     public enum JobKind {
         READ,
-        WRITE
+        WRITE,
+        NETWORK
     }
 
     /**

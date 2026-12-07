@@ -39,6 +39,7 @@ namespace NoGit.App {
             var navigator = Navigator.get_default ();
             services = demo_mode ? navigator.demo_services () : new AppServices (new CliBackend ());
             navigator.services = services;
+            services.credentials.set_prompt_handler (new AppPromptHandler (this));
             if (PerfMonitor.enabled_by_env ()) {
                 perf = new PerfMonitor ();
                 perf.start ();
@@ -60,6 +61,12 @@ namespace NoGit.App {
                 NoGit.UI.RepoSelectionView.open_init_from_app (get_active_window (), services);
             });
             add_action (init_action);
+
+            var clone_action = new GLib.SimpleAction ("repo_clone", null);
+            clone_action.activate.connect (() => {
+                NoGit.UI.RepoSelectionView.open_clone_from_app (get_active_window (), services);
+            });
+            add_action (clone_action);
         }
 
         protected override void shutdown () {
@@ -109,6 +116,63 @@ namespace NoGit.App {
 
         private void on_quit () {
             quit ();
+        }
+
+        private class AppPromptHandler : GLib.Object, AskpassPromptHandler {
+            private GLib.WeakRef app_ref;
+
+            public AppPromptHandler (Application app) {
+                app_ref = GLib.WeakRef (app);
+            }
+
+            public async CredentialAnswer? prompt (
+                CredentialPromptInfo info,
+                JobAuthContext ctx,
+                GLib.Cancellable? cancellable
+            ) {
+                var parent = pick_prompt_parent (ctx.repo_key);
+                return yield NoGit.UI.CredentialDialogView.ask (parent, info, ctx, cancellable);
+            }
+
+            private Gtk.Window? pick_prompt_parent (string? repo_key) {
+                var self = app_ref.get () as Application;
+                if (self == null) {
+                    return null;
+                }
+                Gtk.Window? active = self.get_active_window ();
+                if (repo_key != null && repo_key != "") {
+                    if (window_matches_repo (active, repo_key)) {
+                        return active;
+                    }
+                    foreach (var w in self.get_windows ()) {
+                        if (window_matches_repo (w, repo_key)) {
+                            return w;
+                        }
+                    }
+                } else {
+                    if (is_clone_or_setup_window (active)) {
+                        return active;
+                    }
+                    foreach (var w in self.get_windows ()) {
+                        if (is_clone_or_setup_window (w)) {
+                            return w;
+                        }
+                    }
+                }
+                return active;
+            }
+
+            private static bool window_matches_repo (Gtk.Window? w, string repo_key) {
+                var v = (w != null) ? NoGit.UI.View.for_window (w) : null;
+                return v != null && v.context != null && v.context.session != null
+                    && v.context.session.repo_key == repo_key;
+            }
+
+            private static bool is_clone_or_setup_window (Gtk.Window? w) {
+                var v = (w != null) ? NoGit.UI.View.for_window (w) : null;
+                return v is NoGit.UI.CloneDialogView || v is NoGit.UI.RepoSelectionView
+                    || v is NoGit.UI.WelcomeWizardView;
+            }
         }
     }
 }

@@ -792,5 +792,556 @@ namespace NoGit.Git {
             var opener = backend ?? new CliBackend (runner);
             return yield opener.open (directory, c);
         }
+
+        private class ThrottledProgressSink : GLib.Object, GitLineSink {
+            private const int64 THROTTLE_US = 100000;
+            private ProgressParser parser;
+            private ProgressSink? target;
+            private int64 last_emit_us = 0;
+            private uint timeout_id = 0;
+            private ProgressUpdate? pending = null;
+            public Gee.ArrayList<string> server_messages { get; private set; }
+
+            public ThrottledProgressSink (ProgressOpKind kind, ProgressSink? target) {
+                this.parser = new ProgressParser (kind);
+                this.target = target;
+                this.server_messages = new Gee.ArrayList<string> ();
+            }
+
+            public void line (string text) {
+                var upd = parser.parse_line (text);
+                if (upd == null) {
+                    return;
+                }
+                if (upd.is_server_message && upd.server_message != null) {
+                    server_messages.add (upd.server_message);
+                    if (target != null) {
+                        target.server_message (upd.server_message);
+                    }
+                    return;
+                }
+                if (target == null) {
+                    return;
+                }
+                int64 now = GLib.get_monotonic_time ();
+                if (last_emit_us == 0 || (now - last_emit_us) >= THROTTLE_US || upd.fraction >= 1.0) {
+                    cancel_timer ();
+                    pending = null;
+                    last_emit_us = now;
+                    target.report (upd.phase, upd.fraction, upd.detail);
+                } else {
+                    pending = upd;
+                    if (timeout_id == 0) {
+                        var self_ref = GLib.WeakRef (this);
+                        timeout_id = GLib.Timeout.add (100, () => {
+                            var self = self_ref.get () as ThrottledProgressSink;
+                            if (self != null) {
+                                self.timeout_id = 0;
+                                self.flush ();
+                            }
+                            return GLib.Source.REMOVE;
+                        });
+                    }
+                }
+            }
+
+            public void flush () {
+                cancel_timer ();
+                if (pending != null && target != null) {
+                    var p = pending;
+                    pending = null;
+                    last_emit_us = GLib.get_monotonic_time ();
+                    target.report (p.phase, p.fraction, p.detail);
+                }
+            }
+
+            private void cancel_timer () {
+                if (timeout_id != 0) {
+                    GLib.Source.remove (timeout_id);
+                    timeout_id = 0;
+                }
+            }
+        }
+
+        private static string shell_quote_single (string value) {
+            return "'" + value.replace ("'", "'\\''") + "'";
+        }
+
+        private static RunOptions build_network_options (
+            NetworkEnv? env,
+            ProgressOpKind op_kind,
+            ProgressSink? progress,
+            out ThrottledProgressSink line_sink,
+            Gee.ArrayList<string> args_out
+        ) {
+            line_sink = new ThrottledProgressSink (op_kind, progress);
+            var opts = new RunOptions ();
+            opts.optional_locks = true;
+            opts.stdin_bytes = new GLib.Bytes ({});
+            opts.stderr_sink = line_sink;
+            apply_network_env_to_options (env, opts, args_out);
+            return opts;
+        }
+
+        public static void apply_network_env_to_options (
+            NetworkEnv? env,
+            RunOptions opts,
+            Gee.List<string>? args_out = null
+        ) {
+            var extra = new Gee.HashMap<string, string> ();
+            string? helper_bin = null;
+            if (env != null && env.askpass_path != null && env.askpass_path != "") {
+                helper_bin = env.askpass_path;
+            } else if (env != null && env.append_credential_helper) {
+                helper_bin = CredentialPrompt.resolve_askpass_binary ();
+            }
+
+            if (env != null && env.interactive) {
+                if (helper_bin != null && helper_bin != "") {
+                    extra.set ("GIT_ASKPASS", helper_bin);
+                    extra.set ("SSH_ASKPASS", helper_bin);
+                    extra.set ("SSH_ASKPASS_REQUIRE", "force");
+                    unowned string? disp = GLib.Environment.get_variable ("DISPLAY");
+                    if (disp == null || disp == "") {
+                        extra.set ("DISPLAY", ":0");
+                    }
+                    if (env.append_credential_helper && args_out != null) {
+                        args_out.add ("-c");
+                        args_out.add ("credential.helper=!%s credential".printf (shell_quote_single (helper_bin)));
+                    }
+                }
+                if (env.socket_path != null && env.socket_path != "") {
+                    extra.set ("NOGIT_ASKPASS_SOCKET", env.socket_path);
+                }
+                if (env.token != null && env.token != "") {
+                    extra.set ("NOGIT_ASKPASS_TOKEN", env.token);
+                }
+            } else {
+                // Non-interactive jobs must never spawn external askpass helpers (e.g. ksshaskpass) or core.askPass.
+                extra.set ("GIT_ASKPASS", "");
+                extra.set ("SSH_ASKPASS", "");
+                extra.set ("SSH_ASKPASS_REQUIRE", "never");
+                extra.set ("GCM_INTERACTIVE", "never");
+                if (env != null && env.append_credential_helper && helper_bin != null && helper_bin != "" && args_out != null) {
+                    args_out.add ("-c");
+                    args_out.add ("credential.helper=!%s credential --read-only".printf (shell_quote_single (helper_bin)));
+                }
+            }
+            opts.extra_env = extra;
+        }
+
+        public async void fetch (
+            RepoInfo r,
+            FetchRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            var args = new Gee.ArrayList<string> ();
+            ThrottledProgressSink line_sink;
+            var opts = build_network_options (env, ProgressOpKind.FETCH, progress, out line_sink, args);
+            args.add ("fetch");
+            args.add ("--progress");
+            if (req.prune) {
+                args.add ("--prune");
+            }
+            if (req.tags) {
+                args.add ("--tags");
+            }
+            string? remote = (req.remote != null && req.remote.strip () != "") ? req.remote.strip () : null;
+            if (remote != null) {
+                reject_option_like (remote);
+                args.add ("--");
+                args.add (remote);
+            } else {
+                args.add ("--all");
+            }
+
+            try {
+                yield runner.run (repo_cwd (r), args.to_array (), opts, c);
+            } finally {
+                line_sink.flush ();
+                if (backend != null) {
+                    backend.close (r);
+                }
+            }
+        }
+
+        public async PushResult push (
+            RepoInfo r,
+            PushRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            string remote = req.remote.strip ();
+            if (remote == "") {
+                throw new GitError.FAILED ("Remote name cannot be empty.");
+            }
+            reject_option_like (remote);
+
+            var args = new Gee.ArrayList<string> ();
+            ThrottledProgressSink line_sink;
+            var opts = build_network_options (env, ProgressOpKind.PUSH, progress, out line_sink, args);
+            opts.ok_exit_codes = { 0, 1 };
+
+            args.add ("push");
+            args.add ("--progress");
+            args.add ("--porcelain");
+
+            if (req.delete) {
+                string del_ref = (req.dst_ref != null && req.dst_ref.strip () != "")
+                    ? req.dst_ref.strip ()
+                    : (req.src_ref != null ? req.src_ref.strip () : "");
+                if (del_ref == "") {
+                    throw new GitError.FAILED ("Ref name to delete cannot be empty.");
+                }
+                reject_option_like (del_ref);
+                args.add ("--delete");
+                args.add ("--");
+                args.add (remote);
+                args.add (del_ref);
+            } else {
+                if (req.set_upstream) {
+                    args.add ("-u");
+                }
+                if (req.tags) {
+                    args.add ("--tags");
+                } else if (req.follow_tags) {
+                    args.add ("--follow-tags");
+                }
+                if (req.force_with_lease_oid != null) {
+                    string? dst_for_lease = (req.dst_ref != null && req.dst_ref.strip () != "")
+                        ? req.dst_ref.strip ()
+                        : (req.src_ref != null && req.src_ref.strip () != "" ? req.src_ref.strip () : null);
+                    if (dst_for_lease != null) {
+                        if (req.force_with_lease_oid != "") {
+                            args.add ("--force-with-lease=%s:%s".printf (dst_for_lease, req.force_with_lease_oid));
+                        } else {
+                            args.add ("--force-with-lease=%s".printf (dst_for_lease));
+                        }
+                    } else {
+                        args.add ("--force-with-lease");
+                    }
+                }
+                args.add ("--");
+                args.add (remote);
+                if (req.src_ref != null && req.src_ref.strip () != "") {
+                    string src = req.src_ref.strip ();
+                    reject_option_like (src);
+                    if (req.dst_ref != null && req.dst_ref.strip () != "") {
+                        string dst = req.dst_ref.strip ();
+                        reject_option_like (dst);
+                        args.add ("%s:%s".printf (src, dst));
+                    } else {
+                        args.add (src);
+                    }
+                }
+            }
+
+            GitResult? res = null;
+            try {
+                res = yield runner.run (repo_cwd (r), args.to_array (), opts, c);
+            } finally {
+                line_sink.flush ();
+                if (backend != null) {
+                    backend.close (r);
+                }
+            }
+
+            var parsed = PushParser.parse (res.stdout_text, line_sink.server_messages);
+            if (res.exit_status != 0) {
+                var rej = parsed.first_rejected ();
+                if (rej != null) {
+                    string srv = "";
+                    if (parsed.server_messages.size > 0) {
+                        srv = "\n" + string.joinv ("\n", parsed.server_messages.to_array ());
+                    }
+                    if (rej.is_non_ff) {
+                        throw new GitError.REJECTED_NON_FF (
+                            "Push of '%s' to '%s' rejected (%s).%s",
+                            rej.dst, remote, rej.reason ?? rej.summary, srv
+                        );
+                    }
+                    if (rej.is_remote_rejected) {
+                        throw new GitError.REMOTE_REJECTED (
+                            "%s rejected the push: %s%s",
+                            remote, rej.reason ?? rej.summary, srv
+                        );
+                    }
+                    throw new GitError.FAILED ("Push of '%s' rejected: %s%s", rej.dst, rej.summary, srv);
+                }
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, args.to_array ());
+            }
+            return parsed;
+        }
+
+        public async PushResult push_delete (
+            RepoInfo r,
+            string remote,
+            string ref_name,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            var req = new PushRequest () {
+                remote = remote,
+                dst_ref = ref_name,
+                delete = true
+            };
+            return yield push (r, req, progress, c, env);
+        }
+
+        private async bool has_unmerged_entries (RepoInfo r, GLib.Cancellable? c) {
+            try {
+                var opts = new RunOptions ();
+                var res = yield runner.run (repo_cwd (r), { "ls-files", "--unmerged", "-z" }, opts, c);
+                return res.stdout_bytes.get_size () > 0;
+            } catch (GLib.Error e) {
+                return false;
+            }
+        }
+
+        public async PullResult pull_integrate (
+            RepoInfo r,
+            PullRequest req,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string remote = req.remote.strip ();
+            string branch = req.branch.strip ();
+            if (remote == "" || branch == "") {
+                throw new GitError.NO_UPSTREAM ("Current branch has no upstream branch.");
+            }
+            reject_option_like (remote);
+            reject_option_like (branch);
+
+            string target_ref = branch.has_prefix ("refs/") ? branch : "refs/remotes/%s/%s".printf (remote, branch);
+            string display_target = "%s/%s".printf (remote, branch);
+
+            Oid? head_before = yield try_head_oid (r, c);
+            int incoming_count = yield count_range (r, "HEAD..%s".printf (target_ref), c);
+
+            var args = new Gee.ArrayList<string> ();
+            if (req.mode == PullMode.REBASE) {
+                args.add ("rebase");
+                if (req.autostash) {
+                    args.add ("--autostash");
+                }
+                args.add ("--end-of-options");
+                args.add (target_ref);
+            } else {
+                args.add ("merge");
+                args.add ("--no-edit");
+                if (req.mode == PullMode.FF_ONLY) {
+                    args.add ("--ff-only");
+                }
+                if (req.autostash) {
+                    args.add ("--autostash");
+                }
+                args.add ("--end-of-options");
+                args.add (target_ref);
+            }
+
+            string[] hooks = (req.mode == PullMode.REBASE)
+                ? new string[] { "pre-rebase" }
+                : new string[] { "pre-merge-commit", "prepare-commit-msg", "commit-msg" };
+
+            var res = yield run_write (r, args.to_array (), null, { 0, 1, 128 }, c);
+            if (res.exit_status == 0) {
+                Oid? head_after = yield try_head_oid (r, c);
+                string combined = (res.stdout_text + "\n" + res.stderr_text).ascii_down ();
+                bool is_ff = ("fast-forward" in combined) || req.mode == PullMode.FF_ONLY;
+                if (req.autostash && ("resulted in conflicts" in combined || (yield has_unmerged_entries (r, c)))) {
+                    return new PullResult (
+                        PullStatus.AUTOSTASH_CONFLICT,
+                        is_ff,
+                        incoming_count,
+                        "Pulled, but your local changes conflicted. They are kept in the stash."
+                    );
+                }
+                if (head_before != null && head_after != null && Oid.equal (head_before, head_after)) {
+                    return new PullResult (PullStatus.UP_TO_DATE, false, 0, "Already up to date");
+                }
+                if ("already up to date" in combined || "is up to date" in combined) {
+                    return new PullResult (PullStatus.UP_TO_DATE, false, 0, "Already up to date");
+                }
+                string summary = (req.mode == PullMode.REBASE)
+                    ? "Rebased onto %s".printf (display_target)
+                    : (is_ff
+                        ? "Fast-forwarded by %d %s".printf (incoming_count, incoming_count == 1 ? "commit" : "commits")
+                        : "Merged %s".printf (display_target));
+                return new PullResult (PullStatus.OK, is_ff, incoming_count, summary);
+            }
+
+            RepoState st = RepoInfoParser.detect_state (r.git_dir);
+            if (st == RepoState.MERGING || st == RepoState.REBASING || st == RepoState.REBASE_INTERACTIVE) {
+                return new PullResult (PullStatus.CONFLICTS, false, 0,
+                    "Resolve conflicts (Conflict Solver arrives in Stage 7) or Abort");
+            }
+
+            string combined_err = (res.stderr_text + "\n" + res.stdout_text).strip ();
+            var mapped = ErrorMapper.map (res.exit_status, combined_err, args.to_array ());
+            if (mapped is GitError.FAILED) {
+                string? hook = yield installed_hook (r, hooks, c);
+                if (hook != null) {
+                    throw new GitError.HOOK_FAILED ("The %s hook rejected the operation:\n%s", hook, mapped.message);
+                }
+            }
+            throw mapped;
+        }
+
+        public async PullResult pull (
+            RepoInfo r,
+            PullRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            var fetch_req = new FetchRequest () {
+                remote = (req.remote.strip () != "") ? req.remote.strip () : null
+            };
+            yield fetch (r, fetch_req, progress, c, env);
+            return yield pull_integrate (r, req, c);
+        }
+
+        public async RepoInfo clone (
+            CloneRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            string url = req.url.strip ();
+            string? url_err = RefNameRules.validate_remote_url (url);
+            if (url_err != null) {
+                throw new GitError.FAILED ("%s", url_err);
+            }
+            string? target_path = req.directory != null ? req.directory.get_path () : null;
+            if (target_path == null || target_path == "") {
+                throw new GitError.FAILED ("Target directory has no local path.");
+            }
+            bool existed_before = GLib.FileUtils.test (target_path, GLib.FileTest.EXISTS);
+            if (existed_before) {
+                if (!GLib.FileUtils.test (target_path, GLib.FileTest.IS_DIR) || !is_empty_dir (target_path)) {
+                    throw new GitError.FAILED ("Target directory '%s' already exists and is not empty.", target_path);
+                }
+            }
+
+            var args = new Gee.ArrayList<string> ();
+            ThrottledProgressSink line_sink;
+            var opts = build_network_options (env, ProgressOpKind.CLONE, progress, out line_sink, args);
+            args.add ("clone");
+            args.add ("--progress");
+            if (req.branch != null && req.branch.strip () != "") {
+                string b = req.branch.strip ();
+                reject_option_like (b);
+                args.add ("--branch");
+                args.add (b);
+            }
+            if (req.depth > 0) {
+                args.add ("--depth");
+                args.add (req.depth.to_string ());
+            }
+            if (req.recurse_submodules) {
+                args.add ("--recurse-submodules");
+            }
+            if (req.single_branch) {
+                args.add ("--single-branch");
+            }
+            if (req.no_tags) {
+                args.add ("--no-tags");
+            }
+            args.add ("--");
+            args.add (url);
+            args.add (target_path);
+
+            try {
+                yield runner.run (null, args.to_array (), opts, c);
+            } catch (GLib.Error e) {
+                if (e is GLib.IOError.CANCELLED && !existed_before) {
+                    cleanup_partial_clone (target_path);
+                }
+                throw e;
+            } finally {
+                line_sink.flush ();
+            }
+
+            var opener = backend ?? new CliBackend (runner);
+            return yield opener.open (req.directory, c);
+        }
+
+        private async Oid? try_head_oid (RepoInfo r, GLib.Cancellable? c) {
+            try {
+                var opts = new RunOptions ();
+                opts.ok_exit_codes = { 0, 1 };
+                var res = yield runner.run (repo_cwd (r), { "rev-parse", "-q", "--verify", "HEAD" }, opts, c);
+                if (res.exit_status == 0) {
+                    return Oid.parse (res.stdout_text.strip ());
+                }
+            } catch (GLib.Error e) {
+                // ignore
+            }
+            return null;
+        }
+
+        private async int count_range (RepoInfo r, string range, GLib.Cancellable? c) {
+            try {
+                var opts = new RunOptions ();
+                opts.ok_exit_codes = { 0, 128 };
+                var res = yield runner.run (repo_cwd (r), { "rev-list", "--count", range }, opts, c);
+                if (res.exit_status == 0) {
+                    int n = 0;
+                    if (int.try_parse (res.stdout_text.strip (), out n, null, 10)) {
+                        return n;
+                    }
+                }
+            } catch (GLib.Error e) {
+                // ignore
+            }
+            return 0;
+        }
+
+        private static bool is_empty_dir (string path) {
+            try {
+                var d = GLib.Dir.open (path);
+                return d.read_name () == null;
+            } catch (GLib.FileError e) {
+                return false;
+            }
+        }
+
+        private static void cleanup_partial_clone (string target_path) {
+            if (!GLib.FileUtils.test (target_path, GLib.FileTest.IS_DIR)) {
+                return;
+            }
+            try {
+                var d = GLib.Dir.open (target_path);
+                string? name;
+                while ((name = d.read_name ()) != null) {
+                    if (name != ".git") {
+                        return;   // Do not remove if anything besides `.git` exists
+                    }
+                }
+            } catch (GLib.FileError e) {
+                return;
+            }
+            remove_dir_recursive (target_path);
+        }
+
+        private static void remove_dir_recursive (string path) {
+            if (GLib.FileUtils.test (path, GLib.FileTest.IS_DIR) && !GLib.FileUtils.test (path, GLib.FileTest.IS_SYMLINK)) {
+                try {
+                    var d = GLib.Dir.open (path);
+                    string? name;
+                    while ((name = d.read_name ()) != null) {
+                        remove_dir_recursive (GLib.Path.build_filename (path, name));
+                    }
+                } catch (GLib.FileError e) {
+                    // ignore
+                }
+                GLib.DirUtils.remove (path);
+            } else {
+                GLib.FileUtils.unlink (path);
+            }
+        }
     }
 }

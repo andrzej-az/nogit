@@ -54,9 +54,10 @@ namespace NoGit.ViewModels {
     /** A collapsed group shown after the local branches: "origin (5)", "Tags (5)". */
     public class BranchGroupRow : GLib.Object {
         public string label { get; construct; }
+        public string? remote_name { get; construct; }
 
-        public BranchGroupRow (string label) {
-            Object (label: label);
+        public BranchGroupRow (string label, string? remote_name = null) {
+            Object (label: label, remote_name: remote_name);
         }
     }
 
@@ -201,7 +202,7 @@ namespace NoGit.ViewModels {
             }
             var groups = new Gee.ArrayList<GLib.Object> ();
             foreach (var entry in per_remote.entries) {
-                groups.add (new BranchGroupRow ("%s (%d)".printf (entry.key, entry.value)));
+                groups.add (new BranchGroupRow ("%s (%d)".printf (entry.key, entry.value), entry.key));
             }
             if (tag_refs.size > 0) {
                 groups.add (new BranchGroupRow ("Tags (%d)".printf (tag_refs.size)));

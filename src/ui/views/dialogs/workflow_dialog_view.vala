@@ -2,7 +2,7 @@ using NoGit.Fixtures;
 
 namespace NoGit.UI {
 
-    /** Workflow dialogs sharing dialogs_workflow.ui: clone, repository settings, stage view, interactive rebase, merge/rebase/cherry-pick and credential helper. */
+    /** Workflow dialogs sharing dialogs_workflow.ui: interactive rebase, merge/rebase/cherry-pick. */
     public class WorkflowDialogView : View {
 
         protected override void configure () {
@@ -14,37 +14,7 @@ namespace NoGit.UI {
             string screen_id,
             Gtk.Window window
         ) {
-            if (screen_id == "clone_wizard") {
-                var repos = SampleData.repositories ();
-                var clone_list = builder.get_object ("clone_repos_list") as Gtk.ListBox;
-                if (clone_list != null) {
-                    Widgets.clear_listbox (clone_list);
-                    for (int idx = 0; idx < int.min (4, repos.size); idx++) {
-                        var repo = repos.get (idx);
-                        var row = new Gtk.ListBoxRow ();
-                        if (idx % 2 == 1) {
-                            row.add_css_class ("sg-row-alt");
-                        }
-                        var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-                        var img = new Gtk.Image.from_icon_name ("sg-repo-symbolic");
-                        img.set_pixel_size (15);
-                        box.append (img);
-                        box.append (Widgets.make_label (
-                            "nogit-examples/%s".printf (repo.name),
-                            null,
-                            0.0f,
-                            true,
-                            Pango.EllipsizeMode.END
-                        ));
-                        box.append (Widgets.make_pill (repo.group, "sg-pill-remote"));
-                        box.append (Widgets.make_pill (repo.branch, "sg-pill-local"));
-                        row.set_child (box);
-                        clone_list.append (row);
-                    }
-                    Widgets.select_row (clone_list, 0);
-                }
-                ViewHelpers.wire_close_button (builder, "clone_cancel_btn", window);
-            } else if (screen_id == "interactive_rebase") {
+            if (screen_id == "interactive_rebase") {
                 var graph_commits = SampleData.graph_commits ();
                 var rebase_list = builder.get_object ("rebase_commits_list") as Gtk.ListBox;
                 if (rebase_list != null) {

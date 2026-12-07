@@ -16,6 +16,8 @@ namespace NoGit.Services {
         public CachedGitBackend backend { get; private set; }
         public JobQueue jobs { get; private set; }
         public JobCenter job_center { get; private set; }
+        public CredentialService credentials { get; private set; }
+        public AutoFetchService auto_fetch { get; private set; }
         public SessionManager sessions { get; private set; }
         public RepositoryRegistry registry { get; private set; }
 
@@ -63,6 +65,8 @@ namespace NoGit.Services {
 
             this.trash = trash ?? new GioTrashService ();
             this.worktree_writer = worktree_writer ?? new GioWorktreeWriter ();
+            this.credentials = new CredentialService ();
+            this.auto_fetch = new AutoFetchService (this.settings, this.jobs);
 
             this.sessions = new SessionManager (
                 this.backend,
@@ -72,7 +76,8 @@ namespace NoGit.Services {
                 watch_enabled,
                 this.operations,
                 this.trash,
-                this.worktree_writer
+                this.worktree_writer,
+                this.credentials
             );
             this.registry = new RepositoryRegistry (
                 config_dir,
@@ -108,7 +113,9 @@ namespace NoGit.Services {
                 git_path_sig = 0;
             }
             registry.flush_save ();
+            auto_fetch.shutdown ();
             jobs.cancel_all ();
+            credentials.shutdown ();
             sessions.close_all ();
             if (raw_backend is CliBackend) {
                 ((CliBackend) raw_backend).close_all_batches ();

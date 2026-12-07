@@ -116,14 +116,38 @@ namespace NoGit.Git {
                 || "no such path" in lower) {
                 return new GitError.NOT_FOUND ("%s", msg);
             }
+            if ("not possible to fast-forward" in lower
+                || "non-fast-forward updates were rejected" in lower) {
+                return new GitError.NOT_FAST_FORWARD ("%s", msg);
+            }
+            if ("host key verification failed" in lower) {
+                return new GitError.HOST_KEY ("%s", msg);
+            }
             if ("authentication failed" in lower
                 || "could not read username" in lower
+                || "could not read password" in lower
+                || "invalid username or password" in lower
+                || "terminal prompts disabled" in lower
                 || "permission denied (publickey" in lower) {
                 return new GitError.AUTH_FAILED ("%s", msg);
             }
+            if (("repository" in lower && "not found" in lower)
+                || "does not appear to be a git repository" in lower) {
+                return new GitError.REMOTE_NOT_FOUND ("%s", msg);
+            }
+            if ("has no upstream branch" in lower
+                || "no upstream configured" in lower
+                || "there is no tracking information for the current branch" in lower) {
+                return new GitError.NO_UPSTREAM ("%s", msg);
+            }
             if ("could not resolve host" in lower
                 || "connection timed out" in lower
-                || "unable to access" in lower) {
+                || "connection refused" in lower
+                || "network is unreachable" in lower
+                || "unable to access" in lower
+                || "failed to connect to" in lower
+                || "the remote end hung up unexpectedly" in lower
+                || "could not read from remote repository" in lower) {
                 return new GitError.NETWORK ("%s", msg);
             }
 

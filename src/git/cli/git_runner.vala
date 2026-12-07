@@ -2,6 +2,10 @@ using NoGit.Core;
 
 namespace NoGit.Git {
 
+    public interface GitLineSink : GLib.Object {
+        public abstract void line (string text);
+    }
+
     public class RunOptions : GLib.Object {
         public bool optional_locks { get; set; default = false; }
         public uint64 max_output_bytes { get; set; default = 256 * 1024 * 1024; }
@@ -14,6 +18,12 @@ namespace NoGit.Git {
         public bool truncate_at_limit { get; set; default = false; }
         /** GIT_INDEX_FILE for this command (a temporary index), null = the repository's index. */
         public string? index_file { get; set; default = null; }
+        /** Optional line sink receiving stderr split on `\r` and `\n` while still capturing full stderr. */
+        public GitLineSink? stderr_sink { get; set; default = null; }
+        /** Extra environment variables applied after the scrub list (scrubbed keys remain blocked). Empty string sets the variable to "". */
+        public Gee.HashMap<string, string>? extra_env { get; set; default = null; }
+        /** Environment variables to explicitly unset before spawning. */
+        public Gee.List<string>? unset_env { get; set; default = null; }
         public int[] ok_exit_codes = {};
     }
 
@@ -100,6 +110,36 @@ namespace NoGit.Git {
             return launcher;
         }
 
+        private static bool is_scrubbed_env_key (string key) {
+            foreach (unowned string k in UNSET_ENV) {
+                if (k == key) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void apply_extra_env (GLib.SubprocessLauncher launcher, RunOptions opts) {
+            if (opts.index_file != null) {
+                launcher.setenv ("GIT_INDEX_FILE", opts.index_file, true);
+            }
+            if (opts.unset_env != null) {
+                foreach (string key in opts.unset_env) {
+                    if (!is_scrubbed_env_key (key)) {
+                        launcher.unsetenv (key);
+                    }
+                }
+            }
+            if (opts.extra_env != null) {
+                foreach (var entry in opts.extra_env.entries) {
+                    if (is_scrubbed_env_key (entry.key)) {
+                        continue;
+                    }
+                    launcher.setenv (entry.key, entry.value, true);
+                }
+            }
+        }
+
         public async GitVersion version (GLib.Cancellable? c = null) throws Error {
             if (cached_version != null) {
                 return cached_version;
@@ -158,9 +198,7 @@ namespace NoGit.Git {
             string[] argv = build_argv (owned_args);
             int64 t0 = GLib.get_monotonic_time ();
             var launcher = create_launcher (cwd, effective.stdin_bytes != null, effective.optional_locks);
-            if (effective.index_file != null) {
-                launcher.setenv ("GIT_INDEX_FILE", effective.index_file, true);
-            }
+            apply_extra_env (launcher, effective);
             GLib.Subprocess proc;
             try {
                 proc = launcher.spawnv (argv);
@@ -180,7 +218,7 @@ namespace NoGit.Git {
                 cancel_state.cleanup ();
             }
 
-            log_debug (owned_args, exit_code, t0);
+            log_debug (owned_args, exit_code, t0, effective);
 
             if (c != null && c.is_cancelled ()) {
                 throw new GLib.IOError.CANCELLED ("Operation cancelled");
@@ -234,9 +272,7 @@ namespace NoGit.Git {
             string[] owned_display = copy_args (display_args);
             int64 t0 = GLib.get_monotonic_time ();
             var launcher = create_launcher (cwd, opts.stdin_bytes != null, opts.optional_locks);
-            if (opts.index_file != null) {
-                launcher.setenv ("GIT_INDEX_FILE", opts.index_file, true);
-            }
+            apply_extra_env (launcher, opts);
             GLib.Subprocess proc;
             try {
                 proc = launcher.spawnv (argv);
@@ -256,7 +292,7 @@ namespace NoGit.Git {
                 cancel_state.cleanup ();
             }
 
-            log_debug (owned_display, exit_code, t0);
+            log_debug (owned_display, exit_code, t0, opts);
 
             if (c != null && c.is_cancelled ()) {
                 throw new GLib.IOError.CANCELLED ("Operation cancelled");
@@ -283,18 +319,30 @@ namespace NoGit.Git {
             return false;
         }
 
-        private static void log_debug (string[] args, int exit_code, int64 start_us) {
+        public static string format_debug_line (string[] args, RunOptions? opts = null) {
+            var sb = new GLib.StringBuilder ();
+            for (int i = 0; i < args.length; i++) {
+                if (i > 0) {
+                    sb.append_c (' ');
+                }
+                sb.append (args[i]);
+            }
+            if (opts != null && opts.extra_env != null && opts.extra_env.size > 0) {
+                sb.append (" [env:");
+                foreach (var entry in opts.extra_env.entries) {
+                    string val = (entry.key == "NOGIT_ASKPASS_TOKEN") ? "***" : entry.value;
+                    sb.append_printf (" %s=%s", entry.key, val);
+                }
+                sb.append_c (']');
+            }
+            return sb.str;
+        }
+
+        private static void log_debug (string[] args, int exit_code, int64 start_us, RunOptions? opts = null) {
             unowned string? dbg = GLib.Environment.get_variable ("NOGIT_DEBUG");
             if (dbg != null && "git" in dbg) {
                 double ms = (GLib.get_monotonic_time () - start_us) / 1000.0;
-                var sb = new GLib.StringBuilder ();
-                for (int i = 0; i < args.length; i++) {
-                    if (i > 0) {
-                        sb.append_c (' ');
-                    }
-                    sb.append (args[i]);
-                }
-                GLib.debug ("git %s -> exit %d (%.1f ms)", sb.str, exit_code, ms);
+                GLib.debug ("git %s -> exit %d (%.1f ms)", format_debug_line (args, opts), exit_code, ms);
             }
         }
 
@@ -322,11 +370,16 @@ namespace NoGit.Git {
             }
         }
 
-        private static async string read_stderr_async (GLib.InputStream? stream, GLib.Cancellable? c) throws Error {
+        private static async string read_stderr_async (
+            GLib.InputStream? stream,
+            GitLineSink? line_sink,
+            GLib.Cancellable? c
+        ) throws Error {
             if (stream == null) {
                 return "";
             }
             var acc = new GLib.ByteArray ();
+            var line_buf = (line_sink != null) ? new GLib.ByteArray () : null;
             var buf = new uint8[4096];
             while (true) {
                 ssize_t n = yield stream.read_async (buf, GLib.Priority.DEFAULT, c);
@@ -335,6 +388,25 @@ namespace NoGit.Git {
                 }
                 unowned uint8[] slice = buf[0:n];
                 acc.append (slice);
+                if (line_sink != null && line_buf != null) {
+                    for (ssize_t i = 0; i < n; i++) {
+                        uint8 b = slice[i];
+                        if (b == '\r' || b == '\n') {
+                            if (line_buf.len > 0) {
+                                string txt = ((string) line_buf.data).make_valid ((ssize_t) line_buf.len);
+                                line_buf.set_size (0);
+                                line_sink.line (txt);
+                            }
+                        } else {
+                            line_buf.append ({ b });
+                        }
+                    }
+                }
+            }
+            if (line_sink != null && line_buf != null && line_buf.len > 0) {
+                string txt = ((string) line_buf.data).make_valid ((ssize_t) line_buf.len);
+                line_buf.set_size (0);
+                line_sink.line (txt);
             }
             if (acc.len == 0) {
                 return "";
@@ -452,7 +524,7 @@ namespace NoGit.Git {
                 if (opts.stdin_bytes != null) {
                     write_stdin_async.begin (proc.get_stdin_pipe (), opts.stdin_bytes, io_cancel, on_stdin_done);
                 }
-                read_stderr_async.begin (proc.get_stderr_pipe (), io_cancel, on_stderr_done);
+                read_stderr_async.begin (proc.get_stderr_pipe (), opts.stderr_sink, io_cancel, on_stderr_done);
                 if (sink != null) {
                     RecordReader.read_all.begin (
                         proc.get_stdout_pipe (),

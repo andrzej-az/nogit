@@ -586,23 +586,18 @@ against a fixture repo; integration test per row in the table.
   Git LFS placeholder tabs in Repository Settings (Stage 6/8), and `Gtk.ColumnView` / virtualized
   file/branch lists if lifting the 200-row UI cap is needed (Stage 9).
 
-### Stage 6 — Remotes, network & credentials (4–5 days)
+### Stage 6 — Remotes, network & credentials (4–5 days) — ✅ DONE (2026-12-07)
 
-1. **Askpass bridge**: tiny `nogit-askpass` executable (installed to `libexecdir`) set as `GIT_ASKPASS`
-   and `SSH_ASKPASS` (`SSH_ASKPASS_REQUIRE=force`). It connects to the running app over D-Bus
-   (session bus name derived from app id, object path per job) and blocks until the
-   **credential_helper** dialog (`CredentialVM`) answers. Remember-password → libsecret
-   (`CredentialService`); also respect existing `credential.helper` (git does this automatically).
-2. **Progress**: run network commands with `--progress`, parse stderr `\r`-separated phases
-   ("Counting/Compressing/Receiving/Resolving") → `JobProgress`.
-3. Operations: `clone` (**clone_wizard**: URL, dir, branch, depth, submodules), `fetch [--all --prune --tags]`,
-   `pull` (fetch + merge/rebase per setting or "Fetch Only"), `push` (current, push to…, set upstream,
-   force-with-lease with confirmation, push tags), `sync` (pull + push).
-4. Background auto-fetch timer per session (setting; paused on metered network via `GNetworkMonitor`).
-5. Error UX: auth failure → re-prompt; rejected non-fast-forward → offer pull/rebase;
-   network down → banner with retry.
+Detailed implementation plan: [docs/plans/stage-6-remotes.md](docs/plans/stage-6-remotes.md)
+(steps 6.1–6.9; askpass over a `0700` Unix socket instead of D-Bus).
 
-Exit: clone/fetch/pull/push against a local bare repo (tests) and against a real HTTPS + SSH remote (manual checklist).
+**Stage 6 result:**
+- [x] `CliBackend` network operations (`fetch`, `push`, `push_delete`, `pull`, `pull_integrate`, `clone` with `cleanup_partial_clone`, `--progress` stderr parsing via `ProgressParser`, `PushParser` porcelain output + server messages, `ErrorMapper` remote classifications) and full `FakeGitBackend` parity (`tests/test_cli_operations.vala`, `tests/test_fake_operations.vala`).
+- [x] `nogit-askpass` binary + `AskpassServer` over `$XDG_RUNTIME_DIR/nogit-<uid>/askpass-<pid>.sock` (`GIT_ASKPASS`, `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE=force`, `--credential-helper`), `CredentialService` (`libsecret`), and `CredentialDialogView` (`credential_helper`) with HTTPS credentials, SSH passphrases, and SSH `HOST_KEY_CONFIRM` (Accept/Reject); tested with real `git` + Secret Service (skipping cleanly when keyring unavailable) + secret-free env logging (`tests/test_credentials.vala`, `/dialogs/credential_dialog_layouts`).
+- [x] Global + per-session `JobKind.NETWORK` lane, `NetworkStatusBar` progress & Cancel button + `Messages from <remote>` popover, and background `AutoFetchService` paused when offline/metered and never prompting interactively (`GIT_ASKPASS=""`, `SSH_ASKPASS=""`, `SSH_ASKPASS_REQUIRE=never`, `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, plus `--read-only` keyring lookup without unlock UI).
+- [x] `RemoteCommands.plan_push`/`plan_pull`/`sync`/`explain_failure`, `PushDialogView` (`push_dialog`), `PullDialogView` (`pull_dialog`), `--force-with-lease` dropped-commit confirmation, Commit & Push (`commit_dialog` & Standard Local), tag push/delete, remote branch delete (disabled on `<remote>/HEAD`), `CloneViewModel` / `CloneDialogView` (`clone_wizard`), and actionable remote failure dialogs (`AUTH_FAILED`, `HOST_KEY`, `REJECTED_NON_FF`, `REMOTE_REJECTED`, `NETWORK`, `REMOTE_NOT_FOUND`, `NO_UPSTREAM`).
+- [x] `test_remote_workflow` (`file://` E2E against bare repos, Working Tree + Log windows, two-window sync, watched fetch) and 20k-commit `git fast-import` clone/fetch benchmark (`clone=258 ms` max stall `7 ms`, `fetch=112 ms` max stall `17 ms`, progress throttled ≤ 10/s).
+- Remaining manual checklist items for real HTTPS/SSH hosts (PAT token revocation on live host, unknown SSH `known_hosts` Accept + passphrase, live protected branch rejection, live offline/online recovery) are recorded in [docs/plans/stage-6-remotes.md](docs/plans/stage-6-remotes.md) §8.
 
 ### Stage 7 — Merge, rebase, cherry-pick, conflicts (5–6 days)
 

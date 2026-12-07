@@ -100,6 +100,7 @@ namespace NoGit.Services {
         public GitOperations? git_operations { get; set; default = null; }
         public TrashService? trash_service { get; set; default = null; }
         public WorktreeWriter? worktree_writer { get; set; default = null; }
+        public CredentialService? credentials { get; set; default = null; }
         public GitRunner runner { get; set; }
         public uint release_grace_ms { get; set; default = 5000; }
         public bool watch_enabled { get; set; default = true; }
@@ -122,7 +123,8 @@ namespace NoGit.Services {
                                bool watch_enabled = true,
                                GitOperations? git_operations = null,
                                TrashService? trash_service = null,
-                               WorktreeWriter? worktree_writer = null) {
+                               WorktreeWriter? worktree_writer = null,
+                               CredentialService? credentials = null) {
             Object (
                 backend: backend,
                 job_queue: job_queue
@@ -130,6 +132,7 @@ namespace NoGit.Services {
             this.git_operations = git_operations;
             this.trash_service = trash_service;
             this.worktree_writer = worktree_writer;
+            this.credentials = credentials;
             this.runner = runner ?? new GitRunner ();
             this.release_grace_ms = release_grace_ms;
             this.watch_enabled = watch_enabled;
@@ -197,7 +200,7 @@ namespace NoGit.Services {
                     register_alias (existing, input_key);
                     pending.result_session = existing.session;
                 } else {
-                    var session = new RepositorySession (info, backend, job_queue, repo_key, git_operations, trash_service, worktree_writer);
+                    var session = new RepositorySession (info, backend, job_queue, repo_key, git_operations, trash_service, worktree_writer, credentials);
                     var entry = new SessionEntry (repo_key, session);
                     entry.refs = (uint) int.max (1, pending.waiters.size);
                     entries.set (repo_key, entry);

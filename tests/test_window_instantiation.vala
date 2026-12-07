@@ -215,19 +215,21 @@ namespace NoGitTests {
             "credential_helper",
             "commit_dialog",
             "add_branch_dialog",
-            "input_dialog"
+            "input_dialog",
+            "push_dialog",
+            "pull_dialog"
         };
 
         var reg = ScreenRegistry.SPECS;
-        assert (reg.size == 24);
-        assert (ScreenRegistry.SCREEN_ORDER.length == 24);
+        assert (reg.size == 26);
+        assert (ScreenRegistry.SCREEN_ORDER.length == 26);
         assert (ScreenRegistry.LAUNCHER_SPEC.root_id == "launcher_window");
 
         var seen = new Gee.HashSet<string> ();
         foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
             seen.add (sid);
         }
-        assert (seen.size == 24);
+        assert (seen.size == 26);
 
         foreach (string sid in expected_ids) {
             assert (reg.has_key (sid));
@@ -644,7 +646,9 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("btn_open_credential_helper", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("btn_open_commit_dialog", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("btn_open_add_branch_dialog", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_input_dialog", typeof (Gtk.Button))
+            ExpectedWidgetSpec ("btn_open_input_dialog", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_push_dialog", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("btn_open_pull_dialog", typeof (Gtk.Button))
         });
 
         // Static Gtk.Paned split checks matching realized main-window proportions
@@ -705,7 +709,7 @@ namespace NoGitTests {
                 all_ids.add (sid);
             }
             all_ids.add ("launcher");
-            assert (all_ids.size == 25);
+            assert (all_ids.size == 27);
 
             foreach (string sid in all_ids) {
                 var win = Navigator.build_window (sid, make_test_app ());
@@ -745,6 +749,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static void check_drawing_areas (string screen_id, string[] area_ids, ref int total) throws GLib.Error {
         var win = Navigator.build_window (screen_id, make_test_app ());
@@ -793,6 +798,7 @@ namespace NoGitTests {
         }
     }
 
+
     private static void test_standard_mode_switcher () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -826,6 +832,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static int count_drawing_areas_in_widget (Gtk.Widget root) {
         int count = 0;
@@ -888,6 +895,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static void test_conflict_solver_merge_below () {
         var sandbox = new WindowTestSandbox ();
@@ -965,6 +973,7 @@ namespace NoGitTests {
         }
     }
 
+
     private static void test_launcher_opens_all_24_screens () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -983,7 +992,7 @@ namespace NoGitTests {
                 btn.clicked ();
             }
 
-            assert (opened.size == 24);
+            assert (opened.size == 26);
             foreach (var win in opened) {
                 win.close ();
             }
@@ -995,6 +1004,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static void test_cli_list_and_render_all () {
         assert (_cli_bin_path != null && FileUtils.test (_cli_bin_path, FileTest.IS_EXECUTABLE));
@@ -1079,6 +1089,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static int count_listbox_rows (Gtk.ListBox listbox) {
         int count = 0;
@@ -1214,12 +1225,11 @@ namespace NoGitTests {
             assert (!ok_btn.get_sensitive ());
             assert (!push_btn.get_sensitive ());
 
-            // Select All -> all 10 selected + non-empty message -> Commit sensitive, Commit & Push stays disabled
+            // Select All -> all 10 selected + non-empty message -> Commit and Commit & Push sensitive (Stage 6.4)
             assert (win.activate_action_variant ("dialog.select_all", null));
             assert (count_lbl.get_text () == "10 files (~10)");
             assert (ok_btn.get_sensitive ());
-            assert (!push_btn.get_sensitive ());
-            assert (push_btn.get_tooltip_text () == "Push arrives with remotes support");
+            assert (push_btn.get_sensitive ());
 
             // Uncheck one file + Invert Selection -> 1 of 10 selected
             checks = collect_row_checkbuttons (files_list);
@@ -1256,6 +1266,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static void test_add_branch_dialog_interactions () {
         var sandbox = new WindowTestSandbox ();
@@ -1354,6 +1365,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static WeakWindowTracker build_exercise_and_close_dialog (
         string screen_id,
@@ -1529,6 +1541,7 @@ namespace NoGitTests {
         }
     }
 
+
     private static WeakWindowTracker trigger_modal_and_close (
         Gtk.Window parent,
         string expected_title,
@@ -1595,7 +1608,7 @@ namespace NoGitTests {
             assert (count_listbox_rows (list) == 6);
             assert (count_listbox_rows (groups) == 5);
             var clone = sel_builder.get_object ("repo_sel_clone_btn") as Gtk.Button;
-            assert (!clone.get_sensitive ());
+            assert (clone.get_sensitive ());
             var sel_view = View.for_window (opened) as RepoSelectionView;
             assert (sel_view != null && sel_view.view_model != null);
             var first = (NoGit.ViewModels.RepoRow) sel_view.view_model.repositories.get_item (0);
@@ -1610,6 +1623,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     /* Stage 4.4: the Log window graph is a virtualised canvas over GraphPanelViewModel. */
     private static void test_log_graph_canvas () {
@@ -1645,6 +1659,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     /* Stage 4.6: Working Tree window bound to its view models (demo data). */
     private static void test_working_tree_bindings () {
@@ -1683,6 +1698,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     /* Stage 4.7: Standard window modes bound to their view models (demo data). */
     private static void test_standard_window_bindings () {
@@ -1729,6 +1745,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     /* Stage 4.8: tool windows open from the main windows for the selected file. */
     private static void test_tool_windows_open_for_selection () {
@@ -1795,6 +1812,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static Gtk.Widget? find_widget (Gtk.Widget root, Type type, string? button_label) {
         if (root.get_type ().is_a (type)) {
@@ -1966,6 +1984,7 @@ namespace NoGitTests {
         }
     }
 
+
     private static void test_main_window_triggers () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -2010,6 +2029,7 @@ namespace NoGitTests {
             sandbox.cleanup ();
         }
     }
+
 
     private static void test_ui_resources_gtk4_and_no_gtk3_classes () {
         Theme.ensure_resources ();
@@ -2536,10 +2556,9 @@ namespace NoGitTests {
         wait_window_cond ("graph + history ready",
             () => !std_view.graph_vm.loading && dlg_view.view_model.message_history.size > 0);
 
-        // 1. Standard window commit box: Commit to branch label, Push check disabled, Amend prefill, Commit + graph update
+        // 1. Standard window commit box: Commit to branch label, Push check enabled (Stage 6.4), Amend prefill, Commit + graph update
         var push_chk = std_b.get_object ("std_local_commit_push_check") as Gtk.CheckButton;
-        assert (push_chk != null && !push_chk.get_sensitive ());
-        assert (push_chk.get_tooltip_text () == "Push arrives with remotes support");
+        assert (push_chk != null && push_chk.get_sensitive ());
 
         var std_tv = std_b.get_object ("standard_local_commit_text") as Gtk.TextView;
         var std_amend = std_b.get_object ("std_local_commit_amend_check") as Gtk.CheckButton;
@@ -2601,20 +2620,20 @@ namespace NoGitTests {
             () => !session.operations.busy && !NoGit.Core.Oid.equal (session.head.oid, oid_before));
         assert (wt_view.commit_box_vm.message == "");
 
-        // 3. CommitDialogView with session: history button visible, push button disabled, commit closes window
+        // 3. CommitDialogView with session: history button visible, push button sensitive once message filled, commit closes window
         var hist_btn = dlg_b.get_object ("commit_history_btn") as Gtk.MenuButton;
         var dlg_push_btn = dlg_b.get_object ("commit_push_btn") as Gtk.Button;
         var dlg_ok_btn = dlg_b.get_object ("commit_ok_btn") as Gtk.Button;
         var dlg_tv = dlg_b.get_object ("commit_message_view") as Gtk.TextView;
         assert (hist_btn != null && hist_btn.get_visible ());
         assert (dlg_push_btn != null && !dlg_push_btn.get_sensitive ());
-        assert (dlg_push_btn.get_tooltip_text () == "Push arrives with remotes support");
 
         // Shown like in the app: GTK4 ignores close () on a window that was never realized.
         dlg_win.present ();
         drain_pending ();
         dlg_tv.get_buffer ().set_text ("Dialog session commit", -1);
         assert (dlg_ok_btn.get_sensitive ());
+        assert (dlg_push_btn.get_sensitive ());
         bool dlg_closed = false;
         dlg_win.close_request.connect (() => {
             dlg_closed = true;
@@ -4238,6 +4257,448 @@ namespace NoGitTests {
         }
     }
 
+
+    private static WeakWindowTracker run_credential_dialog_layouts_step () throws GLib.Error {
+        var win = Navigator.build_window ("credential_helper", make_test_app ());
+        var b = View.builder_of (win);
+        var tracker = new WeakWindowTracker (win, b);
+        drain_window (win);
+        var view = View.for_window (win) as CredentialDialogView;
+        assert (view != null && view.view_model != null);
+        tracker.track (view);
+        tracker.track (view.view_model);
+
+        var url_lbl = b.get_object ("cred_url_label") as Gtk.Label;
+        var url_entry = b.get_object ("cred_url_entry") as Gtk.Entry;
+        var prov_dd = b.get_object ("cred_provider_dropdown") as Gtk.DropDown;
+        var user_entry = b.get_object ("cred_username_entry") as Gtk.Entry;
+        var pass_lbl = b.get_object ("cred_password_label") as Gtk.Label;
+        var pass_entry = b.get_object ("cred_password_entry") as Gtk.Entry;
+        var rem_check = b.get_object ("cred_remember_check") as Gtk.CheckButton;
+        var host_box = b.get_object ("cred_host_key_box") as Gtk.Box;
+        var fp_lbl = b.get_object ("cred_fingerprint_label") as Gtk.Label;
+        var auth_btn = b.get_object ("cred_auth_btn") as Gtk.Button;
+
+        // 1. Default credentials layout
+        assert (view.view_model.layout == NoGit.ViewModels.CredentialDialogLayout.CREDENTIALS);
+        assert (url_lbl.get_visible () && url_entry.get_visible ());
+        assert (prov_dd.get_visible () && user_entry.get_visible ());
+        assert (pass_entry.get_visible () && rem_check.get_visible ());
+        assert (!host_box.get_visible ());
+
+        // 2. SSH key passphrase layout
+        var ssh_info = NoGit.Git.CredentialPrompt.classify (
+            "Enter passphrase for key '/home/user/.ssh/id_ed25519': ");
+        view.view_model.apply_prompt (ssh_info);
+        assert (view.view_model.layout == NoGit.ViewModels.CredentialDialogLayout.SSH_PASSPHRASE);
+        assert (url_lbl.get_label () == "SSH Key:");
+        assert (url_entry.get_text () == "/home/user/.ssh/id_ed25519");
+        assert (!prov_dd.get_visible () && !user_entry.get_visible ());
+        assert (!rem_check.get_visible ());
+        assert (pass_lbl.get_label () == "Passphrase:");
+
+        // 3. SSH host-key confirmation layout (first connection vs changed host key)
+        var hk_info = NoGit.Git.CredentialPrompt.classify (
+            "The authenticity of host 'example.org (1.2.3.4)' can't be established.\n" +
+            "ED25519 key fingerprint is SHA256:AbCdEf123456.\n" +
+            "Are you sure you want to continue connecting (yes/no/[fingerprint])?");
+        view.view_model.apply_prompt (hk_info);
+        assert (view.view_model.layout == NoGit.ViewModels.CredentialDialogLayout.HOST_KEY_CONFIRM);
+        assert (host_box.get_visible ());
+        assert ("example.org" in fp_lbl.get_label ());
+        assert ("SHA256:AbCdEf123456" in fp_lbl.get_label ());
+        assert (!url_entry.get_visible ());
+        assert (!pass_entry.get_visible () && !rem_check.get_visible ());
+        assert (auth_btn.get_label () == "Accept");
+        var cancel_btn = b.get_object ("cred_cancel_btn") as Gtk.Button;
+        assert (cancel_btn != null && cancel_btn.get_label () == "Reject");
+        assert (!view.view_model.host_key_changed);
+
+        var changed_hk = NoGit.Git.CredentialPrompt.classify (
+            "REMOTE HOST IDENTIFICATION HAS CHANGED! " +
+            "The fingerprint for the ED25519 key sent by host 'example.org' is SHA256:DeadBeef.\n" +
+            "Are you sure you want to continue connecting (yes/no/[fingerprint])?");
+        view.view_model.apply_prompt (changed_hk);
+        assert (view.view_model.host_key_changed);
+
+        win.close ();
+        return tracker;
+    }
+
+    private static void test_credential_dialog_layouts () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var tracker = run_credential_dialog_layouts_step ();
+            drain_pending ();
+            tracker.assert_all_finalized ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in credential dialog test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+
+    private static WeakWindowTracker exercise_push_dialog_once () throws GLib.Error {
+        var win = Navigator.build_window ("push_dialog", make_test_app ());
+        var b = View.builder_of (win);
+        var tracker = new WeakWindowTracker (win, b);
+        drain_window (win);
+        var view = View.for_window (win) as PushDialogView;
+        assert (view != null && view.view_model != null);
+        tracker.track (view);
+        tracker.track (view.view_model);
+
+        var lease_chk = b.get_object ("push_force_lease_check") as Gtk.CheckButton;
+        var lease_box = b.get_object ("push_lease_warning_box") as Gtk.Widget;
+        var ok_btn = b.get_object ("push_ok_btn") as Gtk.Button;
+        var remote_dd = b.get_object ("push_remote_dropdown") as Gtk.DropDown;
+        assert (lease_chk != null && lease_box != null && ok_btn != null && remote_dd != null);
+        assert (!lease_chk.get_active ());
+        assert (!lease_box.get_visible ());
+        lease_chk.set_active (true);
+        assert (lease_box.get_visible ());
+        assert (ok_btn.get_sensitive ());
+
+        win.close ();
+        return tracker;
+    }
+
+    private static void test_push_dialog_and_commit_push_window () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            // 1. Push dialog opens, toggles warning, finalizes cleanly
+            var tracker = exercise_push_dialog_once ();
+            drain_pending ();
+            tracker.assert_all_finalized ();
+
+            // 2. Standard Local push checkbox enabled + Commit & Push dialog button works & keeps commit on push error
+            var std_win = Navigator.build_window ("standard_local_files", make_test_app ());
+            drain_window (std_win, 1500, 1600);
+            var std_b = View.builder_of (std_win);
+            var std_view = View.for_window (std_win) as StandardWindowView;
+            assert (std_view != null && std_view.commit_box_vm != null);
+            var std_push_chk = std_b.get_object ("std_local_commit_push_check") as Gtk.CheckButton;
+            assert (std_push_chk != null && std_push_chk.get_sensitive ());
+
+            // Check remote actions registered & delete_remote_head_branch disabled
+            var log_win = Navigator.build_window ("log_window", make_test_app ());
+            drain_window (log_win, 1500, 1600);
+            var repo_grp = View.repo_actions_of (log_win);
+            assert (repo_grp != null);
+            assert (repo_grp.has_action ("push") && repo_grp.has_action ("push_to"));
+            assert (repo_grp.has_action ("push_tag") && repo_grp.has_action ("delete_remote_tag"));
+            assert (repo_grp.has_action ("delete_remote_branch"));
+            assert (repo_grp.has_action ("delete_remote_head_branch"));
+            assert (!repo_grp.get_action_enabled ("delete_remote_head_branch"));
+
+            // Resolve conflict and open commit_dialog; reject push on remote to verify commit stays saved
+            var demo_services = Navigator.get_default ().demo_services ();
+            var fake = demo_services.raw_backend as NoGit.Fixtures.FakeGitBackend;
+            assert (fake != null);
+            var session = std_view.commit_box_vm.session;
+            fake.primary_state.conflict_by_path.clear ();
+            fake.primary_state.rebuild_status ();
+            fake.primary_state.push_rejection_reason = "protected branch";
+            fake.reset_counts ();
+
+            bool refreshed = false;
+            ulong rid = session.refreshed.connect (() => { refreshed = true; });
+            session.request_refresh (NoGit.Services.RefreshScope.STATUS);
+            wait_window_cond ("conflict cleared", () => refreshed && !session.is_refreshing);
+            session.disconnect (rid);
+
+            string? hook_summary = null;
+            OperationFeedback.set_test_hook ((outc, title, sum, det) => {
+                hook_summary = sum;
+            });
+
+            var commit_dlg = View.open_from (std_win, "commit_dialog", true);
+            assert (commit_dlg != null);
+            drain_window (commit_dlg);
+            var cb = View.builder_of (commit_dlg);
+            var msg_view = cb.get_object ("commit_message_view") as Gtk.TextView;
+            var push_btn = cb.get_object ("commit_push_btn") as Gtk.Button;
+            assert (msg_view != null && push_btn != null);
+            msg_view.get_buffer ().set_text ("Commit before rejected push", -1);
+            assert (push_btn.get_sensitive ());
+            NoGit.Core.Oid head_before_commit = session.head.oid;
+
+            push_btn.clicked ();
+            wait_window_cond ("push failure alert after commit", () => hook_summary != null);
+            assert (!NoGit.Core.Oid.equal (session.head.oid, head_before_commit)); // commit stayed!
+            assert ("saved locally" in hook_summary);
+            assert (fake.push_calls == 1);
+
+            OperationFeedback.set_test_hook (null);
+            fake.reset_state ();
+            log_win.close ();
+            std_win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in push dialog & commit+push test: %s", e.message);
+        } finally {
+            OperationFeedback.set_test_hook (null);
+            var ds = Navigator.get_default ().demo_services ();
+            var fb = ds.raw_backend as NoGit.Fixtures.FakeGitBackend;
+            if (fb != null) {
+                fb.reset_state ();
+                fb.reset_counts ();
+            }
+            sandbox.cleanup ();
+        }
+    }
+
+    private static WeakWindowTracker exercise_pull_dialog_once () throws GLib.Error {
+        var win = Navigator.build_window ("pull_dialog", make_test_app ());
+        var b = View.builder_of (win);
+        var tracker = new WeakWindowTracker (win, b);
+        drain_window (win);
+        var view = View.for_window (win) as PullDialogView;
+        assert (view != null && view.view_model != null);
+        tracker.track (view);
+        tracker.track (view.view_model);
+
+        var mode_dd = b.get_object ("pull_mode_dropdown") as Gtk.DropDown;
+        var auto_chk = b.get_object ("pull_autostash_check") as Gtk.CheckButton;
+        var ok_btn = b.get_object ("pull_ok_btn") as Gtk.Button;
+        assert (mode_dd != null && auto_chk != null && ok_btn != null);
+        assert (ok_btn.get_sensitive ());
+        mode_dd.set_selected (2);
+        assert (view.view_model.selected_mode () == NoGit.Git.PullMode.FF_ONLY);
+        auto_chk.set_active (true);
+        assert (view.view_model.autostash);
+
+        win.close ();
+        return tracker;
+    }
+
+    private static void reset_demo_session (
+        NoGit.Fixtures.FakeGitBackend fake,
+        NoGit.Services.RepositorySession session,
+        bool clear_conflicts = true
+    ) {
+        fake.reset_state ();
+        fake.reset_counts ();
+        if (clear_conflicts) {
+            fake.primary_state.conflict_by_path.clear ();
+            fake.primary_state.rebuild_status ();
+        }
+        bool refreshed = false;
+        session.refresh_now.begin (NoGit.Services.RefreshScope.ALL, (o, r) => {
+            session.refresh_now.end (r);
+            refreshed = true;
+        });
+        wait_window_cond ("reset demo session refreshed", () => refreshed && !session.is_refreshing);
+    }
+
+    private static void test_pull_dialog_toolbar_and_sync_window () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            // 1. Pull dialog opens, toggles options, finalizes cleanly
+            var tracker = exercise_pull_dialog_once ();
+            drain_pending ();
+            tracker.assert_all_finalized ();
+
+            // 2. Log window toolbar Pull (ff-only diverged -> Merge/Rebase choice -> Merge) + Sync
+            var log_win = Navigator.build_window ("log_window", make_test_app ());
+            drain_window (log_win, 1500, 1600);
+            var repo_grp = View.repo_actions_of (log_win);
+            assert (repo_grp != null && repo_grp.has_action ("pull") && repo_grp.has_action ("pull_dialog") && repo_grp.has_action ("sync"));
+
+            var demo_services = Navigator.get_default ().demo_services ();
+            var fake = demo_services.raw_backend as NoGit.Fixtures.FakeGitBackend;
+            var log_view = View.for_window (log_win) as LogWindowView;
+            assert (fake != null && log_view != null && log_view.branches_vm != null);
+            var session = log_view.branches_vm.session;
+            demo_services.settings.pull_strategy = NoGit.Services.PullStrategy.FF_ONLY;
+            reset_demo_session (fake, session);
+
+            // Confirm autostash for dirty tree, and pick "Merge" in the diverged choice dialog!
+            bool saw_autostash_prompt = false;
+            bool saw_diverged_choice = false;
+            Confirm.set_test_handler ((title, body, destr, opt_lbl, ref opt) => {
+                if ("Uncommitted Changes" in title) {
+                    saw_autostash_prompt = true;
+                    return true;
+                }
+                return true;
+            });
+            Confirm.set_choose_test_handler ((title, body, buttons, def_b, can_b) => {
+                if ("Cannot Fast-Forward" in title) {
+                    saw_diverged_choice = true;
+                    assert ("Merge" in buttons && "Rebase" in buttons);
+                    return 1; // Merge
+                }
+                return def_b;
+            });
+
+            fake.reset_counts ();
+            NoGit.Core.Oid head_before_pull = session.head.oid;
+            log_win.activate_action ("repo.pull", null);
+            wait_window_cond ("ff-only diverged resolved via merge choice", () =>
+                saw_autostash_prompt && saw_diverged_choice && !NoGit.Core.Oid.equal (session.head.oid, head_before_pull)
+                && !session.operations.network_busy && !session.operations.busy
+            );
+
+            // Sync pulls and pushes
+            demo_services.settings.pull_strategy = NoGit.Services.PullStrategy.MERGE;
+            fake.reset_counts ();
+            log_win.activate_action ("repo.sync", null);
+            wait_window_cond ("sync completed pull + push", () =>
+                fake.fetch_calls >= 1 && fake.push_calls >= 1 && !session.operations.network_busy && !session.operations.busy
+            );
+
+            Confirm.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
+            reset_demo_session (fake, session, false);
+            log_win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in pull dialog & sync window test: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
+            sandbox.cleanup ();
+        }
+    }
+
+    private static WeakWindowTracker build_clone_wizard_step (out Gtk.Window? opened_repo_win, string target_dir) throws GLib.Error {
+        var win = Navigator.build_window ("clone_wizard", make_test_app ());
+        var b = View.builder_of (win);
+        var tracker = new WeakWindowTracker (win, b);
+        drain_window (win);
+        var view = View.for_window (win) as CloneDialogView;
+        assert (view != null && view.view_model != null);
+        tracker.track (view);
+        tracker.track (view.view_model);
+
+        // Provider tabs and repo list disabled with honest tooltip; URL provider active
+        var url_tab = b.get_object ("clone_provider_url") as Gtk.ToggleButton;
+        var gh_tab = b.get_object ("clone_provider_github") as Gtk.ToggleButton;
+        var repos_list = b.get_object ("clone_repos_list") as Gtk.ListBox;
+        var filter_entry = b.get_object ("clone_filter_entry") as Gtk.SearchEntry;
+        var clone_btn = b.get_object ("clone_next_btn") as Gtk.Button;
+        assert (url_tab != null && url_tab.get_active ());
+        assert (gh_tab != null && !gh_tab.get_sensitive () && gh_tab.get_tooltip_text () == "Hosting accounts arrive later");
+        assert (repos_list != null && !repos_list.get_sensitive () && repos_list.get_tooltip_text () == "Hosting accounts arrive later");
+        assert (filter_entry != null && !filter_entry.get_sensitive ());
+        assert (clone_btn != null && !clone_btn.get_sensitive ());
+
+        Gtk.Window? main_win = null;
+        View.set_open_window_hook (win, (child) => { main_win = child; });
+        var vm = view.view_model;
+        vm.url = "https://git.orbital.example/team/cloned-app.git";
+        vm.set_target_dir_from_browse (target_dir);
+        assert (clone_btn.get_sensitive ());
+        clone_btn.clicked ();
+        wait_window_cond ("cloned repo main window opened", () => main_win != null && !vm.cloning);
+        opened_repo_win = main_win;
+        return tracker;
+    }
+
+    private static void test_clone_wizard_providers_and_open_repo () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            string dest = Path.build_filename (sandbox.tmp_dir, "cloned-app");
+            Gtk.Window? opened_repo_win = null;
+            var tracker = build_clone_wizard_step (out opened_repo_win, dest);
+            assert (opened_repo_win != null);
+            assert (View.for_window (opened_repo_win) is StandardWindowView);
+            opened_repo_win.close ();
+            opened_repo_win = null;
+            drain_pending ();
+            tracker.assert_all_finalized ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in clone wizard UI test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+
+    private static void test_remote_error_ux_actions () {
+        var sandbox = new WindowTestSandbox ();
+        OperationFeedback.set_test_hook (null);
+        try {
+            var log_win = Navigator.build_window ("log_window", make_test_app ());
+            drain_window (log_win, 1500, 1600);
+            var demo_services = Navigator.get_default ().demo_services ();
+            var fake = demo_services.raw_backend as NoGit.Fixtures.FakeGitBackend;
+            var log_view = View.for_window (log_win) as LogWindowView;
+            assert (fake != null && log_view != null && log_view.branches_vm != null);
+            var session = log_view.branches_vm.session;
+            reset_demo_session (fake, session, false);
+
+            // 1. REMOTE_NOT_FOUND -> Edit Remote... opens repo_settings directly on remotes tab
+            Gtk.Window? opened_settings = null;
+            View.set_open_window_hook (log_win, (child) => { opened_settings = child; });
+            fake.fail_next (
+                new NoGit.Core.GitError.REMOTE_NOT_FOUND ("fatal: repository 'https://example.org/org/missing.git/' not found"),
+                "fetch"
+            );
+            log_win.activate_action ("repo.fetch", null);
+            wait_window_cond ("remote not found error dialog shown", () =>
+                OperationFeedback.active_error_dialog_of (log_win) != null && !session.operations.network_busy
+            );
+            var err_dlg = OperationFeedback.active_error_dialog_of (log_win);
+            assert (err_dlg != null);
+            var edit_btn = find_button_by_name (err_dlg, "op_feedback_remote_btn_edit_remote");
+            assert (edit_btn != null);
+            edit_btn.clicked ();
+            wait_window_cond ("repo_settings opened on remotes tab", () => opened_settings != null);
+            var rs_stack = View.builder_of (opened_settings).get_object ("repo_settings_stack") as Gtk.Stack;
+            assert (rs_stack != null && rs_stack.get_visible_child_name () == "remotes");
+            opened_settings.close ();
+            opened_settings = null;
+            drain_pending ();
+
+            // 2. AUTH_FAILED -> Try Again replays the fetch cleanly
+            fake.reset_counts ();
+            fake.fail_next (
+                new NoGit.Core.GitError.AUTH_FAILED ("Authentication failed for 'https://github.com/org/app.git/'"),
+                "fetch"
+            );
+            log_win.activate_action ("repo.fetch", null);
+            wait_window_cond ("auth error dialog shown", () =>
+                OperationFeedback.active_error_dialog_of (log_win) != null && !session.operations.network_busy
+            );
+            var auth_dlg = OperationFeedback.active_error_dialog_of (log_win);
+            var try_btn = find_button_by_name (auth_dlg, "op_feedback_remote_btn_try_again");
+            assert (try_btn != null);
+            int before_retry_fetches = fake.fetch_calls;
+            try_btn.clicked ();
+            wait_window_cond ("retried fetch incremented", () => fake.fetch_calls > before_retry_fetches);
+            wait_window_cond ("error dialog dismissed", () => OperationFeedback.active_error_dialog_of (log_win) == null);
+            wait_window_cond ("network idle after retry", () => !session.operations.network_busy);
+
+            // 3. REJECTED_NON_FF -> offers Pull and Push + Force Push...
+            fake.fail_next (
+                new NoGit.Core.GitError.REJECTED_NON_FF ("! [rejected] feature/2284-keyboard-command-shortcuts -> feature/2284-keyboard-command-shortcuts (fetch first)"),
+                "push"
+            );
+            log_win.activate_action ("repo.push", null);
+            wait_window_cond ("non-ff push error dialog shown", () =>
+                OperationFeedback.active_error_dialog_of (log_win) != null && !session.operations.network_busy
+            );
+            var nff_dlg = OperationFeedback.active_error_dialog_of (log_win);
+            assert (find_button_by_name (nff_dlg, "op_feedback_remote_btn_pull_and_push") != null);
+            assert (find_button_by_name (nff_dlg, "op_feedback_remote_btn_force_push") != null);
+            nff_dlg.destroy ();
+            drain_pending ();
+
+            View.set_open_window_hook (log_win, null);
+            reset_demo_session (fake, session, false);
+            log_win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in remote error UX test: %s", e.message);
+        } finally {
+            OperationFeedback.set_test_hook (null);
+            sandbox.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -4287,6 +4748,11 @@ namespace NoGitTests {
             test_history_step58_context_menu_reset_revert_abort_undo_and_recyclable);
         Test.add_func ("/windows/repo_settings_and_init_step59", test_repo_settings_and_init_window);
         Test.add_func ("/windows/commit_file_list_overflow_hint", test_commit_file_list_overflow_hint);
+        Test.add_func ("/dialogs/credential_dialog_layouts", test_credential_dialog_layouts);
+        Test.add_func ("/windows/push_dialog_and_commit_push", test_push_dialog_and_commit_push_window);
+        Test.add_func ("/windows/pull_dialog_toolbar_and_sync", test_pull_dialog_toolbar_and_sync_window);
+        Test.add_func ("/windows/clone_wizard_providers_and_open_repo", test_clone_wizard_providers_and_open_repo);
+        Test.add_func ("/windows/remote_error_ux_actions", test_remote_error_ux_actions);
 
         return Test.run ();
     }

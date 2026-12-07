@@ -533,6 +533,64 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_progress_and_push_parsers () {
+        // Fetch progress weighting: receiving 0..80%, resolving 80..100%, remote: lines
+        var fetch_p = new ProgressParser (ProgressOpKind.FETCH);
+        var u1 = fetch_p.parse_line ("remote: Counting objects:  50% (5/10)");
+        assert (u1 != null && !u1.is_server_message && u1.phase == "Remote: Counting objects" && u1.fraction < 0.0);
+        var u_srv = fetch_p.parse_line ("remote: Create a merge request for feature/x");
+        assert (u_srv != null && u_srv.is_server_message && u_srv.server_message == "Create a merge request for feature/x");
+        var u2 = fetch_p.parse_line ("Receiving objects:  50% (50/100), 1.2 MiB | 2.1 MiB/s");
+        assert (u2 != null && u2.phase == "Receiving objects" && Math.fabs (u2.fraction - 0.4) < 0.001);
+        assert ("(50/100)" in u2.detail && "2.1 MiB/s" in u2.detail);
+        var u3 = fetch_p.parse_line ("Resolving deltas:  50% (10/20)");
+        assert (u3 != null && u3.phase == "Resolving deltas" && Math.fabs (u3.fraction - 0.9) < 0.001);
+        assert (fetch_p.parse_line ("remote: Total 10 (delta 2), reused 0") == null);
+        assert (fetch_p.parse_line ("From file:///tmp/bare") == null);
+
+        // Clone progress weighting: receiving 0..70%, resolving 70..85%, updating 85..100%
+        var clone_p = new ProgressParser (ProgressOpKind.CLONE);
+        var c1 = clone_p.parse_line ("Cloning into '/tmp/w'...");
+        assert (c1 != null && c1.phase == "Cloning");
+        var c2 = clone_p.parse_line ("Receiving objects: 100% (10/10), done.");
+        assert (c2 != null && Math.fabs (c2.fraction - 0.7) < 0.001);
+        var c3 = clone_p.parse_line ("Updating files:  50% (5/10)");
+        assert (c3 != null && Math.fabs (c3.fraction - 0.925) < 0.001);
+
+        // Push progress weighting
+        var push_p = new ProgressParser (ProgressOpKind.PUSH);
+        var p1 = push_p.parse_line ("Counting objects: 100% (5/5), done.");
+        assert (p1 != null && Math.fabs (p1.fraction - 0.1) < 0.001);
+        var p2 = push_p.parse_line ("Writing objects:  50% (2/4), 1.0 KiB | 1.0 KiB/s");
+        assert (p2 != null && Math.fabs (p2.fraction - 0.65) < 0.001);
+
+        // Push porcelain parser
+        string porcelain =
+            "To /tmp/bare.git\n" +
+            "*\tHEAD:refs/heads/feat\t[new branch]\n" +
+            " \trefs/heads/main:refs/heads/main\tabc1234..def5678\n" +
+            "+\trefs/heads/force:refs/heads/force\tabc1234...9999999\n" +
+            "-\t:refs/heads/old\t[deleted]\n" +
+            "=\trefs/heads/same:refs/heads/same\t[up to date]\n" +
+            "!\tHEAD:refs/heads/rej\t[rejected] (fetch first)\n" +
+            "!\t:refs/heads/prot\t[remote rejected] (protected branch)\n" +
+            "Done\n";
+        var srv_msgs = new Gee.ArrayList<string> ();
+        srv_msgs.add ("MR link");
+        var pr = PushParser.parse (porcelain, srv_msgs);
+        assert (pr.refs.size == 7);
+        assert (pr.refs.get (0).flag == PushRefFlag.NEW && pr.refs.get (0).dst == "refs/heads/feat");
+        assert (pr.refs.get (1).flag == PushRefFlag.FAST_FORWARD);
+        assert (pr.refs.get (2).flag == PushRefFlag.FORCED);
+        assert (pr.refs.get (3).flag == PushRefFlag.DELETED);
+        assert (pr.refs.get (4).flag == PushRefFlag.UP_TO_DATE);
+        assert (pr.refs.get (5).flag == PushRefFlag.REJECTED && pr.refs.get (5).is_non_ff);
+        assert (pr.refs.get (6).flag == PushRefFlag.REJECTED && pr.refs.get (6).is_remote_rejected);
+        assert (pr.refs.get (6).reason == "protected branch");
+        assert (pr.has_rejected ());
+        assert (pr.server_messages.size == 1);
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -543,6 +601,7 @@ namespace NoGitTests {
         Test.add_func ("/parsers/log_and_diff_tree", test_log_and_diff_tree_parsers);
         Test.add_func ("/parsers/diff_and_blame", test_diff_and_blame_parsers);
         Test.add_func ("/parsers/diff_and_blame_raw_bytes", test_diff_and_blame_raw_bytes);
+        Test.add_func ("/parsers/progress_and_push", test_progress_and_push_parsers);
 
         return Test.run ();
     }

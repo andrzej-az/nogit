@@ -20,7 +20,13 @@ namespace NoGit.Core {
         SIGNING_FAILED,
         CONFLICT,             // unmerged entries prevent the operation (used from Stage 5)
         AUTH_FAILED,          // Stage 6
+        HOST_KEY,             // Stage 6: SSH host key verification failed
         NETWORK,              // Stage 6
+        REMOTE_NOT_FOUND,     // Stage 6: repository not found at remote
+        NO_UPSTREAM,          // Stage 6: current branch has no upstream
+        REJECTED_NON_FF,      // Stage 6: push rejected (fetch first / non-fast-forward / stale lease)
+        REMOTE_REJECTED,      // Stage 6: push rejected by remote hook / protected branch
+        NOT_FAST_FORWARD,     // Stage 6: merge --ff-only could not fast-forward
         PARSE,                // unexpected git output (bug or unsupported format)
         TOO_LARGE,            // output exceeded RunOptions.max_output_bytes
         FAILED                // anything else; message carries stderr

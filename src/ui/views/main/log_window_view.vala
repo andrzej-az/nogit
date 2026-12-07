@@ -51,7 +51,9 @@ namespace NoGit.UI {
             HistoryActions.install (
                 window, repo_actions, view_actions, context.session, context.services.settings, status_vm, graph_vm
             );
+            RemoteActions.install (window, repo_actions, context.session, context.services.settings);
             HistoryActions.bind_abort_button (builder.get_object ("log_abort_btn") as Gtk.Button, status_vm);
+            NetworkStatusBar.attach_after (builder.get_object ("log_abort_btn") as Gtk.Widget, status_vm);
             if (context.session.operations != null) {
                 OperationFeedback.attach (window, context.session.operations);
             }

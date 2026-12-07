@@ -82,6 +82,7 @@
   <!-- Dropdown Menus -->
   <menu id="standard_pull_menu">
     <item><attribute name="label">Pull (Fetch + Rebase/Merge)...</attribute><attribute name="action">repo.pull</attribute></item>
+    <item><attribute name="label">Pull Options...</attribute><attribute name="action">repo.pull_dialog</attribute></item>
     <item><attribute name="label">Fetch Only</attribute><attribute name="action">repo.fetch</attribute></item>
   </menu>
   <menu id="standard_prompts_menu">
@@ -1436,7 +1437,7 @@
                                                 <property name="orientation">horizontal</property>
                                                 <property name="spacing">10</property>
                                                 <child><object class="GtkCheckButton" id="std_local_commit_amend_check"><property name="label">Amend last commit</property></object></child>
-                                                <child><object class="GtkCheckButton" id="std_local_commit_push_check"><property name="label">Push</property><property name="sensitive">false</property><property name="tooltip-text">Push arrives with remotes support</property></object></child>
+                                                <child><object class="GtkCheckButton" id="std_local_commit_push_check"><property name="label">Push</property><property name="tooltip-text">Push after committing</property></object></child>
                                                 <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                                 <child>
                                                   <object class="GtkButton" id="std_local_commit_btn">

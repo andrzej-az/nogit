@@ -41,6 +41,11 @@ namespace NoGit.Fixtures {
         internal Gee.HashMap<string, Gee.List<FileDiff>> stash_diffs = new Gee.HashMap<string, Gee.List<FileDiff>> ();
         internal Gee.HashSet<string> mutated_reflog_oids = new Gee.HashSet<string> ();
         internal Gee.ArrayList<string> path_order = new Gee.ArrayList<string> ();
+        public Gee.HashMap<string, FakeRepoState> remote_states { get; private set; }
+        public bool require_auth { get; set; default = false; }
+        public string? expected_username { get; set; default = null; }
+        public string? expected_password { get; set; default = null; }
+        public string? push_rejection_reason { get; set; default = null; }
         private int commit_seq = 0;
 
         public FakeRepoState.from_sample (SampleRepository sample, RepoInfo? override_info = null) {
@@ -83,7 +88,9 @@ namespace NoGit.Fixtures {
             dirty_diff_paths = new Gee.HashSet<string> ();
             git_files = new Gee.HashMap<string, string> ();
             commit_trees = new Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> ();
+            remote_states = new Gee.HashMap<string, FakeRepoState> ();
             seed_sample_files ();
+            seed_remote_states ();
             foreach (var se in stashes) {
                 if (!details_by_oid.has_key (se.oid.hex)) {
                     var ps = new Gee.ArrayList<Oid?> ();
@@ -122,11 +129,183 @@ namespace NoGit.Fixtures {
             dirty_diff_paths = new Gee.HashSet<string> ();
             git_files = new Gee.HashMap<string, string> ();
             commit_trees = new Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> ();
+            remote_states = new Gee.HashMap<string, FakeRepoState> ();
             status = new StatusSnapshot (
                 new BranchStatus (null, branch, null, 0, 0, 0),
                 new Gee.ArrayList<StatusEntry> ()
             );
             rebuild_status ();
+        }
+
+        private void seed_remote_states () {
+            foreach (var rf in refs) {
+                if (rf.kind != RefKind.REMOTE_BRANCH || rf.symref_target != null) {
+                    continue;
+                }
+                string rname = rf.remote_name ?? "origin";
+                var rstate = remote_states.get (rname);
+                if (rstate == null) {
+                    var rdir = GLib.File.new_for_path ("/demo-remote/%s".printf (rname));
+                    rstate = new FakeRepoState.empty_initialized (rdir, "main");
+                    rstate.commits.add_all (commits);
+                    foreach (var entry in details_by_oid.entries) {
+                        rstate.details_by_oid.set (entry.key, entry.value);
+                    }
+                    remote_states.set (rname, rstate);
+                }
+                string prefix = "refs/remotes/%s/".printf (rname);
+                string branch_name = rf.full_name.has_prefix (prefix)
+                    ? rf.full_name.substring (prefix.length)
+                    : rf.short_name;
+                rstate.refs.add (new Ref (
+                    "refs/heads/" + branch_name,
+                    branch_name,
+                    RefKind.LOCAL_BRANCH,
+                    rf.target,
+                    rf.peeled,
+                    false
+                ));
+            }
+            if (remote_states.has_key ("origin")) {
+                var origin_state = remote_states.get ("origin");
+                foreach (var rf in refs) {
+                    if (rf.kind == RefKind.TAG) {
+                        origin_state.refs.add (rf);
+                    }
+                }
+            }
+        }
+
+        public Oid add_remote_commit (
+            string remote_name,
+            string branch,
+            string subject,
+            string author = "Maya Singh"
+        ) {
+            var rstate = remote_states.get (remote_name);
+            if (rstate == null) {
+                var rdir = GLib.File.new_for_path ("/demo-remote/%s".printf (remote_name));
+                rstate = new FakeRepoState.empty_initialized (rdir, branch);
+                remote_states.set (remote_name, rstate);
+            }
+            string full_ref = "refs/heads/" + branch;
+            Oid? parent = null;
+            int idx = -1;
+            for (int i = 0; i < rstate.refs.size; i++) {
+                if (rstate.refs.get (i).full_name == full_ref) {
+                    parent = rstate.refs.get (i).peeled;
+                    idx = i;
+                    break;
+                }
+            }
+            var parents = new Gee.ArrayList<Oid?> ();
+            if (parent != null) {
+                parents.add (parent);
+            }
+            Oid oid = rstate.next_commit_oid (remote_name + ":" + branch + ":" + subject);
+            var sig = new Signature (author, author.ascii_down ().replace (" ", ".") + "@orbital.example", new GLib.DateTime.now_utc ());
+            var cm = new Commit (oid, parents, sig, sig, subject);
+            rstate.commits.insert (0, cm);
+            rstate.details_by_oid.set (oid.hex, new CommitDetails (cm, subject, "", new Gee.ArrayList<FileChange> (), parent));
+            var new_ref = new Ref (full_ref, branch, RefKind.LOCAL_BRANCH, oid, oid, false);
+            if (idx >= 0) {
+                rstate.refs.set (idx, new_ref);
+            } else {
+                rstate.refs.add (new_ref);
+            }
+            return oid;
+        }
+
+        public void recompute_upstream_counts () {
+            var parents_of = new Gee.HashMap<string, Gee.List<Oid?>> ();
+            foreach (var cm in commits) {
+                parents_of.set (cm.oid.hex, cm.parents);
+            }
+            var tips = new Gee.HashMap<string, Oid?> ();
+            foreach (var r in refs) {
+                tips.set (r.full_name, r.peeled);
+            }
+            string? head_up_short = null;
+            int head_ahead = 0;
+            int head_behind = 0;
+            for (int i = 0; i < refs.size; i++) {
+                var r = refs.get (i);
+                if (r.kind != RefKind.LOCAL_BRANCH || r.upstream == null) {
+                    continue;
+                }
+                Oid? up_tip = tips.get (r.upstream.upstream_ref);
+                if (up_tip == null) {
+                    refs.set (i, new Ref (
+                        r.full_name, r.short_name, r.kind, r.target, r.peeled, r.is_head,
+                        r.symref_target, new UpstreamTrack (r.upstream.upstream_ref, 0, 0, true), r.remote_name
+                    ));
+                    continue;
+                }
+                var mine = reachable_in (parents_of, r.peeled);
+                var theirs = reachable_in (parents_of, up_tip);
+                int ahead = 0;
+                foreach (string hex in mine) {
+                    if (!theirs.contains (hex)) {
+                        ahead++;
+                    }
+                }
+                int behind = 0;
+                foreach (string hex in theirs) {
+                    if (!mine.contains (hex)) {
+                        behind++;
+                    }
+                }
+                refs.set (i, new Ref (
+                    r.full_name, r.short_name, r.kind, r.target, r.peeled, r.is_head,
+                    r.symref_target, new UpstreamTrack (r.upstream.upstream_ref, ahead, behind, false), r.remote_name
+                ));
+                if (r.is_head) {
+                    head_up_short = r.upstream.upstream_ref.has_prefix ("refs/remotes/")
+                        ? r.upstream.upstream_ref.substring ("refs/remotes/".length)
+                        : r.upstream.upstream_ref;
+                    head_ahead = ahead;
+                    head_behind = behind;
+                }
+            }
+            var cur_entries = status != null ? status.entries : new Gee.ArrayList<StatusEntry> ();
+            var br = new BranchStatus (
+                head.oid,
+                head.branch,
+                head_up_short ?? (status != null && status.branch != null ? status.branch.upstream : null),
+                head_ahead,
+                head_behind,
+                stashes.size
+            );
+            status = new StatusSnapshot (br, cur_entries);
+        }
+
+        private static Gee.Set<string> reachable_in (Gee.Map<string, Gee.List<Oid?>> parents_of, Oid start) {
+            var seen = new Gee.HashSet<string> ();
+            var queue = new Gee.ArrayQueue<string> ();
+            queue.offer (start.hex);
+            while (!queue.is_empty) {
+                string hex = queue.poll ();
+                if (!seen.add (hex)) {
+                    continue;
+                }
+                var ps = parents_of.get (hex);
+                if (ps != null) {
+                    foreach (var p in ps) {
+                        if (p != null) {
+                            queue.offer (p.hex);
+                        }
+                    }
+                }
+            }
+            return seen;
+        }
+
+        public bool is_ancestor_oid (Oid ancestor, Oid descendant) {
+            var parents_of = new Gee.HashMap<string, Gee.List<Oid?>> ();
+            foreach (var cm in commits) {
+                parents_of.set (cm.oid.hex, cm.parents);
+            }
+            return reachable_in (parents_of, descendant).contains (ancestor.hex);
         }
 
         public Oid next_commit_oid (string seed_text) {
@@ -363,6 +542,10 @@ namespace NoGit.Fixtures {
         public int config_calls { get; private set; default = 0; }
         public int close_calls { get; private set; default = 0; }
         public int refresh_index_calls { get; private set; default = 0; }
+        public int fetch_calls { get; private set; default = 0; }
+        public int push_calls { get; private set; default = 0; }
+        public int pull_calls { get; private set; default = 0; }
+        public int clone_calls { get; private set; default = 0; }
 
         public uint default_delay_ms { get; set; default = 0; }
         private Gee.HashMap<string, uint> method_delays = new Gee.HashMap<string, uint> ();
@@ -425,6 +608,10 @@ namespace NoGit.Fixtures {
             config_calls = 0;
             close_calls = 0;
             refresh_index_calls = 0;
+            fetch_calls = 0;
+            push_calls = 0;
+            pull_calls = 0;
+            clone_calls = 0;
         }
 
         public void set_delay (string method, uint ms) {
@@ -1664,6 +1851,7 @@ namespace NoGit.Fixtures {
 
             st.git_files.unset ("MERGE_MSG");
             st.state = RepoState.CLEAN;
+            st.recompute_upstream_counts ();
             st.rebuild_status ();
             return new_oid;
         }
@@ -2720,6 +2908,512 @@ namespace NoGit.Fixtures {
                 throw new GitError.INVALID_REF_NAME ("%s", br_err);
             }
             var st = new FakeRepoState.empty_initialized (directory, branch);
+            register_state (st);
+            return st.info;
+        }
+
+        private async void step_progress (
+            ProgressSink? progress,
+            string phase,
+            double fraction,
+            string detail,
+            GLib.Cancellable? c
+        ) throws GLib.Error {
+            if (c != null) {
+                c.set_error_if_cancelled ();
+            }
+            if (progress != null) {
+                progress.report (phase, fraction, detail);
+            }
+            GLib.SourceFunc cb = step_progress.callback;
+            GLib.Idle.add (() => {
+                cb ();
+                return GLib.Source.REMOVE;
+            });
+            yield;
+            if (c != null) {
+                c.set_error_if_cancelled ();
+            }
+        }
+
+        private Gee.List<string> configured_remotes (FakeRepoState st) {
+            var names = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (var e in st.config_entries) {
+                if (e.key.has_prefix ("remote.") && e.key.has_suffix (".url")) {
+                    string mid = e.key.substring ("remote.".length, e.key.length - "remote.".length - ".url".length);
+                    if (mid != "" && seen.add (mid)) {
+                        names.add (mid);
+                    }
+                }
+            }
+            foreach (string rname in st.remote_states.keys) {
+                if (seen.add (rname)) {
+                    names.add (rname);
+                }
+            }
+            return names;
+        }
+
+        private static void merge_commits_from (FakeRepoState dst, FakeRepoState src) {
+            var existing = new Gee.HashSet<string> ();
+            foreach (var cm in dst.commits) {
+                existing.add (cm.oid.hex);
+            }
+            var to_add = new Gee.ArrayList<Commit> ();
+            foreach (var cm in src.commits) {
+                if (!existing.contains (cm.oid.hex)) {
+                    to_add.add (cm);
+                }
+            }
+            for (int i = to_add.size - 1; i >= 0; i--) {
+                dst.commits.insert (0, to_add.get (i));
+            }
+            foreach (var entry in src.details_by_oid.entries) {
+                if (!dst.details_by_oid.has_key (entry.key)) {
+                    dst.details_by_oid.set (entry.key, entry.value);
+                }
+            }
+        }
+
+        public async void fetch (
+            RepoInfo r,
+            FetchRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            fetch_calls++;
+            yield async_hop ("fetch", c);
+            var st = state_for (r);
+            if (st.require_auth && (env == null || !env.interactive)) {
+                throw new GitError.AUTH_FAILED ("Authentication failed (fake remote).");
+            }
+
+            var remotes = new Gee.ArrayList<string> ();
+            if (req.remote != null && req.remote.strip () != "") {
+                string rname = req.remote.strip ();
+                if (!st.remote_states.has_key (rname) && !(rname in configured_remotes (st))) {
+                    throw new GitError.REMOTE_NOT_FOUND ("No such remote '%s'.", rname);
+                }
+                remotes.add (rname);
+            } else {
+                remotes.add_all (configured_remotes (st));
+            }
+
+            yield step_progress (progress, "Remote: Enumerating objects", -1.0, "", c);
+            yield step_progress (progress, "Receiving objects", 0.4, "(2/5)", c);
+            yield step_progress (progress, "Receiving objects", 0.8, "(5/5)", c);
+
+            foreach (string rname in remotes) {
+                var rstate = st.remote_states.get (rname);
+                if (rstate == null) {
+                    continue;
+                }
+                if (rstate.require_auth && (env == null || !env.interactive)) {
+                    throw new GitError.AUTH_FAILED ("Authentication failed for '%s'.", rname);
+                }
+                merge_commits_from (st, rstate);
+
+                var remote_branch_tips = new Gee.HashMap<string, Ref> ();
+                foreach (var rf in rstate.refs) {
+                    if (rf.kind == RefKind.LOCAL_BRANCH) {
+                        remote_branch_tips.set (rf.short_name, rf);
+                    }
+                }
+
+                string prefix = "refs/remotes/%s/".printf (rname);
+                for (int i = st.refs.size - 1; i >= 0; i--) {
+                    var existing = st.refs.get (i);
+                    if (existing.kind == RefKind.REMOTE_BRANCH && existing.remote_name == rname && existing.symref_target == null) {
+                        string bname = existing.full_name.has_prefix (prefix)
+                            ? existing.full_name.substring (prefix.length)
+                            : existing.short_name;
+                        if (remote_branch_tips.has_key (bname)) {
+                            var rtip = remote_branch_tips.get (bname);
+                            st.refs.set (i, new Ref (
+                                prefix + bname, "%s/%s".printf (rname, bname),
+                                RefKind.REMOTE_BRANCH, rtip.target, rtip.peeled, false,
+                                null, null, rname
+                            ));
+                            remote_branch_tips.unset (bname);
+                        } else if (req.prune) {
+                            st.refs.remove_at (i);
+                        }
+                    }
+                }
+
+                foreach (var entry in remote_branch_tips.entries) {
+                    var rtip = entry.value;
+                    st.refs.add (new Ref (
+                        prefix + entry.key, "%s/%s".printf (rname, entry.key),
+                        RefKind.REMOTE_BRANCH, rtip.target, rtip.peeled, false,
+                        null, null, rname
+                    ));
+                }
+
+                if (req.tags) {
+                    var existing_tags = new Gee.HashSet<string> ();
+                    foreach (var rf in st.refs) {
+                        if (rf.kind == RefKind.TAG) {
+                            existing_tags.add (rf.full_name);
+                        }
+                    }
+                    foreach (var rf in rstate.refs) {
+                        if (rf.kind == RefKind.TAG && !existing_tags.contains (rf.full_name)) {
+                            st.refs.add (rf);
+                        }
+                    }
+                }
+            }
+
+            yield step_progress (progress, "Resolving deltas", 1.0, "", c);
+            st.recompute_upstream_counts ();
+            st.rebuild_status ();
+        }
+
+        private static Oid? resolve_ref_oid (FakeRepoState st, string spec) {
+            if (spec == "HEAD") {
+                return st.head.oid;
+            }
+            foreach (var rf in st.refs) {
+                if (rf.full_name == spec || rf.short_name == spec) {
+                    return rf.peeled;
+                }
+            }
+            return Oid.parse (spec);
+        }
+
+        public async PushResult push (
+            RepoInfo r,
+            PushRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            push_calls++;
+            yield async_hop ("push", c);
+            var st = state_for (r);
+            string rname = req.remote.strip ();
+            if (rname == "") {
+                throw new GitError.FAILED ("Remote name cannot be empty.");
+            }
+            if (st.require_auth && (env == null || !env.interactive)) {
+                throw new GitError.AUTH_FAILED ("Authentication failed for '%s'.", rname);
+            }
+            if (st.push_rejection_reason != null && st.push_rejection_reason != "") {
+                throw new GitError.REMOTE_REJECTED ("%s rejected the push: %s", rname, st.push_rejection_reason);
+            }
+
+            var rstate = st.remote_states.get (rname);
+            if (rstate == null) {
+                if (!(rname in configured_remotes (st))) {
+                    throw new GitError.REMOTE_NOT_FOUND ("No such remote '%s'.", rname);
+                }
+                var rdir = GLib.File.new_for_path ("/demo-remote/%s".printf (rname));
+                rstate = new FakeRepoState.empty_initialized (rdir, "main");
+                st.remote_states.set (rname, rstate);
+            }
+
+            yield step_progress (progress, "Counting objects", 0.1, "(3/3)", c);
+            yield step_progress (progress, "Compressing objects", 0.3, "(2/2)", c);
+
+            var results = new Gee.ArrayList<PushRefResult> ();
+
+            if (req.delete) {
+                string del = (req.dst_ref != null && req.dst_ref != "") ? req.dst_ref : (req.src_ref ?? "");
+                string short_del = del.has_prefix ("refs/heads/")
+                    ? del.substring ("refs/heads/".length)
+                    : (del.has_prefix ("refs/tags/") ? del.substring ("refs/tags/".length) : del);
+                bool removed = false;
+                for (int i = rstate.refs.size - 1; i >= 0; i--) {
+                    var rf = rstate.refs.get (i);
+                    if (rf.full_name == del || rf.short_name == short_del) {
+                        rstate.refs.remove_at (i);
+                        removed = true;
+                    }
+                }
+                string remote_tracking = "refs/remotes/%s/%s".printf (rname, short_del);
+                for (int i = st.refs.size - 1; i >= 0; i--) {
+                    if (st.refs.get (i).full_name == remote_tracking) {
+                        st.refs.remove_at (i);
+                    }
+                }
+                yield step_progress (progress, "Writing objects", 1.0, "", c);
+                st.recompute_upstream_counts ();
+                st.rebuild_status ();
+                results.add (new PushRefResult (
+                    removed ? PushRefFlag.DELETED : PushRefFlag.UP_TO_DATE,
+                    "",
+                    del,
+                    removed ? "[deleted]" : "[up to date]"
+                ));
+                return new PushResult (results);
+            }
+
+            string src = (req.src_ref != null && req.src_ref != "") ? req.src_ref : "HEAD";
+            string dst = (req.dst_ref != null && req.dst_ref != "")
+                ? req.dst_ref
+                : (st.head.branch != null ? "refs/heads/" + st.head.branch : src);
+            Oid? src_oid = resolve_ref_oid (st, src);
+            if (src_oid == null) {
+                throw new GitError.NOT_FOUND ("Unknown ref '%s'.", src);
+            }
+
+            bool is_tag = dst.has_prefix ("refs/tags/");
+            string dst_full = dst.has_prefix ("refs/") ? dst : "refs/heads/" + dst;
+            string dst_short = dst_full.has_prefix ("refs/heads/")
+                ? dst_full.substring ("refs/heads/".length)
+                : (dst_full.has_prefix ("refs/tags/") ? dst_full.substring ("refs/tags/".length) : dst_full);
+
+            int r_idx = -1;
+            Oid? r_oid = null;
+            for (int i = 0; i < rstate.refs.size; i++) {
+                if (rstate.refs.get (i).full_name == dst_full) {
+                    r_idx = i;
+                    r_oid = rstate.refs.get (i).peeled;
+                    break;
+                }
+            }
+
+            PushRefFlag flag;
+            string summary;
+            if (r_oid == null) {
+                flag = PushRefFlag.NEW;
+                summary = is_tag ? "[new tag]" : "[new branch]";
+            } else if (Oid.equal (r_oid, src_oid)) {
+                flag = PushRefFlag.UP_TO_DATE;
+                summary = "[up to date]";
+            } else if (req.force_with_lease_oid != null) {
+                if (req.force_with_lease_oid != "" && r_oid.hex != req.force_with_lease_oid) {
+                    throw new GitError.REJECTED_NON_FF (
+                        "Push of '%s' to '%s' rejected (stale info).", dst_full, rname
+                    );
+                }
+                flag = PushRefFlag.FORCED;
+                summary = "%s...%s".printf (r_oid.short_hex (), src_oid.short_hex ());
+            } else if (st.is_ancestor_oid (r_oid, src_oid)) {
+                flag = PushRefFlag.FAST_FORWARD;
+                summary = "%s..%s".printf (r_oid.short_hex (), src_oid.short_hex ());
+            } else {
+                throw new GitError.REJECTED_NON_FF (
+                    "Push of '%s' to '%s' rejected (fetch first).", dst_full, rname
+                );
+            }
+
+            merge_commits_from (rstate, st);
+            var new_remote_ref = new Ref (
+                dst_full, dst_short,
+                is_tag ? RefKind.TAG : RefKind.LOCAL_BRANCH,
+                src_oid, src_oid, false
+            );
+            if (r_idx >= 0) {
+                rstate.refs.set (r_idx, new_remote_ref);
+            } else {
+                rstate.refs.add (new_remote_ref);
+            }
+
+            if (!is_tag) {
+                string tracking_full = "refs/remotes/%s/%s".printf (rname, dst_short);
+                string tracking_short = "%s/%s".printf (rname, dst_short);
+                int t_idx = -1;
+                for (int i = 0; i < st.refs.size; i++) {
+                    if (st.refs.get (i).full_name == tracking_full) {
+                        t_idx = i;
+                        break;
+                    }
+                }
+                var tracking_ref = new Ref (
+                    tracking_full, tracking_short, RefKind.REMOTE_BRANCH,
+                    src_oid, src_oid, false, null, null, rname
+                );
+                if (t_idx >= 0) {
+                    st.refs.set (t_idx, tracking_ref);
+                } else {
+                    st.refs.add (tracking_ref);
+                }
+
+                if (req.set_upstream) {
+                    string local_branch = (src == "HEAD" && st.head.branch != null)
+                        ? st.head.branch
+                        : (src.has_prefix ("refs/heads/") ? src.substring ("refs/heads/".length) : src);
+                    for (int i = 0; i < st.refs.size; i++) {
+                        var lr = st.refs.get (i);
+                        if (lr.kind == RefKind.LOCAL_BRANCH && lr.short_name == local_branch) {
+                            st.refs.set (i, new Ref (
+                                lr.full_name, lr.short_name, lr.kind, lr.target, lr.peeled, lr.is_head,
+                                lr.symref_target, new UpstreamTrack (tracking_full, 0, 0, false), rname
+                            ));
+                            break;
+                        }
+                    }
+                    st.config_entries.add (new ConfigEntry (
+                        ConfigScope.LOCAL, "file:.git/config",
+                        "branch.%s.remote".printf (local_branch), rname
+                    ));
+                    st.config_entries.add (new ConfigEntry (
+                        ConfigScope.LOCAL, "file:.git/config",
+                        "branch.%s.merge".printf (local_branch), dst_full
+                    ));
+                    st.rebuild_config ();
+                }
+            }
+
+            results.add (new PushRefResult (flag, src, dst_full, summary));
+
+            if ((req.tags || req.follow_tags) && !is_tag) {
+                var pushed_tags = new Gee.HashSet<string> ();
+                foreach (var rf in rstate.refs) {
+                    if (rf.kind == RefKind.TAG) {
+                        pushed_tags.add (rf.full_name);
+                    }
+                }
+                foreach (var rf in st.refs) {
+                    if (rf.kind == RefKind.TAG && !pushed_tags.contains (rf.full_name)) {
+                        bool include_tag = req.tags || !Oid.equal (rf.target, rf.peeled);
+                        if (include_tag) {
+                            rstate.refs.add (new Ref (
+                                rf.full_name, rf.short_name, RefKind.TAG,
+                                rf.target, rf.peeled, false
+                            ));
+                            results.add (new PushRefResult (
+                                PushRefFlag.NEW, rf.full_name, rf.full_name, "[new tag]"
+                            ));
+                        }
+                    }
+                }
+            }
+
+            yield step_progress (progress, "Writing objects", 1.0, "", c);
+            st.recompute_upstream_counts ();
+            st.rebuild_status ();
+            return new PushResult (results);
+        }
+
+        public async PushResult push_delete (
+            RepoInfo r,
+            string remote,
+            string ref_name,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            var req = new PushRequest () {
+                remote = remote,
+                dst_ref = ref_name,
+                delete = true
+            };
+            return yield push (r, req, progress, c, env);
+        }
+
+        public async PullResult pull_integrate (
+            RepoInfo r,
+            PullRequest req,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("pull_integrate", c);
+            var st = state_for (r);
+            string remote = req.remote.strip ();
+            string branch = req.branch.strip ();
+            if (remote == "" || branch == "") {
+                throw new GitError.NO_UPSTREAM ("Current branch has no upstream branch.");
+            }
+            if (st.status != null && st.status.entries.size > 0 && !req.autostash) {
+                throw new GitError.WOULD_OVERWRITE ("Your local changes would be overwritten by merge.");
+            }
+            string target_full = branch.has_prefix ("refs/") ? branch : "refs/remotes/%s/%s".printf (remote, branch);
+            Oid? target_oid = resolve_ref_oid (st, target_full);
+            if (target_oid == null) {
+                throw new GitError.NOT_FOUND ("Unknown upstream ref '%s'.", target_full);
+            }
+            if (st.head.oid != null && (Oid.equal (st.head.oid, target_oid) || st.is_ancestor_oid (target_oid, st.head.oid))) {
+                return new PullResult (PullStatus.UP_TO_DATE, false, 0, "Already up to date");
+            }
+
+            bool is_ff = (st.head.oid == null || st.is_ancestor_oid (st.head.oid, target_oid));
+            if (!is_ff && req.mode == PullMode.FF_ONLY) {
+                throw new GitError.NOT_FAST_FORWARD ("Not possible to fast-forward, aborting.");
+            }
+
+            Oid new_tip;
+            if (is_ff) {
+                new_tip = target_oid;
+            } else {
+                var parents = new Gee.ArrayList<Oid?> ();
+                parents.add (st.head.oid);
+                if (req.mode == PullMode.MERGE) {
+                    parents.add (target_oid);
+                }
+                new_tip = st.next_commit_oid ("pull:%s/%s".printf (remote, branch));
+                var sig = new Signature ("Stuart Corrans", "stuart.corrans@orbital.example", new GLib.DateTime.now_utc ());
+                string subj = (req.mode == PullMode.REBASE)
+                    ? "Rebased onto %s/%s".printf (remote, branch)
+                    : "Merge remote-tracking branch '%s/%s'".printf (remote, branch);
+                var cm = new Commit (new_tip, parents, sig, sig, subj);
+                st.commits.insert (0, cm);
+                st.details_by_oid.set (new_tip.hex, new CommitDetails (cm, subj, "", new Gee.ArrayList<FileChange> (), st.head.oid));
+            }
+
+            st.head = new HeadInfo (st.head.branch, new_tip, st.head.detached, false);
+            if (st.head.branch != null) {
+                for (int i = 0; i < st.refs.size; i++) {
+                    var rf = st.refs.get (i);
+                    if (rf.kind == RefKind.LOCAL_BRANCH && rf.short_name == st.head.branch) {
+                        st.refs.set (i, new Ref (
+                            rf.full_name, rf.short_name, rf.kind, new_tip, new_tip, true,
+                            rf.symref_target, rf.upstream, rf.remote_name
+                        ));
+                        break;
+                    }
+                }
+            }
+            st.recompute_upstream_counts ();
+            st.rebuild_status ();
+
+            string summary = (req.mode == PullMode.REBASE && !is_ff)
+                ? "Rebased onto %s/%s".printf (remote, branch)
+                : (is_ff ? "Fast-forwarded by 1 commit" : "Merged %s/%s".printf (remote, branch));
+            return new PullResult (PullStatus.OK, is_ff, 1, summary);
+        }
+
+        public async PullResult pull (
+            RepoInfo r,
+            PullRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            pull_calls++;
+            yield fetch (r, new FetchRequest () { remote = req.remote }, progress, c, env);
+            return yield pull_integrate (r, req, c);
+        }
+
+        public async RepoInfo clone (
+            CloneRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            clone_calls++;
+            yield async_hop ("clone", c);
+            string url = req.url.strip ();
+            string? url_err = RefNameRules.validate_remote_url (url);
+            if (url_err != null) {
+                throw new GitError.FAILED ("%s", url_err);
+            }
+            if (req.directory == null || req.directory.get_path () == null || req.directory.get_path () == "") {
+                throw new GitError.FAILED ("Target directory has no local path.");
+            }
+            yield step_progress (progress, "Receiving objects", 0.4, "(4/10)", c);
+            yield step_progress (progress, "Resolving deltas", 0.85, "(3/3)", c);
+            yield step_progress (progress, "Updating files", 1.0, "", c);
+
+            var dir = req.directory;
+            var git_dir = dir.get_child (".git");
+            var info = new RepoInfo (dir, git_dir, git_dir, false, "sha1", false);
+            var st = new FakeRepoState.from_sample (sample, info);
+            st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.url", url));
+            st.rebuild_config ();
             register_state (st);
             return st.info;
         }

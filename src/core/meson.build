@@ -1,4 +1,12 @@
 # NoGit.Core: domain models, errors, async utilities. GLib/GIO/Gee only, no GTK.
+build_cfg_data = configuration_data()
+build_cfg_data.set('LIBEXECDIR', get_option('prefix') / get_option('libexecdir'))
+build_config_vala = configure_file(
+  input: 'build_config.vala.in',
+  output: 'build_config.vala',
+  configuration: build_cfg_data,
+)
+
 nogit_core_lib = static_library('nogit_core',
   files(
     'app_info.vala',
@@ -21,7 +29,7 @@ nogit_core_lib = static_library('nogit_core',
     'models/reflog.vala',
     'models/config.vala',
     'models/conflict.vala',
-  ),
+  ) + [build_config_vala],
   dependencies: nogit_base_deps,
   vala_args: nogit_vala_args,
 )

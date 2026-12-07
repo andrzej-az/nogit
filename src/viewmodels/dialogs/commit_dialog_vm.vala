@@ -90,9 +90,12 @@ namespace NoGit.ViewModels {
         /** A merge / cherry-pick / revert is being concluded: the whole index is committed. */
         public bool concluding_operation { get; private set; default = false; }
         public uint conflict_count { get; private set; default = 0; }
+        public Oid? last_committed_oid { get; private set; default = null; }
+        public bool pending_push_after_commit { get; private set; default = false; }
 
         public signal void history_changed ();
         public signal void commit_succeeded ();
+        public signal void commit_and_push_succeeded (Oid? oid);
 
         public CommitDialogViewModel (
             Gee.List<StatusEntry> local_files,
@@ -278,13 +281,21 @@ namespace NoGit.ViewModels {
             }
             awaiting_retry = false;
             if (outcome.ok && outcome.commit_oid != null) {
+                last_committed_oid = outcome.commit_oid;
                 CommitHelpers.record_commit_success (session, settings, message);
                 commit_error = null;
                 amend = false;
                 amend_note = null;
                 message = "";
                 recompute ();
+                bool do_push = pending_push_after_commit;
+                pending_push_after_commit = false;
+                if (do_push) {
+                    commit_and_push_succeeded (last_committed_oid);
+                }
                 commit_succeeded ();
+            } else {
+                pending_push_after_commit = false;
             }
         }
 
@@ -464,19 +475,33 @@ namespace NoGit.ViewModels {
 
             committing = false;
             if (outcome != null && outcome.ok) {
+                last_committed_oid = outcome.commit_oid;
                 awaiting_retry = false;
                 commit_error = null;
                 amend = false;
                 amend_note = null;
                 message = "";
                 recompute ();
+                bool do_push = pending_push_after_commit;
+                pending_push_after_commit = false;
+                if (do_push) {
+                    commit_and_push_succeeded (last_committed_oid);
+                }
                 commit_succeeded ();
                 return true;
             }
             awaiting_retry = (outcome != null && outcome.error is GitError.HOOK_FAILED && !no_verify);
+            if (!awaiting_retry) {
+                pending_push_after_commit = false;
+            }
             commit_error = err ?? "Commit failed";
             recompute ();
             return false;
+        }
+
+        public async bool commit_and_push () {
+            pending_push_after_commit = true;
+            return yield commit ();
         }
 
         private void on_select_all () {

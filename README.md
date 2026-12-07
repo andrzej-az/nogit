@@ -2,18 +2,11 @@
 
 A desktop git client for Linux, built with **Vala + GTK 4 + Meson**.
 
-Current status: **local git client** (roadmap Stage 5 done). NoGit opens and initializes real
-repositories through the git CLI and keeps Working Tree, Log, and Standard windows live across
-concurrent operations: virtualised history graph (100 000+ commits, recyclable commits), branches,
-tags, stashes and reflog, commit details, file diffs, working-tree status, the journal of the
-current branch against its upstream, and live editing in Compare and the Index Editor. Local write
-operations work end-to-end (stage/unstage/discard files and hunks/lines with trash support, commit
-with amend/sign-off/author/no-verify/hook retry, branch add/switch/rename/delete with stash-and-retry,
-tag add/delete, stash save/apply/pop/drop/inspect, soft/mixed/hard reset, revert, undo last commit,
-and local config/remote settings); remotes network sync, merge/rebase/cherry-pick/Conflict Solver,
-Investigate, the agents panels, and the workflow dialogs await Stages 6–8. The roadmap is in
-[git-backend.md](git-backend.md); the Stage 5 plan and its measurements are in
-[docs/plans/stage-5-local-writes.md](docs/plans/stage-5-local-writes.md) (Stage 4:
+Current status: **full local and remote git client** (roadmap Stage 6 done). NoGit clones, fetches,
+pulls, pushes, syncs, and opens or initializes real repositories through the git CLI and keeps Working Tree, Log, and Standard windows live across concurrent operations: virtualised history graph (100 000+ commits, recyclable commits), branches, tags, stashes and reflog, commit details, file diffs, working-tree status, the journal of the current branch against its upstream, and live editing in Compare and the Index Editor. Local and remote operations work end-to-end: stage/unstage/discard files and hunks/lines with trash support, commit and Commit & Push with amend/sign-off/author/no-verify/hook retry, branch add/switch/rename/delete with stash-and-retry, tag create/push/delete, stash save/apply/pop/drop/inspect, soft/mixed/hard reset, revert, undo last commit, local config/remote settings, background metered auto-fetch, `fetch`/`pull` (merge/rebase/ff-only/autostash)/`push`/`--force-with-lease`/`sync`/remote branch & tag deletion, Clone Wizard (`clone_wizard`), and `nogit-askpass` Unix-socket credential & host-key prompts backed by `libsecret` (`CredentialService` / `--credential-helper`). Conflict Solver/generic merge-rebase-cherrypick, Investigate, the agents panels, and hosting-provider APIs arrive in Stages 7–8. The roadmap is in
+[git-backend.md](git-backend.md); the Stage 6 plan and its measurements are in
+[docs/plans/stage-6-remotes.md](docs/plans/stage-6-remotes.md) (Stage 5:
+[docs/plans/stage-5-local-writes.md](docs/plans/stage-5-local-writes.md); Stage 4:
 [docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md)).
 
 ## Identity
@@ -32,8 +25,7 @@ Investigate, the agents panels, and the workflow dialogs await Stages 6–8. The
 
 - Vala ≥ 0.56, Meson ≥ 0.62, a C compiler
 - GTK 4 ≥ 4.12, GLib/GIO, Cairo, Pango, json-glib-1.0, gee-0.8
-- gtksourceview-5 and libsecret-1 (checked at configure time; syntax highlighting and credentials
-  come in later stages)
+- `gtksourceview-5` and `libsecret-1` (checked at configure time; `libsecret-1` backs Stage 6 credentials)
 - git ≥ 2.38 (the backend will drive the git CLI)
 - `xmllint` and `gtk4-builder-tool` (UI file validation tests)
 - Optional: libgit2 ≥ 1.5 (`-Dlibgit2=enabled`), Weston (headless CI)

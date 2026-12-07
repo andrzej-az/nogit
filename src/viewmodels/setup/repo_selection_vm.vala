@@ -76,8 +76,7 @@ namespace NoGit.ViewModels {
         public string filter_text { get; set; default = ""; }
         public RepoRow? selected { get; set; }
         public bool can_open { get; private set; default = false; }
-        /** Clone and init arrive in Stages 6 and 5. */
-        public bool can_clone { get; private set; default = false; }
+        public bool can_clone { get; private set; default = true; }
         public bool can_init { get; private set; default = true; }
 
         /** The view opens this repository's main window. */

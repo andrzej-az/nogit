@@ -8,8 +8,10 @@ namespace NoGit.Services {
     public class JobQueue : GLib.Object {
         private class RepoLane : GLib.Object {
             public Gee.ArrayList<Job> pending = new Gee.ArrayList<Job> ();
+            public Gee.ArrayList<Job> pending_network = new Gee.ArrayList<Job> ();
             public Gee.ArrayList<Job> running_reads = new Gee.ArrayList<Job> ();
             public Job? running_write = null;
+            public Job? running_network = null;
             public bool draining = false;
         }
 
@@ -78,9 +80,29 @@ namespace NoGit.Services {
                 });
             });
 
-            lane.pending.add (job);
+            if (job.kind == JobKind.NETWORK) {
+                lane.pending_network.add (job);
+            } else {
+                lane.pending.add (job);
+            }
             job_enqueued (job);
             pump_lane (lane_key, lane);
+        }
+
+        public bool has_network_job (string? repo_key) {
+            var lane = lanes.get (lane_for (repo_key));
+            if (lane == null) {
+                return false;
+            }
+            return lane.running_network != null || lane.pending_network.size > 0;
+        }
+
+        public Job? active_network_job (string? repo_key) {
+            var lane = lanes.get (lane_for (repo_key));
+            if (lane == null) {
+                return null;
+            }
+            return lane.running_network;
         }
 
         /**
@@ -162,7 +184,7 @@ namespace NoGit.Services {
             if (lane == null || job.state != JobState.QUEUED) {
                 return;
             }
-            if (lane.pending.remove (job)) {
+            if (lane.pending.remove (job) || lane.pending_network.remove (job)) {
                 complete_job (job, lane_key, lane, JobState.CANCELLED, null);
                 pump_lane (lane_key, lane);
             }
@@ -173,6 +195,12 @@ namespace NoGit.Services {
                 return;
             }
             lane.draining = true;
+
+            if (lane.running_network == null && lane.pending_network.size > 0) {
+                var net_job = lane.pending_network.get (0);
+                lane.pending_network.remove_at (0);
+                start_job (net_job, lane_key, lane);
+            }
 
             while (lane.pending.size > 0) {
                 if (lane.running_write != null) {
@@ -216,6 +244,8 @@ namespace NoGit.Services {
 
             if (job.kind == JobKind.WRITE) {
                 lane.running_write = job;
+            } else if (job.kind == JobKind.NETWORK) {
+                lane.running_network = job;
             } else {
                 lane.running_reads.add (job);
             }
@@ -274,6 +304,9 @@ namespace NoGit.Services {
 
                 if (suspended && session != null) {
                     session.resume_watcher (job.refresh_after);
+                } else if (job.kind == JobKind.NETWORK && session != null && !session.closed
+                           && job.refresh_after != RefreshScope.NONE && final_state == JobState.COMPLETED) {
+                    session.request_refresh (job.refresh_after);
                 }
 
                 ctx.disconnect (prog_sig);
@@ -281,6 +314,10 @@ namespace NoGit.Services {
                 if (job.kind == JobKind.WRITE) {
                     if (lane.running_write == job) {
                         lane.running_write = null;
+                    }
+                } else if (job.kind == JobKind.NETWORK) {
+                    if (lane.running_network == job) {
+                        lane.running_network = null;
                     }
                 } else {
                     lane.running_reads.remove (job);
@@ -304,7 +341,8 @@ namespace NoGit.Services {
             job.finished_at = new GLib.DateTime.now_utc ();
             job.state = final_state;
 
-            if (lane.pending.size == 0 && lane.running_reads.size == 0 && lane.running_write == null) {
+            if (lane.pending.size == 0 && lane.pending_network.size == 0
+                && lane.running_reads.size == 0 && lane.running_write == null && lane.running_network == null) {
                 lanes.unset (lane_key);
             }
 

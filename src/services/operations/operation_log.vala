@@ -25,6 +25,17 @@ namespace NoGit.Services {
         public Gee.List<string>? paths_left_untracked { get; set; default = null; }
         /** The outcome of a commit (including a retry without hooks). */
         public bool is_commit { get; set; default = false; }
+        /** Server informational lines (e.g. merge request links) from fetch/push. */
+        public Gee.List<string>? server_messages { get; set; default = null; }
+        public PushResult? push_result { get; set; default = null; }
+        public PullResult? pull_result { get; set; default = null; }
+        /** Optional context shown on failure (e.g. local commit saved before push failed). */
+        public string? context_note { get; set; default = null; }
+        /** Optional remote metadata attached to remote ops for failure explanation & retry. */
+        public string? remote_name { get; set; default = null; }
+        public string? remote_url { get; set; default = null; }
+        public string? branch_name { get; set; default = null; }
+        public bool force_with_lease_used { get; set; default = false; }
 
         private bool suppress_all_errors = false;
         private Gee.HashSet<int>? suppressed_git_codes = null;

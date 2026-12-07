@@ -59,8 +59,7 @@ namespace NoGit.UI {
                 vm.bind_property ("can-commit", ok_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
             }
             if (push_btn != null) {
-                push_btn.set_sensitive (false);
-                push_btn.set_tooltip_text ("Push arrives with remotes support");
+                vm.bind_property ("can-commit", push_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
             }
             if (radio_staged != null) {
                 vm.bind_property (
@@ -124,10 +123,15 @@ namespace NoGit.UI {
             ViewHelpers.wire_close_button (builder, "commit_cancel_btn", window);
             if (vm.session == null) {
                 ViewHelpers.wire_close_button (builder, "commit_ok_btn", window);
+                ViewHelpers.wire_close_button (builder, "commit_push_btn", window);
             } else {
                 if (ok_btn != null) {
                     wire_commit_submit (ok_btn, vm);
                 }
+                if (push_btn != null) {
+                    wire_commit_and_push_submit (push_btn, vm);
+                }
+                wire_commit_and_push_action (window, vm);
                 close_on_commit_succeeded (window, vm);
             }
         }
@@ -145,6 +149,30 @@ namespace NoGit.UI {
                 var target = vm_ref.get_obj () as CommitDialogViewModel;
                 if (target != null) {
                     target.commit.begin ();
+                }
+            });
+        }
+
+        private static void wire_commit_and_push_submit (Gtk.Button btn, CommitDialogViewModel vm) {
+            var vm_ref = new WeakObjectRef (vm);
+            btn.clicked.connect (() => {
+                var target = vm_ref.get_obj () as CommitDialogViewModel;
+                if (target != null) {
+                    target.commit_and_push.begin ();
+                }
+            });
+        }
+
+        private static void wire_commit_and_push_action (Gtk.Window window, CommitDialogViewModel vm) {
+            var win_ref = new WeakWindowRef (window);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.commit_and_push_succeeded.connect ((oid) => {
+                var w = win_ref.get_window ();
+                var target = vm_ref.get_obj () as CommitDialogViewModel;
+                var session = (target != null) ? target.session : null;
+                if (session != null) {
+                    Gtk.Window? parent = (w != null) ? (w.get_transient_for () ?? w) : null;
+                    RemoteActions.trigger_push_after_commit (parent, session, oid);
                 }
             });
         }

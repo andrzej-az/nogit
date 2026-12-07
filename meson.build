@@ -55,6 +55,7 @@ gnome.post_install(glib_compile_schemas: true)
 #   core <- git <- services <- viewmodels <- ui <- app;  fixtures (sample data) <- viewmodels
 subdir('src/core')
 subdir('src/git')
+subdir('src/askpass')
 subdir('src/services')
 subdir('src/fixtures')
 subdir('src/viewmodels')

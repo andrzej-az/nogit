@@ -82,6 +82,7 @@
   <!-- Dropdown Menus -->
   <menu id="wt_pull_menu">
     <item><attribute name="label">Pull...</attribute><attribute name="action">repo.pull</attribute></item>
+    <item><attribute name="label">Pull Options...</attribute><attribute name="action">repo.pull_dialog</attribute></item>
     <item><attribute name="label">Fetch Only</attribute><attribute name="action">repo.fetch</attribute></item>
   </menu>
   <menu id="wt_sync_menu">

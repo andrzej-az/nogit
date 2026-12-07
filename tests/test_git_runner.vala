@@ -480,10 +480,78 @@ exit 1
                 });
             });
 
-            batch.close ();
+        batch.close ();
             assert (!batch.is_open);
         } catch (GLib.Error e) {
             error ("BatchReader test failed: %s", e.message);
+        } finally {
+            rm_rf (tmp);
+        }
+    }
+
+    private class LineCollector : GLib.Object, GitLineSink {
+        public Gee.ArrayList<string> lines = new Gee.ArrayList<string> ();
+        public void line (string text) {
+            lines.add (text);
+        }
+    }
+
+    private static void test_stderr_streaming_extra_env_and_remote_errors () {
+        // 1. ErrorMapper remote codes
+        assert (ErrorMapper.map (128, "fatal: Authentication failed for 'https://x/y.git/'", { "fetch" }) is GitError.AUTH_FAILED);
+        assert (ErrorMapper.map (128, "Permission denied (publickey).\nfatal: Could not read from remote repository.", { "fetch" }) is GitError.AUTH_FAILED);
+        assert (ErrorMapper.map (128, "Host key verification failed.\nfatal: Could not read from remote repository.", { "fetch" }) is GitError.HOST_KEY);
+        assert (ErrorMapper.map (128, "fatal: Could not resolve host: github.com", { "fetch" }) is GitError.NETWORK);
+        assert (ErrorMapper.map (128, "fatal: repository 'https://x/missing.git/' not found", { "clone" }) is GitError.REMOTE_NOT_FOUND);
+        assert (ErrorMapper.map (128, "fatal: The current branch main has no upstream branch.", { "push" }) is GitError.NO_UPSTREAM);
+        assert (ErrorMapper.map (128, "fatal: Not possible to fast-forward, aborting.", { "merge" }) is GitError.NOT_FAST_FORWARD);
+
+        // 2. Debug line masks NOGIT_ASKPASS_TOKEN
+        var dbg_opts = new RunOptions ();
+        dbg_opts.extra_env = new Gee.HashMap<string, string> ();
+        dbg_opts.extra_env.set ("NOGIT_ASKPASS_TOKEN", "super-secret-token-value");
+        dbg_opts.extra_env.set ("GIT_ASKPASS", "/usr/libexec/nogit-askpass");
+        string dbg_line = GitRunner.format_debug_line ({ "fetch", "origin" }, dbg_opts);
+        assert (!("super-secret-token-value" in dbg_line));
+        assert ("NOGIT_ASKPASS_TOKEN=***" in dbg_line);
+
+        // 3. stderr_sink splits on \r and \n and extra_env cannot re-introduce GIT_DIR
+        string tmp = make_temp_dir ("nogit-runner-stderr");
+        try {
+            string script = Path.build_filename (tmp, "fake-git.sh");
+            FileUtils.set_contents (
+                script,
+                "#!/bin/sh\n" +
+                "printf 'alpha\\rbeta\\rgamma\\n' >&2\n" +
+                "printf 'GIT_DIR=%s\\n' \"$GIT_DIR\"\n" +
+                "printf 'TOKEN=%s\\n' \"$NOGIT_ASKPASS_TOKEN\"\n"
+            );
+            FileUtils.chmod (script, 0755);
+
+            var runner = new GitRunner (script);
+            var collector = new LineCollector ();
+            var opts = new RunOptions ();
+            opts.stderr_sink = collector;
+            opts.extra_env = new Gee.HashMap<string, string> ();
+            opts.extra_env.set ("GIT_DIR", "/should/be/blocked");
+            opts.extra_env.set ("NOGIT_ASKPASS_TOKEN", "tok-123");
+
+            GitResult? res = null;
+            TestAsync.run ((done) => {
+                runner.run.begin (null, { "status" }, opts, null, (o, r) => {
+                    try { res = runner.run.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res != null);
+            assert ("GIT_DIR=\n" in res.stdout_text);
+            assert ("TOKEN=tok-123\n" in res.stdout_text);
+            assert (collector.lines.size == 3);
+            assert (collector.lines.get (0) == "alpha");
+            assert (collector.lines.get (1) == "beta");
+            assert (collector.lines.get (2) == "gamma");
+            assert ("alpha\rbeta\rgamma\n" == res.stderr_text);
+        } catch (GLib.Error e) {
+            error ("stderr_sink test failed: %s", e.message);
         } finally {
             rm_rf (tmp);
         }
@@ -498,6 +566,7 @@ exit 1
         Test.add_func ("/git/streaming_50k_and_cancel", test_streaming_50k_and_cancellation);
         Test.add_func ("/git/batch_reader", test_batch_reader);
         Test.add_func ("/git/stream_sink_error_stops_git", test_stream_sink_error_stops_git);
+        Test.add_func ("/git/stderr_streaming_extra_env_and_remote_errors", test_stderr_streaming_extra_env_and_remote_errors);
 
         return Test.run ();
     }

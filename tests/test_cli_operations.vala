@@ -1936,6 +1936,753 @@ namespace NoGitTests {
         }
     }
 
+    private class TestProgressSink : GLib.Object, ProgressSink {
+        public int report_count = 0;
+        public Gee.ArrayList<string> phases = new Gee.ArrayList<string> ();
+        public Gee.ArrayList<string> messages = new Gee.ArrayList<string> ();
+        public double max_fraction = -1.0;
+        public GLib.Cancellable? cancel_on_first = null;
+
+        public void report (string phase, double fraction, string detail) {
+            report_count++;
+            phases.add (phase);
+            if (fraction > max_fraction) {
+                max_fraction = fraction;
+            }
+            if (cancel_on_first != null && !cancel_on_first.is_cancelled ()) {
+                cancel_on_first.cancel ();
+            }
+        }
+
+        public void server_message (string line) {
+            messages.add (line);
+        }
+    }
+
+    private static void test_fetch_progress_and_cancel_cli () {
+        var builder = new RepoBuilder ();
+        string? bare = null;
+        string? clone_dir = null;
+        try {
+            bare = DirUtils.make_tmp ("nogit-bare-61-XXXXXX");
+            clone_dir = DirUtils.make_tmp ("nogit-clone-61-XXXXXX");
+            builder.git (bare, { "init", "--bare", "--initial-branch=main" });
+
+            string seed = builder.build_empty ();
+            builder.write_text (seed, "a.txt", "v1\n");
+            builder.git (seed, { "add", "a.txt" });
+            builder.git (seed, { "commit", "-m", "initial" });
+            builder.git (seed, { "push", bare, "HEAD:refs/heads/main" });
+
+            builder.git (clone_dir, { "clone", "file://" + bare, "." });
+            string tip_before = builder.git (clone_dir, { "rev-parse", "refs/remotes/origin/main" }).strip ();
+
+            // Push 40 commits to bare so fetch has real work and progress lines
+            for (int i = 0; i < 40; i++) {
+                builder.write_text (seed, "a.txt", "line-%d\n".printf (i));
+                builder.git (seed, { "commit", "-am", "c-%d".printf (i) });
+            }
+            builder.git (seed, { "push", bare, "HEAD:refs/heads/main" });
+            string bare_tip = builder.git (bare, { "rev-parse", "refs/heads/main" }).strip ();
+            assert (bare_tip != tip_before);
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (clone_dir), null, (o, r) => {
+                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            var sink = new TestProgressSink ();
+            TestAsync.run ((done) => {
+                ops.fetch.begin (info, new FetchRequest () { remote = "origin" }, sink, null, null, (o, r) => {
+                    try { ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sink.report_count > 0);
+            string tip_after = builder.git (clone_dir, { "rev-parse", "refs/remotes/origin/main" }).strip ();
+            assert (tip_after == bare_tip);
+
+            // Cancel a pre-cancelled fetch: refs remain untouched
+            builder.write_text (seed, "a.txt", "more\n");
+            builder.git (seed, { "commit", "-am", "after-fetch" });
+            builder.git (seed, { "push", bare, "HEAD:refs/heads/main" });
+            var cancel = new GLib.Cancellable ();
+            cancel.cancel ();
+            GLib.Error? cancel_err = null;
+            TestAsync.run ((done) => {
+                ops.fetch.begin (info, new FetchRequest () { remote = "origin" }, null, cancel, null, (o, r) => {
+                    try { ops.fetch.end (r); } catch (GLib.Error e) { cancel_err = e; }
+                    done ();
+                });
+            });
+            assert (cancel_err is GLib.IOError.CANCELLED);
+            assert (builder.git (clone_dir, { "rev-parse", "refs/remotes/origin/main" }).strip () == bare_tip);
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (bare != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (bare)); } catch (GLib.Error _e) {}
+            }
+            if (clone_dir != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (clone_dir)); } catch (GLib.Error _e) {}
+            }
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_fetch_new_updated_deleted_and_prune_cli () {
+        var builder = new RepoBuilder ();
+        string? bare = null;
+        string? clone_dir = null;
+        try {
+            bare = DirUtils.make_tmp ("nogit-bare-63-XXXXXX");
+            clone_dir = DirUtils.make_tmp ("nogit-clone-63-XXXXXX");
+            builder.git (bare, { "init", "--bare", "--initial-branch=main" });
+
+            string seed = builder.build_empty ();
+            builder.write_text (seed, "a.txt", "v1\n");
+            builder.git (seed, { "add", "a.txt" });
+            builder.git (seed, { "commit", "-m", "initial" });
+            builder.git (seed, { "checkout", "-b", "topic" });
+            builder.write_text (seed, "topic.txt", "t1\n");
+            builder.git (seed, { "add", "topic.txt" });
+            builder.git (seed, { "commit", "-m", "topic1" });
+            builder.git (seed, { "push", bare, "main", "topic" });
+
+            builder.git (clone_dir, { "clone", "file://" + bare, "." });
+
+            // Remote: update main, create new-branch, delete topic
+            builder.git (seed, { "checkout", "main" });
+            builder.write_text (seed, "a.txt", "v2\n");
+            builder.git (seed, { "commit", "-am", "main-v2" });
+            builder.git (seed, { "checkout", "-b", "new-branch" });
+            builder.write_text (seed, "new.txt", "n1\n");
+            builder.git (seed, { "add", "new.txt" });
+            builder.git (seed, { "commit", "-m", "new1" });
+            builder.git (seed, { "push", bare, "main", "new-branch" });
+            builder.git (seed, { "push", bare, "--delete", "topic" });
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (clone_dir), null, (o, r) => {
+                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // Fetch without prune: origin/topic still exists, origin/new-branch created, origin/main updated
+            TestAsync.run ((done) => {
+                ops.fetch.begin (info, new FetchRequest () { remote = "origin", prune = false }, null, null, null, (o, r) => {
+                    try { ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            string refs_no_prune = builder.git (clone_dir, { "for-each-ref", "--format=%(refname)", "refs/remotes/origin/" });
+            assert ("refs/remotes/origin/main" in refs_no_prune);
+            assert ("refs/remotes/origin/new-branch" in refs_no_prune);
+            assert ("refs/remotes/origin/topic" in refs_no_prune);
+
+            // Fetch with prune: origin/topic is removed
+            TestAsync.run ((done) => {
+                ops.fetch.begin (info, new FetchRequest () { remote = "origin", prune = true }, null, null, null, (o, r) => {
+                    try { ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            string refs_pruned = builder.git (clone_dir, { "for-each-ref", "--format=%(refname)", "refs/remotes/origin/" });
+            assert ("refs/remotes/origin/new-branch" in refs_pruned);
+            assert (!("refs/remotes/origin/topic" in refs_pruned));
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (bare != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (bare)); } catch (GLib.Error _e) {}
+            }
+            if (clone_dir != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (clone_dir)); } catch (GLib.Error _e) {}
+            }
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_push_ff_rejected_force_lease_hooks_tags_and_delete_cli () {
+        var builder = new RepoBuilder ();
+        string? bare = null;
+        string? clone_dir = null;
+        try {
+            bare = DirUtils.make_tmp ("nogit-bare-64-XXXXXX");
+            clone_dir = DirUtils.make_tmp ("nogit-clone-64-XXXXXX");
+            builder.git (bare, { "init", "--bare", "--initial-branch=main" });
+
+            string seed = builder.build_empty ();
+            builder.write_text (seed, "a.txt", "v1\n");
+            builder.git (seed, { "add", "a.txt" });
+            builder.git (seed, { "commit", "-m", "initial" });
+            builder.git (seed, { "push", bare, "main" });
+
+            builder.git (clone_dir, { "clone", "file://" + bare, "." });
+            builder.git (clone_dir, { "config", "user.name", "Test User" });
+            builder.git (clone_dir, { "config", "user.email", "test@example.org" });
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (clone_dir), null, (o, r) => {
+                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 1. Push new branch with -u
+            builder.git (clone_dir, { "checkout", "-b", "feat/push-test" });
+            builder.write_text (clone_dir, "feat.txt", "f1\n");
+            builder.git (clone_dir, { "add", "feat.txt" });
+            builder.git (clone_dir, { "commit", "-m", "feat 1" });
+
+            PushResult? res1 = null;
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/feat/push-test",
+                    dst_ref = "refs/heads/feat/push-test",
+                    set_upstream = true
+                };
+                ops.push.begin (info, req, null, null, null, (o, r) => {
+                    try { res1 = ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res1 != null && res1.refs.size == 1 && res1.refs.get (0).flag == PushRefFlag.NEW);
+            string up = builder.git (clone_dir, { "config", "--get", "branch.feat/push-test.merge" }).strip ();
+            assert (up == "refs/heads/feat/push-test");
+
+            // 2. Fast-forward push
+            builder.write_text (clone_dir, "feat.txt", "f2\n");
+            builder.git (clone_dir, { "commit", "-am", "feat 2" });
+            PushResult? res_ff = null;
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/feat/push-test",
+                    dst_ref = "refs/heads/feat/push-test"
+                };
+                ops.push.begin (info, req, null, null, null, (o, r) => {
+                    try { res_ff = ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_ff != null && res_ff.refs.size >= 1 && res_ff.refs.get (0).flag == PushRefFlag.FAST_FORWARD);
+
+            // 3. Push rejected non-fast-forward when seed pushed conflicting commit
+            string stale_oid = builder.git (clone_dir, { "rev-parse", "refs/remotes/origin/main" }).strip ();
+            builder.git (clone_dir, { "checkout", "main" });
+            builder.git (seed, { "checkout", "main" });
+            builder.write_text (seed, "seed.txt", "from seed\n");
+            builder.git (seed, { "add", "seed.txt" });
+            builder.git (seed, { "commit", "-m", "seed main 2" });
+            builder.git (seed, { "push", bare, "main" });
+            string remote_main_oid = builder.git (bare, { "rev-parse", "refs/heads/main" }).strip ();
+
+            builder.write_text (clone_dir, "local.txt", "from clone\n");
+            builder.git (clone_dir, { "add", "local.txt" });
+            builder.git (clone_dir, { "commit", "-m", "clone main diverge" });
+
+            GLib.Error? non_ff_err = null;
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main"
+                };
+                ops.push.begin (info, req, null, null, null, (o, r) => {
+                    try { ops.push.end (r); } catch (GLib.Error e) { non_ff_err = e; }
+                    done ();
+                });
+            });
+            assert (non_ff_err != null && non_ff_err is GitError.REJECTED_NON_FF);
+
+            // 4. Force-with-lease fails with stale oid, succeeds with matching oid after fetch
+            GLib.Error? lease_fail_err = null;
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main",
+                    force_with_lease_oid = stale_oid
+                };
+                ops.push.begin (info, req, null, null, null, (o, r) => {
+                    try { ops.push.end (r); } catch (GLib.Error e) { lease_fail_err = e; }
+                    done ();
+                });
+            });
+            assert (lease_fail_err != null && lease_fail_err is GitError.REJECTED_NON_FF);
+
+            PushResult? lease_ok = null;
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main",
+                    force_with_lease_oid = remote_main_oid
+                };
+                ops.push.begin (info, req, null, null, null, (o, r) => {
+                    try { lease_ok = ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (lease_ok != null && lease_ok.refs.get (0).flag == PushRefFlag.FORCED);
+
+            // 5. Push tags (--tags)
+            builder.git (clone_dir, { "tag", "-a", "v1.0", "-m", "Release 1.0" });
+            PushResult? tag_res = null;
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main",
+                    tags = true
+                };
+                ops.push.begin (info, req, null, null, null, (o, r) => {
+                    try { tag_res = ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (tag_res != null);
+            assert ("v1.0" in builder.git (bare, { "tag", "-l" }));
+
+            // 6. Delete remote branch & delete remote tag
+            PushResult? del_br = null;
+            TestAsync.run ((done) => {
+                ops.push_delete.begin (info, "origin", "refs/heads/feat/push-test", null, null, null, (o, r) => {
+                    try { del_br = ops.push_delete.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (del_br != null && del_br.refs.get (0).flag == PushRefFlag.DELETED);
+            assert (!("refs/heads/feat/push-test" in builder.git (bare, { "show-ref", "--heads" })));
+
+            PushResult? del_tag = null;
+            TestAsync.run ((done) => {
+                ops.push_delete.begin (info, "origin", "refs/tags/v1.0", null, null, null, (o, r) => {
+                    try { del_tag = ops.push_delete.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (del_tag != null && del_tag.refs.get (0).flag == PushRefFlag.DELETED);
+            assert (!("v1.0" in builder.git (bare, { "tag", "-l" })));
+
+            // 7. pre-receive hook rejection maps to REMOTE_REJECTED with hook message
+            string hook_path = Path.build_filename (bare, "hooks", "pre-receive");
+            FileUtils.set_contents (hook_path, "#!/bin/sh\necho 'Protected branch: direct push disallowed' >&2\nexit 1\n");
+            FileUtils.chmod (hook_path, 0755);
+
+            builder.write_text (clone_dir, "local.txt", "hooked\n");
+            builder.git (clone_dir, { "commit", "-am", "trigger pre-receive" });
+            GLib.Error? hook_err = null;
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main"
+                };
+                ops.push.begin (info, req, null, null, null, (o, r) => {
+                    try { ops.push.end (r); } catch (GLib.Error e) { hook_err = e; }
+                    done ();
+                });
+            });
+            assert (hook_err != null && hook_err is GitError.REMOTE_REJECTED);
+            assert ("Protected branch: direct push disallowed" in hook_err.message);
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (bare != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (bare)); } catch (GLib.Error _e) {}
+            }
+            if (clone_dir != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (clone_dir)); } catch (GLib.Error _e) {}
+            }
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_pull_ff_merge_rebase_ffonly_conflicts_abort_and_autostash_cli () {
+        var builder = new RepoBuilder ();
+        string? bare = null;
+        string? clone_dir = null;
+        try {
+            bare = DirUtils.make_tmp ("nogit-bare-65-XXXXXX");
+            clone_dir = DirUtils.make_tmp ("nogit-clone-65-XXXXXX");
+            builder.git (bare, { "init", "--bare", "--initial-branch=main" });
+
+            string seed = builder.build_empty ();
+            builder.write_text (seed, "a.txt", "base\n");
+            builder.write_text (seed, "shared.txt", "line1\nline2\n");
+            builder.git (seed, { "add", "a.txt", "shared.txt" });
+            builder.git (seed, { "commit", "-m", "base" });
+            builder.git (seed, { "push", bare, "main" });
+
+            builder.git (clone_dir, { "clone", "file://" + bare, "." });
+            builder.git (clone_dir, { "config", "user.name", "Test User" });
+            builder.git (clone_dir, { "config", "user.email", "test@example.org" });
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (clone_dir), null, (o, r) => {
+                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 1. Fast-forward pull
+            builder.write_text (seed, "a.txt", "ff1\n");
+            builder.git (seed, { "commit", "-am", "remote ff" });
+            builder.git (seed, { "push", bare, "main" });
+
+            PullResult? res_ff = null;
+            TestAsync.run ((done) => {
+                var req = new PullRequest () { remote = "origin", branch = "main", mode = PullMode.MERGE };
+                ops.pull.begin (info, req, null, null, null, (o, r) => {
+                    try { res_ff = ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_ff != null && res_ff.status == PullStatus.OK && res_ff.fast_forward);
+
+            // 2. Diverged: ff-only fails with NOT_FAST_FORWARD, then merge creates 2-parent merge commit
+            builder.write_text (seed, "remote_only.txt", "r2\n");
+            builder.git (seed, { "add", "remote_only.txt" });
+            builder.git (seed, { "commit", "-m", "remote diverge" });
+            builder.git (seed, { "push", bare, "main" });
+
+            builder.write_text (clone_dir, "local_only.txt", "l2\n");
+            builder.git (clone_dir, { "add", "local_only.txt" });
+            builder.git (clone_dir, { "commit", "-m", "local diverge" });
+
+            GLib.Error? ff_err = null;
+            TestAsync.run ((done) => {
+                var req = new PullRequest () { remote = "origin", branch = "main", mode = PullMode.FF_ONLY };
+                ops.pull.begin (info, req, null, null, null, (o, r) => {
+                    try { ops.pull.end (r); } catch (GLib.Error e) { ff_err = e; }
+                    done ();
+                });
+            });
+            assert (ff_err != null && ff_err is GitError.NOT_FAST_FORWARD);
+
+            PullResult? res_merge = null;
+            TestAsync.run ((done) => {
+                var req = new PullRequest () { remote = "origin", branch = "main", mode = PullMode.MERGE };
+                ops.pull.begin (info, req, null, null, null, (o, r) => {
+                    try { res_merge = ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_merge != null && res_merge.status == PullStatus.OK && !res_merge.fast_forward);
+            assert ("Merged origin/main" == res_merge.summary);
+            assert (builder.git (clone_dir, { "rev-list", "--parents", "-n", "1", "HEAD" }).strip ().split (" ").length == 3);
+
+            // 3. Rebase pull with autostash over a dirty tracked file
+            builder.write_text (seed, "remote_only.txt", "r3\n");
+            builder.git (seed, { "commit", "-am", "remote rebase target" });
+            builder.git (seed, { "push", bare, "main" });
+
+            builder.write_text (clone_dir, "local_only.txt", "l3\n");
+            builder.git (clone_dir, { "commit", "-am", "local rebase commit" });
+            builder.write_text (clone_dir, "a.txt", "dirty local change\n");
+
+            PullResult? res_rebase = null;
+            TestAsync.run ((done) => {
+                var req = new PullRequest () {
+                    remote = "origin",
+                    branch = "main",
+                    mode = PullMode.REBASE,
+                    autostash = true
+                };
+                ops.pull.begin (info, req, null, null, null, (o, r) => {
+                    try { res_rebase = ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_rebase != null && res_rebase.status == PullStatus.OK);
+            string dirty_after = "";
+            FileUtils.get_contents (Path.build_filename (clone_dir, "a.txt"), out dirty_after);
+            assert (dirty_after == "dirty local change\n");
+            builder.git (clone_dir, { "checkout", "--", "a.txt" });
+
+            // 4. Conflicting merge -> MERGING, then abort
+            builder.write_text (seed, "shared.txt", "remote conflict\n");
+            builder.git (seed, { "commit", "-am", "remote conflict" });
+            builder.git (seed, { "push", bare, "main" });
+
+            builder.write_text (clone_dir, "shared.txt", "local conflict\n");
+            builder.git (clone_dir, { "commit", "-am", "local conflict" });
+
+            PullResult? res_mc = null;
+            TestAsync.run ((done) => {
+                var req = new PullRequest () { remote = "origin", branch = "main", mode = PullMode.MERGE };
+                ops.pull.begin (info, req, null, null, null, (o, r) => {
+                    try { res_mc = ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_mc != null && res_mc.status == PullStatus.CONFLICTS);
+            assert ("Stage 7" in res_mc.summary);
+            RepoState state_m = RepoState.CLEAN;
+            TestAsync.run ((done) => {
+                backend.state.begin (info, null, (o, r) => {
+                    try { state_m = backend.state.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (state_m == RepoState.MERGING);
+            TestAsync.run ((done) => {
+                ops.abort_operation.begin (info, null, (o, r) => {
+                    try { ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 5. Conflicting rebase -> REBASING, then abort
+            PullResult? res_rc = null;
+            TestAsync.run ((done) => {
+                var req = new PullRequest () { remote = "origin", branch = "main", mode = PullMode.REBASE };
+                ops.pull.begin (info, req, null, null, null, (o, r) => {
+                    try { res_rc = ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_rc != null && res_rc.status == PullStatus.CONFLICTS);
+            RepoState state_r = RepoState.CLEAN;
+            TestAsync.run ((done) => {
+                backend.state.begin (info, null, (o, r) => {
+                    try { state_r = backend.state.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (state_r == RepoState.REBASING || state_r == RepoState.REBASE_INTERACTIVE);
+            TestAsync.run ((done) => {
+                ops.abort_operation.begin (info, null, (o, r) => {
+                    try { ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (bare != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (bare)); } catch (GLib.Error _e) {}
+            }
+            if (clone_dir != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (clone_dir)); } catch (GLib.Error _e) {}
+            }
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_clone_options_cancel_and_validation_cli () {
+        var builder = new RepoBuilder ();
+        string? bare = null;
+        string? target_full = null;
+        string? target_opts = null;
+        string? target_cancel = null;
+        string? target_nonempty = null;
+        try {
+            bare = DirUtils.make_tmp ("nogit-bare-66-XXXXXX");
+            builder.git (bare, { "init", "--bare", "--initial-branch=main" });
+
+            string seed = builder.build_empty ();
+            builder.write_text (seed, "a.txt", "c1\n");
+            builder.git (seed, { "add", "a.txt" });
+            builder.git (seed, { "commit", "-m", "c1" });
+            builder.git (seed, { "tag", "v1.0" });
+            builder.write_text (seed, "a.txt", "c2\n");
+            builder.git (seed, { "commit", "-am", "c2" });
+            builder.git (seed, { "checkout", "-b", "topic" });
+            builder.write_text (seed, "topic.txt", "t1\n");
+            builder.git (seed, { "add", "topic.txt" });
+            builder.git (seed, { "commit", "-m", "topic1" });
+            builder.git (seed, { "push", bare, "main", "topic", "v1.0" });
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+
+            // 1. Refuse non-empty target directory before running git
+            target_nonempty = DirUtils.make_tmp ("nogit-nonempty-66-XXXXXX");
+            FileUtils.set_contents (Path.build_filename (target_nonempty, "keep.txt"), "data");
+            GLib.Error? nonempty_err = null;
+            TestAsync.run ((done) => {
+                var req = new CloneRequest () {
+                    url = "file://" + bare,
+                    directory = File.new_for_path (target_nonempty)
+                };
+                ops.clone.begin (req, null, null, null, (o, r) => {
+                    try { ops.clone.end (r); } catch (GLib.Error e) { nonempty_err = e; }
+                    done ();
+                });
+            });
+            assert (nonempty_err != null && nonempty_err is GitError.FAILED);
+            assert (FileUtils.test (Path.build_filename (target_nonempty, "keep.txt"), FileTest.EXISTS));
+
+            // 2. Clone with branch + depth 1 + single_branch + no_tags + recurse_submodules
+            string base_tmp = DirUtils.make_tmp ("nogit-clonebase-66-XXXXXX");
+            target_opts = Path.build_filename (base_tmp, "opts-clone");
+            RepoInfo? cloned_opts = null;
+            TestAsync.run ((done) => {
+                var req = new CloneRequest () {
+                    url = "file://" + bare,
+                    directory = File.new_for_path (target_opts),
+                    branch = "topic",
+                    depth = 1,
+                    recurse_submodules = true,
+                    single_branch = true,
+                    no_tags = true
+                };
+                ops.clone.begin (req, null, null, null, (o, r) => {
+                    try { cloned_opts = ops.clone.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cloned_opts != null && cloned_opts.work_tree != null);
+            string head_b = builder.git (target_opts, { "rev-parse", "--abbrev-ref", "HEAD" }).strip ();
+            assert (head_b == "topic");
+            assert (builder.git (target_opts, { "tag", "-l" }).strip () == "");
+            assert (builder.git (target_opts, { "rev-list", "--count", "HEAD" }).strip () == "1");
+            assert (!("refs/remotes/origin/main" in builder.git (target_opts, { "for-each-ref", "--format=%(refname)" })));
+
+            // 3. Cancel a slow clone (larger pack) -> leaves no leftover directory
+            string big_seed = builder.build_empty ();
+            for (int i = 0; i < 60; i++) {
+                var sb = new GLib.StringBuilder ();
+                for (int j = 0; j < 200; j++) {
+                    sb.append_printf ("line-%d-%d\n", i, j);
+                }
+                builder.write_text (big_seed, "blob_%d.txt".printf (i), sb.str);
+                builder.git (big_seed, { "add", "blob_%d.txt".printf (i) });
+                builder.git (big_seed, { "commit", "-m", "bulk %d".printf (i) });
+            }
+            string big_bare = DirUtils.make_tmp ("nogit-bigbare-66-XXXXXX");
+            builder.git (big_bare, { "init", "--bare" });
+            builder.git (big_seed, { "push", big_bare, "HEAD:refs/heads/main" });
+
+            target_cancel = Path.build_filename (base_tmp, "cancelled-clone");
+            var cancel = new GLib.Cancellable ();
+            var prog_sink = new TestProgressSink ();
+            prog_sink.cancel_on_first = cancel;
+            GLib.Error? cancel_err = null;
+            TestAsync.run ((done) => {
+                var req = new CloneRequest () {
+                    url = "file://" + big_bare,
+                    directory = File.new_for_path (target_cancel)
+                };
+                ops.clone.begin (req, prog_sink, cancel, null, (o, r) => {
+                    try { ops.clone.end (r); } catch (GLib.Error e) { cancel_err = e; }
+                    done ();
+                });
+            });
+            try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (big_bare)); } catch (GLib.Error _e) {}
+            assert (cancel_err != null && cancel_err is GLib.IOError.CANCELLED);
+            assert (!FileUtils.test (target_cancel, FileTest.EXISTS));
+            target_full = base_tmp;
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (bare != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (bare)); } catch (GLib.Error _e) {}
+            }
+            if (target_full != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (target_full)); } catch (GLib.Error _e) {}
+            }
+            if (target_nonempty != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (target_nonempty)); } catch (GLib.Error _e) {}
+            }
+            builder.cleanup ();
+        }
+    }
+
+    private static void run_autostash_conflict_mode_case (RepoBuilder builder, string bare, PullMode mode) {
+        string peer = builder.new_dir (mode == PullMode.REBASE ? "peer-rb" : "peer-mg");
+        string local = builder.new_dir (mode == PullMode.REBASE ? "local-rb" : "local-mg");
+        builder.git (builder.root_tmp, { "clone", "file://" + bare, local });
+        builder.git (local, { "config", "user.name", "Local" });
+        builder.git (local, { "config", "user.email", "local@example.com" });
+
+        builder.git (builder.root_tmp, { "clone", "file://" + bare, peer });
+        builder.git (peer, { "config", "user.name", "Peer" });
+        builder.git (peer, { "config", "user.email", "peer@example.com" });
+        string peer_txt = (mode == PullMode.REBASE) ? "peer-rebase\n" : "peer-merge\n";
+        builder.commit_file (peer, "shared.txt", peer_txt, "Peer edits shared.txt");
+        builder.git (peer, { "push", "origin", "main" });
+
+        // Local repo has conflicting uncommitted change in shared.txt and pulls with autostash=true
+        builder.write_text (local, "shared.txt", "local-uncommitted-change\n");
+        var cli = new CliBackend ();
+        var ops = new CliOperations (cli);
+        RepoInfo? info = null;
+        TestAsync.run ((done) => {
+            cli.open.begin (File.new_for_path (local), null, (o, r) => {
+                try { info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (info != null);
+
+        PullResult? res = null;
+        TestAsync.run ((done) => {
+            ops.pull.begin (info, new PullRequest () {
+                remote = "origin", branch = "main", mode = mode, autostash = true
+            }, null, null, null, (o, r) => {
+                try { res = ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (res != null && res.status == PullStatus.AUTOSTASH_CONFLICT);
+        assert ("kept in the stash" in res.summary);
+        assert (builder.git (local, { "ls-files", "--unmerged" }).strip () != "");
+        assert (builder.git (local, { "stash", "list" }).strip () != "");
+    }
+
+    private static void test_pull_autostash_conflict_and_lease_cli () {
+        var builder = new RepoBuilder ();
+        string bare = builder.new_dir ("bare-auto.git");
+        string seed = builder.new_dir ("seed-auto");
+        try {
+            builder.git (builder.root_tmp, { "init", "--bare", "--initial-branch=main", bare });
+            builder.git (builder.root_tmp, { "init", "--initial-branch=main", seed });
+            builder.git (seed, { "config", "user.name", "Seed" });
+            builder.git (seed, { "config", "user.email", "seed@example.com" });
+            builder.commit_file (seed, "shared.txt", "base\n", "Base shared");
+            builder.git (seed, { "remote", "add", "origin", "file://" + bare });
+            builder.git (seed, { "push", "-u", "origin", "main" });
+
+            // 1. Finding 5: merge & rebase autostash conflict reported cleanly
+            run_autostash_conflict_mode_case (builder, bare, PullMode.MERGE);
+            run_autostash_conflict_mode_case (builder, bare, PullMode.REBASE);
+
+            // 2. Finding 4: captured lease oid rejects stale-info after tracking ref moves
+            string w = builder.new_dir ("lease-w");
+            builder.git (builder.root_tmp, { "clone", "file://" + bare, w });
+            builder.git (w, { "config", "user.name", "W" });
+            builder.git (w, { "config", "user.email", "w@example.com" });
+            string old_tracking = builder.git (w, { "rev-parse", "refs/remotes/origin/main" }).strip ();
+            // Move tracking ref via fetch after another clone pushes
+            string lease_peer = builder.new_dir ("lease-peer");
+            builder.git (builder.root_tmp, { "clone", "file://" + bare, lease_peer });
+            builder.git (lease_peer, { "config", "user.name", "LeasePeer" });
+            builder.git (lease_peer, { "config", "user.email", "lp@example.com" });
+            builder.commit_file (lease_peer, "upstream-move.txt", "another-upstream\n", "Upstream move");
+            builder.git (lease_peer, { "push", "origin", "main" });
+            builder.git (w, { "fetch", "origin" });
+            builder.commit_file (w, "local.txt", "local-force\n", "Local diverged");
+
+            var cli = new CliBackend ();
+            var ops = new CliOperations (cli);
+            RepoInfo? w_info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (w), null, (o, r) => {
+                    try { w_info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            GLib.Error? lease_err = null;
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin", src_ref = "HEAD", dst_ref = "refs/heads/main",
+                    force_with_lease_oid = old_tracking
+                };
+                ops.push.begin (w_info, req, null, null, null, (o, r) => {
+                    try { ops.push.end (r); } catch (GLib.Error e) { lease_err = e; }
+                    done ();
+                });
+            });
+            assert (lease_err != null && lease_err is GitError.REJECTED_NON_FF);
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -1961,6 +2708,16 @@ namespace NoGitTests {
         Test.add_func ("/cli_ops/reset_revert_abort_and_recyclable_cli",
             test_reset_revert_abort_and_recyclable_cli);
         Test.add_func ("/cli_ops/config_remotes_and_init_cli", test_config_remotes_and_init_cli);
+        Test.add_func ("/cli_ops/fetch_progress_and_cancel_cli", test_fetch_progress_and_cancel_cli);
+        Test.add_func ("/cli_ops/fetch_new_updated_deleted_and_prune_cli", test_fetch_new_updated_deleted_and_prune_cli);
+        Test.add_func ("/cli_ops/push_ff_rejected_force_lease_hooks_tags_and_delete",
+            test_push_ff_rejected_force_lease_hooks_tags_and_delete_cli);
+        Test.add_func ("/cli_ops/pull_ff_merge_rebase_ffonly_conflicts_abort_and_autostash",
+            test_pull_ff_merge_rebase_ffonly_conflicts_abort_and_autostash_cli);
+        Test.add_func ("/cli_ops/clone_options_cancel_and_validation",
+            test_clone_options_cancel_and_validation_cli);
+        Test.add_func ("/cli_ops/pull_autostash_conflict_and_lease",
+            test_pull_autostash_conflict_and_lease_cli);
 
         return Test.run ();
     }

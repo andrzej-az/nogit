@@ -19,24 +19,36 @@ namespace NoGit.Services {
         public string repo_key { get; construct; }
         public GitOperations backend { get; construct; }
         public JobQueue? job_queue { get; construct; }
+        public CredentialService? credentials { get; construct; }
         public OperationLog log { get; private set; }
 
         public bool busy { get; private set; default = false; }
         public string? current_operation_title { get; private set; default = null; }
+        public bool network_busy { get; private set; default = false; }
 
         private int active_count = 0;
+        private int active_network_count = 0;
         private CommitRequest? last_failed_commit_req = null;
+        private OpKind? last_failed_remote_kind = null;
+        private OpParams? last_failed_remote_params = null;
+        private string? last_failed_remote_context_note = null;
+        private PullRequest? last_failed_pull_req = null;
 
         public bool can_retry_commit_without_hooks {
             get { return last_failed_commit_req != null; }
+        }
+
+        public bool can_retry_remote_op {
+            get { return last_failed_remote_params != null || last_failed_pull_req != null; }
         }
 
         public signal void operation_finished (OpOutcome outcome);
 
         public RepositoryOperations (RepositorySession session,
                                      GitOperations backend,
-                                     JobQueue? job_queue = null) {
-            Object (repo_key: session.repo_key, backend: backend, job_queue: job_queue);
+                                     JobQueue? job_queue = null,
+                                     CredentialService? credentials = null) {
+            Object (repo_key: session.repo_key, backend: backend, job_queue: job_queue, credentials: credentials);
             session_ref = GLib.WeakRef (session);
         }
 
@@ -57,6 +69,10 @@ namespace NoGit.Services {
             public ResetMode reset_mode = ResetMode.MIXED;
             public CommitRequest? commit_req = null;
             public SwitchTarget? switch_target = null;
+            public FetchRequest? fetch_req = null;
+            public PushRequest? push_req = null;
+            public PullRequest? pull_req = null;
+            public NetworkEnv? network_env = null;
             public int index = 0;
             public Oid? oid = null;
         }
@@ -86,7 +102,38 @@ namespace NoGit.Services {
             REMOTE_ADD,
             REMOTE_RENAME,
             REMOTE_REMOVE,
-            REMOTE_SET_URL
+            REMOTE_SET_URL,
+            FETCH,
+            PUSH,
+            PUSH_DELETE,
+            PULL_INTEGRATE
+        }
+
+        private class JobProgressSink : GLib.Object, ProgressSink {
+            private JobContext ctx;
+            public Gee.ArrayList<string> server_messages { get; private set; }
+
+            public JobProgressSink (JobContext ctx) {
+                this.ctx = ctx;
+                this.server_messages = new Gee.ArrayList<string> ();
+            }
+
+            public void report (string phase, double fraction, string detail) {
+                string msg = phase;
+                if (fraction >= 0.0) {
+                    int pct = ((int) (fraction * 100.0 + 0.5)).clamp (0, 100);
+                    msg = (detail != "")
+                        ? "%s %d%% (%s)".printf (phase, pct, detail)
+                        : "%s %d%%".printf (phase, pct);
+                } else if (detail != "") {
+                    msg = "%s (%s)".printf (phase, detail);
+                }
+                ctx.report_progress (fraction, msg);
+            }
+
+            public void server_message (string line) {
+                server_messages.add (line);
+            }
         }
 
         /*
@@ -101,6 +148,9 @@ namespace NoGit.Services {
             public Oid? head_before { get; private set; }
             public OpStatus status { get; private set; default = OpStatus.OK; }
             public Oid? commit_oid { get; private set; default = null; }
+            public PushResult? push_result { get; private set; default = null; }
+            public PullResult? pull_result { get; private set; default = null; }
+            public Gee.ArrayList<string>? server_messages { get; private set; default = null; }
 
             /** Emitted on the main loop when the job starts running (after waiting in the queue). */
             public signal void started ();
@@ -109,8 +159,10 @@ namespace NoGit.Services {
                               string title,
                               RefreshScope refresh_after,
                               OpKind op_kind,
-                              OpParams params) {
-                base (title, owner.repo_key, refresh_after);
+                              OpParams params,
+                              JobKind kind = JobKind.WRITE,
+                              bool user_visible = true) {
+                base (title, owner.repo_key, refresh_after, null, user_visible, kind);
                 this.backend = owner.backend;
                 this.op_kind = op_kind;
                 this.params = params;
@@ -201,6 +253,43 @@ namespace NoGit.Services {
                     case OpKind.REMOTE_SET_URL:
                         yield b.remote_set_url (s.info, params.str_a, params.str_b, ctx.cancellable);
                         break;
+                    case OpKind.FETCH:
+                        var fetch_sink = new JobProgressSink (ctx);
+                        try {
+                            yield b.fetch (s.info, params.fetch_req, fetch_sink, ctx.cancellable, params.network_env);
+                        } finally {
+                            server_messages = fetch_sink.server_messages;
+                        }
+                        break;
+                    case OpKind.PUSH:
+                        var push_sink = new JobProgressSink (ctx);
+                        try {
+                            push_result = yield b.push (s.info, params.push_req, push_sink, ctx.cancellable, params.network_env);
+                        } finally {
+                            server_messages = push_sink.server_messages;
+                        }
+                        break;
+                    case OpKind.PUSH_DELETE:
+                        var del_sink = new JobProgressSink (ctx);
+                        try {
+                            push_result = yield b.push_delete (s.info, params.str_a, params.str_b, del_sink, ctx.cancellable, params.network_env);
+                        } finally {
+                            server_messages = del_sink.server_messages;
+                        }
+                        break;
+                    case OpKind.PULL_INTEGRATE:
+                        pull_result = yield b.pull_integrate (s.info, params.pull_req, ctx.cancellable);
+                        if (pull_result != null) {
+                            if (pull_result.status == PullStatus.CONFLICTS) {
+                                status = OpStatus.CONFLICTS;
+                            } else if (pull_result.status == PullStatus.AUTOSTASH_CONFLICT) {
+                                status = OpStatus.CONFLICTS;
+                                throw new GitError.STASH_CONFLICT ("%s", pull_result.summary);
+                            } else if (pull_result.status == PullStatus.UP_TO_DATE) {
+                                status = OpStatus.NOTHING_TO_DO;
+                            }
+                        }
+                        break;
                 }
             }
         }
@@ -213,7 +302,10 @@ namespace NoGit.Services {
             string? ok_summary = null,
             bool refresh_on_conflict_err = false,
             int suppress_git_code = -1,
-            bool suppress_all_errors = false
+            bool suppress_all_errors = false,
+            JobKind job_kind = JobKind.WRITE,
+            bool user_visible = true,
+            string? context_note = null
         ) {
             var session = this.session;   // strong for the duration of the operation
             if (session == null || session.closed) {
@@ -222,27 +314,52 @@ namespace NoGit.Services {
                 operation_finished (closed_outcome);
                 return closed_outcome;
             }
-            active_count++;
-            if (!busy) {
-                busy = true;
-            }
-            if (current_operation_title == null) {
-                current_operation_title = title;   // the running one takes over in `started`
+            if (job_kind == JobKind.NETWORK) {
+                active_network_count++;
+                if (!network_busy) {
+                    network_busy = true;
+                }
+            } else {
+                active_count++;
+                if (!busy) {
+                    busy = true;
+                }
+                if (current_operation_title == null) {
+                    current_operation_title = title;   // the running one takes over in `started`
+                }
             }
 
             Oid? fallback_head = session.head != null ? session.head.oid : null;
+            Gee.List<Ref>? refs_before = (kind == OpKind.FETCH) ? session.refs : null;
             GLib.Error? op_err = null;
             bool cancelled = false;
 
-            var job = new RepoOpJob (this, title, refresh_after, kind, params);
+            var job = new RepoOpJob (this, title, refresh_after, kind, params, job_kind, user_visible);
+            string? issued_token = null;
+            if (job_kind == JobKind.NETWORK) {
+                bool interactive = (params.network_env == null || params.network_env.interactive);
+                if (credentials != null) {
+                    params.network_env = credentials.prepare_network_env (
+                        interactive,
+                        session.repo_key,
+                        job.get_cancellable (),
+                        out issued_token
+                    );
+                } else if (!interactive) {
+                    params.network_env = new NetworkEnv () { interactive = false };
+                }
+            }
             var self_ref = GLib.WeakRef (this);
             string job_title = title;
-            ulong started_id = job.started.connect (() => {
-                var self = self_ref.get () as RepositoryOperations;
-                if (self != null) {
-                    self.current_operation_title = job_title;
-                }
-            });
+            ulong started_id = 0;
+            if (job_kind != JobKind.NETWORK) {
+                started_id = job.started.connect (() => {
+                    var self = self_ref.get () as RepositoryOperations;
+                    if (self != null) {
+                        self.current_operation_title = job_title;
+                    }
+                });
+            }
 
             if (job_queue != null) {
                 try {
@@ -258,7 +375,9 @@ namespace NoGit.Services {
                 }
             } else {
                 var ctx = new JobContext (job.get_cancellable (), session);
-                session.suspend_watcher ();
+                if (job_kind == JobKind.WRITE) {
+                    session.suspend_watcher ();
+                }
                 try {
                     yield job.run (ctx);
                 } catch (GLib.IOError.CANCELLED e) {
@@ -267,10 +386,20 @@ namespace NoGit.Services {
                 } catch (GLib.Error e) {
                     op_err = e;
                 }
-                session.resume_watcher (refresh_after);
+                if (job_kind == JobKind.WRITE) {
+                    session.resume_watcher (refresh_after);
+                } else if (op_err == null && !cancelled && refresh_after != RefreshScope.NONE) {
+                    session.request_refresh (refresh_after);
+                }
             }
 
-            job.disconnect (started_id);   // the job outlives this call in the job history
+            if (started_id != 0) {
+                job.disconnect (started_id);   // the job outlives this call in the job history
+            }
+            if (credentials != null && issued_token != null) {
+                credentials.askpass.revoke_token (issued_token);
+                issued_token = null;
+            }
 
             bool should_refresh = !session.closed && refresh_after != RefreshScope.NONE
                 && (op_err == null
@@ -304,6 +433,19 @@ namespace NoGit.Services {
                     final_summary = job.status == OpStatus.CONFLICTS
                         ? "Revert stopped with conflicts"
                         : "Reverted %s".printf (params.oid.short_hex ());
+                } else if (kind == OpKind.PULL_INTEGRATE && job.pull_result != null) {
+                    final_summary = job.pull_result.summary;
+                } else if (kind == OpKind.PUSH && final_summary == null && job.push_result != null) {
+                    string target = (params.push_req != null && params.push_req.remote.strip () != "")
+                        ? params.push_req.remote.strip ()
+                        : "origin";
+                    final_summary = RemoteSummaries.summarize_push (job.push_result, target, params.index);
+                } else if (kind == OpKind.PUSH_DELETE && final_summary == null && job.push_result != null) {
+                    final_summary = RemoteSummaries.summarize_push (job.push_result, params.str_a ?? "origin", -1);
+                } else if (kind == OpKind.FETCH) {
+                    string? remote = (params.fetch_req != null) ? params.fetch_req.remote : null;
+                    final_summary = RemoteSummaries.summarize_fetch (refs_before, session.refs, remote);
+                    session.background_note = null;
                 }
             } else {
                 final_summary = null;
@@ -322,11 +464,19 @@ namespace NoGit.Services {
                 last_failed_commit_req = null;
             }
 
-            active_count--;
-            if (active_count <= 0) {
-                active_count = 0;
-                busy = false;
-                current_operation_title = null;
+            if (job_kind == JobKind.NETWORK) {
+                active_network_count--;
+                if (active_network_count <= 0) {
+                    active_network_count = 0;
+                    network_busy = false;
+                }
+            } else {
+                active_count--;
+                if (active_count <= 0) {
+                    active_count = 0;
+                    busy = false;
+                    current_operation_title = null;
+                }
             }
 
             var outcome = new OpOutcome (
@@ -341,6 +491,24 @@ namespace NoGit.Services {
             );
             outcome.paths_left_untracked = params.result_paths;
             outcome.is_commit = kind == OpKind.COMMIT;
+            outcome.server_messages = job.server_messages;
+            outcome.push_result = job.push_result;
+            outcome.pull_result = job.pull_result;
+            outcome.context_note = context_note;
+            attach_remote_metadata (outcome, kind, params, session);
+
+            bool is_remote_kind = (kind == OpKind.FETCH || kind == OpKind.PUSH
+                || kind == OpKind.PUSH_DELETE || kind == OpKind.PULL_INTEGRATE);
+            if (is_remote_kind && user_visible) {
+                if (outcome_kind == OpOutcomeKind.FAILED && op_err != null && !suppress_all_errors) {
+                    last_failed_remote_kind = kind;
+                    last_failed_remote_params = params;
+                    last_failed_remote_context_note = context_note;
+                } else if (outcome_kind == OpOutcomeKind.OK) {
+                    clear_last_failed_remote ();
+                }
+            }
+
             if (suppress_all_errors) {
                 outcome.mark_error_suppressed ();
             } else if (suppress_git_code >= 0) {
@@ -717,6 +885,227 @@ namespace NoGit.Services {
                 p,
                 "Updated remote %s".printf (name)
             );
+        }
+
+        public async OpOutcome fetch (
+            FetchRequest req,
+            string? summary_override = null,
+            bool interactive = true,
+            bool suppress_all_errors = false,
+            bool user_visible = true
+        ) {
+            var p = new OpParams ();
+            p.fetch_req = req;
+            p.network_env = new NetworkEnv () { interactive = interactive };
+            string target = (req.remote != null && req.remote.strip () != "") ? req.remote.strip () : "all remotes";
+            return yield run_op (
+                "Fetching %s".printf (target),
+                RefreshScope.REFS | RefreshScope.STATUS,
+                OpKind.FETCH,
+                p,
+                summary_override ?? "Fetched %s".printf (target),
+                false,
+                -1,
+                suppress_all_errors,
+                JobKind.NETWORK,
+                user_visible
+            );
+        }
+
+        public async OpOutcome push (
+            PushRequest req,
+            string? summary_override = null,
+            bool suppress_all_errors = false,
+            int commit_count = -1,
+            string? context_note = null
+        ) {
+            var p = new OpParams ();
+            p.push_req = req;
+            p.index = commit_count;
+            p.network_env = new NetworkEnv () { interactive = true };
+            string target = (req.remote.strip () != "") ? req.remote.strip () : "origin";
+            RefreshScope scope = RefreshScope.REFS | RefreshScope.STATUS;
+            if (req.set_upstream) {
+                scope |= RefreshScope.CONFIG;
+            }
+            return yield run_op (
+                "Pushing to %s".printf (target),
+                scope,
+                OpKind.PUSH,
+                p,
+                summary_override,
+                false,
+                -1,
+                suppress_all_errors,
+                JobKind.NETWORK,
+                true,
+                context_note
+            );
+        }
+
+        public async OpOutcome push_delete (
+            string remote,
+            string ref_name,
+            string? summary_override = null,
+            bool suppress_all_errors = false
+        ) {
+            var p = new OpParams ();
+            p.str_a = remote;
+            p.str_b = ref_name;
+            p.network_env = new NetworkEnv () { interactive = true };
+            return yield run_op (
+                "Deleting %s on %s".printf (RemoteSummaries.short_ref_name (ref_name), remote),
+                RefreshScope.REFS | RefreshScope.STATUS,
+                OpKind.PUSH_DELETE,
+                p,
+                summary_override,
+                false,
+                -1,
+                suppress_all_errors,
+                JobKind.NETWORK,
+                true
+            );
+        }
+
+        public async OpOutcome pull (
+            PullRequest req,
+            bool suppress_all_errors = false,
+            bool suppress_not_ff = false
+        ) {
+            var fetch_req = new FetchRequest () {
+                remote = (req.remote.strip () != "") ? req.remote.strip () : null
+            };
+            var fetch_out = yield fetch (fetch_req, null, true, suppress_all_errors, true);
+            if (!fetch_out.ok) {
+                if (!suppress_all_errors) {
+                    last_failed_pull_req = req;
+                }
+                return fetch_out;
+            }
+            var p = new OpParams ();
+            p.pull_req = req;
+            string label = "%s/%s".printf (req.remote, req.branch);
+            var int_out = yield run_op (
+                "Pulling %s".printf (label),
+                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
+                OpKind.PULL_INTEGRATE,
+                p,
+                null,
+                true,
+                suppress_not_ff ? (int) GitError.NOT_FAST_FORWARD : -1,
+                suppress_all_errors,
+                JobKind.WRITE,
+                true
+            );
+            if (fetch_out.server_messages != null && fetch_out.server_messages.size > 0) {
+                int_out.server_messages = fetch_out.server_messages;
+            }
+            return int_out;
+        }
+
+        public async OpOutcome? retry_last_remote_op () {
+            var pull_req = last_failed_pull_req;
+            var kind = last_failed_remote_kind;
+            var p = last_failed_remote_params;
+            string? note = last_failed_remote_context_note;
+            clear_last_failed_remote ();
+
+            if (pull_req != null) {
+                return yield pull (pull_req);
+            }
+            if (kind == null || p == null) {
+                return null;
+            }
+            switch (kind) {
+                case OpKind.FETCH:
+                    if (p.fetch_req != null) {
+                        return yield fetch (p.fetch_req, null, true, false, true);
+                    }
+                    break;
+                case OpKind.PUSH:
+                    if (p.push_req != null) {
+                        return yield push (p.push_req, null, false, p.index, note);
+                    }
+                    break;
+                case OpKind.PUSH_DELETE:
+                    if (p.str_a != null && p.str_b != null) {
+                        return yield push_delete (p.str_a, p.str_b);
+                    }
+                    break;
+                case OpKind.PULL_INTEGRATE:
+                    if (p.pull_req != null) {
+                        return yield pull (p.pull_req);
+                    }
+                    break;
+                default:
+                    break;
+            }
+            return null;
+        }
+
+        private void clear_last_failed_remote () {
+            last_failed_remote_kind = null;
+            last_failed_remote_params = null;
+            last_failed_remote_context_note = null;
+            last_failed_pull_req = null;
+        }
+
+        private static void attach_remote_metadata (
+            OpOutcome outcome,
+            OpKind kind,
+            OpParams params,
+            RepositorySession session
+        ) {
+            string? rname = null;
+            string? bname = null;
+            switch (kind) {
+                case OpKind.FETCH:
+                    rname = (params.fetch_req != null) ? params.fetch_req.remote : null;
+                    break;
+                case OpKind.PUSH:
+                    if (params.push_req != null) {
+                        rname = params.push_req.remote;
+                        outcome.force_with_lease_used = (params.push_req.force_with_lease_oid != null);
+                        if (params.push_req.dst_ref != null && params.push_req.dst_ref.strip () != "") {
+                            bname = RemoteSummaries.short_ref_name (params.push_req.dst_ref);
+                        } else if (params.push_req.src_ref != null && params.push_req.src_ref.strip () != ""
+                                   && params.push_req.src_ref.strip () != "HEAD") {
+                            bname = RemoteSummaries.short_ref_name (params.push_req.src_ref);
+                        }
+                    }
+                    break;
+                case OpKind.PUSH_DELETE:
+                    rname = params.str_a;
+                    bname = RemoteSummaries.short_ref_name (params.str_b);
+                    break;
+                case OpKind.PULL_INTEGRATE:
+                    if (params.pull_req != null) {
+                        rname = params.pull_req.remote;
+                        bname = params.pull_req.branch;
+                    }
+                    break;
+                default:
+                    return;
+            }
+            if ((bname == null || bname == "") && session.head != null && !session.head.detached) {
+                bname = session.head.branch;
+            }
+            if (rname != null && rname.strip () != "") {
+                rname = rname.strip ();
+                outcome.remote_name = rname;
+                if (session.config != null) {
+                    string key = "remote.%s.url".printf (rname);
+                    foreach (var entry in session.config.entries) {
+                        if (entry.key == key && entry.value != null && entry.value.strip () != "") {
+                            outcome.remote_url = entry.value.strip ();
+                            break;
+                        }
+                    }
+                }
+            }
+            if (bname != null && bname != "") {
+                outcome.branch_name = bname;
+            }
         }
     }
 }

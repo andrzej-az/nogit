@@ -126,11 +126,259 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private class MockNetworkAvailability : GLib.Object, NetworkAvailability {
+        private bool _avail = true;
+        private bool _metered = false;
+        public bool network_available { get { return _avail; } }
+        public bool network_metered { get { return _metered; } }
+
+        public void set_state (bool avail, bool metered) {
+            _avail = avail;
+            _metered = metered;
+            network_changed ();
+        }
+    }
+
+    private class CallbackBox : GLib.Object {
+        public GLib.SourceFunc cb;
+        public CallbackBox (owned GLib.SourceFunc cb) {
+            this.cb = (owned) cb;
+        }
+    }
+
+    private class ManualTimerFactory : GLib.Object, AutoFetchTimerFactory {
+        public Gee.HashMap<uint, CallbackBox> callbacks = new Gee.HashMap<uint, CallbackBox> ();
+        private uint next_id = 1;
+        public uint last_interval_ms = 0;
+
+        public uint schedule (uint interval_ms, owned GLib.SourceFunc callback) {
+            last_interval_ms = interval_ms;
+            uint id = next_id++;
+            callbacks.set (id, new CallbackBox ((owned) callback));
+            return id;
+        }
+
+        public void cancel (uint id) {
+            callbacks.unset (id);
+        }
+
+        public void fire_all () {
+            var ids = new Gee.ArrayList<uint> ();
+            ids.add_all (callbacks.keys);
+            foreach (uint id in ids) {
+                var box = callbacks.get (id);
+                if (box != null) {
+                    box.cb ();
+                }
+            }
+        }
+    }
+
+    private class CountingPromptHandler : GLib.Object, AskpassPromptHandler {
+        public int calls = 0;
+        public async CredentialAnswer? prompt (CredentialPromptInfo i, JobAuthContext c, GLib.Cancellable? can) {
+            calls++;
+            return null;
+        }
+    }
+
+    private static void test_auto_fetch_service_and_auth_failure () {
+        var fake = new FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        settings.auto_fetch_minutes = 5;
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        var prompt_counter = new CountingPromptHandler ();
+        services.credentials.set_prompt_handler (prompt_counter);
+
+        var net = new MockNetworkAvailability ();
+        var timer = new ManualTimerFactory ();
+        var auto = new AutoFetchService (settings, services.jobs, net, timer);
+
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.ALL, (o, r) => {
+                session.refresh_now.end (r);
+                done ();
+            });
+        });
+        assert (session.config != null);
+
+        // No window open yet -> no timer scheduled
+        assert (timer.callbacks.size == 0);
+        auto.window_opened (session);
+        assert (timer.callbacks.size == 1);
+        assert (timer.last_interval_ms == 5 * 60 * 1000);
+
+        // Offline -> skipped
+        fake.reset_counts ();
+        net.set_state (false, false);
+        bool ran = true;
+        TestAsync.run ((done) => {
+            auto.trigger_now.begin (session, (o, r) => { ran = auto.trigger_now.end (r); done (); });
+        });
+        assert (!ran);
+
+        // Metered -> skipped
+        net.set_state (true, true);
+        TestAsync.run ((done) => {
+            auto.trigger_now.begin (session, (o, r) => { ran = auto.trigger_now.end (r); done (); });
+        });
+        assert (!ran);
+
+        // Online & unmetered -> timer tick fetches non-interactively
+        net.set_state (true, false);
+        fake.primary_state.add_remote_commit ("origin", "main", "Upstream auto commit");
+        timer.fire_all ();
+        var ctx = GLib.MainContext.default ();
+        int64 deadline = GLib.get_monotonic_time () + 2000 * 1000;
+        while ((fake.fetch_calls == 0 || session.operations.network_busy ||
+                services.jobs.has_network_job (session.repo_key)) &&
+               GLib.get_monotonic_time () < deadline) {
+            ctx.iteration (false);
+        }
+        assert (fake.fetch_calls == 1);
+        assert (!session.operations.network_busy);
+        assert (!services.jobs.has_network_job (session.repo_key));
+        assert (prompt_counter.calls == 0);
+        assert (session.background_note == null);
+
+        // Auth failure in auto-fetch never prompts and sets background_note
+        fake.primary_state.require_auth = true;
+        TestAsync.run ((done) => {
+            auto.trigger_now.begin (session, (o, r) => { ran = auto.trigger_now.end (r); done (); });
+        });
+        assert (!ran);
+        assert (prompt_counter.calls == 0);
+        assert (session.background_note != null && "authentication required" in session.background_note);
+
+        // Next successful fetch clears background_note
+        fake.primary_state.require_auth = false;
+        TestAsync.run ((done) => {
+            auto.trigger_now.begin (session, (o, r) => { ran = auto.trigger_now.end (r); done (); });
+        });
+        assert (ran);
+        assert (session.background_note == null);
+
+        // Closing window cancels timer
+        auto.window_closed (session);
+        assert (timer.callbacks.size == 0);
+        auto.shutdown ();
+        services.shutdown ();
+    }
+
+    private static void test_auto_fetch_cli_never_prompts_on_unreachable_ssh () {
+        string? dir = null;
+        try {
+            dir = GLib.DirUtils.make_tmp ("nogit-autofetch-cli-XXXXXX");
+            var dir_file = File.new_for_path (dir);
+            var runner = new GitRunner ();
+            // Initialize a real git repo pointing origin at an unreachable SSH endpoint.
+            var init_opts = new RunOptions ();
+            TestAsync.run ((done) => {
+                runner.run.begin (dir_file, { "init", "-b", "main" }, init_opts, null, (o, r) => {
+                    try {
+                        var res = runner.run.end (r);
+                        assert (res.exit_status == 0);
+                        done ();
+                    } catch (GLib.Error e) {
+                        done (e);
+                    }
+                });
+            });
+            TestAsync.run ((done) => {
+                runner.run.begin (dir_file, { "remote", "add", "origin", "ssh://127.0.0.1:1/repo.git" },
+                    init_opts, null, (o, r) => {
+                        try {
+                            var res = runner.run.end (r);
+                            assert (res.exit_status == 0);
+                            done ();
+                        } catch (GLib.Error e) {
+                            done (e);
+                        }
+                    });
+            });
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            settings.auto_fetch_minutes = 5;
+            var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+            var prompt_counter = new CountingPromptHandler ();
+            services.credentials.set_prompt_handler (prompt_counter);
+            var net = new MockNetworkAvailability ();
+            var timer = new ManualTimerFactory ();
+            var auto = new AutoFetchService (settings, services.jobs, net, timer);
+
+            RepositorySession? session = null;
+            TestAsync.run ((done) => {
+                services.open_repository.begin (dir_file, null, (o, r) => {
+                    try {
+                        session = services.open_repository.end (r);
+                        done ();
+                    } catch (GLib.Error e) {
+                        done (e);
+                    }
+                });
+            });
+            assert (session != null);
+            TestAsync.run ((done) => {
+                session.refresh_now.begin (RefreshScope.ALL, (o, r) => {
+                    session.refresh_now.end (r);
+                    done ();
+                });
+            });
+            auto.window_opened (session);
+
+            bool ok = true;
+            TestAsync.run ((done) => {
+                auto.trigger_now.begin (session, (o, r) => {
+                    ok = auto.trigger_now.end (r);
+                    done ();
+                });
+            });
+            assert (!ok);
+            assert (prompt_counter.calls == 0);
+            assert (session.background_note != null && session.background_note.has_prefix ("Auto-fetch failed:"));
+
+            auto.shutdown ();
+            services.shutdown ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in auto-fetch CLI test: %s", e.message);
+        } finally {
+            if (dir != null) {
+                remove_tree (dir);
+            }
+        }
+    }
+
+    private static void remove_tree (string path) {
+        try {
+            var d = GLib.Dir.open (path);
+            string? name;
+            while ((name = d.read_name ()) != null) {
+                var child = GLib.Path.build_filename (path, name);
+                if (GLib.FileUtils.test (child, GLib.FileTest.IS_DIR) &&
+                    !GLib.FileUtils.test (child, GLib.FileTest.IS_SYMLINK)) {
+                    remove_tree (child);
+                } else {
+                    GLib.FileUtils.unlink (child);
+                }
+            }
+            GLib.DirUtils.remove (path);
+        } catch (GLib.FileError e) {
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
         Test.add_func ("/services/operations_busy_refresh_log_failure", test_services_operations_busy_refresh_log_and_failure);
         Test.add_func ("/services/session_freed_after_operations", test_session_freed_after_operations);
+        Test.add_func ("/services/auto_fetch_and_auth_note", test_auto_fetch_service_and_auth_failure);
+        Test.add_func ("/services/auto_fetch_cli_never_prompts", test_auto_fetch_cli_never_prompts_on_unreachable_ssh);
 
         return Test.run ();
     }

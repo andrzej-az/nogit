@@ -190,6 +190,9 @@ namespace NoGit.UI {
             win.insert_action_group ("view", view_actions);
 
             configure ();
+            if (context != null && context.session != null && context.services != null) {
+                context.services.auto_fetch.window_opened (context.session);
+            }
             follow_title (win, owns_title || win.get_title () != spec.title);
 
             // Connected after configure() so DockWorkspace close_request flush handlers run
@@ -255,6 +258,9 @@ namespace NoGit.UI {
             view.workspace = null;
             view.mode_workspaces = null;
             if (view.context != null) {
+                if (view.context.session != null && view.context.services != null) {
+                    view.context.services.auto_fetch.window_closed (view.context.session);
+                }
                 view.context.release ();
                 view.context = null;
             }
@@ -336,6 +342,13 @@ namespace NoGit.UI {
             var view = for_window (parent);
             ViewContext? child_context = (view != null && view.context != null) ? view.context.for_child (target) : null;
             return open_from_context (parent, screen_id, modal, use_hook, child_context);
+        }
+
+        internal static void notify_opened_window (Gtk.Window? parent, Gtk.Window child) {
+            var view = (parent != null) ? for_window (parent) : null;
+            if (view != null && view.open_window_hook != null) {
+                view.open_window_hook.hook (child);
+            }
         }
 
         public static Gtk.Window? open_from_context (

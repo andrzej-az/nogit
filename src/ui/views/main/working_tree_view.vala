@@ -42,7 +42,9 @@ namespace NoGit.UI {
             BranchActions.install (window, repo_actions, session, branches_vm);
             TagAndStashActions.install (window, repo_actions, session, branches_vm);
             HistoryActions.install (window, repo_actions, view_actions, session, context.services.settings, status_vm, null, null, commit_box_vm);
+            RemoteActions.install (window, repo_actions, session, context.services.settings);
             HistoryActions.bind_abort_button (builder.get_object ("wt_abort_btn") as Gtk.Button, status_vm);
+            NetworkStatusBar.attach_after (builder.get_object ("wt_abort_btn") as Gtk.Widget, status_vm);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }

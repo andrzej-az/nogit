@@ -334,6 +334,7 @@ namespace NoGit.ViewModels {
         public string branch_label { get; private set; default = "HEAD"; }
         /** Unresolved conflicts: git refuses to commit until they are resolved. */
         public uint conflict_count { get; private set; default = 0; }
+        public bool push_after_commit { get; set; default = false; }
 
         private CommitDraftHelper draft_helper;
         private bool awaiting_retry = false;
@@ -343,6 +344,7 @@ namespace NoGit.ViewModels {
         private ulong drafts_sig = 0;
 
         public signal void commit_succeeded ();
+        public signal void commit_and_push_requested (Oid? commit_oid);
 
         public CommitBoxViewModel (RepositorySession session, SettingsService? settings = null) {
             Object (session: session, settings: settings);
@@ -474,6 +476,9 @@ namespace NoGit.ViewModels {
                 }
                 recompute ();
                 commit_succeeded ();
+                if (push_after_commit) {
+                    commit_and_push_requested (outcome.commit_oid);
+                }
             }
         }
 
@@ -519,6 +524,9 @@ namespace NoGit.ViewModels {
                 message = "";
                 recompute ();
                 commit_succeeded ();
+                if (push_after_commit) {
+                    commit_and_push_requested (outcome.commit_oid);
+                }
                 return true;
             }
             awaiting_retry = (outcome != null && outcome.error is GitError.HOOK_FAILED);

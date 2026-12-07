@@ -76,7 +76,10 @@ t_cli_operations = executable(
   dependencies: [nogit_git_dep],
   vala_args: nogit_vala_args,
 )
-test('cli_operations', t_cli_operations, suite: 'git', timeout: 60)
+test('cli_operations', t_cli_operations, suite: 'git', timeout: 60,
+  env: {'NOGIT_ASKPASS_BIN': askpass_exe.full_path()},
+  depends: [askpass_exe],
+)
 
 t_fake_backend = executable(
   'test-fake-backend',
@@ -175,8 +178,9 @@ test('services_operations', t_services_operations, suite: 'unit',
     'GSETTINGS_BACKEND': 'memory',
     'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
     'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
   },
-  depends: [compiled_schemas],
+  depends: [compiled_schemas, askpass_exe],
 )
 
 t_layering = executable(
@@ -192,8 +196,30 @@ t_viewmodels = executable(
   vala_args: nogit_vala_args,
 )
 test('viewmodels', t_viewmodels, suite: 'unit',
-  env: {'GSETTINGS_BACKEND': 'memory', 'GSETTINGS_SCHEMA_DIR': nogit_schema_dir, 'NOGIT_SCHEMA_DIR': nogit_schema_dir},
-  depends: [compiled_schemas],
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
+t_credentials = executable(
+  'test-credentials',
+  ['support/test_async.vala', 'test_credentials.vala'],
+  dependencies: [nogit_viewmodels_dep],
+  vala_args: nogit_vala_args,
+)
+test('credentials', t_credentials, suite: 'git', timeout: 60,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+    'NOGIT_SELF_BIN': t_credentials.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
 )
 
 headless_bins = ':'.join([
@@ -217,6 +243,8 @@ headless_bins = ':'.join([
   t_services_regressions.full_path(),
   t_services_operations.full_path(),
   t_viewmodels.full_path(),
+  t_credentials.full_path(),
+  askpass_exe.full_path(),
 ])
 headless_libs = ':'.join([
   nogit_core_lib.full_path(),
@@ -234,7 +262,7 @@ test('layering', t_layering, suite: 'unit',
     t_core_models, t_core_utils, t_settings,
     t_git_parsers, t_graph_layout, t_patch_builder, t_git_runner, t_cli_backend, t_cli_operations, t_fake_backend, t_fake_operations,
     t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions, t_services_operations,
-    t_viewmodels,
+    t_viewmodels, t_credentials, askpass_exe,
     nogit_core_lib, nogit_git_lib, nogit_services_lib,
     nogit_fixtures_lib, nogit_viewmodels_lib,
   ],
@@ -279,7 +307,8 @@ t_window_instantiation = executable(
   vala_args: nogit_vala_args,
 )
 test('window_instantiation', t_window_instantiation, suite: 'integration', timeout: 180,
-  env: {'NOGIT_CLI': nogit_exe.full_path()}, depends: [nogit_exe])
+  env: {'NOGIT_CLI': nogit_exe.full_path(), 'NOGIT_ASKPASS_BIN': askpass_exe.full_path()},
+  depends: [nogit_exe, askpass_exe])
 
 t_local_workflow = executable(
   'test-local-workflow',
@@ -295,6 +324,23 @@ test('local_workflow', t_local_workflow, suite: 'integration', timeout: 180,
     'NOGIT_SCHEMA_DIR': nogit_schema_dir,
   },
   depends: [compiled_schemas],
+)
+
+t_remote_workflow = executable(
+  'test-remote-workflow',
+  ['support/watch_helpers.vala', 'support/repo_builder.vala', 'test_remote_workflow.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args,
+)
+test('remote_workflow', t_remote_workflow, suite: 'integration', timeout: 240,
+  is_parallel: false,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
 )
 
 # Visual regression against committed PNGs in tests/baseline/.

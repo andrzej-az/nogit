@@ -301,5 +301,27 @@ namespace NoGit.Git {
             }
             return null;
         }
+
+        /**
+         * Strips embedded userinfo (`user:token@` or `user@`) from scheme URLs before displaying
+         * them in alerts or dialogs, so embedded tokens are never shown verbatim.
+         */
+        public static string redact_url (string raw_url) {
+            string u = raw_url.strip ();
+            int scheme_sep = u.index_of ("://");
+            if (scheme_sep < 0) {
+                return u;
+            }
+            string after = u.substring (scheme_sep + 3);
+            int slash = after.index_of_char ('/');
+            string authority = (slash >= 0) ? after.substring (0, slash) : after;
+            int at = authority.last_index_of_char ('@');
+            if (at < 0) {
+                return u;
+            }
+            string host_part = authority.substring (at + 1);
+            string tail = (slash >= 0) ? after.substring (slash) : "";
+            return "%s%s%s".printf (u.substring (0, scheme_sep + 3), host_part, tail);
+        }
     }
 }

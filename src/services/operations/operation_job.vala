@@ -16,8 +16,9 @@ namespace NoGit.Services {
                              string? repo_key,
                              RefreshScope refresh_after,
                              OperationWork? work = null,
-                             bool user_visible = true) {
-            base (title, JobKind.WRITE, repo_key, user_visible);
+                             bool user_visible = true,
+                             JobKind kind = JobKind.WRITE) {
+            base (title, kind, repo_key, user_visible);
             this.refresh_after = refresh_after;
             this.work = work;
         }

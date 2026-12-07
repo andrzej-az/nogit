@@ -32,6 +32,19 @@ namespace NoGit.UI {
             }
         }
 
+        public void select_tab (string page_name) {
+            var tabs = builder.get_object ("repo_settings_tabs_list") as Gtk.ListBox;
+            if (tabs == null) {
+                return;
+            }
+            for (int i = 0; i < TAB_PAGE_NAMES.length; i++) {
+                if (TAB_PAGE_NAMES[i] == page_name) {
+                    Widgets.select_row (tabs, i);
+                    return;
+                }
+            }
+        }
+
         /* Static on purpose: closures must not capture `this` (see View). */
         internal static void configure_repo_settings (
             Gtk.Builder builder,

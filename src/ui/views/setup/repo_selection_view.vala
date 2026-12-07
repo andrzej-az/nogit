@@ -54,7 +54,13 @@ namespace NoGit.UI {
             var clone_btn = builder.get_object ("repo_sel_clone_btn") as Gtk.Button;
             if (clone_btn != null) {
                 vm.bind_property ("can-clone", clone_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
-                clone_btn.set_tooltip_text ("Not available yet");
+                var win_ref = new WeakWindowRef (window);
+                clone_btn.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    if (w != null) {
+                        View.open_from (w, "clone_wizard", true);
+                    }
+                });
             }
             var init_btn = builder.get_object ("repo_sel_init_btn") as Gtk.Button;
             if (init_btn != null) {
@@ -168,6 +174,27 @@ namespace NoGit.UI {
                     // dismissed
                 }
             });
+        }
+
+        /** Opens Clone Wizard from `app.repo_clone`. */
+        public static void open_clone_from_app (Gtk.Window? active_window, AppServices services) {
+            if (active_window != null && View.for_window (active_window) != null) {
+                View.open_from (active_window, "clone_wizard", true);
+                return;
+            }
+            if (View.default_navigator != null) {
+                try {
+                    var app = (active_window != null) ? active_window.get_application () : null;
+                    var win = View.default_navigator.build_window_for ("clone_wizard", app, null);
+                    if (active_window != null) {
+                        win.set_transient_for (active_window);
+                        win.set_modal (true);
+                    }
+                    win.present ();
+                } catch (GLib.Error e) {
+                    GLib.warning ("Failed to open clone wizard: %s", e.message);
+                }
+            }
         }
 
         /** Opens folder chooser for Init from `app.repo_init`. */

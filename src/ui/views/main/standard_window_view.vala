@@ -48,7 +48,9 @@ namespace NoGit.UI {
             BranchActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
             TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
             HistoryActions.install (window, repo_actions, view_actions, session, settings, window_vm, graph_vm, mode_stack, commit_box_vm);
+            RemoteActions.install (window, repo_actions, session, settings);
             HistoryActions.bind_abort_button (builder.get_object ("standard_abort_btn") as Gtk.Button, window_vm);
+            NetworkStatusBar.attach_after (builder.get_object ("standard_abort_btn") as Gtk.Widget, window_vm);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
@@ -283,11 +285,19 @@ namespace NoGit.UI {
                 "std_local_commit_status_label",
                 "std_local_commit_settings_btn"
             );
-            var push_chk = builder.get_object ("std_local_commit_push_check") as Gtk.Widget;
+            var push_chk = builder.get_object ("std_local_commit_push_check") as Gtk.CheckButton;
             if (push_chk != null) {
-                push_chk.set_sensitive (false);
-                push_chk.set_tooltip_text ("Push arrives with remotes support");
+                commit_box.bind_property (
+                    "push-after-commit", push_chk, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
             }
+            var std_win_ref = new WeakWindowRef (window);
+            commit_box.commit_and_push_requested.connect ((src, oid) => {
+                RemoteActions.trigger_push_after_commit (
+                    std_win_ref.get_window (), src.session, oid
+                );
+            });
             var mini = builder.get_object ("standard_mini_graph") as Gtk.DrawingArea;
             if (mini != null) {
                 JournalCanvas.attach (mini, journal);

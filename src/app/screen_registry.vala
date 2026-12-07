@@ -35,7 +35,9 @@ namespace NoGit.App {
             "credential_helper",
             "commit_dialog",
             "add_branch_dialog",
-            "input_dialog"
+            "input_dialog",
+            "push_dialog",
+            "pull_dialog"
         };
 
         private static ScreenSpec? _launcher_spec = null;
@@ -182,6 +184,16 @@ namespace NoGit.App {
                         "dialog_input",
                         "Input"
                     ));
+                    reg.set ("push_dialog", new ScreenSpec (
+                        "dialogs_workflow.ui",
+                        "dialog_push",
+                        "Push Commits"
+                    ));
+                    reg.set ("pull_dialog", new ScreenSpec (
+                        "dialogs_workflow.ui",
+                        "dialog_pull",
+                        "Pull Commits"
+                    ));
                     _specs = reg;
                 }
                 return _specs;
@@ -262,9 +274,16 @@ namespace NoGit.App {
                     return new StageDialogView ();
                 case "repo_settings":
                     return new RepoSettingsView ();
+                case "credential_helper":
+                    return new CredentialDialogView ();
+                case "push_dialog":
+                    return new PushDialogView ();
+                case "pull_dialog":
+                    return new PullDialogView ();
+                case "clone_wizard":
+                    return new CloneDialogView ();
                 default:
-                    // clone_wizard, interactive_rebase,
-                    // merge_rebase_cherrypick, credential_helper
+                    // interactive_rebase, merge_rebase_cherrypick
                     return new WorkflowDialogView ();
             }
         }

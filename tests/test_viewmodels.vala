@@ -2699,6 +2699,652 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static void test_remote_fetch_vm_and_status () {
+        var fake = new FakeGitBackend ();
+        fake.set_delay ("fetch", 40);
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.refs != null && !session.is_refreshing);
+
+        var status_vm = new RepositoryStatusViewModel (session);
+        var branches_vm = new BranchesPanelViewModel (session);
+
+        // Verify BranchGroupRow exposes remote_name for remote groups and null for Tags
+        bool saw_origin_group = false;
+        for (uint i = 0; i < branches_vm.group_summaries.get_n_items (); i++) {
+            var g = (BranchGroupRow) branches_vm.group_summaries.get_item (i);
+            if (g.label.has_prefix ("origin ")) {
+                assert (g.remote_name == "origin");
+                saw_origin_group = true;
+            }
+            if (g.label.has_prefix ("Tags ")) {
+                assert (g.remote_name == null);
+            }
+        }
+        assert (saw_origin_group);
+
+        // Add remote commit and fetch through RemoteCommands.fetch
+        fake.primary_state.add_remote_commit ("origin", "main", "Remote VM commit");
+        bool saw_net_job = false;
+        status_vm.notify["network-job"].connect (() => {
+            if (status_vm.network_job != null) saw_net_job = true;
+        });
+
+        OpOutcome? out_res = null;
+        RemoteCommands.fetch.begin (session, "origin", false, false, (o, r) => {
+            out_res = RemoteCommands.fetch.end (r);
+        });
+        pump_until (() => out_res != null);
+        assert (out_res.ok);
+        assert (saw_net_job);
+        assert (status_vm.network_job == null);
+        assert (out_res.summary != null && "origin: 1 branch updated" in out_res.summary);
+
+        // Second fetch with no changes -> "Already up to date"
+        OpOutcome? out2 = null;
+        RemoteCommands.fetch.begin (session, "origin", false, false, (o, r) => {
+            out2 = RemoteCommands.fetch.end (r);
+        });
+        pump_until (() => out2 != null);
+        assert (out2.ok && out2.summary == "Already up to date");
+
+        // background_note mirrors session.background_note; without active flash it drives activity_text
+        session.background_note = "Auto-fetch failed: authentication required";
+        assert (status_vm.background_note == "Auto-fetch failed: authentication required");
+
+        var status_vm2 = new RepositoryStatusViewModel (session);
+        assert (status_vm2.background_note == "Auto-fetch failed: authentication required");
+        assert (status_vm2.activity_text == "Auto-fetch failed: authentication required");
+        status_vm2.dispose_vm ();
+
+        branches_vm.dispose_vm ();
+        status_vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_push_commands_dialog_commit_push_and_server_messages () {
+        var fake = new FakeGitBackend ();
+        fake.primary_state.conflict_by_path.clear ();
+        fake.primary_state.rebuild_status ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.refs != null && !session.is_refreshing);
+
+        var status_vm = new RepositoryStatusViewModel (session);
+
+        // 1. plan_push with upstream & ahead > 0 -> READY
+        var p1 = RemoteCommands.plan_push (session);
+        assert (p1.kind == PushPlanKind.READY);
+        assert (p1.remote == "origin");
+        assert (p1.ahead_count == 5);
+        assert (!p1.set_upstream);
+
+        // 2. Demo branch is diverged (5 ahead, 1 behind) -> non-forced push fails with REJECTED_NON_FF;
+        //    switching to a clean fast-forward branch and pushing 1 commit succeeds and updates ahead to 0.
+        OpOutcome? rej_out = null;
+        RemoteCommands.execute_push.begin (session, p1, PushTagMode.NONE, null, null, (o, r) => {
+            rej_out = RemoteCommands.execute_push.end (r);
+        });
+        pump_until (() => rej_out != null);
+        assert (!rej_out.ok && rej_out.error is GitError.REJECTED_NON_FF);
+
+        // Create branch 'feat/ff-up', push with -u to create upstream with ahead==0, check NOTHING_TO_PUSH,
+        // then make 1 commit and push -> "Pushed 1 commit to origin/feat/ff-up" -> NOTHING_TO_PUSH
+        bool br_ff = false;
+        session.operations.create_branch.begin ("feat/ff-up", "HEAD", true, false, false, (o, r) => {
+            session.operations.create_branch.end (r);
+            br_ff = true;
+        });
+        pump_until (() => br_ff);
+        OpOutcome? init_push = null;
+        RemoteCommands.execute_push.begin (session, RemoteCommands.plan_push (session),
+            PushTagMode.NONE, null, null, (o, r) => {
+                init_push = RemoteCommands.execute_push.end (r);
+            });
+        pump_until (() => init_push != null);
+        assert (init_push.ok && init_push.summary == "Created origin/feat/ff-up");
+        assert (RemoteCommands.plan_push (session).kind == PushPlanKind.NOTHING_TO_PUSH);
+
+        var stg_main = false;
+        session.operations.stage_all.begin ((o, r) => { session.operations.stage_all.end (r); stg_main = true; });
+        pump_until (() => stg_main);
+        bool cm_main = false;
+        session.operations.commit.begin (new NoGit.Git.CommitRequest () { message = "Main FF commit" }, (o, r) => {
+            session.operations.commit.end (r);
+            cm_main = true;
+        });
+        pump_until (() => cm_main);
+        var p_main = RemoteCommands.plan_push (session);
+        assert (p_main.kind == PushPlanKind.READY && p_main.ahead_count == 1);
+        OpOutcome? push_out = null;
+        RemoteCommands.execute_push.begin (session, p_main, PushTagMode.NONE, null, null, (o, r) => {
+            push_out = RemoteCommands.execute_push.end (r);
+        });
+        pump_until (() => push_out != null);
+        assert (push_out.ok && push_out.summary == "Pushed 1 commit to origin/feat/ff-up");
+
+        var p_none = RemoteCommands.plan_push (session);
+        assert (p_none.kind == PushPlanKind.NOTHING_TO_PUSH && p_none.message == "Nothing to push");
+
+        // 3. No upstream + 1 remote -> READY with set_upstream=true
+        var br_done = false;
+        session.operations.create_branch.begin ("feat/no-up-push", "HEAD", true, false, false, (o, r) => {
+            session.operations.create_branch.end (r);
+            br_done = true;
+        });
+        pump_until (() => br_done);
+        var p_single = RemoteCommands.plan_push (session);
+        assert (p_single.kind == PushPlanKind.READY);
+        assert (p_single.remote == "origin");
+        assert (p_single.remote_branch == "feat/no-up-push");
+        assert (p_single.set_upstream);
+
+        // 4. Add second remote (no pushDefault) -> NEEDS_CHOICE
+        var r_done = false;
+        session.operations.remote_add.begin ("fork", "https://example.org/fork/repo.git", (o, r) => {
+            session.operations.remote_add.end (r);
+            r_done = true;
+        });
+        pump_until (() => r_done);
+        var p_multi = RemoteCommands.plan_push (session);
+        assert (p_multi.kind == PushPlanKind.NEEDS_CHOICE);
+
+        // 5. Detached HEAD -> DETACHED_HEAD ("Create a branch first")
+        Oid head_oid = session.head.oid;
+        var det_done = false;
+        session.operations.switch_to.begin (new NoGit.Git.SwitchTarget.detached (head_oid), false, false, (o, r) => {
+            session.operations.switch_to.end (r);
+            det_done = true;
+        });
+        pump_until (() => det_done);
+        var p_det = RemoteCommands.plan_push (session);
+        assert (p_det.kind == PushPlanKind.DETACHED_HEAD && p_det.message == "Create a branch first");
+
+        // Switch back to feat/no-up-push, test PushDialogViewModel + force-push drops + server messages
+        var sw_done = false;
+        session.operations.switch_to.begin (new NoGit.Git.SwitchTarget.local ("feat/no-up-push"), false, false, (o, r) => {
+            session.operations.switch_to.end (r);
+            sw_done = true;
+        });
+        pump_until (() => sw_done);
+
+        var pvm = new PushDialogViewModel (session);
+        assert (pvm.remotes.size == 2);
+        pvm.selected_remote = "origin";
+        pvm.remote_branch = "feat/no-up-push";
+        assert (!pvm.show_lease_warning);
+        pvm.force_with_lease = true;
+        assert (pvm.show_lease_warning);
+
+        OpOutcome? dlg_push_out = null;
+        pvm.push.begin ((o, r) => { dlg_push_out = pvm.push.end (r); });
+        pump_until (() => dlg_push_out != null);
+        assert (dlg_push_out.ok && dlg_push_out.summary == "Created origin/feat/no-up-push");
+
+        // Remote adds 2 commits ahead of local -> inspect_force_push_drops counts 2 commits
+        fake.primary_state.add_remote_commit ("origin", "feat/no-up-push", "Remote extra 1");
+        fake.primary_state.add_remote_commit ("origin", "feat/no-up-push", "Remote extra 2");
+        OpOutcome? fetch_out = null;
+        RemoteCommands.fetch.begin (session, "origin", false, false, (o, r) => {
+            fetch_out = RemoteCommands.fetch.end (r);
+        });
+        pump_until (() => fetch_out != null);
+        DroppedCommitsInfo? drops = null;
+        pvm.inspect_force_push_drops.begin ((o, r) => {
+            drops = pvm.inspect_force_push_drops.end (r);
+        });
+        pump_until (() => drops != null);
+        assert (drops.total_count == 2 && drops.lines.size == 2);
+        assert ("Force-pushing will drop 2 commits from origin/feat/no-up-push:" in
+            drops.format_confirmation ("origin", "feat/no-up-push"));
+
+        // 6. Push summary helpers
+        var refs_list = new Gee.ArrayList<NoGit.Git.PushRefResult> ();
+        refs_list.add (new NoGit.Git.PushRefResult (
+            NoGit.Git.PushRefFlag.FAST_FORWARD, "HEAD", "refs/heads/main", "abc..def"));
+        var msgs_list = new Gee.ArrayList<string> ();
+        msgs_list.add ("https://example.org/mr/42");
+        var res_with_msgs = new NoGit.Git.PushResult (refs_list, msgs_list);
+        assert ("Pushed 2 commits to origin/main" == RemoteCommands.format_push_summary (res_with_msgs, "origin", 2));
+        var del_list = new Gee.ArrayList<NoGit.Git.PushRefResult> ();
+        del_list.add (new NoGit.Git.PushRefResult (
+            NoGit.Git.PushRefFlag.DELETED, "", "refs/heads/old", "[deleted]"));
+        assert ("Deleted origin/old" == RemoteCommands.format_push_summary (new NoGit.Git.PushResult (del_list), "origin"));
+
+        // Exercise CommitBoxViewModel.push_after_commit signal
+        fake.primary_state.worktree_files.set ("cbox_push.txt", new GLib.Bytes ("hello\n".data));
+        fake.primary_state.rebuild_status ();
+        var ref_st = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); ref_st = true; });
+        pump_until (() => ref_st);
+        var cbox = new CommitBoxViewModel (session, settings);
+        cbox.push_after_commit = true;
+        Oid? req_oid = null;
+        cbox.commit_and_push_requested.connect ((oid) => { req_oid = oid; });
+        var stg_done = false;
+        session.operations.stage_all.begin ((o, r) => {
+            session.operations.stage_all.end (r);
+            stg_done = true;
+        });
+        pump_until (() => stg_done);
+        cbox.message = "Commit and push box test";
+        bool cbox_ok = false;
+        cbox.commit.begin ((o, r) => { cbox_ok = cbox.commit.end (r); });
+        pump_until (() => req_oid != null);
+        assert (cbox_ok && req_oid != null);
+
+        pvm.dispose_vm ();
+        cbox.dispose_vm ();
+        status_vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_pull_commands_dialog_and_sync_vm () {
+        var fake = new FakeGitBackend ();
+        fake.primary_state.conflict_by_path.clear ();
+        fake.primary_state.rebuild_status ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.refs != null && !session.is_refreshing);
+
+        // 1. plan_pull config combinations + dirty tree autostash check
+        var p_default = RemoteCommands.plan_pull (session, settings);
+        assert (p_default.kind == PullPlanKind.READY);
+        assert (p_default.remote == "origin");
+        assert (p_default.mode == NoGit.Git.PullMode.MERGE);
+        assert (!p_default.autostash);
+        assert (p_default.needs_autostash_confirm); // demo working tree has modified files
+
+        // Clear dirty files and test config precedence
+        var stg_done = false;
+        session.operations.stage_all.begin ((o, r) => { session.operations.stage_all.end (r); stg_done = true; });
+        pump_until (() => stg_done);
+        bool cm_done = false;
+        session.operations.commit.begin (new NoGit.Git.CommitRequest () { message = "Clean tree" }, (o, r) => {
+            session.operations.commit.end (r);
+            cm_done = true;
+        });
+        pump_until (() => cm_done);
+
+        bool c1 = false;
+        session.operations.set_config.begin ("pull.rebase", "merges", (o, r) => { session.operations.set_config.end (r); c1 = true; });
+        pump_until (() => c1);
+        var p_rebase = RemoteCommands.plan_pull (session, settings);
+        assert (p_rebase.mode == NoGit.Git.PullMode.REBASE && !p_rebase.needs_autostash_confirm);
+
+        bool c2 = false;
+        session.operations.set_config.begin ("rebase.autoStash", "true", (o, r) => { session.operations.set_config.end (r); c2 = true; });
+        pump_until (() => c2);
+        var p_auto = RemoteCommands.plan_pull (session, settings);
+        assert (p_auto.autostash && !p_auto.needs_autostash_confirm);
+
+        bool c3 = false;
+        session.operations.set_config.begin ("pull.rebase", "false", (o, r) => { session.operations.set_config.end (r); c3 = true; });
+        pump_until (() => c3);
+        bool c4 = false;
+        session.operations.set_config.begin ("pull.ff", "only", (o, r) => { session.operations.set_config.end (r); c4 = true; });
+        pump_until (() => c4);
+        assert (RemoteCommands.plan_pull (session, settings).mode == NoGit.Git.PullMode.FF_ONLY);
+
+        bool c5 = false;
+        session.operations.set_config.begin ("pull.ff", "", (o, r) => { session.operations.set_config.end (r); c5 = true; });
+        pump_until (() => c5);
+        settings.pull_strategy = PullStrategy.FF_ONLY;
+        assert (RemoteCommands.plan_pull (session, settings).mode == NoGit.Git.PullMode.FF_ONLY);
+        settings.pull_strategy = PullStrategy.MERGE;
+
+        // 2. PullDialogViewModel
+        var pvm = new PullDialogViewModel (session, settings);
+        pump_until (() => "as of last fetch" in pvm.incoming_text);
+        assert (pvm.can_pull && "as of last fetch" in pvm.incoming_text);
+        pvm.mode_index = 1;
+        assert (pvm.selected_mode () == NoGit.Git.PullMode.REBASE);
+        pvm.mode_index = 2;
+        assert (pvm.selected_mode () == NoGit.Git.PullMode.FF_ONLY);
+        pvm.mode_index = 0;
+
+        // 3. Sync pulls (fetch + integrate) then pushes cleanly
+        fake.primary_state.add_remote_commit ("origin", "feature/2284-keyboard-command-shortcuts", "Upstream sync commit");
+        int prev_push = fake.push_calls;
+        int prev_fetch = fake.fetch_calls;
+        OpOutcome? sync_out = null;
+        RemoteCommands.sync.begin (session, settings, false, (o, r) => {
+            sync_out = RemoteCommands.sync.end (r);
+        });
+        pump_until (() => sync_out != null);
+        assert (sync_out.ok);
+        assert (fake.fetch_calls >= prev_fetch + 1);
+        assert (fake.push_calls == prev_push + 1);
+
+        // No upstream -> NO_UPSTREAM
+        bool br_done = false;
+        session.operations.create_branch.begin ("feat/no-upstream-pull", "HEAD", true, false, false, (o, r) => {
+            session.operations.create_branch.end (r);
+            br_done = true;
+        });
+        pump_until (() => br_done);
+        var p_noup = RemoteCommands.plan_pull (session, settings);
+        assert (p_noup.kind == PullPlanKind.NO_UPSTREAM);
+
+        pvm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_clone_view_model () {
+        var fake = new FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+
+        string? base_dir = null;
+        try {
+            base_dir = DirUtils.make_tmp ("nogit-clonevm-XXXXXX");
+            var vm = new CloneViewModel (services, base_dir);
+            assert (!vm.can_clone);
+            assert (vm.url_error != null);
+
+            // Suggested target directory from URL formats
+            assert (CloneViewModel.repo_name_from_url ("https://github.com/org/my-app.git/") == "my-app");
+            assert (CloneViewModel.repo_name_from_url ("git@host:org/tool.git") == "tool");
+            vm.url = "https://git.orbital.example/org/telemetry.git";
+            assert (vm.url_error == null);
+            assert (vm.target_dir == Path.build_filename (base_dir, "telemetry"));
+            assert (vm.can_clone);
+
+            // Invalid remote URL refused
+            vm.url = "-oProxyCommand=evil";
+            assert (!vm.can_clone && vm.url_error != null);
+            vm.url = "https://git.orbital.example/org/telemetry.git";
+
+            // Non-empty target refused
+            string non_empty = Path.build_filename (base_dir, "busy");
+            DirUtils.create (non_empty, 0755);
+            FileUtils.set_contents (Path.build_filename (non_empty, "existing.txt"), "1");
+            vm.set_target_dir_from_browse (non_empty);
+            assert (!vm.can_clone && vm.target_error != null);
+
+            // Valid target clones via global NETWORK job, adds to registry, and sets local credential.helper
+            string clean_target = Path.build_filename (base_dir, "clean-clone");
+            vm.set_target_dir_from_browse (clean_target);
+            vm.configure_credential_helper = true;
+            assert (vm.can_clone);
+
+            RepoInfo? cloned = null;
+            vm.clone_succeeded.connect ((info) => { cloned = info; });
+            vm.start_clone.begin ();
+            pump_until (() => cloned != null && !vm.cloning);
+            assert (cloned != null && cloned.work_tree.get_path () == clean_target);
+            assert (fake.clone_calls == 1);
+            assert (services.registry.find_by_path (clean_target) != null);
+
+            vm.dispose_vm ();
+        } catch (GLib.Error e) {
+            error ("CloneViewModel test failed: %s", e.message);
+        } finally {
+            if (base_dir != null) {
+                try { Process.spawn_command_line_sync ("rm -rf " + Shell.quote (base_dir)); } catch (GLib.Error _e) {}
+            }
+            services.shutdown ();
+        }
+    }
+
+    private static void test_remote_error_explain_failure () {
+        // 1. AUTH_FAILED -> extracts host from URL and offers "Try Again"
+        var auth_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Fetching origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.AUTH_FAILED ("remote: Invalid username or token. fatal: Authentication failed for 'https://github.com/org/app.git/'")
+        );
+        auth_out.remote_name = "origin";
+        auth_out.remote_url = "https://github.com/org/app.git";
+        var e1 = RemoteCommands.explain_failure (auth_out);
+        assert (e1 != null);
+        assert (e1.message == "Authentication to github.com failed.");
+        assert (e1.actions.size == 1 && e1.actions.get (0).kind == RemoteErrorActionKind.TRY_AGAIN);
+        assert (e1.actions.get (0).label == "Try Again");
+
+        // 2a. HOST_KEY untrusted -> no action button
+        var hk_untrusted = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Fetching origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.HOST_KEY ("Host key verification failed.\nfatal: Could not read from remote repository.")
+        );
+        hk_untrusted.remote_url = "git@code.example.org:team/repo.git";
+        var e2a = RemoteCommands.explain_failure (hk_untrusted);
+        assert (e2a != null);
+        assert ("code.example.org" in e2a.message && "isn't trusted" in e2a.message);
+        assert (e2a.actions.size == 0);
+
+        // 2b. HOST_KEY changed -> explicitly warns and points to ~/.ssh/known_hosts, still NO action button
+        var hk_changed = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Pushing to origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.HOST_KEY ("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.")
+        );
+        hk_changed.remote_url = "ssh://git@git.example.net/team/repo.git";
+        var e2b = RemoteCommands.explain_failure (hk_changed);
+        assert (e2b != null);
+        assert ("git.example.net" in e2b.message && "has changed" in e2b.message && "~/.ssh/known_hosts" in e2b.message);
+        assert (e2b.actions.size == 0);
+
+        // 3a. REJECTED_NON_FF normal -> Pull and Push + Force Push...
+        var nff_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Pushing to origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.REJECTED_NON_FF ("! [rejected] main -> main (fetch first)")
+        );
+        nff_out.remote_name = "origin";
+        nff_out.branch_name = "main";
+        var e3a = RemoteCommands.explain_failure (nff_out);
+        assert (e3a != null && e3a.message == "origin/main has commits you don't have.");
+        assert (e3a.actions.size == 2);
+        assert (e3a.actions.get (0).kind == RemoteErrorActionKind.PULL_AND_PUSH);
+        assert (e3a.actions.get (0).label == "Pull and Push");
+        assert (e3a.actions.get (1).kind == RemoteErrorActionKind.FORCE_PUSH);
+        assert (e3a.actions.get (1).label == "Force Push…");
+
+        // 3b. REJECTED_NON_FF stale lease -> Fetch
+        var stale_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Pushing to origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.REJECTED_NON_FF ("! [rejected] main -> main (stale info)")
+        );
+        stale_out.remote_name = "origin";
+        stale_out.branch_name = "main";
+        stale_out.force_with_lease_used = true;
+        var e3b = RemoteCommands.explain_failure (stale_out);
+        assert (e3b != null && "--force-with-lease" in e3b.message);
+        assert (e3b.actions.size == 1 && e3b.actions.get (0).kind == RemoteErrorActionKind.FETCH);
+        assert (e3b.actions.get (0).label == "Fetch");
+
+        // 4. REMOTE_REJECTED -> reason + server messages, no actions
+        var rrej_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Pushing to origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.REMOTE_REJECTED ("! [remote rejected] main -> main (pre-receive hook declined)")
+        );
+        rrej_out.remote_name = "origin";
+        var smsgs = new Gee.ArrayList<string> ();
+        smsgs.add ("Protected branch: review required");
+        rrej_out.server_messages = smsgs;
+        var e4 = RemoteCommands.explain_failure (rrej_out);
+        assert (e4 != null && e4.message.has_prefix ("origin rejected the push:"));
+        assert (e4.details_note != null && "Protected branch" in e4.details_note);
+        assert (e4.actions.size == 0);
+
+        // 5. NETWORK -> Can't reach host + Retry
+        var net_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Fetching origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.NETWORK ("fatal: unable to access 'https://github.com/org/repo.git/': Could not resolve host: github.com")
+        );
+        net_out.remote_url = "https://github.com/org/repo.git";
+        var e5 = RemoteCommands.explain_failure (net_out);
+        assert (e5 != null && e5.message == "Can't reach github.com: Could not resolve host: github.com");
+        assert (e5.actions.size == 1 && e5.actions.get (0).kind == RemoteErrorActionKind.RETRY);
+        assert (e5.actions.get (0).label == "Retry");
+
+        // 6. REMOTE_NOT_FOUND -> Edit Remote...
+        var nf_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Fetching origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.REMOTE_NOT_FOUND ("fatal: repository 'https://github.com/org/missing.git/' not found")
+        );
+        nf_out.remote_url = "https://github.com/org/missing.git";
+        var e6 = RemoteCommands.explain_failure (nf_out);
+        assert (e6 != null && e6.message == "Repository not found at https://github.com/org/missing.git (or no access).");
+        assert (e6.actions.size == 1 && e6.actions.get (0).kind == RemoteErrorActionKind.EDIT_REMOTE);
+        assert (e6.actions.get (0).label == "Edit Remote…");
+
+        // 7. NO_UPSTREAM -> Push and Set Upstream
+        var nu_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Pushing",
+            NoGit.Git.OpStatus.OK,
+            new GitError.NO_UPSTREAM ("fatal: The current branch main has no upstream branch.")
+        );
+        nu_out.branch_name = "main";
+        var e7 = RemoteCommands.explain_failure (nu_out);
+        assert (e7 != null && e7.message == "main has no upstream branch.");
+        assert (e7.actions.size == 1 && e7.actions.get (0).kind == RemoteErrorActionKind.PUSH_SET_UPSTREAM);
+        assert (e7.actions.get (0).label == "Push and Set Upstream");
+
+        // Non-remote error -> returns null (handled by normal local error mapping)
+        var local_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Commit",
+            NoGit.Git.OpStatus.OK,
+            new GitError.HOOK_FAILED ("pre-commit failed")
+        );
+        assert (RemoteCommands.explain_failure (local_out) == null);
+    }
+
+    private static void test_remote_review_findings_vm () {
+        var fake = new FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.refs != null && !session.is_refreshing);
+
+        // 1. Finding 4: commits_dropped_by_force_push captures lease_oid before remote/tracking moves -> stale info rejection
+        var st = fake.primary_state;
+        st.conflict_by_path.clear ();
+        st.rebuild_status ();
+
+        var pvm_lease = new PushDialogViewModel (session);
+        pvm_lease.force_with_lease = true;
+        DroppedCommitsInfo? drops = null;
+        pvm_lease.inspect_force_push_drops.begin ((o, r) => {
+            drops = pvm_lease.inspect_force_push_drops.end (r);
+        });
+        pump_until (() => drops != null);
+        string? captured_oid = drops.lease_oid;
+        assert (captured_oid != null && captured_oid != "");
+
+        // Move the remote tip + fetch after confirmation opened: captured_oid must reject with stale info!
+        fake.primary_state.add_remote_commit ("origin", "feature/2284-keyboard-command-shortcuts", "Concurrent remote move");
+        OpOutcome? f_out = null;
+        session.operations.fetch.begin (new NoGit.Git.FetchRequest () { remote = "origin" }, null, true, false, true, (o, r) => {
+            f_out = session.operations.fetch.end (r);
+        });
+        pump_until (() => f_out != null && f_out.ok && !session.is_refreshing);
+
+        OpOutcome? stale_push = null;
+        pvm_lease.push_with_lease_oid.begin (captured_oid, (o, r) => {
+            stale_push = pvm_lease.push_with_lease_oid.end (r);
+        });
+        pump_until (() => stale_push != null);
+        assert (stale_push.failed && stale_push.error is GitError.REJECTED_NON_FF);
+        assert ("stale info" in stale_push.error.message);
+        pvm_lease.dispose_vm ();
+
+        // 2. Finding 8: UpstreamTrack.gone triggers push with -u rather than "Nothing to push"
+        for (int i = 0; i < st.refs.size; i++) {
+            var rf = st.refs.get (i);
+            if (rf.full_name == "refs/remotes/origin/feature/2284-keyboard-command-shortcuts") {
+                st.refs.remove_at (i);
+                break;
+            }
+        }
+        st.recompute_upstream_counts ();
+        bool ref_done3 = false;
+        session.refresh_now.begin (RefreshScope.REFS, (o, r) => {
+            session.refresh_now.end (r);
+            ref_done3 = true;
+        });
+        pump_until (() => ref_done3);
+        var gone_plan = RemoteCommands.plan_push (session);
+        assert (gone_plan.kind == PushPlanKind.READY && gone_plan.set_upstream);
+
+        // 3. Finding 7: PushDialogViewModel preserves user's untick of Set upstream across session refreshes
+        OpOutcome? cb_out = null;
+        session.operations.create_branch.begin ("topic/no-upstream", session.head.oid.hex, true, false, false, (o, r) => {
+            cb_out = session.operations.create_branch.end (r);
+        });
+        pump_until (() => cb_out != null && cb_out.ok && session.head.branch == "topic/no-upstream");
+
+        var pvm = new PushDialogViewModel (session);
+        assert (pvm.set_upstream);
+        pvm.set_upstream = false;
+        assert (!pvm.set_upstream);
+        bool ref_done = false;
+        session.refresh_now.begin (RefreshScope.ALL, (o, r) => {
+            session.refresh_now.end (r);
+            ref_done = true;
+        });
+        pump_until (() => ref_done);
+        assert (!pvm.set_upstream);
+        pvm.dispose_vm ();
+
+        // 4. Finding 12: REMOTE_NOT_FOUND redacts embedded credentials
+        var token_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Fetching origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.REMOTE_NOT_FOUND ("fatal: repository 'https://alice:tok_secret123@github.com/org/app.git/' not found")
+        );
+        token_out.remote_url = "https://alice:tok_secret123@github.com/org/app.git";
+        var token_expl = RemoteCommands.explain_failure (token_out);
+        assert (token_expl != null);
+        assert (!("tok_secret123" in token_expl.message));
+        assert ("https://github.com/org/app.git" in token_expl.message);
+
+        // 5. Finding 13: split_remote_branch honors remotes containing '/'
+        OpOutcome? add_slash_rem = null;
+        session.operations.remote_add.begin ("team/upstream", "https://example.org/team/app.git", (o, r) => {
+            add_slash_rem = session.operations.remote_add.end (r);
+        });
+        pump_until (() => add_slash_rem != null && add_slash_rem.ok);
+        string rem_part;
+        string br_part;
+        assert (RemoteCommands.split_remote_branch (session, "refs/remotes/team/upstream/feature/ui", out rem_part, out br_part));
+        assert (rem_part == "team/upstream" && br_part == "feature/ui");
+
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -2746,6 +3392,14 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/branch_commands", test_branch_commands_vm);
         Test.add_func ("/viewmodels/tag_stash_commands", test_tag_stash_commands_vm);
         Test.add_func ("/viewmodels/history_commands", test_history_commands_vm);
+        Test.add_func ("/viewmodels/remote_fetch_vm_and_status", test_remote_fetch_vm_and_status);
+        Test.add_func ("/viewmodels/push_commands_dialog_and_commit_push",
+            test_push_commands_dialog_commit_push_and_server_messages);
+        Test.add_func ("/viewmodels/pull_commands_dialog_and_sync",
+            test_pull_commands_dialog_and_sync_vm);
+        Test.add_func ("/viewmodels/clone_wizard_vm", test_clone_view_model);
+        Test.add_func ("/viewmodels/remote_error_explain_failure", test_remote_error_explain_failure);
+        Test.add_func ("/viewmodels/remote_review_findings", test_remote_review_findings_vm);
         return Test.run ();
     }
 }

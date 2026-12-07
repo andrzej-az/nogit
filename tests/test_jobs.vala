@@ -16,12 +16,14 @@ namespace NoGitTests {
         private static int _max_active_reads = 0;
         private static int _active_writes = 0;
         private static int _max_active_writes = 0;
+        private static int _active_networks = 0;
 
         public static void reset_concurrency_metrics () {
             _active_reads = 0;
             _max_active_reads = 0;
             _active_writes = 0;
             _max_active_writes = 0;
+            _active_networks = 0;
         }
 
         public static int max_active_reads () { return _max_active_reads; }
@@ -48,6 +50,9 @@ namespace NoGitTests {
             if (kind == JobKind.READ) {
                 _active_reads++;
                 if (_active_reads > _max_active_reads) _max_active_reads = _active_reads;
+            } else if (kind == JobKind.NETWORK) {
+                assert (_active_networks == 0);
+                _active_networks++;
             } else {
                 assert (_active_reads == 0);
                 assert (_active_writes == 0);
@@ -71,6 +76,8 @@ namespace NoGitTests {
             } finally {
                 if (kind == JobKind.READ) {
                     _active_reads--;
+                } else if (kind == JobKind.NETWORK) {
+                    _active_networks--;
                 } else {
                     _active_writes--;
                 }
@@ -274,6 +281,54 @@ namespace NoGitTests {
         assert (center.active_visible_count == 0);
     }
 
+    private static void test_network_lane_parallelism () {
+        var fake = new FakeGitBackend ();
+        RepoInfo? info = null;
+        TestAsync.run ((done) => {
+            fake.open.begin (GLib.File.new_for_path ("/demo/net"), null, (o, r) => {
+                try { info = fake.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+
+        var queue = new JobQueue (2);
+        var session = new RepositorySession (info, fake, queue);
+        var order = new Gee.ArrayList<string> ();
+
+        // Long NETWORK job (120 ms)
+        var net1 = new SleepJob ("net1", JobKind.NETWORK, session.repo_key, 120);
+        net1.refresh_after = RefreshScope.REFS;
+        var net2 = new SleepJob ("net2", JobKind.NETWORK, session.repo_key, 10);
+        var read1 = new SleepJob ("read1", JobKind.READ, session.repo_key, 10);
+        var write1 = new SleepJob ("write1", JobKind.WRITE, session.repo_key, 10);
+
+        net1.finished.connect (() => { order.add ("net1"); });
+        net2.finished.connect (() => { order.add ("net2"); });
+        read1.finished.connect (() => { order.add ("read1"); });
+        write1.finished.connect (() => { order.add ("write1"); });
+
+        queue.submit (net1, session);
+        assert (WatchHelpers.wait_until (() => net1.state == JobState.RUNNING, 500));
+
+        // Submit second NETWORK, a READ, and a WRITE while net1 is running.
+        queue.submit (net2, session);
+        queue.submit (read1, session);
+        queue.submit (write1, session);
+
+        // read1 and write1 finish BEFORE net1; net2 stays QUEUED until net1 finishes.
+        assert (WatchHelpers.wait_until (() => {
+            return read1.state == JobState.COMPLETED && write1.state == JobState.COMPLETED;
+        }, 500));
+        assert (net1.state == JobState.RUNNING);
+        assert (net2.state == JobState.QUEUED);
+
+        assert (WatchHelpers.wait_until (() => {
+            return net1.state == JobState.COMPLETED && net2.state == JobState.COMPLETED;
+        }, 2000));
+        assert (order.index_of ("read1") < order.index_of ("net1"));
+        assert (order.index_of ("write1") < order.index_of ("net1"));
+        assert (order.index_of ("net1") < order.index_of ("net2"));
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/jobs/write_serialization_and_barrier", test_write_serialization_and_barrier);
@@ -281,6 +336,7 @@ namespace NoGitTests {
         Test.add_func ("/services/jobs/cancel_queued_and_running", test_cancel_queued_and_running);
         Test.add_func ("/services/jobs/job_center_history_and_failures", test_job_center_history_and_failures);
         Test.add_func ("/services/jobs/refresh_job_visibility_threshold", test_refresh_job_visibility_threshold);
+        Test.add_func ("/services/jobs/network_lane_parallelism", test_network_lane_parallelism);
         return Test.run ();
     }
 }

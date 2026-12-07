@@ -264,7 +264,18 @@ namespace NoGit.UI {
                 if (idx < 0 || (uint) idx >= m.get_n_items ()) {
                     return;
                 }
-                var br = m.get_item ((uint) idx) as BranchRow;
+                var item = m.get_item ((uint) idx);
+                var grp = item as BranchGroupRow;
+                if (grp != null) {
+                    if (grp.remote_name != null && grp.remote_name != "") {
+                        var sec = new GLib.Menu ();
+                        sec.append_item (make_menu_item ("Fetch", "repo.fetch_remote", grp.remote_name));
+                        sec.append_item (make_menu_item ("Fetch with Prune", "repo.fetch_remote_prune", grp.remote_name));
+                        pop_menu.append_section (null, sec);
+                    }
+                    return;
+                }
+                var br = item as BranchRow;
                 if (br == null) {
                     return;
                 }
@@ -300,14 +311,38 @@ namespace NoGit.UI {
                     sec1.append_item (make_menu_item ("Switch / Create Local Branch…", "repo.switch_remote", br.name));
                     sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
                     sec1.append_item (make_menu_item ("Create Tag Here…", "repo.create_tag_at", br.git_ref.peeled.hex));
-                    sec2.append_item (make_menu_item ("Copy Name", "repo.copy_ref_name", br.name));
+                    if (br.git_ref.symref_target != null && br.git_ref.symref_target != "") {
+                        sec2.append_item (make_menu_item ("Delete…", "repo.delete_remote_head_branch", br.name));
+                    } else {
+                        string r_rem = br.git_ref.remote_name ?? "";
+                        string r_br = br.name;
+                        if (r_rem != "" && r_br.has_prefix (r_rem + "/")) {
+                            r_br = r_br.substring (r_rem.length + 1);
+                        } else if (r_rem == "") {
+                            int slash = r_br.index_of_char ('/');
+                            if (slash > 0 && slash < r_br.length - 1) {
+                                r_rem = r_br.substring (0, slash);
+                                r_br = r_br.substring (slash + 1);
+                            }
+                        }
+                        var del_item = new GLib.MenuItem ("Delete…", null);
+                        del_item.set_action_and_target_value (
+                            "repo.delete_remote_branch",
+                            new GLib.Variant ("(ss)", r_rem, r_br)
+                        );
+                        sec2.append_item (del_item);
+                    }
+                    sec3.append_item (make_menu_item ("Copy Name", "repo.copy_ref_name", br.name));
                     menu.append_section (null, sec1);
                     menu.append_section (null, sec2);
+                    menu.append_section (null, sec3);
                     break;
                 case NoGit.Core.RefKind.TAG:
                     sec1.append_item (make_menu_item ("Check Out…", "repo.checkout_commit", br.git_ref.peeled.hex));
                     sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
+                    sec1.append_item (make_menu_item ("Push Tag", "repo.push_tag", br.name));
                     sec2.append_item (make_menu_item ("Delete Tag…", "repo.delete_tag", br.name));
+                    sec2.append_item (make_menu_item ("Delete on Remote…", "repo.delete_remote_tag", br.name));
                     sec3.append_item (make_menu_item ("Copy Name", "repo.copy_ref_name", br.name));
                     menu.append_section (null, sec1);
                     menu.append_section (null, sec2);
