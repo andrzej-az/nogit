@@ -601,6 +601,10 @@ Detailed implementation plan: [docs/plans/stage-6-remotes.md](docs/plans/stage-6
 
 ### Stage 7 — Merge, rebase, cherry-pick, conflicts (5–6 days)
 
+Detailed implementation plan: [docs/plans/stage-7-merge-rebase-conflicts.md](docs/plans/stage-7-merge-rebase-conflicts.md)
+(re-estimated at 10–11 days; steps 7.1–7.10; interactive rebase through a `sequence-editor`
+helper mode with no editor round-trips; conflict regions parsed from the working file's markers).
+
 1. **merge_rebase_cherrypick** dialog VM: choose target(s), strategy (ff / no-ff / squash), preview of
    commits to be applied (`git log A..B`).
 2. Ops: `git merge`, `git rebase`, `git cherry-pick`, `git revert`; results `OK | CONFLICTS | UP_TO_DATE`.

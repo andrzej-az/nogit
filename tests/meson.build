@@ -191,7 +191,8 @@ t_layering = executable(
 )
 t_viewmodels = executable(
   'test-viewmodels',
-  ['test_viewmodels.vala'],
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala',
+   'test_viewmodels.vala'],
   dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
@@ -278,7 +279,7 @@ test('theme_and_icons', t_theme, suite: 'unit')
 
 t_renderers = executable(
   'test-renderers',
-  ['test_renderers.vala'],
+  ['support/repo_builder.vala', 'test_renderers.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )

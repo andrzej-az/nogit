@@ -217,18 +217,6 @@ namespace NoGit.UI {
             );
             ViewHelpers.convert_to_subtoolbar (builder, "wt_journal_toolbar", "wt_journal_title_label", null, true);
 
-            var repo_actions = (window != null) ? View.repo_actions_of (window) : null;
-            if (repo_actions != null && repo_actions.lookup_action ("commit") == null) {
-                var win_ref = new WeakWindowRef (window);
-                var act_commit = new GLib.SimpleAction ("commit", null);
-                act_commit.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        View.open_from (w, "commit_dialog", true);
-                    }
-                });
-                repo_actions.add_action (act_commit);
-            }
             return mounted.workspace;
         }
     }

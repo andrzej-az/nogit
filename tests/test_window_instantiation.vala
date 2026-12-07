@@ -1763,7 +1763,7 @@ namespace NoGitTests {
             assert (((Gtk.Label) lb.get_object ("log_status_files_label")).get_label ()
                     == "%u files".printf (log_view.files_vm.total_count));
             assert (((Gtk.Label) lb.get_object ("log_status_right_label")).get_label ()
-                    == "features-odyssey · %d commits shown".printf (log_view.graph_vm.row_count));
+                    == "features-odyssey · %d commits shown".printf (log_view.graph_vm.commit_count));
             Gtk.Window? opened = null;
             View.set_open_window_hook (log, (child) => { opened = child; });
             log.activate_action ("repo.blame", null);
@@ -2005,7 +2005,9 @@ namespace NoGitTests {
             var t_wt_again = trigger_modal_and_close (wt_win, "Commit", false, "repo.commit");
             drain_pending ();
             t_wt_again.assert_all_finalized ();
-            assert (!log_win.activate_action_variant ("repo.commit", null));
+            var t_log_commit = trigger_modal_and_close (log_win, "Commit", false, "repo.commit");
+            drain_pending ();
+            t_log_commit.assert_all_finalized ();
             log_win.close ();
             wt_win.close ();
             drain_pending ();
@@ -2576,8 +2578,8 @@ namespace NoGitTests {
         wait_window_cond ("std commit finishes",
             () => !session.operations.busy && !NoGit.Core.Oid.equal (session.head.oid, oid_before));
         wait_window_cond ("graph reloads new commit",
-            () => !std_view.graph_vm.loading && std_view.graph_vm.row_count > 0 &&
-                  std_view.graph_vm.commit_at (0).subject == "Standard box commit");
+            () => !std_view.graph_vm.loading && std_view.graph_vm.head_row () >= 0 &&
+                  std_view.graph_vm.commit_at (std_view.graph_vm.head_row ()).subject == "Standard box commit");
         assert (std_view.commit_box_vm.message == "");
 
         // 2. Working Tree commit box with pre-commit HOOK_FAILED -> "Commit Without Hooks" retry succeeds
@@ -3804,7 +3806,8 @@ namespace NoGitTests {
                 NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.STATUS,
                 (o, r) => { session.refresh_now.end (r); synced_dirty = true; }
             );
-            wait_window_cond ("dirty before hard reset", () => synced_dirty && std_view.graph_vm.row_count == 3);
+            wait_window_cond ("dirty before hard reset",
+                () => synced_dirty && std_view.graph_vm.has_working_tree_row && std_view.graph_vm.commit_count == 3);
 
             // 3. Hard reset via repo.reset_commit names uncommitted change count & leaving commits, logs head_before
             int rec_before = session.operations.log.records.size;
@@ -4785,6 +4788,244 @@ namespace NoGitTests {
         }
     }
 
+    private static bool menu_contains_label (GLib.MenuModel menu, string label) {
+        for (int i = 0; i < menu.get_n_items (); i++) {
+            string? item_label = null;
+            menu.get_item_attribute (i, GLib.Menu.ATTRIBUTE_LABEL, "s", out item_label);
+            if (item_label == label) {
+                return true;
+            }
+            var sec = menu.get_item_link (i, GLib.Menu.LINK_SECTION);
+            if (sec != null && menu_contains_label (sec, label)) {
+                return true;
+            }
+            var sub = menu.get_item_link (i, GLib.Menu.LINK_SUBMENU);
+            if (sub != null && menu_contains_label (sub, label)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static WeakWindowTracker run_graph_wt_context_menu_step (out Gtk.Window? opened_commit_dlg) throws GLib.Error {
+        opened_commit_dlg = null;
+        var log_win = Navigator.build_window ("log_window", make_test_app ());
+        drain_window (log_win, 1500, 1600);
+        var log_view = View.for_window (log_win) as LogWindowView;
+        assert (log_view != null && log_view.graph_vm != null);
+        wait_window_cond ("log graph loaded", () => !log_view.graph_vm.loading && log_view.graph_vm.row_count > 0);
+        assert (log_view.graph_vm.has_working_tree_row);
+        assert (log_view.repo_actions.get_action_enabled ("commit"));
+
+        var menu = new GLib.Menu ();
+        assert (GraphCanvas.populate_menu_for_row (log_view.graph_vm, menu, 0));
+        assert (menu_contains_label (menu, "Commit…"));
+        assert (menu_contains_label (menu, "Save Stash…"));
+        assert (menu_contains_label (menu, "Working Tree Window"));
+        assert (!menu_contains_label (menu, "Check Out…"));
+        assert (!menu_contains_label (menu, "Reset Current Branch Here"));
+
+        var head_menu = new GLib.Menu ();
+        assert (GraphCanvas.populate_menu_for_row (log_view.graph_vm, head_menu, log_view.graph_vm.head_row ()));
+        assert (menu_contains_label (head_menu, "Check Out…"));
+        assert (menu_contains_label (head_menu, "Reset Current Branch Here"));
+
+        Gtk.Window? dlg_win = null;
+        View.set_open_window_hook (log_win, (child) => { dlg_win = child; });
+        assert (log_win.activate_action ("repo.commit", null));
+        wait_window_cond ("commit dialog opened from log window", () => dlg_win != null);
+        assert (View.for_window (dlg_win) is CommitDialogView);
+        opened_commit_dlg = dlg_win;
+        View.set_open_window_hook (log_win, null);
+
+        var tracker = new WeakWindowTracker (log_win, View.builder_of (log_win));
+        tracker.track (log_view);
+        log_win.close ();
+        drain_pending ();
+        return tracker;
+    }
+
+    private static void test_graph_working_tree_context_menu_and_commit_action () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            Gtk.Window? dlg_win = null;
+            var tracker = run_graph_wt_context_menu_step (out dlg_win);
+            if (dlg_win != null) {
+                dlg_win.close ();
+                dlg_win = null;
+                drain_pending ();
+            }
+            tracker.assert_all_finalized ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in graph WT context menu test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static WeakWindowTracker run_graph_uncommitted_changes_step (
+        RepoBuilder rb,
+        string repo,
+        NoGit.Services.AppServices services
+    ) throws GLib.Error {
+        NoGit.Services.RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path (repo), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        wait_window_cond ("uncommitted session ready", () =>
+            session != null && session.status != null && session.head != null && !session.is_refreshing
+        );
+
+        var log_win = Navigator.get_default ().build_window_for (
+            "log_window", null, new ViewContext (services, session, false, false)
+        );
+        var log_b = View.builder_of (log_win);
+        var log_view = View.for_window (log_win) as LogWindowView;
+        assert (log_view != null && log_view.graph_vm != null);
+
+        var tracker = new WeakWindowTracker (log_win, log_b);
+        tracker.track (log_view);
+        tracker.track (log_view.graph_vm);
+        tracker.track (log_view.details_vm);
+        tracker.track (log_view.files_vm);
+        tracker.track (log_view.changes_vm);
+
+        log_win.present ();
+        drain_pending ();
+
+        wait_window_cond ("dirty log graph ready", () =>
+            !log_view.graph_vm.loading && log_view.graph_vm.has_working_tree_row && log_view.graph_vm.row_count >= 2
+        );
+        assert (log_view.graph_vm.working_tree_label == "Working Tree/Index (3 changed)");
+        assert (log_view.graph_vm.head_row () == 1);
+        var graph_canvas = log_b.get_object ("log_graph_canvas") as Gtk.DrawingArea;
+        assert (graph_canvas != null && GraphCanvas.of (graph_canvas).adjustment.get_value () == 0.0);
+
+        // Select Working Tree row 0: details, live files, diff, context menu, and disabled repo.revert.
+        log_view.graph_vm.selected_index = 0;
+        wait_window_cond ("WT details + files + diff ready", () =>
+            log_view.details_vm.is_working_tree
+            && log_view.files_vm.is_working_tree
+            && log_view.files_vm.total_count >= 3
+            && !log_view.changes_vm.busy
+            && log_view.changes_vm.has_file
+            && (("Index vs. Working Tree" in log_view.changes_vm.title)
+                || ("HEAD vs. Index" in log_view.changes_vm.title)
+                || ("Untracked" in log_view.changes_vm.title))
+        );
+        assert (!log_view.repo_actions.get_action_enabled ("revert"));
+        assert (log_view.repo_actions.get_action_enabled ("commit"));
+
+        // Selecting modified unstaged row enables view.stage_hunk in Log window.
+        NoGit.ViewModels.FileRow? mod_row = null;
+        for (uint i = 0; i < log_view.files_vm.files.get_n_items (); i++) {
+            var r = (NoGit.ViewModels.FileRow) log_view.files_vm.files.get_item (i);
+            if (r.path == "mod.txt" && r.working_row != null && !r.working_row.staged) {
+                mod_row = r;
+                break;
+            }
+        }
+        assert (mod_row != null);
+        log_view.files_vm.selected = mod_row;
+        wait_window_cond ("mod.txt working diff loaded in Log", () =>
+            !log_view.changes_vm.busy && log_view.changes_vm.can_stage_hunk
+        );
+        assert (log_view.view_actions.get_action_enabled ("stage_hunk"));
+
+        var menu = new GLib.Menu ();
+        assert (GraphCanvas.populate_menu_for_row (log_view.graph_vm, menu, 0));
+        assert (menu_contains_label (menu, "Commit…"));
+        assert (menu_contains_label (menu, "Save Stash…"));
+        assert (menu_contains_label (menu, "Working Tree Window"));
+
+        // Stage mod.txt (partially staged -> row 0 still present and updates count live)
+        var to_stage = new Gee.ArrayList<string> ();
+        to_stage.add ("mod.txt");
+        bool stage_done = false;
+        session.operations.stage.begin (to_stage, (o, r) => {
+            var res = session.operations.stage.end (r);
+            assert (res.ok);
+            stage_done = true;
+        });
+        wait_window_cond ("stage mod.txt reflected in row 0", () =>
+            stage_done && !session.operations.busy && log_view.graph_vm.working_tree_staged_count == 2
+        );
+        assert (log_view.graph_vm.selected_index == 0);
+        assert (log_view.graph_vm.has_working_tree_row);
+
+        // Stage remaining untracked file and commit all via CommitDialog -> row 0 disappears, HEAD becomes row 0.
+        Gtk.Window? opened_dlg = null;
+        View.set_open_window_hook (log_win, (child) => { opened_dlg = child; });
+        assert (log_win.activate_action ("repo.commit", null));
+        wait_window_cond ("commit dialog opened from Log", () => opened_dlg != null);
+        View.set_open_window_hook (log_win, null);
+
+        var dlg_b = View.builder_of (opened_dlg);
+        var dlg_view = View.for_window (opened_dlg) as CommitDialogView;
+        assert (dlg_b != null && dlg_view != null && dlg_view.view_model != null);
+        var msg_tv = dlg_b.get_object ("commit_message_view") as Gtk.TextView;
+        var ok_btn = dlg_b.get_object ("commit_ok_btn") as Gtk.Button;
+        assert (msg_tv != null && ok_btn != null);
+        msg_tv.get_buffer ().set_text ("Commit all changes from graph", -1);
+        assert (ok_btn.get_sensitive ());
+        bool dlg_closed = false;
+        opened_dlg.close_request.connect (() => { dlg_closed = true; return false; });
+        ok_btn.clicked ();
+
+        wait_window_cond ("commit clears WT row and lands on new HEAD", () =>
+            dlg_closed
+            && !session.operations.busy
+            && !log_view.graph_vm.loading
+            && !log_view.graph_vm.has_working_tree_row
+            && log_view.graph_vm.selected_index == 0
+            && log_view.graph_vm.commit_at (0) != null
+            && log_view.graph_vm.commit_at (0).subject == "Commit all changes from graph"
+            && log_view.details_vm.has_commit
+            && !log_view.details_vm.is_working_tree
+            && log_view.details_vm.subject == "Commit all changes from graph"
+        );
+        opened_dlg = null;
+        dlg_view = null;
+        dlg_b = null;
+        mod_row = null;
+
+        log_win.close ();
+        drain_pending ();
+        return tracker;
+    }
+
+    private static void test_graph_uncommitted_changes_step () {
+        var sandbox = new WindowTestSandbox ();
+        var rb = new RepoBuilder ();
+        try {
+            string repo = rb.new_dir ("graph-wt-step");
+            rb.git (repo, { "init" });
+            rb.commit_file (repo, "mod.txt", "a1\n", "Initial mod");
+            rb.commit_file (repo, "staged.txt", "s1\n", "Initial staged");
+
+            rb.write_text (repo, "mod.txt", "a2\n");
+            rb.write_text (repo, "staged.txt", "s2\n");
+            rb.git (repo, { "add", "staged.txt" });
+            rb.write_text (repo, "untracked.txt", "u1\n");
+
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, null, 0, false, false
+            );
+            var tracker = run_graph_uncommitted_changes_step (rb, repo, services);
+            services.shutdown ();
+            drain_pending ();
+            tracker.assert_all_finalized ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in graph uncommitted changes test: %s", e.message);
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -4840,6 +5081,9 @@ namespace NoGitTests {
         Test.add_func ("/windows/clone_wizard_providers_and_open_repo", test_clone_wizard_providers_and_open_repo);
         Test.add_func ("/windows/remote_error_ux_actions", test_remote_error_ux_actions);
         Test.add_func ("/windows/standard_local_hunk_view_action", test_standard_local_hunk_view_action);
+        Test.add_func ("/windows/graph_working_tree_context_menu_and_commit_action",
+            test_graph_working_tree_context_menu_and_commit_action);
+        Test.add_func ("/windows/graph_uncommitted_changes_step", test_graph_uncommitted_changes_step);
 
         return Test.run ();
     }

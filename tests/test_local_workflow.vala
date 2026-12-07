@@ -259,8 +259,11 @@ namespace NoGitTests {
                    && !log_view.graph_vm.loading
                    && wt_view.working_tree_vm.staged.get_n_items () == 0
                    && list_has_working_path (wt_view.working_tree_vm.unstaged, "notes.txt")
-                   && log_view.graph_vm.row_count == 3
-                   && log_view.graph_vm.commit_at (0).subject == "Workflow partial commit");
+                   && log_view.graph_vm.has_working_tree_row
+                   && log_view.graph_vm.commit_count == 3
+                   && log_view.graph_vm.row_count == 4
+                   && log_view.graph_vm.head_row () >= 0
+                   && log_view.graph_vm.commit_at (log_view.graph_vm.head_row ()).subject == "Workflow partial commit");
 
             // 5. Modify extra.txt, stage it, and Amend via repo.commit CommitDialog -> Log updates live
             rb.write_text (repo, "extra.txt", "extra-amended\n");
@@ -302,8 +305,11 @@ namespace NoGitTests {
                    && !session.operations.busy
                    && !log_view.graph_vm.loading
                    && wt_view.working_tree_vm.staged.get_n_items () == 0
-                   && log_view.graph_vm.row_count == 3
-                   && log_view.graph_vm.commit_at (0).subject == "Workflow amended commit");
+                   && log_view.graph_vm.has_working_tree_row
+                   && log_view.graph_vm.commit_count == 3
+                   && log_view.graph_vm.row_count == 4
+                   && log_view.graph_vm.head_row () >= 0
+                   && log_view.graph_vm.commit_at (log_view.graph_vm.head_row ()).subject == "Workflow amended commit");
             opened_commit_dlg = null;
             c_view = null;
             c_b = null;
@@ -351,6 +357,8 @@ namespace NoGitTests {
             wait_cond ("stash saved in both windows",
                 () => !session.operations.busy
                    && wt_view.working_tree_vm.unstaged.get_n_items () == 0
+                   && !log_view.graph_vm.has_working_tree_row
+                   && log_view.graph_vm.row_count == 3
                    && wt_view.branches_vm.has_stashes
                    && log_view.branches_vm.has_stashes);
             InputDialogView.set_test_handler (null);
@@ -372,6 +380,8 @@ namespace NoGitTests {
                 () => !session.operations.busy
                    && !wt_view.branches_vm.has_stashes
                    && !log_view.branches_vm.has_stashes
+                   && log_view.graph_vm.has_working_tree_row
+                   && log_view.graph_vm.row_count == 4
                    && list_has_working_path (wt_view.working_tree_vm.unstaged, "notes.txt"));
             assert ("+line-23-b" in rb.git (repo, { "diff" }));
 

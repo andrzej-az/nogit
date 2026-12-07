@@ -350,12 +350,14 @@ namespace NoGitTests {
                                          && ((BlameLineRow) blame.lines.get_item (1)).text == "mid", 3000));
         blame.dispose_vm ();
 
-        // Scoped log: three commits touch f.txt; the newest's parent is rewritten past other.txt.
+        // Scoped log: Working Tree row at 0 (f.txt is dirty) + 3 commits touching f.txt; parent rewritten past other.txt.
         var graph = new GraphPanelViewModel (session, settings, "f.txt");
-        assert (WatchHelpers.wait_until (() => !graph.loading && graph.row_count == 3, 3000));
-        var newest = graph.commit_at (0);
-        var middle = graph.commit_at (1);
-        var oldest = graph.commit_at (2);
+        assert (WatchHelpers.wait_until (() => !graph.loading && graph.row_count == 4, 3000));
+        assert (graph.has_working_tree_row && graph.commit_count == 3);
+        assert (graph.is_working_tree_at (0));
+        var newest = graph.commit_at (1);
+        var middle = graph.commit_at (2);
+        var oldest = graph.commit_at (3);
         assert (Oid.equal (newest.parents.get (0), middle.oid));
         assert (Oid.equal (middle.parents.get (0), oldest.oid));
         graph.dispose_vm ();

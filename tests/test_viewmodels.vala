@@ -1,4 +1,5 @@
 using NoGit.Core;
+using NoGit.Git;
 using NoGit.Services;
 using NoGit.Fixtures;
 using NoGit.ViewModels;
@@ -230,16 +231,19 @@ namespace NoGitTests {
         var vm = new GraphPanelViewModel (session, services.settings);
         pump_until (() => !vm.loading && vm.row_count > 0);
         int total = vm.row_count;
-        assert (total >= 10 && vm.commit_count == total);
-        assert (vm.head_row () == 0 && vm.selected_index == 0);
+        assert (vm.has_working_tree_row);
+        assert (total >= 11 && vm.commit_count == total - 1);
+        assert (vm.head_row () == 1 && vm.selected_index == 1);
         assert (vm.max_lanes >= 2);
-        // Every row has a graph row for the same commit.
-        for (int i = 0; i < total; i++) {
+        // Every row has a graph row (Working Tree placeholder at 0, real commits from 1).
+        assert (vm.is_working_tree_at (0) && vm.commit_at (0) == null);
+        assert (vm.graph_at (0).oid.hex == vm.working_tree_oid_hex);
+        for (int i = 1; i < total; i++) {
             assert (Oid.equal (vm.commit_at (i).oid, vm.graph_at (i).oid));
         }
         string[] labels;
         string[] kinds;
-        vm.pills_at (0, out labels, out kinds);
+        vm.pills_at (vm.head_row (), out labels, out kinds);
         assert (labels.length >= 2 && labels[0] == "▶ feature/2284-keyboard-command-shortcuts" && kinds[0] == "head");
         bool saw_other = false;
         foreach (var l in labels) {
@@ -273,7 +277,7 @@ namespace NoGitTests {
         var session = open_demo_session (services);
         var graph = new GraphPanelViewModel (session, services.settings);
         pump_until (() => !graph.loading && graph.row_count > 0);
-        var head = graph.commit_at (0);
+        var head = graph.commit_at (graph.head_row ());
 
         var details = new CommitDetailsViewModel (session);
         int header_signals = 0;
@@ -544,15 +548,16 @@ namespace NoGitTests {
         pump_until (() => blame.line_history.get_n_items () > 0);
         blame.dispose_vm ();
 
-        // Scoped log: only commits touching the file, parents rewritten so the graph connects.
+        // Scoped log: Working Tree row at 0 when dirty + commits touching the file, parents rewritten.
         var graph = new GraphPanelViewModel (session, services.settings, target.path);
         pump_until (() => !graph.loading && graph.row_count > 0);
-        assert (graph.row_count == 6);
+        assert (graph.has_working_tree_row && graph.commit_count == 6 && graph.row_count == 7);
+        assert (graph.is_working_tree_at (0) && graph.commit_at (0) == null);
         var listed = new Gee.HashSet<string> ();
-        for (int i = 0; i < graph.row_count; i++) {
+        for (int i = 1; i < graph.row_count; i++) {
             listed.add (graph.commit_at (i).oid.hex);
         }
-        for (int i = 0; i < graph.row_count; i++) {
+        for (int i = 1; i < graph.row_count; i++) {
             foreach (var p in graph.commit_at (i).parents) {
                 assert (listed.contains (p.hex));
             }
@@ -3345,6 +3350,277 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static void test_graph_working_tree_node () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        rb.git (repo, { "checkout", "-b", "other" });
+        rb.commit_file (repo, "other.txt", "x\n", "Newer on other branch");
+        rb.git (repo, { "checkout", "main" });
+        rb.commit_file (repo, "sub/deep.txt", "d1\n", "Add sub/deep.txt");
+
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.refs != null && session.status != null, 3000));
+
+        var graph = new GraphPanelViewModel (session, settings);
+        pump_until (() => !graph.loading && graph.row_count > 0);
+        // Clean initially: no Working Tree row, HEAD selected.
+        assert (!graph.has_working_tree_row);
+        int clean_commits = graph.commit_count;
+        assert (graph.row_count == clean_commits);
+        assert (graph.selected_index == graph.head_row ());
+
+        // Make dirty: Working Tree/Index appears at row 0 connected down to HEAD, even below newer branch commit.
+        rb.write_text (repo, "file.txt", "dirty edit\n");
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        pump_until (() => graph.has_working_tree_row && !graph.loading);
+        assert (graph.row_count == clean_commits + 1);
+        assert (graph.commit_count == clean_commits);
+        assert (graph.is_working_tree_at (0));
+        assert (graph.working_tree_changed_count == 1);
+        assert ("Working Tree/Index (1 changed)" == graph.working_tree_label);
+        // HEAD selection shifted by +1 cleanly, and GraphLayout kept a continuous edge from lane 0 to HEAD.
+        assert (graph.selected_index == graph.head_row ());
+        assert (graph.graph_at (0).edges.size == 1);
+        assert (graph.working_tree_lane == graph.graph_at (0).lane);
+
+        // Text filter with zero matching commits still keeps working-tree row at index 0.
+        graph.filter_text = "zzznonexistentmatchzzz";
+        assert (graph.filter_active);
+        assert (graph.row_count == 1);
+        assert (graph.is_working_tree_at (0));
+        graph.filter_text = "";
+        assert (!graph.filter_active && graph.row_count == clean_commits + 1);
+
+        // Selecting row 0 leaves selected_commit null and disables revert.
+        graph.selected_index = 0;
+        assert (graph.selected_is_working_tree);
+        assert (graph.selected_commit == null);
+        assert (graph.has_selection);
+        assert (!graph.can_revert_selection);
+
+        // Adding a second dirty file in sub/ keeps row 0 selected and updates count without full reload.
+        rb.write_text (repo, "sub/deep.txt", "d2\n");
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        assert (graph.selected_index == 0);
+        assert (graph.working_tree_changed_count == 2);
+
+        // Scoped graph on directory `sub` counts and displays sub/deep.txt.
+        var scoped = new GraphPanelViewModel (session, settings, "sub");
+        pump_until (() => !scoped.loading && scoped.row_count > 0);
+        assert (scoped.has_working_tree_row);
+        assert (scoped.working_tree_changed_count == 1);
+        assert (scoped.is_working_tree_at (0));
+        scoped.dispose_vm ();
+
+        // Clean again removes row 0 and returns selection to HEAD.
+        rb.git (repo, { "checkout", "--", "file.txt", "sub/deep.txt" });
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        pump_until (() => !graph.has_working_tree_row && !graph.loading);
+        assert (graph.row_count == clean_commits);
+        assert (graph.selected_index == graph.head_row ());
+
+        // Non-HEAD selection must not jump by +-1 across clean <-> dirty transitions.
+        int non_head_row = graph.head_row () + 1;
+        assert (non_head_row < graph.row_count);
+        graph.selected_index = non_head_row;
+        Oid non_head_oid = graph.selected_commit.oid;
+        rb.write_text (repo, "file.txt", "keep selection dirty\n");
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        pump_until (() => graph.has_working_tree_row && !graph.loading);
+        assert (graph.selected_commit != null && Oid.equal (graph.selected_commit.oid, non_head_oid));
+
+        rb.git (repo, { "checkout", "--", "file.txt" });
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        pump_until (() => !graph.has_working_tree_row && !graph.loading);
+        assert (graph.selected_commit != null && Oid.equal (graph.selected_commit.oid, non_head_oid));
+
+        // Scoped graph when HEAD did not touch the scoped file: WT placeholder connects to newest scoped commit in lane 0.
+        rb.commit_file (repo, "other_only.txt", "only\n", "HEAD touches other_only.txt");
+        rb.write_text (repo, "file.txt", "scoped dirty edit\n");
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS, (o, r) => {
+                session.refresh_now.end (r);
+                done ();
+            });
+        });
+        pump_until (() => graph.has_working_tree_row && !graph.loading);
+        var scoped_file = new GraphPanelViewModel (session, settings, "file.txt");
+        pump_until (() => !scoped_file.loading && scoped_file.row_count > 1);
+        assert (scoped_file.has_working_tree_row);
+        assert (scoped_file.head_row () == -1);
+        assert (scoped_file.working_tree_target_row () == 1);
+        assert (scoped_file.graph_at (1).lane == 0);
+        assert (scoped_file.max_lanes == 1);
+        scoped_file.dispose_vm ();
+
+        // Hiding the current branch drops WT parent so there is no dangling lane.
+        var hide_main = new Gee.HashSet<string> ();
+        hide_main.add ("refs/heads/main");
+        graph.set_hidden_branches (hide_main);
+        pump_until (() => graph.working_tree_parent_oid == null && !graph.loading);
+        assert (graph.has_working_tree_row);
+        assert (graph.working_tree_target_row () == -1);
+        assert (graph.working_tree_parent_oid == null);
+        assert (graph.graph_at (0).edges.size == 0);
+
+        graph.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+
+        // Dirty -> clean transition while a reload is provably still running (FakeGitBackend log delay).
+        var fake_services = demo_like_services ();
+        var fake_session = open_demo_session (fake_services);
+        var fake = (FakeGitBackend) fake_services.raw_backend;
+        var mid_graph = new GraphPanelViewModel (fake_session, fake_services.settings);
+        pump_until (() => !mid_graph.loading && mid_graph.row_count > 0);
+        assert (mid_graph.has_working_tree_row);
+
+        fake.set_delay ("log", 120);
+        mid_graph.reload ();
+        assert (mid_graph.loading);
+
+        var st = fake.primary_state;
+        st.conflict_by_path.clear ();
+        st.index_files.clear ();
+        st.worktree_files.clear ();
+        foreach (var he in st.head_files.entries) {
+            st.index_files.set (he.key, he.value);
+            st.worktree_files.set (he.key, he.value);
+        }
+        st.rebuild_status ();
+
+        bool status_refreshed = false;
+        fake_session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
+            fake_session.refresh_now.end (r);
+            status_refreshed = true;
+        });
+        pump_until (() => status_refreshed);
+        assert (mid_graph.loading);
+
+        fake.set_delay ("log", 0);
+        pump_until (() => !mid_graph.loading);
+        assert (!mid_graph.has_working_tree_row);
+        assert (mid_graph.row_count == mid_graph.commit_count);
+        assert (mid_graph.commit_at (0) != null);
+
+        mid_graph.dispose_vm ();
+        fake_services.shutdown ();
+    }
+
+    private static void test_working_tree_details_and_files_vm () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var details = new CommitDetailsViewModel (session);
+        int header_signals = 0;
+        details.header_changed.connect (() => { header_signals++; });
+
+        var entries = new Gee.ArrayList<StatusEntry> ();
+        entries.add (new StatusEntry ("src/app.vala", null, FileStatus.MODIFIED, FileStatus.MODIFIED));
+        entries.add (new StatusEntry ("README.md", null, FileStatus.ADDED, FileStatus.UNMODIFIED));
+        entries.add (new StatusEntry ("deleted.txt", null, FileStatus.DELETED, FileStatus.UNMODIFIED));
+        entries.add (new StatusEntry ("renamed.txt", "old_name.txt", FileStatus.RENAMED, FileStatus.UNMODIFIED));
+        entries.add (new StatusEntry ("notes.tmp", null, FileStatus.UNTRACKED, FileStatus.UNTRACKED));
+        entries.add (new StatusEntry ("ignored.log", null, FileStatus.IGNORED, FileStatus.IGNORED));
+        var snap = new StatusSnapshot (
+            new BranchStatus (null, "main", null, 0, 0, 0),
+            entries
+        );
+
+        var branch_head = new HeadInfo ("main", Oid.parse ("0123456789abcdef0123456789abcdef01234567"), false, false);
+        details.show_working_tree (snap, branch_head);
+        assert (details.is_working_tree && !details.has_commit);
+        assert (details.short_id == "WT" && details.initials == "WT");
+        assert (details.parents_text == "on branch main");
+        assert (details.subject == "Working Tree / Index");
+        assert (details.message == "5 changed (2 unstaged, 4 staged)");
+        assert (header_signals >= 1);
+
+        var detached_head = new HeadInfo (null, Oid.parse ("abcdef0123456789abcdef0123456789abcdef01"), true, false);
+        details.show_working_tree (snap, detached_head);
+        assert (details.parents_text == "on abcdef01");
+
+        var unborn_head = new HeadInfo (null, null, false, true);
+        details.show_working_tree (snap, unborn_head);
+        assert (details.parents_text == "unborn HEAD");
+
+        details.show_commit (null);
+        assert (!details.is_working_tree);
+
+        var files = new FilesPanelViewModel ();
+        files.show_working_status (snap);
+        assert (files.is_working_tree);
+        assert (files.commit_oid == null);
+        // src/app.vala has both staged & unstaged rows, README.md/deleted.txt/renamed.txt staged, notes.tmp untracked -> 6 rows
+        assert (files.total_count == 6);
+        assert (files.files.get_n_items () == 6);
+
+        FileRow? staged_app = null;
+        FileRow? staged_readme = null;
+        FileRow? staged_deleted = null;
+        FileRow? staged_renamed = null;
+        FileRow? unstaged_app = null;
+        FileRow? untracked_row = null;
+        for (uint i = 0; i < files.files.get_n_items (); i++) {
+            var r = (FileRow) files.files.get_item (i);
+            assert (r.working_row != null);
+            if (r.path == "src/app.vala" && r.working_row.staged) {
+                staged_app = r;
+            } else if (r.path == "src/app.vala" && !r.working_row.staged) {
+                unstaged_app = r;
+            } else if (r.path == "README.md") {
+                staged_readme = r;
+            } else if (r.path == "deleted.txt") {
+                staged_deleted = r;
+            } else if (r.path == "renamed.txt") {
+                staged_renamed = r;
+            } else if (r.path == "notes.tmp") {
+                untracked_row = r;
+            }
+        }
+        assert (staged_app != null && staged_readme != null && staged_deleted != null
+                && staged_renamed != null && unstaged_app != null && untracked_row != null);
+        assert (staged_app.state_text == "Staged" && staged_app.state_key == "modified");
+        assert (staged_readme.state_text == "Staged" && staged_readme.state_key == "added");
+        assert (staged_deleted.state_text == "Staged" && staged_deleted.state_key == "removed");
+        assert (staged_renamed.state_text == "Staged" && staged_renamed.state_key == "renamed");
+        assert (unstaged_app.state_text == "Modified" && unstaged_app.state_key == "modified");
+        assert (untracked_row.state_text == "Untracked" && untracked_row.state_key == "untracked");
+
+        // Selecting staged row preserves S:src/app.vala across live status refreshes.
+        files.selected = staged_app;
+        assert (files.selected.row_key == "S:src/app.vala");
+        files.show_working_status (snap);
+        assert (files.selected != null && files.selected.row_key == "S:src/app.vala");
+
+        // Directory scope filtering on src/ keeps only src/app.vala rows.
+        files.show_working_status (snap, "src");
+        assert (files.total_count == 2);
+
+        // Switching back to commit changes clears working-tree backing.
+        files.show_changes (null, null);
+        assert (!files.is_working_tree && files.total_count == 0);
+
+        details.dispose_vm ();
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -3400,6 +3676,8 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/clone_wizard_vm", test_clone_view_model);
         Test.add_func ("/viewmodels/remote_error_explain_failure", test_remote_error_explain_failure);
         Test.add_func ("/viewmodels/remote_review_findings", test_remote_review_findings_vm);
+        Test.add_func ("/viewmodels/graph_working_tree_node", test_graph_working_tree_node);
+        Test.add_func ("/viewmodels/working_tree_details_and_files", test_working_tree_details_and_files_vm);
         return Test.run ();
     }
 }

@@ -30,6 +30,18 @@ namespace NoGit.UI {
             var cb_ref = (commit_box != null) ? new WeakObjectRef (commit_box) : null;
             var ops = session.operations;
 
+            if (repo_group.lookup_action ("commit") == null) {
+                var act = new GLib.SimpleAction ("commit", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    if (w != null) {
+                        View.open_from (w, "commit_dialog", true);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
             if (repo_group.lookup_action ("reset_commit") == null) {
                 var act = new GLib.SimpleAction ("reset_commit", GLib.VariantType.STRING);
                 act.activate.connect ((param) => {
@@ -208,7 +220,8 @@ namespace NoGit.UI {
             if (graph != null) {
                 int row = graph.row_of_oid (target.hex);
                 if (row >= 0) {
-                    subj = graph.commit_at (row).subject;
+                    var cm = graph.commit_at (row);
+                    subj = cm != null ? cm.subject : null;
                 }
             }
             var plan = yield HistoryCommands.plan_reset (session, target, mode, status_vm, subj);
@@ -299,7 +312,8 @@ namespace NoGit.UI {
             if (graph != null) {
                 int row = graph.row_of_oid (oid.hex);
                 if (row >= 0) {
-                    fallback = graph.commit_at (row).subject;
+                    var cm = graph.commit_at (row);
+                    fallback = cm != null ? cm.subject : null;
                 }
             }
             string? text = yield HistoryCommands.load_commit_message (session, oid, fallback);

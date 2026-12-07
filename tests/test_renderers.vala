@@ -431,6 +431,119 @@ namespace NoGitTests {
         }
     }
 
+    private static bool has_conflict_red_pixel_near (
+        uint8[] buf,
+        int stride,
+        int x,
+        int y,
+        uint8 tr,
+        uint8 tg,
+        uint8 tb
+    ) {
+        for (int dx = -1; dx <= 1; dx++) {
+            uint8 r, g, b;
+            pixel_rgb (buf, stride, x + dx, y, out r, out g, out b);
+            if (((int) r - (int) tr).abs () <= 25 && ((int) g - (int) tg).abs () <= 25 && ((int) b - (int) tb).abs () <= 25 && r > g + 60) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void test_graph_working_tree_red_edge_and_node () {
+        var rb = new RepoBuilder ();
+        var settings = new NoGit.Services.SettingsService (
+            null, GLib.SettingsBackend.memory_settings_backend_new ()
+        );
+        var services = new NoGit.Services.AppServices (
+            new NoGit.Git.CliBackend (), settings, null, 0, false, false
+        );
+        try {
+            string repo = rb.build_linear ();
+            rb.git (repo, { "checkout", "-b", "other" });
+            rb.commit_file (repo, "other.txt", "x\n", "Newer on other branch");
+            rb.git (repo, { "checkout", "main" });
+            rb.write_text (repo, "file.txt", "dirty\n");
+
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            var ctx = GLib.MainContext.default ();
+            int64 end = GLib.get_monotonic_time () + 5000000;
+            while ((session == null || session.status == null || session.refs == null) && GLib.get_monotonic_time () < end) {
+                ctx.iteration (true);
+            }
+            assert (session != null && session.status != null);
+
+            var graph = new NoGit.ViewModels.GraphPanelViewModel (session, settings);
+            end = GLib.get_monotonic_time () + 5000000;
+            while ((graph.loading || graph.row_count < 3) && GLib.get_monotonic_time () < end) {
+                ctx.iteration (true);
+            }
+            assert (graph.has_working_tree_row && graph.head_row () == 2);
+
+            int w = 520;
+            int h = 110;
+            var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
+            var cr = new Cairo.Context (surf);
+            Renderers.draw_graph_rows (cr, w, h, graph, 0.0);
+            uint8[] buf = render_to_bytes (surf);
+            int stride = surf.get_stride ();
+
+            string hex = Theme.load_palette ().get ("status_conflict") ?? "#d94a38";
+            Gdk.RGBA rgba = {};
+            rgba.parse (hex);
+            uint8 tr = (uint8) (rgba.red * 255.0 + 0.5);
+            uint8 tg = (uint8) (rgba.green * 255.0 + 0.5);
+            uint8 tb = (uint8) (rgba.blue * 255.0 + 0.5);
+
+            int lane_x = (int) Math.round (16.0 + graph.working_tree_lane * 15.0);
+            // Row 0 hollow red ring (left side of circle)
+            assert (has_conflict_red_pixel_near (buf, stride, lane_x - 4, 13, tr, tg, tb));
+            // Row 0->1 FROM_NODE red edge
+            assert (has_conflict_red_pixel_near (buf, stride, lane_x, 22, tr, tg, tb));
+            // Row 1 PASS_THROUGH red edge across newer branch commit
+            assert (has_conflict_red_pixel_near (buf, stride, lane_x, 39, tr, tg, tb));
+            // Row 2 INTO_NODE red edge into HEAD at y=65
+            assert (has_conflict_red_pixel_near (buf, stride, lane_x, 54, tr, tg, tb));
+
+            graph.dispose_vm ();
+
+            // Scoped log where HEAD didn't touch file.txt: commits stay in lane 0 and red edge connects row 0 -> row 1.
+            rb.commit_file (repo, "unrelated_head.txt", "u\n", "HEAD unrelated commit");
+            NoGit.Services.RepositorySession? s2 = null;
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { s2 = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            end = GLib.get_monotonic_time () + 5000000;
+            while ((s2 == null || s2.status == null || s2.refs == null) && GLib.get_monotonic_time () < end) {
+                ctx.iteration (true);
+            }
+            var scoped = new NoGit.ViewModels.GraphPanelViewModel (s2, settings, "file.txt");
+            end = GLib.get_monotonic_time () + 5000000;
+            while ((scoped.loading || scoped.row_count < 2) && GLib.get_monotonic_time () < end) {
+                ctx.iteration (true);
+            }
+            assert (scoped.has_working_tree_row && scoped.head_row () == -1);
+            assert (scoped.working_tree_target_row () == 1);
+            assert (scoped.graph_at (1).lane == 0 && scoped.max_lanes == 1);
+
+            var s_surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
+            var s_cr = new Cairo.Context (s_surf);
+            Renderers.draw_graph_rows (s_cr, w, h, scoped, 0.0);
+            uint8[] s_buf = render_to_bytes (s_surf);
+            int s_stride = s_surf.get_stride ();
+            assert (has_conflict_red_pixel_near (s_buf, s_stride, 16, 22, tr, tg, tb));
+            assert (has_conflict_red_pixel_near (s_buf, s_stride, 16, 30, tr, tg, tb));
+
+            scoped.dispose_vm ();
+        } finally {
+            services.shutdown ();
+            rb.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -442,6 +555,7 @@ namespace NoGitTests {
         Test.add_func ("/renderers/journal_multi_incoming_and_zero_ahead", test_journal_multi_incoming_and_zero_ahead);
         Test.add_func ("/renderers/commit_graph_many_lanes_avoids_metadata_overlap", test_commit_graph_many_lanes_avoids_metadata_overlap);
         Test.add_func ("/renderers/overview_stripe_tiny_height_clamps_thumb", test_overview_stripe_tiny_height_clamps_thumb);
+        Test.add_func ("/renderers/graph_working_tree_red_edge_and_node", test_graph_working_tree_red_edge_and_node);
 
         return Test.run ();
     }

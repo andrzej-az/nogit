@@ -161,6 +161,10 @@ namespace NoGit.UI {
             double bottom = top + Renderers.GRAPH_ROW_HEIGHT;
             double value = adjustment.get_value ();
             double page = adjustment.get_page_size ();
+            // Skip before widget allocation (initial Adjustment page_size is 1px) so row 0 stays visible on open.
+            if (page <= Renderers.GRAPH_ROW_HEIGHT) {
+                return;
+            }
             if (top < value) {
                 adjustment.set_value (top);
             } else if (bottom > value + page) {
@@ -195,6 +199,16 @@ namespace NoGit.UI {
                 return false;
             }
             v.selected_index = row_idx;
+            if (v.is_working_tree_at (row_idx)) {
+                var sec1 = new GLib.Menu ();
+                sec1.append_item (new GLib.MenuItem ("Commit…", "repo.commit"));
+                sec1.append_item (new GLib.MenuItem ("Save Stash…", "repo.save_stash"));
+                var sec2 = new GLib.Menu ();
+                sec2.append_item (new GLib.MenuItem ("Working Tree Window", "app.open_wt"));
+                m.append_section (null, sec1);
+                m.append_section (null, sec2);
+                return true;
+            }
             var cm = v.selected_commit;
             if (cm == null) {
                 return false;

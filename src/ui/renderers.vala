@@ -788,13 +788,25 @@ namespace NoGit.UI {
             cr.rectangle (0.0, 0.0, graph_col_w, h);
             cr.clip ();
             if (show_lanes) {
+                int wt_lane = vm.has_working_tree_row ? vm.working_tree_lane : -1;
+                int wt_target = vm.working_tree_target_row ();
+                string wt_color = pal ("status_conflict", "#d94a38");
                 for (int i = first; i <= last; i++) {
                     double ry = i * row_h - scroll_y;
                     var g = vm.graph_at (i);
+                    bool in_wt_span = (wt_lane >= 0 && wt_target >= 0 && i <= wt_target);
                     foreach (var e in g.edges) {
                         double x_from = left_pad + e.from_lane * lane_step;
                         double x_to = left_pad + e.to_lane * lane_step;
-                        string color = GRAPH_LANE_COLORS[e.color.abs () % GRAPH_LANE_COLORS.length];
+                        bool is_wt_edge = in_wt_span && (
+                            (i == 0 && e.kind == EdgeKind.FROM_NODE && e.from_lane == wt_lane)
+                            || (i > 0 && i < wt_target && e.kind == EdgeKind.PASS_THROUGH
+                                && e.from_lane == wt_lane && e.to_lane == wt_lane)
+                            || (i == wt_target && e.kind == EdgeKind.INTO_NODE && e.from_lane == wt_lane)
+                        );
+                        string color = is_wt_edge
+                            ? wt_color
+                            : GRAPH_LANE_COLORS[e.color.abs () % GRAPH_LANE_COLORS.length];
                         switch (e.kind) {
                             case EdgeKind.PASS_THROUGH:
                                 draw_lane_segment (cr, x_from, ry, x_to, ry + row_h, color);
@@ -813,31 +825,68 @@ namespace NoGit.UI {
                 double cy = i * row_h - scroll_y + row_h * 0.5;
                 var g = vm.graph_at (i);
                 double cx = left_pad + (show_lanes ? g.lane : 0) * lane_step;
-                string color = GRAPH_LANE_COLORS[g.color.abs () % GRAPH_LANE_COLORS.length];
-                draw_commit_node (cr, cx, cy, color, i == head_row, g.is_merge,
-                                  row_bg_color (i == vm.selected_index, i), vm.is_recyclable_at (i));
+                if (vm.is_working_tree_at (i)) {
+                    draw_working_tree_node (cr, cx, cy, row_bg_color (i == vm.selected_index, i));
+                } else {
+                    string color = GRAPH_LANE_COLORS[g.color.abs () % GRAPH_LANE_COLORS.length];
+                    draw_commit_node (cr, cx, cy, color, i == head_row, g.is_merge,
+                                      row_bg_color (i == vm.selected_index, i), vm.is_recyclable_at (i));
+                }
             }
             cr.restore ();
 
             if (width >= 140) {
                 for (int i = first; i <= last; i++) {
                     double cy = i * row_h - scroll_y + row_h * 0.5;
-                    var c = vm.commit_at (i);
-                    double cursor_x = graph_col_w + 6.0;
-                    double right_reserve = draw_right_metadata (
-                        cr, w, cy, cursor_x,
-                        Format.relative_date (c.author.when),
-                        Format.initials (c.author.name),
-                        null, true, false
-                    );
-                    string[] labels;
-                    string[] kinds;
-                    vm.pills_at (i, out labels, out kinds);
-                    draw_row_pills_and_subject (cr, cursor_x, cy, w - right_reserve, labels, kinds,
-                                                c.subject, i == head_row, i == vm.selected_index, vm.is_recyclable_at (i));
+                    if (vm.is_working_tree_at (i)) {
+                        string[] no_labels = {};
+                        string[] no_kinds = {};
+                        draw_row_pills_and_subject (
+                            cr, graph_col_w + 6.0, cy, w - 12.0,
+                            no_labels, no_kinds,
+                            vm.working_tree_label,
+                            true,
+                            i == vm.selected_index,
+                            false
+                        );
+                    } else {
+                        var c = vm.commit_at (i);
+                        if (c == null) {
+                            continue;
+                        }
+                        double cursor_x = graph_col_w + 6.0;
+                        double right_reserve = draw_right_metadata (
+                            cr, w, cy, cursor_x,
+                            Format.relative_date (c.author.when),
+                            Format.initials (c.author.name),
+                            null, true, false
+                        );
+                        string[] labels;
+                        string[] kinds;
+                        vm.pills_at (i, out labels, out kinds);
+                        draw_row_pills_and_subject (cr, cursor_x, cy, w - right_reserve, labels, kinds,
+                                                    c.subject, i == head_row, i == vm.selected_index, vm.is_recyclable_at (i));
+                    }
                 }
             }
             cr.restore ();
+        }
+
+        private static void draw_working_tree_node (
+            Cairo.Context cr,
+            double cx,
+            double cy,
+            string bg_hex
+        ) {
+            double radius = 4.4;
+            set_color (cr, bg_hex);
+            cr.arc (cx, cy, radius + 1.4, 0.0, 2.0 * Math.PI);
+            cr.fill ();
+
+            set_color (cr, pal ("status_conflict", "#d94a38"));
+            cr.set_line_width (1.8);
+            cr.arc (cx, cy, radius, 0.0, 2.0 * Math.PI);
+            cr.stroke ();
         }
 
         /* One lane piece within a row: straight when the lane does not change, else an S-curve. */

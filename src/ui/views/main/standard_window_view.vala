@@ -120,8 +120,13 @@ namespace NoGit.UI {
                     return (w != null && w.selected != null) ? new FileTarget.from_working_row (w.selected) : null;
                 }
                 var f = f_ref.get_obj () as FilesPanelViewModel;
-                if (page == "page_history" && f != null && f.selected != null && f.commit_oid != null) {
-                    return new FileTarget.from_file_row (f.commit_oid, f.selected);
+                if (page == "page_history" && f != null && f.selected != null) {
+                    if (f.selected.working_row != null) {
+                        return new FileTarget.from_working_row (f.selected.working_row);
+                    }
+                    if (f.commit_oid != null) {
+                        return new FileTarget.from_file_row (f.commit_oid, f.selected);
+                    }
                 }
                 return null;
             });

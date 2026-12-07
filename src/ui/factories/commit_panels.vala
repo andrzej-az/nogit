@@ -25,19 +25,30 @@ namespace NoGit.UI {
             graph.notify["selected-index"].connect (() => {
                 var g = g_ref.get_obj () as GraphPanelViewModel;
                 var d = d_ref.get_obj () as CommitDetailsViewModel;
-                if (g != null && d != null) {
+                var f = f_ref.get_obj () as FilesPanelViewModel;
+                if (g != null && d != null && f != null) {
                     if (d.get_data<bool> ("nogit-keep-override")) {
                         // First graph auto-selection after load must not clobber explicit inspect commit.
                         d.set_data<bool> ("nogit-keep-override", false);
                         return;
                     }
-                    d.show_commit (g.selected_commit);
+                    apply_graph_selection (g, d, f, false);
+                }
+            });
+            graph.working_tree_changed.connect (() => {
+                var g = g_ref.get_obj () as GraphPanelViewModel;
+                var d = d_ref.get_obj () as CommitDetailsViewModel;
+                var f = f_ref.get_obj () as FilesPanelViewModel;
+                if (g != null && d != null && f != null && g.selected_is_working_tree
+                    && !d.get_data<bool> ("nogit-keep-override")) {
+                    d.show_working_tree (g.session.status, g.session.head);
+                    f.show_working_status (g.session.status, g.scope_path);
                 }
             });
             details.notify["details"].connect (() => {
                 var d = d_ref.get_obj () as CommitDetailsViewModel;
                 var f = f_ref.get_obj () as FilesPanelViewModel;
-                if (d != null && f != null) {
+                if (d != null && f != null && !d.is_working_tree) {
                     if (d.details != null) {
                         f.show_changes (d.details.commit.oid, d.details.changes);
                     } else {
@@ -49,7 +60,11 @@ namespace NoGit.UI {
                 var f = f_ref.get_obj () as FilesPanelViewModel;
                 var c = c_ref.get_obj () as ChangesPanelViewModel;
                 if (f != null && c != null) {
-                    c.show_file (f.commit_oid, f.selected);
+                    if (f.selected != null && f.selected.working_row != null) {
+                        c.show_working_file (f.selected.working_row);
+                    } else {
+                        c.show_file (f.commit_oid, f.selected);
+                    }
                 }
             });
 
@@ -78,26 +93,49 @@ namespace NoGit.UI {
             if (initial_override != null) {
                 details.show_commit (initial_override, true);
             } else {
-                if (graph.selected_commit != null) {
-                    details.show_commit (graph.selected_commit, true);
+                if (graph.selected_is_working_tree || graph.selected_commit != null) {
+                    apply_graph_selection (graph, details, files, true);
                 }
                 // The graph may still be loading: show its first selection without the debounce.
-                first_selection_immediate (graph, details);
+                first_selection_immediate (graph, details, files);
             }
         }
 
-        private static void first_selection_immediate (GraphPanelViewModel graph, CommitDetailsViewModel details) {
-            if (details.has_commit) {
+        private static void apply_graph_selection (
+            GraphPanelViewModel g,
+            CommitDetailsViewModel d,
+            FilesPanelViewModel f,
+            bool immediate
+        ) {
+            if (g.selected_is_working_tree) {
+                d.show_working_tree (g.session.status, g.session.head);
+                f.show_working_status (g.session.status, g.scope_path);
+            } else {
+                if (f.is_working_tree) {
+                    f.show_changes (null, null);
+                }
+                d.show_commit (g.selected_commit, immediate);
+            }
+        }
+
+        private static void first_selection_immediate (
+            GraphPanelViewModel graph,
+            CommitDetailsViewModel details,
+            FilesPanelViewModel files
+        ) {
+            if (details.has_commit || details.is_working_tree) {
                 return;
             }
             var g_ref = new WeakObjectRef (graph);
             var d_ref = new WeakObjectRef (details);
+            var f_ref = new WeakObjectRef (files);
             ulong handler = 0;
             handler = graph.notify["selected-index"].connect (() => {
                 var g = g_ref.get_obj () as GraphPanelViewModel;
                 var d = d_ref.get_obj () as CommitDetailsViewModel;
-                if (g != null && d != null && g.selected_commit != null) {
-                    d.show_commit (g.selected_commit, true);
+                var f = f_ref.get_obj () as FilesPanelViewModel;
+                if (g != null && d != null && f != null && (g.selected_commit != null || g.selected_is_working_tree)) {
+                    apply_graph_selection (g, d, f, true);
                     g.disconnect (handler);
                 }
             });
@@ -105,6 +143,10 @@ namespace NoGit.UI {
 
         private static void render_header (Gtk.Box? box, CommitDetailsViewModel? d) {
             if (box == null || d == null) {
+                return;
+            }
+            if (d.is_working_tree) {
+                Widgets.populate_commit_header_values (box, "WT", d.subject, d.parents_text, "", d.message);
                 return;
             }
             if (!d.has_commit) {

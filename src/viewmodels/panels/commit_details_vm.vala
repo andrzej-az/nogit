@@ -14,6 +14,7 @@ namespace NoGit.ViewModels {
 
         public CommitDetails? details { get; private set; }
         public bool has_commit { get; private set; default = false; }
+        public bool is_working_tree { get; private set; default = false; }
         public string short_id { get; private set; default = ""; }
         public string author { get; private set; default = ""; }
         public string initials { get; private set; default = ""; }
@@ -116,8 +117,54 @@ namespace NoGit.ViewModels {
             }
         }
 
+        public void show_working_tree (StatusSnapshot? status, HeadInfo? head) {
+            if (delay_source != 0) {
+                GLib.Source.remove (delay_source);
+                delay_source = 0;
+            }
+            if (load_cancel != null) {
+                load_cancel.cancel ();
+            }
+            pending = null;
+            details = null;
+            has_commit = false;
+            is_working_tree = true;
+            short_id = "WT";
+            initials = "WT";
+            author = "";
+            date_text = "";
+            parents_text = (head != null && head.branch != null)
+                ? "on branch " + head.branch
+                : ((head != null && head.oid != null && !head.unborn) ? "on " + head.oid.short_hex () : "unborn HEAD");
+            uint unstaged_n = 0;
+            uint staged_n = 0;
+            uint changed_n = 0;
+            if (status != null) {
+                foreach (var e in status.entries) {
+                    if (e.worktree_status == FileStatus.IGNORED) {
+                        continue;
+                    }
+                    bool u = e.unstaged || e.conflict != ConflictKind.NONE;
+                    bool s = e.staged && e.conflict == ConflictKind.NONE;
+                    if (u) {
+                        unstaged_n++;
+                    }
+                    if (s) {
+                        staged_n++;
+                    }
+                    if (u || s) {
+                        changed_n++;
+                    }
+                }
+            }
+            subject = "Working Tree / Index";
+            message = "%u changed (%u unstaged, %u staged)".printf (changed_n, unstaged_n, staged_n);
+            header_changed ();
+        }
+
         private void fill_header (Commit c) {
             has_commit = true;
+            is_working_tree = false;
             short_id = c.oid.short_hex ();
             author = c.author.name;
             initials = Format.initials (c.author.name);
@@ -148,6 +195,7 @@ namespace NoGit.ViewModels {
 
         private void clear () {
             has_commit = false;
+            is_working_tree = false;
             details = null;
             short_id = author = initials = date_text = parents_text = subject = message = "";
             header_changed ();

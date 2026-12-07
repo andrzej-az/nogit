@@ -124,9 +124,10 @@ namespace NoGit.UI {
             if (label == null || graph == null) {
                 return;
             }
+            int shown_commits = int.max (0, graph.row_count - (graph.has_working_tree_row ? 1 : 0));
             string shown = graph.filter_active
-                ? "%d of %d commits shown".printf (graph.row_count, graph.commit_count)
-                : (graph.row_count == 1 ? "1 commit shown" : "%d commits shown".printf (graph.row_count));
+                ? "%d of %d commits shown".printf (shown_commits, graph.commit_count)
+                : (graph.commit_count == 1 ? "1 commit shown" : "%d commits shown".printf (graph.commit_count));
             label.set_label ("%s · %s".printf (repo, shown));
         }
 
@@ -141,10 +142,13 @@ namespace NoGit.UI {
             var f_ref = new WeakObjectRef (files);
             ToolActions.install (window, group, () => {
                 var f = f_ref.get_obj () as FilesPanelViewModel;
-                if (f == null || f.selected == null || f.commit_oid == null) {
+                if (f == null || f.selected == null) {
                     return null;
                 }
-                return new FileTarget.from_file_row (f.commit_oid, f.selected);
+                if (f.selected.working_row != null) {
+                    return new FileTarget.from_working_row (f.selected.working_row);
+                }
+                return f.commit_oid != null ? new FileTarget.from_file_row (f.commit_oid, f.selected) : null;
             });
         }
 
