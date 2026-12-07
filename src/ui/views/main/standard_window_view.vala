@@ -233,7 +233,7 @@ namespace NoGit.UI {
             var left = builder.get_object ("standard_diff_left") as Gtk.TextView;
             var right = builder.get_object ("standard_diff_right") as Gtk.TextView;
             if (left != null && right != null) {
-                DiffPanes.attach (left, right, builder.get_object ("standard_diff_ribbon") as Gtk.DrawingArea, changes);
+                DiffPanes.attach (left, right, builder.get_object ("standard_diff_ribbon") as Gtk.DrawingArea, changes, false);
             }
             // The title already carries the file state ("path (Modified)").
             var state = builder.get_object ("std_history_changes_state_label") as Gtk.Widget;

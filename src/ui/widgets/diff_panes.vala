@@ -44,7 +44,7 @@ namespace NoGit.UI {
         }
 
         public static DiffPanes attach (Gtk.TextView left, Gtk.TextView right, Gtk.DrawingArea? ribbon,
-                                        ChangesPanelViewModel vm) {
+                                        ChangesPanelViewModel vm, bool register_view_actions = true) {
             var dp = new DiffPanes ();
             dp.left_ref = GLib.WeakRef (left);
             dp.right_ref = GLib.WeakRef (right);
@@ -106,6 +106,18 @@ namespace NoGit.UI {
             vm.notify["unified"].connect (dp.on_diff_changed);
             vm.scroll_to_row.connect (dp.on_scroll_to_row);
             dp.on_diff_changed ();
+            if (register_view_actions) {
+                var win = left.get_root () as Gtk.Window;
+                var view = win != null ? View.for_window (win) : null;
+                if (view != null) {
+                    var win_ref = new WeakWindowRef (win);
+                    var left_ref = new WeakObjectRef (left);
+                    var vm_ref = new WeakObjectRef (vm);
+                    add_hunk_action (view.view_actions, "stage_hunk", "can-stage-hunk", vm, left_ref, vm_ref, win_ref, 0);
+                    add_hunk_action (view.view_actions, "unstage_hunk", "can-unstage-hunk", vm, left_ref, vm_ref, win_ref, 1);
+                    add_hunk_action (view.view_actions, "revert_hunk", "can-revert-hunk", vm, left_ref, vm_ref, win_ref, 2);
+                }
+            }
             return dp;
         }
 

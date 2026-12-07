@@ -4699,6 +4699,92 @@ namespace NoGitTests {
         }
     }
 
+    private static WeakWindowTracker run_standard_local_hunk_view_action_step (
+        RepoBuilder rb,
+        string repo,
+        NoGit.Services.AppServices services
+    ) {
+        NoGit.Services.RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path (repo), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        wait_window_cond ("session ready", () =>
+            session != null && session.status != null && !session.is_refreshing
+        );
+
+        Gtk.Window? std_win;
+        try {
+            std_win = Navigator.get_default ().build_window_for (
+                "standard_local_files", null, new ViewContext (services, session, true, false)
+            );
+        } catch (GLib.Error e) {
+            error ("build_window failed: %s", e.message);
+        }
+        var std_b = View.builder_of (std_win);
+        var std_view = View.for_window (std_win) as StandardWindowView;
+        assert (std_view != null);
+        var tracker = new WeakWindowTracker (std_win, std_b);
+        tracker.track (std_view);
+        tracker.track (std_view.local_changes_vm);
+        tracker.track (std_view.history_changes_vm);
+
+        std_win.present ();
+        drain_pending ();
+
+        var unstaged_list = std_b.get_object ("standard_local_files_list") as Gtk.ListBox;
+        assert (unstaged_list != null);
+        wait_window_cond ("unstaged file listed", () =>
+            std_view.working_tree_vm.unstaged.get_n_items () == 1
+            && unstaged_list.get_row_at_index (0) != null
+        );
+        Widgets.select_row (unstaged_list, 0);
+        wait_window_cond ("diff block loaded", () =>
+            !std_view.local_changes_vm.busy
+            && std_view.local_changes_vm.blocks.size == 1
+            && std_view.local_changes_vm.can_stage_hunk
+        );
+
+        assert (std_view.view_actions.get_action_enabled ("stage_hunk"));
+        std_view.local_changes_vm.next_change ();
+        assert (((Gtk.Widget) std_win).activate_action ("view.stage_hunk", null));
+        wait_window_cond ("hunk staged via view.stage_hunk", () =>
+            !session.operations.busy
+            && std_view.working_tree_vm.staged.get_n_items () == 1
+            && std_view.working_tree_vm.unstaged.get_n_items () == 0
+        );
+        string cached = rb.git (repo, { "diff", "--cached" });
+        assert ("+line-1-edited" in cached);
+
+        std_win.close ();
+        drain_pending ();
+        return tracker;
+    }
+
+    private static void test_standard_local_hunk_view_action () {
+        var sandbox = new WindowTestSandbox ();
+        var rb = new RepoBuilder ();
+        try {
+            string repo = rb.new_dir ("std-hunk");
+            rb.git (repo, { "init" });
+            rb.commit_file (repo, "notes.txt", "line-1\nline-2\nline-3\n", "Initial");
+            rb.write_text (repo, "notes.txt", "line-1-edited\nline-2\nline-3\n");
+
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, null, 0, false, false
+            );
+            var tracker = run_standard_local_hunk_view_action_step (rb, repo, services);
+            services.shutdown ();
+            drain_pending ();
+            tracker.assert_all_finalized ();
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -4753,6 +4839,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/pull_dialog_toolbar_and_sync", test_pull_dialog_toolbar_and_sync_window);
         Test.add_func ("/windows/clone_wizard_providers_and_open_repo", test_clone_wizard_providers_and_open_repo);
         Test.add_func ("/windows/remote_error_ux_actions", test_remote_error_ux_actions);
+        Test.add_func ("/windows/standard_local_hunk_view_action", test_standard_local_hunk_view_action);
 
         return Test.run ();
     }

@@ -302,7 +302,7 @@ test('main_windows_docking', t_main_windows_docking, suite: 'integration', timeo
 
 t_window_instantiation = executable(
   'test-window-instantiation',
-  ['test_window_instantiation.vala'],
+  ['support/repo_builder.vala', 'test_window_instantiation.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
