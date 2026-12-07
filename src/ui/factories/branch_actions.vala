@@ -197,11 +197,14 @@ namespace NoGit.UI {
             if (ops == null) {
                 return false;
             }
+            var win_ref = new WeakWindowRef (win);
             var details = ErrorMapper.parse_would_overwrite_details (error_text);
             bool include_untracked = details.untracked.size > 0;
-            string list = format_bullet_paths (details.all);
+            string list = BranchCommands.format_bullet_paths (details.all);
             string untracked_note = include_untracked
-                ? "Untracked files %s will be stashed too.\n\n".printf (format_inline_paths (details.untracked))
+                ? "Untracked files %s will be stashed too.\n\n".printf (
+                    BranchCommands.format_inline_paths (details.untracked)
+                )
                 : "";
             bool stash_ok = yield Confirm.ask (
                 win,
@@ -215,95 +218,20 @@ namespace NoGit.UI {
             if (!stash_ok) {
                 return false;
             }
-            const string STASH_MSG = "Before switching";
-            Oid? stash_before = top_stash_oid (session);
-            int stash_count_before = (session.stashes != null) ? session.stashes.size : 0;
-            var st_out = yield ops.stash_push (STASH_MSG, include_untracked, false, true);
-            if (!st_out.ok && !(st_out.error is GitError.NOTHING_TO_COMMIT)) {
-                string full_st = st_out.error != null
-                    ? (st_out.error.message ?? "Saving stash failed")
-                    : "Saving stash failed";
-                OperationFeedback.show_custom_error (
-                    win,
-                    ops,
-                    st_out,
-                    "Saving stash Failed",
-                    ErrorMapper.summary_of (full_st),
-                    full_st
-                );
+            var res = yield BranchCommands.stash_and_retry (session, include_untracked, target, create_name, create_start);
+            if (res.status == StashRetryStatus.STASH_FAILED || res.status == StashRetryStatus.RETRY_FAILED) {
+                var w = win_ref.get_window ();
+                if (w != null && res.alert_outcome != null) {
+                    OperationFeedback.show_custom_error (
+                        w, ops, res.alert_outcome,
+                        res.alert_title ?? "Operation Failed",
+                        res.alert_summary ?? "Operation failed",
+                        res.alert_detail ?? ""
+                    );
+                }
                 return false;
             }
-            Oid? stash_after = top_stash_oid (session);
-            int stash_count_after = (session.stashes != null) ? session.stashes.size : 0;
-            bool stash_saved = (stash_count_after > stash_count_before)
-                || (stash_after != null && (stash_before == null || !Oid.equal (stash_before, stash_after)));
-
-            OpOutcome retry_out = (target != null)
-                ? yield ops.switch_to (target, false, true)
-                : yield ops.create_branch (create_name ?? "", create_start ?? "HEAD", true, false, true);
-            if (!retry_out.ok) {
-                string full_err = retry_out.error != null
-                    ? (retry_out.error.message ?? "Operation failed")
-                    : "Operation failed";
-                string summary = ErrorMapper.summary_of (full_err);
-                string alert_title = stash_saved
-                    ? "Switch Failed After Stash"
-                    : (target != null ? "Switching branch Failed" : "Creating branch Failed");
-                string alert_summary = stash_saved
-                    ? "Your changes were stashed as '%s' (stash@{0}); the switch failed: %s".printf (STASH_MSG, summary)
-                    : summary;
-                OperationFeedback.show_custom_error (
-                    win,
-                    ops,
-                    retry_out,
-                    alert_title,
-                    alert_summary,
-                    full_err
-                );
-                return false;
-            }
-            return true;
-        }
-
-        private static Oid? top_stash_oid (RepositorySession session) {
-            if (session.stashes == null || session.stashes.size == 0) {
-                return null;
-            }
-            return session.stashes.get (0).oid;
-        }
-
-        private static string format_bullet_paths (Gee.List<string> paths) {
-            if (paths.size == 0) {
-                return "";
-            }
-            var sb = new GLib.StringBuilder ("\n");
-            int shown = 0;
-            foreach (string p in paths) {
-                if (shown >= 10) {
-                    sb.append_printf ("\n… and %d more", paths.size - shown);
-                    break;
-                }
-                sb.append_printf ("\n• %s", p);
-                shown++;
-            }
-            return sb.str;
-        }
-
-        private static string format_inline_paths (Gee.List<string> paths) {
-            var sb = new GLib.StringBuilder ();
-            int shown = 0;
-            foreach (string p in paths) {
-                if (shown >= 5) {
-                    sb.append_printf (", … (+%d more)", paths.size - shown);
-                    break;
-                }
-                if (shown > 0) {
-                    sb.append (", ");
-                }
-                sb.append (p);
-                shown++;
-            }
-            return sb.str;
+            return res.status == StashRetryStatus.DONE;
         }
 
         private static async void run_switch_target (
@@ -315,17 +243,25 @@ namespace NoGit.UI {
             if (ops == null) {
                 return;
             }
+            var win_ref = new WeakWindowRef (win);
             var outcome = yield ops.switch_to (target, true);
             if (!outcome.ok && outcome.error is GitError.WOULD_OVERWRITE) {
-                yield offer_stash_and_switch (win, session, outcome.error.message ?? "", target);
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    yield offer_stash_and_switch (w, session, outcome.error.message ?? "", target);
+                }
             }
         }
 
         private static async void run_switch_local (Gtk.Window win, RepositorySession session, string name) {
-            if (session.head != null && !session.head.detached && session.head.branch == name) {
-                return;
+            var win_ref = new WeakWindowRef (win);
+            var outcome = yield BranchCommands.switch_local_branch (session, name);
+            if (outcome != null && !outcome.ok && outcome.error is GitError.WOULD_OVERWRITE) {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    yield offer_stash_and_switch (w, session, outcome.error.message ?? "", new SwitchTarget.local (name));
+                }
             }
-            yield run_switch_target (win, session, new SwitchTarget.local (name));
         }
 
         private static async void run_switch_remote (
@@ -334,58 +270,45 @@ namespace NoGit.UI {
             BranchesPanelViewModel branches,
             string remote_short_name
         ) {
-            Ref? remote_ref = null;
-            Ref? existing_local = null;
-            if (session.refs != null) {
-                foreach (var rf in session.refs) {
-                    if (rf.kind == RefKind.REMOTE_BRANCH
-                        && (rf.short_name == remote_short_name || rf.full_name == remote_short_name)) {
-                        remote_ref = rf;
-                    }
-                }
-            }
-            string default_local = (remote_ref != null)
-                ? BranchesPanelViewModel.default_local_name_for_remote (remote_ref)
-                : remote_short_name;
-            if (session.refs != null) {
-                foreach (var rf in session.refs) {
-                    if (rf.kind == RefKind.LOCAL_BRANCH && rf.short_name == default_local) {
-                        existing_local = rf;
-                        break;
-                    }
-                }
-            }
+            var win_ref = new WeakWindowRef (win);
+            var plan = BranchCommands.prepare_remote_switch (session, branches, remote_short_name);
             string? local_override = null;
-            if (branches.has_local_branch (default_local)) {
-                bool tracks_this_remote = existing_local != null
-                    && existing_local.upstream != null
-                    && (existing_local.upstream.upstream_ref == ("refs/remotes/" + remote_short_name)
-                        || (remote_ref != null && existing_local.upstream.upstream_ref == remote_ref.full_name));
-                if (tracks_this_remote) {
+            if (plan.kind != RemoteSwitchKind.READY) {
+                if (plan.kind == RemoteSwitchKind.TRACKING_EXISTS) {
                     int choice = yield Confirm.choose (
                         win,
-                        "Branch '%s' Already Exists".printf (default_local),
-                        "Local branch '%s' already tracks %s.".printf (default_local, remote_short_name),
-                        { "Cancel", "Create With Another Name…", "Switch to '%s'".printf (default_local) },
+                        "Branch '%s' Already Exists".printf (plan.default_local),
+                        "Local branch '%s' already tracks %s.".printf (plan.default_local, remote_short_name),
+                        { "Cancel", "Create With Another Name…", "Switch to '%s'".printf (plan.default_local) },
                         2,
                         0
                     );
                     if (choice == 2) {
-                        yield run_switch_local (win, session, default_local);
+                        var w = win_ref.get_window ();
+                        if (w != null) {
+                            yield run_switch_local (w, session, plan.default_local);
+                        }
                         return;
                     }
                     if (choice != 1) {
                         return;
                     }
                 }
-                var ivm = InputDialogViewModel.for_local_branch_name (session, remote_short_name, default_local);
-                bool ok = yield InputDialogView.ask (win, ivm);
+                var w = win_ref.get_window ();
+                if (w == null) {
+                    return;
+                }
+                var ivm = InputDialogViewModel.for_local_branch_name (session, remote_short_name, plan.default_local);
+                bool ok = yield InputDialogView.ask (w, ivm);
                 if (!ok) {
                     return;
                 }
                 local_override = ivm.value.strip ();
             }
-            yield run_switch_target (win, session, new SwitchTarget.remote (remote_short_name, local_override));
+            var w_switch = win_ref.get_window ();
+            if (w_switch != null) {
+                yield run_switch_target (w_switch, session, new SwitchTarget.remote (remote_short_name, local_override));
+            }
         }
 
         private static async void run_checkout_detached (Gtk.Window win, RepositorySession session, Oid commit) {
@@ -405,8 +328,7 @@ namespace NoGit.UI {
         }
 
         private static async void run_rename_branch (Gtk.Window win, RepositorySession session, string old_name) {
-            var ops = session.operations;
-            if (ops == null) {
+            if (session.operations == null) {
                 return;
             }
             var ivm = InputDialogViewModel.for_rename_branch (session, old_name);
@@ -414,18 +336,17 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield ops.rename_branch (old_name, ivm.value);
+            yield BranchCommands.rename_branch (session, old_name, ivm.value);
         }
 
         private static async void run_delete_branch (Gtk.Window win, RepositorySession session, string name) {
-            var ops = session.operations;
-            if (ops == null) {
+            if (session.operations == null) {
                 return;
             }
-            if (session.head != null && !session.head.detached && session.head.branch == name) {
-                yield Confirm.inform (
-                    win, "Cannot Delete Branch", "Branch '%s' is currently checked out.".printf (name)
-                );
+            var win_ref = new WeakWindowRef (win);
+            var blocked = BranchCommands.precheck_delete_branch (session, name);
+            if (blocked != null) {
+                yield Confirm.inform (win, blocked.prompt_title ?? "Cannot Delete Branch", blocked.prompt_body ?? "");
                 return;
             }
             bool ok = yield Confirm.ask (
@@ -438,19 +359,21 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            var outcome = yield ops.delete_branch (name, false, true);
-            if (!outcome.ok && outcome.error is GitError.NOT_FULLY_MERGED) {
+            var step = yield BranchCommands.try_delete_branch (session, name, false);
+            if (step.status == DeleteBranchStatus.NEEDS_FORCE) {
+                var w = win_ref.get_window ();
+                if (w == null) {
+                    return;
+                }
                 bool force_ok = yield Confirm.ask (
-                    win,
-                    "Force Delete Unmerged Branch?",
-                    "Branch '%s' is not fully merged.\n\nDeleting it may leave commits reachable only from the reflog. Force delete '%s'?".printf (
-                        name, name
-                    ),
+                    w,
+                    step.prompt_title ?? "Force Delete Unmerged Branch?",
+                    step.prompt_body ?? "",
                     "Force Delete",
                     "Cancel"
                 );
                 if (force_ok) {
-                    yield ops.delete_branch (name, true);
+                    yield BranchCommands.try_delete_branch (session, name, true);
                 }
             }
         }

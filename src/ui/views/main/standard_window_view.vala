@@ -221,7 +221,8 @@ namespace NoGit.UI {
             CommitPanels.bind (graph, details, files, changes,
                                builder.get_object ("standard_history_commit_header") as Gtk.Box,
                                builder.get_object ("standard_history_files_list") as Gtk.ListBox,
-                               null, false);
+                               null, false, null,
+                               builder.get_object ("standard_history_files_hidden_label") as Gtk.Label);
             var count = builder.get_object ("std_history_files_count_label") as Gtk.Label;
             if (count != null) {
                 files.bind_property ("total-count", count, "label", GLib.BindingFlags.SYNC_CREATE, files_count_text);

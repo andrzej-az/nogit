@@ -3979,7 +3979,6 @@ namespace NoGitTests {
             var r_name_entry = sb.get_object ("repo_settings_remote_name_entry") as Gtk.Entry;
             var r_url_entry = sb.get_object ("repo_settings_remote_url_entry") as Gtk.Entry;
             var r_apply_btn = sb.get_object ("repo_settings_remote_apply_btn") as Gtk.Button;
-            var r_cancel_btn = sb.get_object ("repo_settings_cancel_btn") as Gtk.Button;
 
             r_add_btn.clicked ();
             r_name_entry.set_text ("origin");
@@ -4001,13 +4000,40 @@ namespace NoGitTests {
                 () => session.config.get_string ("remote.mirror.url") == "git@example.com:team/app59.git"
                    && !session.operations.busy);
 
-            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => true);
+            string? remove_confirm_body = null;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                remove_confirm_body = body;
+                return true;
+            });
             assert (r_rem_btn.get_sensitive ());
             r_rem_btn.clicked ();
             wait_window_cond ("remote mirror removed",
                 () => session.config.get_string ("remote.mirror.url") == null && !session.operations.busy);
             Confirm.set_test_handler (null);
-            r_cancel_btn.clicked ();
+            assert (remove_confirm_body != null && "upstream configuration" in remove_confirm_body);
+
+            // Finding 4: unapplied remote edits warn on OK, Cancel keeps open, Apply & Close applies and closes
+            var r_ok_btn = sb.get_object ("repo_settings_ok_btn") as Gtk.Button;
+            r_name_entry.set_text ("unapplied");
+            r_url_entry.set_text ("https://example.com/unapplied.git");
+            string? unapplied_title = null;
+            Confirm.set_choose_test_handler ((title, body, buttons, def_btn, cancel_btn) => {
+                unapplied_title = title;
+                return cancel_btn;
+            });
+            r_ok_btn.clicked ();
+            wait_window_cond ("unapplied remote prompt canceled", () => unapplied_title != null);
+            Confirm.set_choose_test_handler (null);
+            assert (unapplied_title == "Unapplied Remote Edits");
+            assert (settings_win.get_visible ());
+            assert (session.config.get_string ("remote.unapplied.url") == null);
+
+            Confirm.set_choose_test_handler ((title, body, buttons, def_btn, cancel_btn) => 0);
+            r_ok_btn.clicked ();
+            wait_window_cond ("unapplied remote applied and dialog closed",
+                () => session.config.get_string ("remote.unapplied.url") == "https://example.com/unapplied.git"
+                   && !settings_win.get_visible ());
+            Confirm.set_choose_test_handler (null);
             drain_pending ();
 
             win.close ();
@@ -4031,7 +4057,11 @@ namespace NoGitTests {
             // Refuses subfolder inside existing repo when confirmation cancelled
             string nested_dir = Path.build_filename (repo, "nested-sub");
             DirUtils.create_with_parents (nested_dir, 0755);
-            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => false);
+            string? seen_init_title = null;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                seen_init_title = title;
+                return false;
+            });
             bool nested_result = true;
             bool nested_done = false;
             RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, nested_dir, null, true, (o, r) => {
@@ -4041,7 +4071,57 @@ namespace NoGitTests {
             wait_window_cond ("nested init refused", () => nested_done);
             Confirm.set_test_handler (null);
             assert (!nested_result);
+            assert (seen_init_title == "Folder Already Inside a Repository");
             assert (!FileUtils.test (Path.build_filename (nested_dir, ".git"), FileTest.EXISTS));
+
+            // Finding 2: running Init on an existing repository root offers Open instead of nested init
+            seen_init_title = null;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                seen_init_title = title;
+                return false;
+            });
+            bool root_cancel_result = true;
+            bool root_cancel_done = false;
+            RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, repo + "/", null, true, (o, r) => {
+                root_cancel_result = RepoSelectionView.run_init_folder.end (r);
+                root_cancel_done = true;
+            });
+            wait_window_cond ("existing root init prompt shown", () => root_cancel_done);
+            Confirm.set_test_handler (null);
+            assert (!root_cancel_result);
+            assert (seen_init_title == "Folder Is Already a Repository");
+
+            // Confirming "Open Repository" opens the existing repo in the main window
+            string? open_req_path = null;
+            sel_view.view_model.open_requested.connect ((p) => { open_req_path = p; });
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
+                assert (title == "Folder Is Already a Repository");
+                return true;
+            });
+            bool root_open_ok = false;
+            bool root_open_done = false;
+            RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, repo, null, true, (o, r) => {
+                root_open_ok = RepoSelectionView.run_init_folder.end (r);
+                root_open_done = true;
+            });
+            wait_window_cond ("existing root init opens repository", () => root_open_done && open_req_path != null);
+            Confirm.set_test_handler (null);
+            assert (root_open_ok);
+            assert (NoGit.ViewModels.RepoSelectionViewModel.is_same_path (open_req_path, repo));
+            assert (init_services.registry.entries.get_n_items () == 1);
+            drain_pending ();
+            foreach (var w in Gtk.Window.list_toplevels ()) {
+                if (w is Gtk.ApplicationWindow && w.get_visible ()) {
+                    w.close ();
+                }
+            }
+            drain_pending ();
+
+            // Re-open repo selector for the fresh directory Init test
+            sel_win = nav.build_window_for ("repo_selection_view", null, null);
+            drain_window (sel_win);
+            sel_view = View.for_window (sel_win) as RepoSelectionView;
+            assert (sel_view != null && sel_view.view_model != null);
 
             // Fresh directory outside any repo: creates repo, registers it, opens WorkingTree window, closes selector
             string fresh_dir = Path.build_filename (tmp, "fresh-step59");
@@ -4067,7 +4147,7 @@ namespace NoGitTests {
             });
             assert (init_ok && opened_main != null);
             assert (FileUtils.test (Path.build_filename (fresh_dir, ".git"), FileTest.EXISTS));
-            assert (init_services.registry.entries.get_n_items () == 1);
+            assert (init_services.registry.entries.get_n_items () == 2);
 
             opened_main.close ();
             init_services.shutdown ();
@@ -4082,6 +4162,79 @@ namespace NoGitTests {
                     Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
                 } catch (GLib.Error _e) {}
             }
+        }
+    }
+
+    /* Review Finding 1: commit file lists with >200 files show an overflow hint and filter finds #250. */
+    private static void test_commit_file_list_overflow_hint () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            string tmp = Path.build_filename (sandbox.tmp_dir, "overflow_files_repo");
+            DirUtils.create_with_parents (tmp, 0755);
+            run_git_step56 (tmp, "init -q -b main");
+            run_git_step56 (tmp, "config user.name 'Test User'");
+            run_git_step56 (tmp, "config user.email 'test@example.com'");
+            for (int i = 1; i <= 250; i++) {
+                FileUtils.set_contents (Path.build_filename (tmp, "file_%03d.txt".printf (i)), "n=%d\n".printf (i));
+            }
+            run_git_step56 (tmp, "add -A");
+            run_git_step56 (tmp, "commit -q -m '250 files'");
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var cli = new NoGit.Git.CliBackend ();
+            var services = new NoGit.Services.AppServices (cli, settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("overflow session ready",
+                () => session != null && session.refs != null && session.head != null && !session.is_refreshing);
+
+            var ctx = new ViewContext (services, session, false, false);
+            var log_win = Navigator.get_default ().build_window_for ("log_window", null, ctx);
+            var log_b = View.builder_of (log_win);
+            var log_view = View.for_window (log_win) as LogWindowView;
+            assert (log_view != null && log_view.files_vm != null);
+            var files_list = log_b.get_object ("log_files_list") as Gtk.ListBox;
+            var hidden_lbl = log_b.get_object ("log_files_hidden_label") as Gtk.Label;
+            var filter_entry = log_b.get_object ("log_files_filter_entry") as Gtk.SearchEntry;
+            assert (files_list != null && hidden_lbl != null && filter_entry != null);
+
+            wait_window_cond ("log files loaded 200 rows + hint", () => {
+                int rows = 0;
+                while (files_list.get_row_at_index (rows) != null) { rows++; }
+                return log_view.files_vm.total_count == 250 && rows == 200;
+            });
+            assert (log_view.files_vm.hidden_count == 50);
+            assert (hidden_lbl.get_visible ());
+            assert (hidden_lbl.get_label () == "50 more files — use the filter");
+
+            filter_entry.set_text ("file_250");
+            wait_window_cond ("filter shows file_250 and hides hint", () => {
+                int rows = 0;
+                while (files_list.get_row_at_index (rows) != null) { rows++; }
+                return rows == 1 && !hidden_lbl.get_visible ();
+            });
+            assert (log_view.files_vm.selected != null && log_view.files_vm.selected.path == "file_250.txt");
+            log_win.close ();
+
+            // Also verify Standard History binds its overflow hint label.
+            var std_win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
+            var std_b = View.builder_of (std_win);
+            var std_view = View.for_window (std_win) as StandardWindowView;
+            var std_hidden = std_b.get_object ("standard_history_files_hidden_label") as Gtk.Label;
+            assert (std_view != null && std_hidden != null);
+            wait_window_cond ("standard history files loaded with overflow hint",
+                () => std_view.files_vm != null && std_view.files_vm.total_count == 250 && std_hidden.get_visible ());
+            assert (std_hidden.get_label () == "50 more files — use the filter");
+            std_win.close ();
+
+            drain_pending ();
+            services.shutdown ();
+        } catch (Error e) {
+            error ("Unexpected error in overflow hint test: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
         }
     }
 
@@ -4133,6 +4286,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/history_step58_context_menu_reset_revert_abort_undo_and_recyclable",
             test_history_step58_context_menu_reset_revert_abort_undo_and_recyclable);
         Test.add_func ("/windows/repo_settings_and_init_step59", test_repo_settings_and_init_window);
+        Test.add_func ("/windows/commit_file_list_overflow_hint", test_commit_file_list_overflow_hint);
 
         return Test.run ();
     }

@@ -390,6 +390,20 @@ namespace NoGit.ViewModels {
             can_remove_remote = !busy && !remote_form_adding && selected_remote != null;
         }
 
+        /** True when the remote form has edits that have not yet been saved via Apply. */
+        public bool has_unsaved_remote_edits () {
+            string n = remote_name_input.strip ();
+            string u = remote_url_input.strip ();
+            if (remote_form_adding) {
+                string default_name = has_remote ("origin") ? "" : "origin";
+                return u != "" || (n != "" && n != default_name);
+            }
+            if (selected_remote != null) {
+                return n != selected_remote.name || u != selected_remote.url;
+            }
+            return false;
+        }
+
         private string? validate_remote_fields (string name, string url, string? exclude_name) {
             string? name_err = RefNameRules.validate_unique_remote_name (remote_names (), name, exclude_name);
             if (name_err != null) {

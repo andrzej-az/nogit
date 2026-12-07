@@ -11,13 +11,6 @@ namespace NoGit.UI {
      */
     public class HistoryActions : GLib.Object {
 
-        private class CommitCollectorSink : GLib.Object, CommitSink {
-            public int count = 0;
-            public void commits (Gee.List<Commit> batch) {
-                count += batch.size;
-            }
-        }
-
         public static void install (
             Gtk.Window window,
             GLib.SimpleActionGroup repo_group,
@@ -79,8 +72,8 @@ namespace NoGit.UI {
                 act.activate.connect (() => {
                     var s = sess_ref.get_obj () as RepositorySession;
                     var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    if (s != null && s.operations != null && g != null && g.selected_commit != null) {
-                        s.operations.revert.begin (g.selected_commit.oid);
+                    if (s != null && g != null && g.selected_commit != null) {
+                        HistoryCommands.revert_commit.begin (s, g.selected_commit.oid);
                     }
                 });
                 repo_group.add_action (act);
@@ -196,53 +189,7 @@ namespace NoGit.UI {
         private static bool parse_reset_target (GLib.Variant? param, out ResetMode mode, out Oid? target) {
             mode = ResetMode.MIXED;
             target = null;
-            if (param == null) {
-                return false;
-            }
-            string raw = param.get_string ();
-            string[] parts = raw.split ("|", 2);
-            if (parts.length != 2) {
-                return false;
-            }
-            switch (parts[0]) {
-                case "soft": mode = ResetMode.SOFT; break;
-                case "mixed": mode = ResetMode.MIXED; break;
-                case "hard": mode = ResetMode.HARD; break;
-                default: return false;
-            }
-            target = Oid.parse (parts[1]);
-            return target != null;
-        }
-
-        private static int count_discardable_changes (StatusSnapshot? status) {
-            if (status == null) {
-                return 0;
-            }
-            int count = 0;
-            foreach (var e in status.entries) {
-                if (e.conflict != ConflictKind.NONE
-                    || (e.index_status != FileStatus.UNMODIFIED && e.index_status != FileStatus.UNTRACKED)
-                    || (e.worktree_status != FileStatus.UNMODIFIED && e.worktree_status != FileStatus.UNTRACKED)) {
-                    count++;
-                }
-            }
-            return count;
-        }
-
-        private static async int count_commits_leaving_branch (RepositorySession session, Oid target) {
-            if (session.head == null || session.head.unborn || session.head.oid == null
-                || Oid.equal (session.head.oid, target)) {
-                return 0;
-            }
-            var q = new LogQuery ();
-            q.revisions.add ("%s..HEAD".printf (target.hex));
-            var sink = new CommitCollectorSink ();
-            try {
-                yield session.backend.log (session.info, q, sink);
-            } catch (GLib.Error e) {
-                return 0;
-            }
-            return sink.count;
+            return param != null && HistoryCommands.parse_reset_target (param.get_string (), out mode, out target);
         }
 
         private static async void run_reset (
@@ -253,66 +200,42 @@ namespace NoGit.UI {
             Oid target,
             ResetMode mode
         ) {
-            var ops = session.operations;
-            if (ops == null) {
+            if (session.operations == null) {
                 return;
             }
             var win_ref = new WeakWindowRef (win);
-            if (status_vm != null && status_vm.in_abortable_state) {
-                string label = status_vm.abort_label != "" ? status_vm.abort_label : "abort the operation";
-                yield Confirm.inform (
-                    win,
-                    "Operation in Progress",
-                    "An operation is in progress — run \"%s\" first before resetting.".printf (label)
-                );
+            string? subj = null;
+            if (graph != null) {
+                int row = graph.row_of_oid (target.hex);
+                if (row >= 0) {
+                    subj = graph.commit_at (row).subject;
+                }
+            }
+            var plan = yield HistoryCommands.plan_reset (session, target, mode, status_vm, subj);
+            if (plan.blocked) {
+                var w_blk = win_ref.get_window ();
+                if (w_blk != null) {
+                    yield Confirm.inform (w_blk, "Operation in Progress", plan.blocked_body ?? "");
+                }
                 return;
             }
-            int leaving = yield count_commits_leaving_branch (session, target);
-            string branch_desc = (session.head != null && !session.head.detached && session.head.branch != null)
-                ? "branch '%s'".printf (session.head.branch)
-                : "HEAD";
-            string? summary_override = null;
-            if (mode == ResetMode.HARD) {
-                int dirty = count_discardable_changes (session.status);
+            if (plan.needs_confirm) {
                 var w = win_ref.get_window ();
                 if (w == null) {
                     return;
                 }
-                string subj = "";
-                if (graph != null) {
-                    int row = graph.row_of_oid (target.hex);
-                    if (row >= 0) {
-                        subj = " (%s)".printf (graph.commit_at (row).subject);
-                    }
-                }
-                string body = ("Hard reset %s to %s%s?\n\n" +
-                    "• %d uncommitted %s will be discarded.\n" +
-                    "• %d %s will leave %s (recoverable from Recyclable Commits until git gc).").printf (
-                    branch_desc,
-                    target.short_hex (),
-                    subj,
-                    dirty, dirty == 1 ? "change" : "changes",
-                    leaving, leaving == 1 ? "commit" : "commits",
-                    branch_desc
-                );
                 bool ok = yield Confirm.ask (
                     w,
-                    "Hard Reset to %s?".printf (target.short_hex ()),
-                    body,
+                    plan.confirm_title ?? "Hard Reset?",
+                    plan.confirm_body ?? "",
                     "Hard Reset",
                     "Cancel"
                 );
                 if (!ok) {
                     return;
                 }
-            } else if (leaving > 0) {
-                summary_override = "Reset to %s (%d %s left %s; see Recyclable Commits)".printf (
-                    target.short_hex (),
-                    leaving, leaving == 1 ? "commit" : "commits",
-                    branch_desc
-                );
             }
-            yield ops.reset_with_summary (target, mode, summary_override);
+            yield HistoryCommands.execute_reset (session, target, mode, plan.summary_override);
         }
 
         private static async void run_undo_commit (
@@ -321,41 +244,10 @@ namespace NoGit.UI {
             SettingsService? settings,
             CommitBoxViewModel? commit_box
         ) {
-            var ops = session.operations;
-            if (ops == null || session.head == null || session.head.unborn || session.head.oid == null) {
+            if (session.operations == null || session.head == null || session.head.unborn || session.head.oid == null) {
                 return;
             }
             var win_ref = new WeakWindowRef (win);
-            CommitDetails? det = null;
-            try {
-                det = yield session.backend.commit_details (session.info, session.head.oid);
-            } catch (GLib.Error e) {
-                var w_err = win_ref.get_window ();
-                if (w_err != null) {
-                    yield Confirm.inform (w_err, "Cannot Undo Commit", e.message);
-                }
-                return;
-            }
-            if (det.commit.parents.size == 0) {
-                var w_err = win_ref.get_window ();
-                if (w_err != null) {
-                    yield Confirm.inform (w_err, "Cannot Undo Commit", "The root commit has no parent commit.");
-                }
-                return;
-            }
-            if (det.commit.parents.size > 1) {
-                var w_err = win_ref.get_window ();
-                if (w_err != null) {
-                    yield Confirm.inform (
-                        w_err,
-                        "Cannot Undo Merge Commit",
-                        "HEAD is a merge commit — undoing it would discard its second parent."
-                    );
-                }
-                return;
-            }
-            Oid parent = det.commit.parents.get (0);
-            string commit_msg = det.message.chomp ();
             if (commit_box != null) {
                 commit_box.flush_draft ();
             }
@@ -363,29 +255,15 @@ namespace NoGit.UI {
             if (existing_draft == "" && commit_box != null && !commit_box.amend) {
                 existing_draft = commit_box.message.chomp ();
             }
-            bool had_existing_draft = (existing_draft != "" && commit_msg != "" && existing_draft != commit_msg);
-            string combined_draft;
-            if (had_existing_draft) {
-                combined_draft = "%s\n\n%s".printf (commit_msg, existing_draft);
-            } else if (commit_msg != "") {
-                combined_draft = commit_msg;
-            } else {
-                combined_draft = existing_draft;
+            var plan = yield HistoryCommands.prepare_undo_commit (session, existing_draft);
+            if (!plan.allowed) {
+                var w_err = win_ref.get_window ();
+                if (w_err != null) {
+                    yield Confirm.inform (w_err, plan.refuse_title ?? "Cannot Undo Commit", plan.refuse_body ?? "");
+                }
+                return;
             }
-            string? summary = null;
-            if (had_existing_draft) {
-                summary = "Undid %s — commit message prepended to draft in commit box".printf (
-                    det.commit.oid.short_hex ()
-                );
-            } else if (commit_msg != "") {
-                summary = "Undid %s — commit message placed in commit box".printf (
-                    det.commit.oid.short_hex ()
-                );
-            }
-            var outcome = yield ops.reset_with_summary (parent, ResetMode.SOFT, summary);
-            if (outcome.ok && settings != null && combined_draft != "") {
-                settings.set_commit_draft (session.repo_key, combined_draft);
-            }
+            yield HistoryCommands.execute_undo_commit (session, plan, settings);
         }
 
         private static async void run_abort_operation (
@@ -393,22 +271,21 @@ namespace NoGit.UI {
             RepositorySession session,
             RepositoryStatusViewModel? status_vm
         ) {
-            var ops = session.operations;
-            if (ops == null) {
+            if (session.operations == null) {
                 return;
             }
-            string label = (status_vm != null && status_vm.abort_label != "") ? status_vm.abort_label : "Abort Operation";
+            var plan = HistoryCommands.plan_abort_operation (status_vm);
             bool ok = yield Confirm.ask (
                 win,
-                "%s?".printf (label),
-                "Abort the in-progress operation and discard conflict changes, restoring the previous clean state.",
-                label,
+                plan.confirm_title,
+                plan.confirm_body,
+                plan.confirm_label,
                 "Cancel"
             );
             if (!ok) {
                 return;
             }
-            yield ops.abort_operation ();
+            yield HistoryCommands.execute_abort_operation (session);
         }
 
         private static async void run_copy_message (
@@ -418,18 +295,14 @@ namespace NoGit.UI {
             Oid oid
         ) {
             var win_ref = new WeakWindowRef (win);
-            string? text = null;
-            try {
-                var det = yield session.backend.commit_details (session.info, oid);
-                text = det.message.chomp ();
-            } catch (GLib.Error e) {
-                if (graph != null) {
-                    int row = graph.row_of_oid (oid.hex);
-                    if (row >= 0) {
-                        text = graph.commit_at (row).subject;
-                    }
+            string? fallback = null;
+            if (graph != null) {
+                int row = graph.row_of_oid (oid.hex);
+                if (row >= 0) {
+                    fallback = graph.commit_at (row).subject;
                 }
             }
+            string? text = yield HistoryCommands.load_commit_message (session, oid, fallback);
             var w = win_ref.get_window ();
             if (w != null && text != null && text != "") {
                 w.get_clipboard ().set_text (text);

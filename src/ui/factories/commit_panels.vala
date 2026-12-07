@@ -12,7 +12,8 @@ namespace NoGit.UI {
         public static void bind (GraphPanelViewModel graph, CommitDetailsViewModel details,
                                  FilesPanelViewModel files, ChangesPanelViewModel changes,
                                  Gtk.Box? header, Gtk.ListBox? files_list, Gtk.SearchEntry? files_filter,
-                                 bool files_with_state = true, NoGit.Core.Commit? initial_override = null) {
+                                 bool files_with_state = true, NoGit.Core.Commit? initial_override = null,
+                                 Gtk.Label? files_hidden_label = null) {
             var g_ref = new WeakObjectRef (graph);
             var d_ref = new WeakObjectRef (details);
             var f_ref = new WeakObjectRef (files);
@@ -68,6 +69,10 @@ namespace NoGit.UI {
                         f.filter_text = e.get_text ();
                     }
                 });
+            }
+            if (files_hidden_label != null) {
+                files.bind_property ("hidden-text", files_hidden_label, "label", GLib.BindingFlags.SYNC_CREATE);
+                files.bind_property ("hidden-text", files_hidden_label, "visible", GLib.BindingFlags.SYNC_CREATE, not_empty);
             }
 
             if (initial_override != null) {
@@ -160,6 +165,12 @@ namespace NoGit.UI {
                     }
                 }
             });
+        }
+
+        private static bool not_empty (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
+            unowned string? text = src.get_string ();
+            dst.set_boolean (text != null && text != "");
+            return true;
         }
 
         private static Gtk.Widget create_file_row (GLib.Object obj) {

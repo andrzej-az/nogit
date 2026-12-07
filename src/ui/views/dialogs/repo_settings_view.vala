@@ -317,7 +317,7 @@ namespace NoGit.UI {
             bool ok = yield Confirm.ask (
                 w,
                 "Remove Remote '%s'?".printf (name),
-                "Remove remote '%s' and all its remote-tracking branches from local configuration?".printf (name),
+                "Remove remote '%s' and all its remote-tracking branches from local configuration?\n\nLocal branches currently tracking '%s' will lose their upstream configuration.".printf (name, name),
                 "Remove",
                 "Cancel"
             );
@@ -334,6 +334,51 @@ namespace NoGit.UI {
             var v = vm_ref.get_obj () as RepoSettingsViewModel;
             if (v == null) {
                 return;
+            }
+            if (v.has_unsaved_remote_edits ()) {
+                var w_prompt = win_ref.get_window ();
+                if (w_prompt == null) {
+                    return;
+                }
+                if (v.can_apply_remote) {
+                    int choice = yield Confirm.choose (
+                        w_prompt,
+                        "Unapplied Remote Edits",
+                        "The Remotes form has unapplied changes (%s).\n\nApply them before saving identity settings and closing?".printf (
+                            v.remote_name_input.strip ()
+                        ),
+                        { "Apply & Close", "Discard Remote Edits", "Cancel" },
+                        0,
+                        2
+                    );
+                    if (choice == 2) {
+                        return;
+                    }
+                    v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v == null) {
+                        return;
+                    }
+                    if (choice == 0 && !(yield v.apply_remote_form ())) {
+                        return;
+                    }
+                } else {
+                    string detail = v.remote_validation_error ?? "Remote name and URL must both be filled in.";
+                    int choice = yield Confirm.choose (
+                        w_prompt,
+                        "Unapplied Remote Edits",
+                        "The Remotes form has incomplete or invalid changes (%s).\n\nDiscard remote edits and continue?".printf (detail),
+                        { "Discard Remote Edits", "Cancel" },
+                        1,
+                        1
+                    );
+                    if (choice == 1) {
+                        return;
+                    }
+                    v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v == null) {
+                        return;
+                    }
+                }
             }
             if (!(yield v.save_identity ())) {
                 return;

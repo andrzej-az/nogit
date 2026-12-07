@@ -328,6 +328,7 @@ namespace NoGitTests {
 
         // 1. Real RepositoryOperations write (stage + commit) with watcher ON causes ONE refresh each.
         int refreshes = 0;
+        int refreshes_at_done = -1;
         ulong ref_id = session.refreshed.connect (() => { refreshes++; });
 
         var paths = new Gee.ArrayList<string> ();
@@ -336,23 +337,32 @@ namespace NoGitTests {
             session.operations.stage.begin (paths, (o, r) => {
                 var res = session.operations.stage.end (r);
                 assert (res.ok);
+                refreshes_at_done = refreshes;
                 done ();
             });
         });
+        // The operation refreshes exactly once, before it completes (resume delivers the job's scope).
+        assert (refreshes_at_done == 1);
+        // GLib's inotify backend can deliver the operation's own .git events ~100 ms late under
+        // load; they arrive after resume and cause at most one extra debounced watcher refresh.
+        // Suppressing them would also drop external git commands run right after the operation.
         WatchHelpers.settle (350);
-        assert (refreshes == 1);
+        assert (refreshes <= 2);
 
         refreshes = 0;
+        refreshes_at_done = -1;
         var req = new CommitRequest () { message = "Real watcher commit" };
         TestAsync.run ((done) => {
             session.operations.commit.begin (req, (o, r) => {
                 var res = session.operations.commit.end (r);
                 assert (res.ok);
+                refreshes_at_done = refreshes;
                 done ();
             });
         });
+        assert (refreshes_at_done == 1);
         WatchHelpers.settle (350);
-        assert (refreshes == 1);
+        assert (refreshes <= 2);
         assert (session.head != null);
         session.disconnect (ref_id);
 

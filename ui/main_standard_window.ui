@@ -886,6 +886,17 @@
                                             </property>
                                           </object>
                                         </child>
+                                        <child>
+                                          <object class="GtkLabel" id="standard_history_files_hidden_label">
+                                            <property name="visible">false</property>
+                                            <property name="xalign">0</property>
+                                            <property name="margin-start">8</property>
+                                            <property name="margin-end">8</property>
+                                            <property name="margin-top">4</property>
+                                            <property name="margin-bottom">4</property>
+                                            <style><class name="sg-muted"/></style>
+                                          </object>
+                                        </child>
                                       </object>
                                     </child>
                                   </object>

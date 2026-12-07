@@ -75,7 +75,8 @@ namespace NoGit.UI {
                                builder.get_object ("log_commit_header") as Gtk.Box,
                                builder.get_object ("log_files_list") as Gtk.ListBox,
                                builder.get_object ("log_files_filter_entry") as Gtk.SearchEntry,
-                               true, initial_override);
+                               true, initial_override,
+                               builder.get_object ("log_files_hidden_label") as Gtk.Label);
 
             var comments = builder.get_object ("log_comments_list") as Gtk.ListBox;
             if (comments != null) {

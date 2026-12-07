@@ -152,6 +152,11 @@ namespace NoGit.ViewModels {
             return null;
         }
 
+        /** Returns true if {@link a} and {@link b} refer to the same canonical filesystem path. */
+        public static bool is_same_path (string a, string b) {
+            return PathUtil.canonical_path (a) == PathUtil.canonical_path (b);
+        }
+
         /**
          * Checks whether {@link path} is inside an existing repository (ancestor `.git`, bare repo,
          * or worktree), returning that repository's root path or `null`.

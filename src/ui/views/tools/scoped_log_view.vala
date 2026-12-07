@@ -61,7 +61,8 @@ namespace NoGit.UI {
             GraphCanvas.bind_toolbar (builder.get_object ("scoped_log_filter_entry") as Gtk.SearchEntry, null, graph);
             CommitPanels.bind (graph, details, files, changes,
                                builder.get_object ("scoped_log_commit_header") as Gtk.Box,
-                               builder.get_object ("scoped_log_files_list") as Gtk.ListBox, null, true);
+                               builder.get_object ("scoped_log_files_list") as Gtk.ListBox, null, true, null,
+                               builder.get_object ("scoped_log_files_hidden_label") as Gtk.Label);
             var left = builder.get_object ("scoped_log_diff_left") as Gtk.TextView;
             var right = builder.get_object ("scoped_log_diff_right") as Gtk.TextView;
             if (left != null && right != null) {

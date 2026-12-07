@@ -30,12 +30,17 @@ namespace NoGit.ViewModels {
      * the list changes (if the previous selection is gone).
      */
     public class FilesPanelViewModel : ViewModel {
+        public const int MAX_LIST_ROWS = 200;
+
         public GLib.ListStore files { get; private set; }
         public string filter_text { get; set; default = ""; }
         public FileRow? selected { get; set; }
         /** Commit the files belong to (null when nothing is shown). */
         public Oid? commit_oid { get; private set; }
         public uint total_count { get; private set; default = 0; }
+        /** Matching files omitted from `files` by `MAX_LIST_ROWS` (computed after filtering). */
+        public uint hidden_count { get; private set; default = 0; }
+        public string hidden_text { get; private set; default = ""; }
         /** Selected when the previously selected file is not in the list (scoped log: its file). */
         public string? preferred_path { get; set; default = null; }
 
@@ -63,8 +68,13 @@ namespace NoGit.ViewModels {
             var items = new Gee.ArrayList<GLib.Object> ();
             FileRow? reselect = null;
             FileRow? preferred = null;
+            uint cut = 0;
             foreach (var ch in changes) {
                 if (needle != "" && !(needle in ch.path.casefold ())) {
+                    continue;
+                }
+                if (items.size >= MAX_LIST_ROWS) {
+                    cut++;
                     continue;
                 }
                 var row = new FileRow (ch);
@@ -79,6 +89,8 @@ namespace NoGit.ViewModels {
                 items.add (row);
             }
             files.splice (0, files.get_n_items (), items.to_array ());
+            hidden_count = cut;
+            hidden_text = cut == 0 ? "" : "%u more %s — use the filter".printf (cut, cut == 1 ? "file" : "files");
             selected = reselect ?? preferred ?? (items.size > 0 ? (FileRow) items.get (0) : null);
         }
 

@@ -230,6 +230,24 @@ namespace NoGit.UI {
                 if (w == null) {
                     return false;
                 }
+                if (RepoSelectionViewModel.is_same_path (enclosing, path)) {
+                    bool open_existing = yield Confirm.ask (
+                        w,
+                        "Folder Is Already a Repository",
+                        "\"%s\" is already a Git repository.\n\nOpen the existing repository instead?".printf (path),
+                        "Open Repository",
+                        "Cancel"
+                    );
+                    if (!open_existing) {
+                        return false;
+                    }
+                    if (open_when_done) {
+                        yield add_and_open (vm, path);
+                    } else {
+                        yield vm.add_existing (path);
+                    }
+                    return true;
+                }
                 bool confirmed = yield Confirm.ask (
                     w,
                     "Folder Already Inside a Repository",

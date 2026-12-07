@@ -295,8 +295,26 @@ namespace NoGitTests {
         assert (first.state_text == "Modified" && first.name == GLib.Path.get_basename (first.path));
         files.filter_text = "no-such-file";
         assert (files.files.get_n_items () == 0 && files.selected == null);
+        assert (files.hidden_count == 0 && files.hidden_text == "");
         files.filter_text = "";
         assert (files.selected != null && files.selected.path == first.path);
+
+        // Overflow cap + post-filter hidden hint (Finding 1).
+        var many = new Gee.ArrayList<FileChange> ();
+        for (int i = 1; i <= 250; i++) {
+            many.add (new FileChange (ChangeKind.MODIFIED, "dir/f%03d.txt".printf (i), null, 0, 1, 1, false, "100644", "100644"));
+        }
+        files.show_changes (head.oid, many);
+        assert (files.total_count == 250);
+        assert (files.files.get_n_items () == FilesPanelViewModel.MAX_LIST_ROWS);
+        assert (files.hidden_count == 50);
+        assert (files.hidden_text == "50 more files — use the filter");
+        files.filter_text = "f250";
+        assert (files.files.get_n_items () == 1);
+        assert (files.hidden_count == 0 && files.hidden_text == "");
+        assert (files.selected != null && files.selected.path == "dir/f250.txt");
+        files.filter_text = "";
+        files.show_changes (head.oid, details.details.changes);
 
         var changes = new ChangesPanelViewModel (session, services.settings);
         int diff_signals = 0;
@@ -2090,8 +2108,11 @@ namespace NoGitTests {
         assert (NoGit.Git.RefNameRules.validate_remote_url ("https://") != null);
         assert (NoGit.Git.RefNameRules.validate_remote_url ("-opt") != null);
 
+        assert (!vm.has_unsaved_remote_edits ());
         vm.begin_add_remote ();
+        assert (!vm.has_unsaved_remote_edits ());
         vm.remote_name_input = "upstream";
+        assert (vm.has_unsaved_remote_edits ());
         vm.remote_url_input = "bad url";
         assert (!vm.can_apply_remote && vm.remote_validation_error != null);
 
@@ -2101,6 +2122,7 @@ namespace NoGitTests {
         vm.apply_remote_form.begin ((o, r) => { added = vm.apply_remote_form.end (r); });
         pump_until (() => added && session.config.get_string ("remote.upstream.url") != null);
         assert (vm.remotes.get_n_items () == 2);
+        assert (!vm.has_unsaved_remote_edits ());
 
         vm.select_remote_by_name ("upstream");
         vm.remote_name_input = "mirror";
@@ -2129,6 +2151,8 @@ namespace NoGitTests {
                 try { inited_row = sel_vm.init_repository.end (r); } catch (GLib.Error e) { error (e.message); }
             });
             pump_until (() => inited_row != null);
+            assert (RepoSelectionViewModel.is_same_path (repo_dir, repo_dir + "/"));
+            assert (!RepoSelectionViewModel.is_same_path (repo_dir, Path.build_filename (repo_dir, "nested")));
             assert (inited_row.path == NoGit.Core.PathUtil.canonical_path (repo_dir));
 
             // Real .git folder inside repo_dir/sub triggers nested refusal unless allow_nested == true
@@ -2159,6 +2183,519 @@ namespace NoGitTests {
         }
 
         vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_branch_commands_vm () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.refs != null && !session.is_refreshing);
+
+        var st = fake.primary_state;
+        // Clean tree first for deterministic branch / delete / switch tests
+        st.conflict_by_path.clear ();
+        st.index_files.clear ();
+        st.worktree_files.clear ();
+        foreach (var he in st.head_files.entries) {
+            st.index_files.set (he.key, he.value);
+            st.worktree_files.set (he.key, he.value);
+        }
+        st.rebuild_status ();
+        bool clean_synced = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
+            session.refresh_now.end (r);
+            clean_synced = true;
+        });
+        pump_until (() => clean_synced);
+
+        var branches = new BranchesPanelViewModel (session);
+        string current = session.head.branch;
+        Oid start_oid = session.head.oid;
+
+        // 1. Delete branch: current -> BLOCKED; merged -> DONE; unmerged -> NEEDS_FORCE -> force DONE
+        var blocked = BranchCommands.precheck_delete_branch (session, current);
+        assert (blocked != null && blocked.status == DeleteBranchStatus.BLOCKED);
+        assert ("currently checked out" in blocked.prompt_body);
+
+        OpOutcome? create_merged = null;
+        session.operations.create_branch.begin ("merged-br", start_oid.hex, false, false, false, (o, r) => {
+            create_merged = session.operations.create_branch.end (r);
+        });
+        pump_until (() => create_merged != null && create_merged.ok);
+
+        DeleteBranchStepResult? del_merged = null;
+        BranchCommands.try_delete_branch.begin (session, "merged-br", false, (o, r) => {
+            del_merged = BranchCommands.try_delete_branch.end (r);
+        });
+        pump_until (() => del_merged != null);
+        assert (del_merged.status == DeleteBranchStatus.DONE && del_merged.outcome.ok);
+        assert (!branches.has_local_branch ("merged-br"));
+
+        // Create unmerged branch by making an extra commit on it, then switch back to current
+        OpOutcome? create_unmerged = null;
+        session.operations.create_branch.begin ("unmerged-br", start_oid.hex, true, false, false, (o, r) => {
+            create_unmerged = session.operations.create_branch.end (r);
+        });
+        pump_until (() => create_unmerged != null && create_unmerged.ok && session.head.branch == "unmerged-br");
+        st.worktree_files.set ("unmerged_cmd.txt", new GLib.Bytes ("u\n".data));
+        st.index_files.set ("unmerged_cmd.txt", new GLib.Bytes ("u\n".data));
+        st.rebuild_status ();
+        OpOutcome? cm_unmerged = null;
+        session.operations.commit.begin (new NoGit.Git.CommitRequest () { message = "Unmerged tip" }, (o, r) => {
+            cm_unmerged = session.operations.commit.end (r);
+        });
+        pump_until (() => cm_unmerged != null && cm_unmerged.ok);
+
+        OpOutcome? sw_back = null;
+        BranchCommands.switch_local_branch.begin (session, current, (o, r) => {
+            sw_back = BranchCommands.switch_local_branch.end (r);
+        });
+        pump_until (() => sw_back != null && sw_back.ok && session.head.branch == current);
+
+        int unsuppressed_failures = 0;
+        ulong alert_sig = session.operations.operation_finished.connect ((outc) => {
+            if (!outc.ok && !outc.is_error_suppressed ()) {
+                unsuppressed_failures++;
+            }
+        });
+        DeleteBranchStepResult? del_unmerged = null;
+        BranchCommands.try_delete_branch.begin (session, "unmerged-br", false, (o, r) => {
+            del_unmerged = BranchCommands.try_delete_branch.end (r);
+        });
+        pump_until (() => del_unmerged != null);
+        assert (del_unmerged.status == DeleteBranchStatus.NEEDS_FORCE);
+        assert ("not fully merged" in del_unmerged.prompt_body);
+        assert (del_unmerged.outcome != null && del_unmerged.outcome.is_error_suppressed ());
+        assert (unsuppressed_failures == 0);
+        session.operations.disconnect (alert_sig);
+
+        DeleteBranchStepResult? force_del = null;
+        BranchCommands.try_delete_branch.begin (session, "unmerged-br", true, (o, r) => {
+            force_del = BranchCommands.try_delete_branch.end (r);
+        });
+        pump_until (() => force_del != null);
+        assert (force_del.status == DeleteBranchStatus.DONE && force_del.outcome.ok);
+        assert (!branches.has_local_branch ("unmerged-br"));
+
+        // 2. Rename branch and detached HEAD checkout
+        OpOutcome? ren_out = null;
+        BranchCommands.rename_branch.begin (session, current, "renamed-current", (o, r) => {
+            ren_out = BranchCommands.rename_branch.end (r);
+        });
+        pump_until (() => ren_out != null && ren_out.ok && session.head.branch == "renamed-current");
+        OpOutcome? ren_back = null;
+        BranchCommands.rename_branch.begin (session, "renamed-current", current, (o, r) => {
+            ren_back = BranchCommands.rename_branch.end (r);
+        });
+        pump_until (() => ren_back != null && ren_back.ok && session.head.branch == current);
+
+        OpOutcome? det_out = null;
+        BranchCommands.checkout_detached.begin (session, start_oid, (o, r) => {
+            det_out = BranchCommands.checkout_detached.end (r);
+        });
+        pump_until (() => det_out != null && det_out.ok && session.head.detached);
+        OpOutcome? sw_main = null;
+        BranchCommands.switch_local_branch.begin (session, current, (o, r) => {
+            sw_main = BranchCommands.switch_local_branch.end (r);
+        });
+        pump_until (() => sw_main != null && sw_main.ok && !session.head.detached);
+
+        // 3. prepare_remote_switch classification: READY, TRACKING_EXISTS, NAME_COLLISION
+        st.refs.add (new Ref ("refs/remotes/origin/brand-new", "origin/brand-new", RefKind.REMOTE_BRANCH, start_oid, start_oid, false));
+        st.refs.add (new Ref ("refs/remotes/origin/colliding", "origin/colliding", RefKind.REMOTE_BRANCH, start_oid, start_oid, false));
+        st.refs.add (new Ref ("refs/heads/colliding", "colliding", RefKind.LOCAL_BRANCH, start_oid, start_oid, false));
+        st.refs.add (new Ref ("refs/remotes/origin/tracked-br", "origin/tracked-br", RefKind.REMOTE_BRANCH, start_oid, start_oid, false));
+        st.refs.add (new Ref (
+            "refs/heads/tracked-br", "tracked-br", RefKind.LOCAL_BRANCH, start_oid, start_oid, false,
+            null, new UpstreamTrack ("refs/remotes/origin/tracked-br", 0, 0, false), "origin"
+        ));
+        bool refs_synced = false;
+        session.refresh_now.begin (RefreshScope.REFS, (o, r) => { session.refresh_now.end (r); refs_synced = true; });
+        pump_until (() => refs_synced && branches.has_local_branch ("tracked-br"));
+
+        var plan_ready = BranchCommands.prepare_remote_switch (session, branches, "origin/brand-new");
+        assert (plan_ready.kind == RemoteSwitchKind.READY && plan_ready.default_local == "brand-new");
+        var plan_track = BranchCommands.prepare_remote_switch (session, branches, "origin/tracked-br");
+        assert (plan_track.kind == RemoteSwitchKind.TRACKING_EXISTS && plan_track.default_local == "tracked-br");
+        var plan_coll = BranchCommands.prepare_remote_switch (session, branches, "origin/colliding");
+        assert (plan_coll.kind == RemoteSwitchKind.NAME_COLLISION && plan_coll.default_local == "colliding");
+
+        // 4. stash_and_retry: tracked+untracked success, NOTHING_TO_COMMIT retry, STASH_FAILED, RETRY_FAILED
+        OpOutcome? target_br = null;
+        session.operations.create_branch.begin ("target-sw", start_oid.hex, false, false, false, (o, r) => {
+            target_br = session.operations.create_branch.end (r);
+        });
+        pump_until (() => target_br != null && target_br.ok);
+
+        st.worktree_files.set ("tracked_dirty.txt", new GLib.Bytes ("dirty\n".data));
+        st.worktree_files.set ("untracked_dirty.txt", new GLib.Bytes ("untracked\n".data));
+        st.rebuild_status ();
+        bool dirty_sync = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); dirty_sync = true; });
+        pump_until (() => dirty_sync);
+
+        int stashes_before = session.stashes.size;
+        StashRetryResult? res_ok = null;
+        BranchCommands.stash_and_retry.begin (session, true, new NoGit.Git.SwitchTarget.local ("target-sw"), null, null, (o, r) => {
+            res_ok = BranchCommands.stash_and_retry.end (r);
+        });
+        pump_until (() => res_ok != null);
+        assert (res_ok.status == StashRetryStatus.DONE && res_ok.stash_saved);
+        assert (session.head.branch == "target-sw");
+        assert (session.stashes.size == stashes_before + 1);
+
+        // NOTHING_TO_COMMIT during stash -> still retries switch cleanly with stash_saved == false
+        fake.fail_next (new GitError.NOTHING_TO_COMMIT ("nothing to commit"), "stash_push");
+        StashRetryResult? res_ntc = null;
+        BranchCommands.stash_and_retry.begin (session, false, new NoGit.Git.SwitchTarget.local (current), null, null, (o, r) => {
+            res_ntc = BranchCommands.stash_and_retry.end (r);
+        });
+        pump_until (() => res_ntc != null);
+        assert (res_ntc.status == StashRetryStatus.DONE && !res_ntc.stash_saved);
+        assert (session.head.branch == current);
+
+        // Stash fails -> STASH_FAILED, HEAD unchanged
+        fake.fail_next (new GitError.FAILED ("stash lock held"), "stash_push");
+        StashRetryResult? res_st_fail = null;
+        BranchCommands.stash_and_retry.begin (session, false, new NoGit.Git.SwitchTarget.local ("target-sw"), null, null, (o, r) => {
+            res_st_fail = BranchCommands.stash_and_retry.end (r);
+        });
+        pump_until (() => res_st_fail != null);
+        assert (res_st_fail.status == StashRetryStatus.STASH_FAILED);
+        assert (res_st_fail.alert_title == "Saving stash Failed");
+        assert (session.head.branch == current);
+
+        // Stash succeeds, switch fails -> RETRY_FAILED with stash@{0} notice
+        st.worktree_files.set ("dirty2.txt", new GLib.Bytes ("d2\n".data));
+        st.rebuild_status ();
+        fake.fail_next (new GitError.FAILED ("checkout blocked"), "switch_to");
+        StashRetryResult? res_ret_fail = null;
+        BranchCommands.stash_and_retry.begin (session, true, new NoGit.Git.SwitchTarget.local ("target-sw"), null, null, (o, r) => {
+            res_ret_fail = BranchCommands.stash_and_retry.end (r);
+        });
+        pump_until (() => res_ret_fail != null);
+        assert (res_ret_fail.status == StashRetryStatus.RETRY_FAILED && res_ret_fail.stash_saved);
+        assert (res_ret_fail.alert_title == "Switch Failed After Stash");
+        assert ("stash@{0}" in res_ret_fail.alert_summary);
+
+        assert ("\n\n• a\n• b" == BranchCommands.format_bullet_paths (
+            new Gee.ArrayList<string>.wrap ({ "a", "b" })));
+        assert ("x, y" == BranchCommands.format_inline_paths (
+            new Gee.ArrayList<string>.wrap ({ "x", "y" })));
+
+        branches.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_tag_stash_commands_vm () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.refs != null && !session.is_refreshing);
+
+        var branches = new BranchesPanelViewModel (session);
+        Oid head_oid = fake.primary_state.head.oid;
+
+        // Parse stash target + format_stash_detail stale OID guard
+        int parsed_idx = -1;
+        Oid? parsed_oid = null;
+        assert (TagStashCommands.parse_stash_target ("2|" + head_oid.hex, out parsed_idx, out parsed_oid));
+        assert (parsed_idx == 2 && parsed_oid != null && Oid.equal (parsed_oid, head_oid));
+        assert (TagStashCommands.parse_stash_target ("0", out parsed_idx, out parsed_oid));
+        assert (parsed_idx == 0 && parsed_oid == null);
+        assert (!TagStashCommands.parse_stash_target ("-1", out parsed_idx, out parsed_oid));
+        assert (!TagStashCommands.parse_stash_target ("0|invalid", out parsed_idx, out parsed_oid));
+
+        var s0 = branches.stash_at (0);
+        assert (s0 != null);
+        assert (s0.message in TagStashCommands.format_stash_detail (branches, 0, s0.oid));
+        Oid stale_oid = Oid.parse ("0123456789012345678901234567890123456789");
+        assert (TagStashCommands.format_stash_detail (branches, 0, stale_oid) == "stash@{0}");
+
+        // Create & delete tag via TagStashCommands
+        OpOutcome? ct = null;
+        TagStashCommands.create_tag.begin (session, head_oid, "cmd-tag-1", "Annotated body", (o, r) => {
+            ct = TagStashCommands.create_tag.end (r);
+        });
+        pump_until (() => ct != null && ct.ok);
+        OpOutcome? dt = null;
+        TagStashCommands.delete_tag.begin (session, "cmd-tag-1", (o, r) => {
+            dt = TagStashCommands.delete_tag.end (r);
+        });
+        pump_until (() => dt != null && dt.ok);
+
+        // Save, inspect, apply, pop, and drop stash with stale-OID guard
+        fake.primary_state.worktree_files.set ("cmd_stash.txt", new GLib.Bytes ("s\n".data));
+        fake.primary_state.rebuild_status ();
+        int n_before = session.stashes.size;
+        OpOutcome? ss = null;
+        TagStashCommands.save_stash.begin (session, "cmd saved stash", true, false, (o, r) => {
+            ss = TagStashCommands.save_stash.end (r);
+        });
+        pump_until (() => ss != null && ss.ok && session.stashes.size == n_before + 1);
+        Oid top_oid = session.stashes.get (0).oid;
+
+        StashInspectResult? inspect_ok = null;
+        TagStashCommands.load_stash_commit.begin (session, top_oid, (o, r) => {
+            inspect_ok = TagStashCommands.load_stash_commit.end (r);
+        });
+        pump_until (() => inspect_ok != null);
+        assert (inspect_ok.commit != null && inspect_ok.error_message == null);
+
+        StashInspectResult? inspect_missing = null;
+        TagStashCommands.load_stash_commit.begin (session, stale_oid, (o, r) => {
+            inspect_missing = TagStashCommands.load_stash_commit.end (r);
+        });
+        pump_until (() => inspect_missing != null);
+        assert (inspect_missing.commit == null && inspect_missing.error_message != null);
+
+        // Stale OID apply and drop fail safely without removing top stash
+        OpOutcome? stale_apply = null;
+        TagStashCommands.apply_stash.begin (session, 0, true, stale_oid, (o, r) => {
+            stale_apply = TagStashCommands.apply_stash.end (r);
+        });
+        pump_until (() => stale_apply != null);
+        assert (!stale_apply.ok && Oid.equal (session.stashes.get (0).oid, top_oid));
+
+        OpOutcome? stale_drop = null;
+        TagStashCommands.drop_stash.begin (session, 0, stale_oid, (o, r) => {
+            stale_drop = TagStashCommands.drop_stash.end (r);
+        });
+        pump_until (() => stale_drop != null);
+        assert (!stale_drop.ok && Oid.equal (session.stashes.get (0).oid, top_oid));
+
+        // Valid apply (pop=false keeps), then valid drop removes
+        OpOutcome? valid_apply = null;
+        TagStashCommands.apply_stash.begin (session, 0, false, top_oid, (o, r) => {
+            valid_apply = TagStashCommands.apply_stash.end (r);
+        });
+        pump_until (() => valid_apply != null);
+        assert (valid_apply.ok && session.stashes.size == n_before + 1);
+
+        OpOutcome? valid_drop = null;
+        TagStashCommands.drop_stash.begin (session, 0, top_oid, (o, r) => {
+            valid_drop = TagStashCommands.drop_stash.end (r);
+        });
+        pump_until (() => valid_drop != null);
+        assert (valid_drop.ok && session.stashes.size == n_before);
+
+        branches.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_history_commands_vm () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+        var st = fake.primary_state;
+        var status_vm = new RepositoryStatusViewModel (session);
+
+        // parse_reset_target
+        NoGit.Git.ResetMode parsed_mode;
+        Oid? parsed_target;
+        Oid head0 = st.head.oid;
+        assert (HistoryCommands.parse_reset_target ("hard|" + head0.hex, out parsed_mode, out parsed_target));
+        assert (parsed_mode == NoGit.Git.ResetMode.HARD && Oid.equal (parsed_target, head0));
+        assert (HistoryCommands.parse_reset_target ("soft|" + head0.hex, out parsed_mode, out parsed_target));
+        assert (parsed_mode == NoGit.Git.ResetMode.SOFT);
+        assert (!HistoryCommands.parse_reset_target ("bad|" + head0.hex, out parsed_mode, out parsed_target));
+        assert (!HistoryCommands.parse_reset_target ("mixed|badoid", out parsed_mode, out parsed_target));
+
+        // Clean repo -> add 1 tracked change + 1 untracked -> count_discardable_changes == 1
+        st.conflict_by_path.clear ();
+        st.index_files.clear ();
+        st.worktree_files.clear ();
+        foreach (var he in st.head_files.entries) {
+            st.index_files.set (he.key, he.value);
+            st.worktree_files.set (he.key, he.value);
+        }
+        st.worktree_files.set ("hc_tracked.txt", new GLib.Bytes ("v1\n".data));
+        st.index_files.set ("hc_tracked.txt", new GLib.Bytes ("v1\n".data));
+        st.rebuild_status ();
+        Oid base_oid = st.head.oid;
+        OpOutcome? c1 = null;
+        session.operations.commit.begin (new NoGit.Git.CommitRequest () { message = "Cmd commit body\n\nSecond paragraph" }, (o, r) => {
+            c1 = session.operations.commit.end (r);
+        });
+        pump_until (() => c1 != null && c1.ok);
+        Oid c1_oid = c1.commit_oid;
+
+        st.worktree_files.set ("hc_tracked.txt", new GLib.Bytes ("v2 dirty\n".data));
+        st.worktree_files.set ("hc_untracked.txt", new GLib.Bytes ("untracked ignored by discard count\n".data));
+        st.rebuild_status ();
+        bool s_ref = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); s_ref = true; });
+        pump_until (() => s_ref);
+        assert (HistoryCommands.count_discardable_changes (session.status) == 1);
+
+        // Reset blocked while in abortable state
+        st.state = RepoState.MERGING;
+        bool reb_ref = false;
+        session.refresh_now.begin (RefreshScope.STATE, (o, r) => { session.refresh_now.end (r); reb_ref = true; });
+        pump_until (() => reb_ref && status_vm.in_abortable_state);
+
+        ResetPlan? blk_plan = null;
+        HistoryCommands.plan_reset.begin (session, base_oid, NoGit.Git.ResetMode.HARD, status_vm, "parent", (o, r) => {
+            blk_plan = HistoryCommands.plan_reset.end (r);
+        });
+        pump_until (() => blk_plan != null);
+        assert (blk_plan.blocked && "Abort Merge" in blk_plan.blocked_body);
+
+        // Abort operation plan & execution restores CLEAN
+        var abort_plan = HistoryCommands.plan_abort_operation (status_vm);
+        assert (abort_plan.confirm_label == "Abort Merge" && abort_plan.confirm_title == "Abort Merge?");
+        OpOutcome? ab_out = null;
+        HistoryCommands.execute_abort_operation.begin (session, (o, r) => {
+            ab_out = HistoryCommands.execute_abort_operation.end (r);
+        });
+        pump_until (() => ab_out != null && ab_out.ok && !status_vm.in_abortable_state);
+
+        // Re-dirty tracked file and verify MIXED + HARD reset plans
+        st.worktree_files.set ("hc_tracked.txt", new GLib.Bytes ("v2 dirty\n".data));
+        st.rebuild_status ();
+        bool d2 = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); d2 = true; });
+        pump_until (() => d2);
+
+        ResetPlan? mixed_plan = null;
+        HistoryCommands.plan_reset.begin (session, base_oid, NoGit.Git.ResetMode.MIXED, status_vm, "base", (o, r) => {
+            mixed_plan = HistoryCommands.plan_reset.end (r);
+        });
+        pump_until (() => mixed_plan != null);
+        assert (!mixed_plan.blocked && !mixed_plan.needs_confirm && mixed_plan.leaving_count >= 1);
+        assert (mixed_plan.summary_override != null && "Recyclable Commits" in mixed_plan.summary_override);
+
+        ResetPlan? hard_plan = null;
+        HistoryCommands.plan_reset.begin (session, base_oid, NoGit.Git.ResetMode.HARD, status_vm, "base subj", (o, r) => {
+            hard_plan = HistoryCommands.plan_reset.end (r);
+        });
+        pump_until (() => hard_plan != null);
+        assert (!hard_plan.blocked && hard_plan.needs_confirm);
+        assert (hard_plan.dirty_count == 1 && hard_plan.leaving_count >= 1);
+        assert ("1 uncommitted change" in hard_plan.confirm_body && "(base subj)" in hard_plan.confirm_body);
+
+        // Undo Last Commit: draft merge (empty draft, identical draft, non-empty draft -> prepend), execute, merge/root refusal
+        UndoCommitPlan? undo_same = null;
+        HistoryCommands.prepare_undo_commit.begin (session, "Cmd commit body\n\nSecond paragraph", (o, r) => {
+            undo_same = HistoryCommands.prepare_undo_commit.end (r);
+        });
+        pump_until (() => undo_same != null);
+        assert (undo_same.allowed && undo_same.combined_draft == "Cmd commit body\n\nSecond paragraph");
+        assert ("placed in commit box" in undo_same.summary);
+
+        UndoCommitPlan? undo_prepend = null;
+        HistoryCommands.prepare_undo_commit.begin (session, "Existing WIP draft", (o, r) => {
+            undo_prepend = HistoryCommands.prepare_undo_commit.end (r);
+        });
+        pump_until (() => undo_prepend != null);
+        assert (undo_prepend.allowed);
+        assert (undo_prepend.combined_draft == "Cmd commit body\n\nSecond paragraph\n\nExisting WIP draft");
+        assert ("prepended to draft" in undo_prepend.summary);
+
+        OpOutcome? undo_exec = null;
+        HistoryCommands.execute_undo_commit.begin (session, undo_prepend, settings, (o, r) => {
+            undo_exec = HistoryCommands.execute_undo_commit.end (r);
+        });
+        pump_until (() => undo_exec != null && undo_exec.ok && Oid.equal (session.head.oid, base_oid));
+        assert (settings.get_commit_draft (session.repo_key) == undo_prepend.combined_draft);
+
+        // load_commit_message (hit + fallback on unknown OID) & revert_commit
+        string? loaded_msg = null;
+        HistoryCommands.load_commit_message.begin (session, c1_oid, "fallback", (o, r) => {
+            loaded_msg = HistoryCommands.load_commit_message.end (r);
+        });
+        pump_until (() => loaded_msg != null);
+        assert (loaded_msg == "Cmd commit body\n\nSecond paragraph");
+
+        Oid missing_oid = Oid.parse ("9999999999999999999999999999999999999999");
+        string? fallback_msg = null;
+        HistoryCommands.load_commit_message.begin (session, missing_oid, "fallback subj", (o, r) => {
+            fallback_msg = HistoryCommands.load_commit_message.end (r);
+        });
+        pump_until (() => fallback_msg != null);
+        assert (fallback_msg == "fallback subj");
+
+        // Clean working tree, commit a tracked change, and verify revert_commit creates a revert commit cleanly
+        st.worktree_files.clear ();
+        st.index_files.clear ();
+        foreach (var he in st.head_files.entries) {
+            st.index_files.set (he.key, he.value);
+            st.worktree_files.set (he.key, he.value);
+        }
+        st.worktree_files.set ("hc_revert.txt", new GLib.Bytes ("rev\n".data));
+        st.index_files.set ("hc_revert.txt", new GLib.Bytes ("rev\n".data));
+        st.rebuild_status ();
+        OpOutcome? c2 = null;
+        session.operations.commit.begin (new NoGit.Git.CommitRequest () { message = "To revert" }, (o, r) => {
+            c2 = session.operations.commit.end (r);
+        });
+        pump_until (() => c2 != null && c2.ok);
+        OpOutcome? rev_out = null;
+        HistoryCommands.revert_commit.begin (session, c2.commit_oid, (o, r) => {
+            rev_out = HistoryCommands.revert_commit.end (r);
+        });
+        pump_until (() => rev_out != null && rev_out.ok);
+
+        // Root commit refusal & Merge commit refusal & Unborn refusal
+        Oid root_oid = Oid.parse ("cccccccccccccccccccccccccccccccccccccccc");
+        var sig_r = new Signature ("Fake User", "fake@example.com", new GLib.DateTime.now_local ());
+        var root_cm = new Commit (root_oid, new Gee.ArrayList<Oid?> (), sig_r, sig_r, "Root commit");
+        st.details_by_oid.set (root_oid.hex, new CommitDetails (root_cm, "Root commit", "", new Gee.ArrayList<FileChange> ()));
+        st.head = new HeadInfo (st.head.branch, root_oid, false, false);
+        bool ref_root = false;
+        session.refresh_now.begin (RefreshScope.HEAD, (o, r) => { session.refresh_now.end (r); ref_root = true; });
+        pump_until (() => ref_root && Oid.equal (session.head.oid, root_oid));
+        UndoCommitPlan? undo_root = null;
+        HistoryCommands.prepare_undo_commit.begin (session, "", (o, r) => {
+            undo_root = HistoryCommands.prepare_undo_commit.end (r);
+        });
+        pump_until (() => undo_root != null);
+        assert (!undo_root.allowed && "root commit" in undo_root.refuse_body);
+
+        var merge_parents = new Gee.ArrayList<Oid?> ();
+        merge_parents.add (base_oid);
+        merge_parents.add (c1_oid);
+        Oid merge_oid = Oid.parse ("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        var merge_cm = new Commit (merge_oid, merge_parents, sig_r, sig_r, "Merge side");
+        st.details_by_oid.set (merge_oid.hex, new CommitDetails (merge_cm, "Merge side", "", new Gee.ArrayList<FileChange> ()));
+        st.head = new HeadInfo (st.head.branch, merge_oid, false, false);
+        bool ref_m = false;
+        session.refresh_now.begin (RefreshScope.HEAD, (o, r) => { session.refresh_now.end (r); ref_m = true; });
+        pump_until (() => ref_m && Oid.equal (session.head.oid, merge_oid));
+        UndoCommitPlan? undo_merge = null;
+        HistoryCommands.prepare_undo_commit.begin (session, "", (o, r) => {
+            undo_merge = HistoryCommands.prepare_undo_commit.end (r);
+        });
+        pump_until (() => undo_merge != null);
+        assert (!undo_merge.allowed && undo_merge.refuse_title == "Cannot Undo Merge Commit");
+
+        st.head = new HeadInfo ("main", null, false, true);
+        bool ref_unborn = false;
+        session.refresh_now.begin (RefreshScope.HEAD, (o, r) => { session.refresh_now.end (r); ref_unborn = true; });
+        pump_until (() => ref_unborn && session.head.unborn);
+        UndoCommitPlan? undo_unborn = null;
+        HistoryCommands.prepare_undo_commit.begin (session, "", (o, r) => {
+            undo_unborn = HistoryCommands.prepare_undo_commit.end (r);
+        });
+        pump_until (() => undo_unborn != null);
+        assert (!undo_unborn.allowed && "no commit" in undo_unborn.refuse_body);
+
+        status_vm.dispose_vm ();
         services.shutdown ();
     }
 
@@ -2206,6 +2743,9 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/reset_revert_undo_and_recyclable_vm",
             test_reset_revert_undo_and_recyclable_vm);
         Test.add_func ("/viewmodels/repo_settings_and_init_vm", test_repo_settings_and_init_vm);
+        Test.add_func ("/viewmodels/branch_commands", test_branch_commands_vm);
+        Test.add_func ("/viewmodels/tag_stash_commands", test_tag_stash_commands_vm);
+        Test.add_func ("/viewmodels/history_commands", test_history_commands_vm);
         return Test.run ();
     }
 }
