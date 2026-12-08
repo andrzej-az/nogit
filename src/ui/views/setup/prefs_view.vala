@@ -1,18 +1,651 @@
-using NoGit.Fixtures;
+using NoGit.Core;
+using NoGit.Services;
+using NoGit.ViewModels;
 
 namespace NoGit.UI {
 
-    /** Preferences window. */
+    /** Preferences window bound cleanly to {@link PrefsViewModel}. */
     public class PrefsView : View {
+        public PrefsViewModel? view_model { get; private set; }
+        private GLib.Cancellable? load_cancellable = null;
 
         protected override void configure () {
-            configure_prefs_window (builder, window);
+            if (context != null && context.services != null) {
+                view_model = new PrefsViewModel (context.services);
+                if (!context.demo) {
+                    load_cancellable = new GLib.Cancellable ();
+                    view_model.load_external_state_async.begin (load_cancellable);
+                }
+            }
+            configure_prefs_window (builder, window, view_model);
         }
 
-        internal static void configure_prefs_window (Gtk.Builder builder, Gtk.Window window) {
-            Widgets.select_row (builder.get_object ("prefs_category_list") as Gtk.ListBox, 5);
-            ViewHelpers.wire_close_button (builder, "prefs_cancel_btn", window);
-            ViewHelpers.wire_close_button (builder, "prefs_ok_btn", window);
+        protected override void cleanup () {
+            if (load_cancellable != null) {
+                load_cancellable.cancel ();
+                load_cancellable = null;
+            }
+            if (view_model != null) {
+                view_model.dispose_vm ();
+                view_model = null;
+            }
+        }
+
+        public void select_category (string id) {
+            if (view_model == null) {
+                return;
+            }
+            for (uint i = 0; i < view_model.categories.get_n_items (); i++) {
+                var cat = view_model.categories.get_item (i) as PrefCategoryItem;
+                if (cat != null && cat.id == id) {
+                    view_model.selected_category = cat;
+                    var list = builder.get_object ("prefs_category_list") as Gtk.ListBox;
+                    if (list != null) {
+                        Widgets.select_row (list, (int) i);
+                    }
+                    break;
+                }
+            }
+        }
+
+        internal static void configure_prefs_window (
+            Gtk.Builder builder,
+            Gtk.Window window,
+            PrefsViewModel? vm = null
+        ) {
+            var footer = builder.get_object ("prefs_footer_label") as Gtk.Label;
+            if (footer != null) {
+                footer.set_label ("Stored in GSettings (dev.nogit.NoGit)");
+            }
+            if (vm == null) {
+                Widgets.select_row (builder.get_object ("prefs_category_list") as Gtk.ListBox, 5);
+                ViewHelpers.wire_close_button (builder, "prefs_cancel_btn", window);
+                ViewHelpers.wire_close_button (builder, "prefs_ok_btn", window);
+                return;
+            }
+
+            var cat_list = builder.get_object ("prefs_category_list") as Gtk.ListBox;
+            var count_lbl = builder.get_object ("prefs_categories_count_label") as Gtk.Label;
+            var search = builder.get_object ("prefs_search_entry") as Gtk.SearchEntry;
+            var stack = builder.get_object ("prefs_page_stack") as Gtk.Stack;
+            var title_lbl = builder.get_object ("prefs_page_title_label") as Gtk.Label;
+            var sub_lbl = builder.get_object ("prefs_page_subtitle_label") as Gtk.Label;
+
+            if (stack != null) {
+                stack.add_named (wrap_scroll (build_editors_page (vm)), "editors");
+                stack.add_named (wrap_scroll (build_commands_page (vm)), "commands");
+                stack.add_named (wrap_scroll (build_git_exe_page (window, vm)), "git_exe");
+                stack.add_named (wrap_scroll (build_git_config_page (vm)), "git_config");
+                stack.add_named (wrap_scroll (build_auth_page (vm)), "auth");
+                stack.add_named (wrap_scroll (build_ai_page (window, vm)), "ai");
+                stack.add_named (wrap_scroll (build_privacy_page (window, vm)), "privacy");
+                stack.add_named (wrap_scroll (build_low_level_page (vm)), "low_level");
+            }
+
+            bind_ui_page_controls (builder, vm);
+
+            var vm_ref = new WeakObjectRef (vm);
+            var st_ref = new WeakObjectRef (stack);
+            var t_ref = new WeakObjectRef (title_lbl);
+            var s_ref = new WeakObjectRef (sub_lbl);
+            var cnt_ref = new WeakObjectRef (count_lbl);
+            var list_ref = new WeakObjectRef (cat_list);
+
+            if (cat_list != null) {
+                cat_list.bind_model (vm.categories, (item) => {
+                    var c = item as PrefCategoryItem;
+                    var row = new Gtk.ListBoxRow ();
+                    if (c == null) {
+                        return row;
+                    }
+                    var h = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+                    var lbl = new Gtk.Label (c.title);
+                    lbl.set_xalign (0); lbl.set_hexpand (true);
+                    lbl.set_ellipsize (Pango.EllipsizeMode.END);
+                    h.append (lbl);
+                    if (c.badge != null) {
+                        var b = new Gtk.Label (c.badge);
+                        b.add_css_class ("sg-muted");
+                        h.append (b);
+                    }
+                    row.set_child (h);
+                    return row;
+                });
+                cat_list.row_selected.connect ((row) => {
+                    var v = vm_ref.get_obj () as PrefsViewModel;
+                    if (v != null && row != null) {
+                        int idx = row.get_index ();
+                        if (idx >= 0 && (uint) idx < v.categories.get_n_items ()) {
+                            v.selected_category = v.categories.get_item ((uint) idx) as PrefCategoryItem;
+                        }
+                    }
+                });
+                vm.categories.items_changed.connect ((pos, rem, add) => {
+                    var l = cnt_ref.get_obj () as Gtk.Label;
+                    var v = vm_ref.get_obj () as PrefsViewModel;
+                    if (l != null && v != null) {
+                        l.set_label ("%u".printf (v.categories.get_n_items ()));
+                    }
+                });
+                if (count_lbl != null) {
+                    count_lbl.set_label ("%u".printf (vm.categories.get_n_items ()));
+                }
+            }
+
+            vm.notify["selected-category"].connect (() => {
+                sync_selected_category (
+                    vm_ref.get_obj () as PrefsViewModel,
+                    st_ref.get_obj () as Gtk.Stack,
+                    t_ref.get_obj () as Gtk.Label,
+                    s_ref.get_obj () as Gtk.Label,
+                    list_ref.get_obj () as Gtk.ListBox
+                );
+            });
+            sync_selected_category (vm, stack, title_lbl, sub_lbl, cat_list);
+
+            if (search != null) {
+                vm.bind_property ("search-query", search, "text",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+
+            var err_lbl = builder.get_object ("prefs_error_label") as Gtk.Label;
+            if (err_lbl != null) {
+                var e_ref = new WeakObjectRef (err_lbl);
+                vm.notify["validation-error"].connect (() => {
+                    var l = e_ref.get_obj () as Gtk.Label;
+                    var v = vm_ref.get_obj () as PrefsViewModel;
+                    if (l != null && v != null) {
+                        bool show = v.validation_error != null && v.validation_error != "";
+                        l.set_label (show ? v.validation_error : "");
+                        l.set_visible (show);
+                    }
+                });
+            }
+
+            var cancel_btn = builder.get_object ("prefs_cancel_btn") as Gtk.Button;
+            var ok_btn = builder.get_object ("prefs_ok_btn") as Gtk.Button;
+            var win_ref = new WeakWindowRef (window);
+            if (cancel_btn != null) {
+                cancel_btn.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as PrefsViewModel;
+                    var w = win_ref.get_window ();
+                    if (v != null) {
+                        v.discard ();
+                    }
+                    if (w != null) {
+                        w.close ();
+                    }
+                });
+            }
+            if (ok_btn != null) {
+                vm.bind_property ("can-apply", ok_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                ok_btn.clicked.connect (() => {
+                    apply_and_close.begin (vm_ref.get_obj () as PrefsViewModel, win_ref.get_window ());
+                });
+            }
+        }
+
+        private static async void apply_and_close (PrefsViewModel? vm, Gtk.Window? win) {
+            if (vm == null) {
+                return;
+            }
+            bool ok = yield vm.apply_async ();
+            if (ok && win != null) {
+                win.close ();
+            }
+        }
+
+        private static void sync_selected_category (
+            PrefsViewModel? vm,
+            Gtk.Stack? stack,
+            Gtk.Label? title_lbl,
+            Gtk.Label? sub_lbl,
+            Gtk.ListBox? cat_list
+        ) {
+            if (vm == null || vm.selected_category == null) {
+                return;
+            }
+            var cat = vm.selected_category;
+            if (stack != null && stack.get_child_by_name (cat.id) != null) {
+                stack.set_visible_child_name (cat.id);
+            }
+            if (title_lbl != null) title_lbl.set_label (cat.title);
+            if (sub_lbl != null) sub_lbl.set_label (cat.subtitle);
+            if (cat_list != null) {
+                for (uint i = 0; i < vm.categories.get_n_items (); i++) {
+                    if (vm.categories.get_item (i) == cat) {
+                        var row = cat_list.get_row_at_index ((int) i);
+                        if (row != null && cat_list.get_selected_row () != row) {
+                            cat_list.select_row (row);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static void bind_ui_page_controls (Gtk.Builder b, PrefsViewModel vm) {
+            var theme = b.get_object ("prefs_theme_dropdown") as Gtk.DropDown;
+            if (theme != null) {
+                vm.bind_property ("theme-index", theme, "selected",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            var welcome = b.get_object ("prefs_show_welcome_check") as Gtk.CheckButton;
+            if (welcome != null) {
+                vm.bind_property ("show-welcome", welcome, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            bind_radio_group (vm, "dblclick-index", new Gtk.CheckButton?[] {
+                b.get_object ("prefs_dblclick_changes_radio") as Gtk.CheckButton,
+                b.get_object ("prefs_dblclick_open_radio") as Gtk.CheckButton,
+                b.get_object ("prefs_dblclick_stage_radio") as Gtk.CheckButton
+            });
+            bind_radio_group (vm, "filename-match-index", new Gtk.CheckButton?[] {
+                b.get_object ("prefs_match_case_insensitive_radio") as Gtk.CheckButton,
+                b.get_object ("prefs_match_case_sensitive_radio") as Gtk.CheckButton,
+                b.get_object ("prefs_match_smart_radio") as Gtk.CheckButton
+            });
+            var df = b.get_object ("prefs_date_format_dropdown") as Gtk.DropDown;
+            if (df != null) {
+                vm.bind_property ("date-format-index", df, "selected",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            var tf = b.get_object ("prefs_time_format_dropdown") as Gtk.DropDown;
+            if (tf != null) {
+                vm.bind_property ("time-format-index", tf, "selected",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            var d_ex = b.get_object ("prefs_date_example_label") as Gtk.Label;
+            if (d_ex != null) {
+                vm.bind_property ("live-datetime-preview", d_ex, "label", GLib.BindingFlags.SYNC_CREATE);
+            }
+            var restore_btn = b.get_object ("prefs_restore_confirm_btn") as Gtk.Button;
+            if (restore_btn != null) {
+                var vm_ref = new WeakObjectRef (vm);
+                restore_btn.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as PrefsViewModel;
+                    if (v != null) {
+                        v.request_restore_confirmations ();
+                    }
+                });
+            }
+        }
+
+        private static void bind_radio_group (PrefsViewModel vm, string prop, Gtk.CheckButton?[] radios) {
+            var vm_ref = new WeakObjectRef (vm);
+            for (int i = 0; i < radios.length; i++) {
+                var r = radios[i];
+                if (r == null) continue;
+                uint idx = (uint) i;
+                uint cur;
+                vm.get (prop, out cur);
+                r.set_active (cur == idx);
+                r.toggled.connect ((btn) => {
+                    var v = vm_ref.get_obj () as PrefsViewModel;
+                    if (v != null && btn.get_active ()) {
+                        v.set (prop, idx);
+                    }
+                });
+            }
+        }
+
+        private static Gtk.ScrolledWindow wrap_scroll (Gtk.Widget child) {
+            var sw = new Gtk.ScrolledWindow ();
+            sw.set_vexpand (true);
+            sw.set_child (child);
+            return sw;
+        }
+
+        private static Gtk.Box page_vbox () {
+            var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 14);
+            box.set_margin_top (16); box.set_margin_bottom (16);
+            box.set_margin_start (20); box.set_margin_end (20);
+            return box;
+        }
+
+        private static Gtk.Grid page_grid () {
+            var g = new Gtk.Grid ();
+            g.set_row_spacing (10);
+            g.set_column_spacing (16);
+            return g;
+        }
+
+        private static Gtk.Label field_lbl (string txt) {
+            var l = new Gtk.Label (txt);
+            l.set_xalign (0);
+            l.set_valign (Gtk.Align.CENTER);
+            return l;
+        }
+
+        private static Gtk.Widget build_editors_page (PrefsViewModel vm) {
+            var box = page_vbox ();
+            var g = page_grid ();
+            var tab_spin = new Gtk.SpinButton.with_range (1, 16, 1);
+            vm.bind_property ("tab-width", tab_spin, "value",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var ctx_spin = new Gtk.SpinButton.with_range (0, 50, 1);
+            vm.bind_property ("diff-context-lines", ctx_spin, "value",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var mib_spin = new Gtk.SpinButton.with_range (1, 256, 1);
+            vm.bind_property ("max-diff-mib", mib_spin, "value",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var ws_drop = new Gtk.DropDown (new Gtk.StringList ({ "None", "Ignore All", "Ignore Change", "Ignore EOL" }), null);
+            vm.bind_property ("diff-whitespace-index", ws_drop, "selected",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var wrap_chk = new Gtk.CheckButton.with_label ("Wrap long lines in diff views");
+            vm.bind_property ("diff-word-wrap", wrap_chk, "active",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+
+            g.attach (field_lbl ("Tab Width:"), 0, 0, 1, 1);
+            g.attach (tab_spin, 1, 0, 1, 1);
+            g.attach (field_lbl ("Diff Context Lines:"), 0, 1, 1, 1);
+            g.attach (ctx_spin, 1, 1, 1, 1);
+            g.attach (field_lbl ("Whitespace Mode:"), 0, 2, 1, 1);
+            g.attach (ws_drop, 1, 2, 1, 1);
+            g.attach (field_lbl ("Max Diff Size (MiB):"), 0, 3, 1, 1);
+            g.attach (mib_spin, 1, 3, 1, 1);
+            box.append (g);
+            box.append (wrap_chk);
+            return box;
+        }
+
+        private static Gtk.Widget build_commands_page (PrefsViewModel vm) {
+            var box = page_vbox ();
+            var g = page_grid ();
+            var pull_drop = new Gtk.DropDown (new Gtk.StringList ({ "Merge", "Rebase", "Fast-forward Only" }), null);
+            vm.bind_property ("pull-strategy-index", pull_drop, "selected",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var fetch_spin = new Gtk.SpinButton.with_range (0, 1440, 1);
+            vm.bind_property ("auto-fetch-minutes", fetch_spin, "value",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var ord_drop = new Gtk.DropDown (new Gtk.StringList ({ "Topological", "Date" }), null);
+            vm.bind_property ("log-order-index", ord_drop, "selected",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var unt_drop = new Gtk.DropDown (new Gtk.StringList ({ "All", "Normal", "No" }), null);
+            vm.bind_property ("untracked-mode-index", unt_drop, "selected",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var conf_chk = new Gtk.CheckButton.with_label ("Confirm destructive operations (discard, reset, force-delete)");
+            vm.bind_property ("confirm-destructive", conf_chk, "active",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+
+            g.attach (field_lbl ("Pull Strategy:"), 0, 0, 1, 1);
+            g.attach (pull_drop, 1, 0, 1, 1);
+            g.attach (field_lbl ("Auto-Fetch Minutes (0 = off):"), 0, 1, 1, 1);
+            g.attach (fetch_spin, 1, 1, 1, 1);
+            g.attach (field_lbl ("Log Graph Order:"), 0, 2, 1, 1);
+            g.attach (ord_drop, 1, 2, 1, 1);
+            g.attach (field_lbl ("Untracked Files:"), 0, 3, 1, 1);
+            g.attach (unt_drop, 1, 3, 1, 1);
+            box.append (g);
+            box.append (conf_chk);
+            return box;
+        }
+
+        private static Gtk.Widget build_git_exe_page (Gtk.Window window, PrefsViewModel vm) {
+            var box = page_vbox ();
+            var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            var entry = new Gtk.Entry ();
+            entry.set_placeholder_text ("Leave blank to resolve 'git' from PATH");
+            entry.set_hexpand (true);
+            vm.bind_property ("git-path", entry, "text",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var browse = new Gtk.Button.with_label ("Browse…");
+            var detect = new Gtk.Button.with_label ("Check");
+            row.append (field_lbl ("Git Binary:"));
+            row.append (entry);
+            row.append (browse);
+            row.append (detect);
+            box.append (row);
+
+            var status = new Gtk.Label (vm.git_version_status);
+            status.set_xalign (0); status.set_wrap (true);
+            vm.bind_property ("git-version-status", status, "label", GLib.BindingFlags.SYNC_CREATE);
+            box.append (status);
+
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+            detect.clicked.connect (() => {
+                var v = vm_ref.get_obj () as PrefsViewModel;
+                if (v != null) v.detect_git_async.begin ();
+            });
+            browse.clicked.connect (() => {
+                pick_file_into_entry.begin (win_ref.get_window (), vm_ref.get_obj () as PrefsViewModel, "git-path", false);
+            });
+            return box;
+        }
+
+        private static async void pick_file_into_entry (
+            Gtk.Window? parent,
+            PrefsViewModel? vm,
+            string prop,
+            bool select_folder
+        ) {
+            if (parent == null || vm == null) {
+                return;
+            }
+            var dlg = new Gtk.FileDialog ();
+            try {
+                GLib.File? f = select_folder
+                    ? yield dlg.select_folder (parent, null)
+                    : yield dlg.open (parent, null);
+                if (f != null && f.get_path () != null) {
+                    vm.set (prop, f.get_path ());
+                    if (prop == "git-path") {
+                        yield vm.detect_git_async ();
+                    }
+                }
+            } catch (GLib.Error e) {
+            }
+        }
+
+        private static Gtk.Widget build_git_config_page (PrefsViewModel vm) {
+            var box = page_vbox ();
+            var g = page_grid ();
+            string[] labels = { "user.name:", "user.email:", "init.defaultBranch:", "pull.rebase:", "core.autocrlf:", "http.proxy:" };
+            string[] props = { "global-user-name", "global-user-email", "global-init-branch", "global-pull-rebase", "global-core-autocrlf", "global-http-proxy" };
+            for (int i = 0; i < labels.length; i++) {
+                var e = new Gtk.Entry ();
+                e.set_hexpand (true);
+                vm.bind_property (props[i], e, "text",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+                g.attach (field_lbl (labels[i]), 0, i, 1, 1);
+                g.attach (e, 1, i, 1, 1);
+            }
+            box.append (g);
+            var origin = new Gtk.Label (vm.global_config_origins);
+            origin.set_xalign (0); origin.set_wrap (true);
+            origin.add_css_class ("sg-muted");
+            vm.bind_property ("global-config-origins", origin, "label", GLib.BindingFlags.SYNC_CREATE);
+            box.append (origin);
+            return box;
+        }
+
+        private static Gtk.Widget build_auth_page (PrefsViewModel vm) {
+            var box = page_vbox ();
+            var ssh_lbl = new Gtk.Label (vm.ssh_agent_status);
+            ssh_lbl.set_xalign (0); ssh_lbl.set_wrap (true);
+            vm.bind_property ("ssh-agent-status", ssh_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
+            box.append (field_lbl ("SSH Agent Status:"));
+            box.append (ssh_lbl);
+
+            box.append (field_lbl ("Saved HTTPS Credentials (OS Keyring):"));
+            var list = new Gtk.ListBox ();
+            list.set_selection_mode (Gtk.SelectionMode.NONE);
+            var vm_ref = new WeakObjectRef (vm);
+            list.bind_model (vm.saved_credentials, (item) => {
+                var cred = item as StoredCredential;
+                var row = new Gtk.ListBoxRow ();
+                if (cred == null) return row;
+                var h = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                var lbl = new Gtk.Label ("%s://%s (%s)".printf (
+                    cred.protocol, cred.host, cred.username != "" ? cred.username : "anonymous"
+                ));
+                lbl.set_xalign (0); lbl.set_hexpand (true);
+                var rem = new Gtk.Button.with_label ("Remove");
+                var c_ref = new WeakObjectRef (cred);
+                rem.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as PrefsViewModel;
+                    var cr = c_ref.get_obj () as StoredCredential;
+                    if (v != null && cr != null) v.remove_credential_async.begin (cr);
+                });
+                h.append (lbl); h.append (rem);
+                row.set_child (h);
+                return row;
+            });
+            box.append (list);
+            return box;
+        }
+
+        private static Gtk.Widget build_ai_page (Gtk.Window window, PrefsViewModel vm) {
+            var box = page_vbox ();
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+
+            // Privacy info banner
+            var info = new Gtk.Label (PrefsViewModel.WHAT_IS_SENT_TEXT);
+            info.set_wrap (true); info.set_xalign (0);
+            info.add_css_class ("sg-secondary");
+            box.append (info);
+
+            // Claude row
+            var claude_chk = new Gtk.CheckButton.with_label ("Enable Claude Code provider");
+            vm.bind_property ("claude-enabled", claude_chk, "active",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var claude_status = new Gtk.Label (vm.claude_version_status);
+            claude_status.set_xalign (0); claude_status.add_css_class ("sg-muted");
+            vm.bind_property ("claude-version-status", claude_status, "label", GLib.BindingFlags.SYNC_CREATE);
+            var claude_detect = new Gtk.Button.with_label ("Detect");
+            claude_detect.clicked.connect (() => {
+                var v = vm_ref.get_obj () as PrefsViewModel;
+                if (v != null) v.detect_provider_async.begin (AgentProviderId.CLAUDE_CODE);
+            });
+            var c_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            c_row.append (claude_chk); c_row.append (claude_status); c_row.append (claude_detect);
+            box.append (c_row);
+
+            // Codex row
+            var codex_chk = new Gtk.CheckButton.with_label ("Enable Codex provider (experimental)");
+            vm.bind_property ("codex-enabled", codex_chk, "active",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var codex_status = new Gtk.Label (vm.codex_version_status);
+            codex_status.set_xalign (0); codex_status.add_css_class ("sg-muted");
+            vm.bind_property ("codex-version-status", codex_status, "label", GLib.BindingFlags.SYNC_CREATE);
+            var codex_detect = new Gtk.Button.with_label ("Detect");
+            codex_detect.clicked.connect (() => {
+                var v = vm_ref.get_obj () as PrefsViewModel;
+                if (v != null) v.detect_provider_async.begin (AgentProviderId.CODEX);
+            });
+            var x_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            x_row.append (codex_chk); x_row.append (codex_status); x_row.append (codex_detect);
+            box.append (x_row);
+
+            var g = page_grid ();
+            var cl_path = new Gtk.Entry ();
+            cl_path.set_placeholder_text ("Optional custom 'claude' path"); cl_path.set_hexpand (true);
+            vm.bind_property ("claude-path", cl_path, "text", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var cx_path = new Gtk.Entry ();
+            cx_path.set_placeholder_text ("Optional custom 'codex' path"); cx_path.set_hexpand (true);
+            vm.bind_property ("codex-path", cx_path, "text", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var def_prov = new Gtk.DropDown (new Gtk.StringList ({ "Claude Code", "Codex (Experimental)" }), null);
+            vm.bind_property ("default-provider-index", def_prov, "selected", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var eff = new Gtk.DropDown (new Gtk.StringList ({ "low", "medium", "high", "xhigh", "max" }), null);
+            vm.bind_property ("default-effort-index", eff, "selected", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var sb = new Gtk.DropDown (new Gtk.StringList ({ "Workspace Write", "Read Only", "Full Access" }), null);
+            vm.bind_property ("default-sandbox-index", sb, "selected", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var wt_entry = new Gtk.Entry ();
+            wt_entry.set_placeholder_text ("Default: $XDG_DATA_HOME/nogit/worktrees"); wt_entry.set_hexpand (true);
+            vm.bind_property ("ai-worktree-root", wt_entry, "text", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var wt_browse = new Gtk.Button.with_label ("Choose…");
+            wt_browse.clicked.connect (() => {
+                pick_file_into_entry.begin (win_ref.get_window (), vm_ref.get_obj () as PrefsViewModel, "ai-worktree-root", true);
+            });
+            var wt_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            wt_box.append (wt_entry); wt_box.append (wt_browse);
+
+            g.attach (field_lbl ("Claude Binary Path:"), 0, 0, 1, 1); g.attach (cl_path, 1, 0, 1, 1);
+            g.attach (field_lbl ("Codex Binary Path:"), 0, 1, 1, 1); g.attach (cx_path, 1, 1, 1, 1);
+            g.attach (field_lbl ("Default Provider:"), 0, 2, 1, 1); g.attach (def_prov, 1, 2, 1, 1);
+            g.attach (field_lbl ("Default Effort:"), 0, 3, 1, 1); g.attach (eff, 1, 3, 1, 1);
+            g.attach (field_lbl ("Default Sandbox:"), 0, 4, 1, 1); g.attach (sb, 1, 4, 1, 1);
+            g.attach (field_lbl ("Worktree Root:"), 0, 5, 1, 1); g.attach (wt_box, 1, 5, 1, 1);
+            box.append (g);
+            return box;
+        }
+
+        private static Gtk.Widget build_privacy_page (Gtk.Window window, PrefsViewModel vm) {
+            var box = page_vbox ();
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+
+            var af_chk = new Gtk.CheckButton.with_label ("Enable background remote auto-fetch");
+            vm.bind_property ("auto-fetch-enabled", af_chk, "active",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            box.append (af_chk);
+
+            var preset_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            var forget_btn = new Gtk.Button.with_label ("Forget confirmed AI presets");
+            var p_lbl = new Gtk.Label (vm.confirmed_presets_summary);
+            p_lbl.add_css_class ("sg-muted");
+            vm.bind_property ("confirmed-presets-summary", p_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
+            forget_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as PrefsViewModel;
+                if (v != null) v.forget_confirmed_presets ();
+            });
+            preset_row.append (forget_btn); preset_row.append (p_lbl);
+            box.append (preset_row);
+
+            var clear_btn = new Gtk.Button.with_label ("Clear agent transcripts…");
+            clear_btn.add_css_class ("sg-danger-btn");
+            clear_btn.clicked.connect (() => {
+                confirm_clear_transcripts.begin (win_ref.get_window (), vm_ref.get_obj () as PrefsViewModel);
+            });
+            box.append (clear_btn);
+            return box;
+        }
+
+        private static async void confirm_clear_transcripts (Gtk.Window? parent, PrefsViewModel? vm) {
+            if (vm == null) return;
+            bool ok = yield Confirm.ask (
+                parent,
+                "Clear Agent Transcripts?",
+                "Delete all saved events.jsonl agent transcript files from local storage?",
+                "Clear Transcripts",
+                "Cancel"
+            );
+            if (ok) {
+                vm.clear_agent_transcripts ();
+            }
+        }
+
+        private static Gtk.Widget build_low_level_page (PrefsViewModel vm) {
+            var box = page_vbox ();
+            var list = new Gtk.ListBox ();
+            list.set_selection_mode (Gtk.SelectionMode.NONE);
+            var vm_ref = new WeakObjectRef (vm);
+            list.bind_model (vm.low_level_rows, (item) => {
+                var row_vm = item as LowLevelPrefRow;
+                var row = new Gtk.ListBoxRow ();
+                if (row_vm == null) return row;
+                var h = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                var kl = new Gtk.Label (row_vm.key);
+                kl.set_width_chars (28); kl.set_xalign (0);
+                var vl = new Gtk.Label (row_vm.current_value);
+                vl.set_xalign (0); vl.set_hexpand (true);
+                vl.set_ellipsize (Pango.EllipsizeMode.END);
+                vl.add_css_class (row_vm.is_modified ? "sg-badge-ahead" : "sg-muted");
+                var reset = new Gtk.Button.with_label ("Reset");
+                reset.set_sensitive (row_vm.is_modified);
+                string key_copy = row_vm.key;
+                reset.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as PrefsViewModel;
+                    if (v != null) v.reset_low_level_key (key_copy);
+                });
+                h.append (kl); h.append (vl); h.append (reset);
+                row.set_child (h);
+                return row;
+            });
+            box.append (list);
+            return box;
         }
     }
 }

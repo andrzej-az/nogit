@@ -13,11 +13,18 @@ namespace NoGit.ViewModels {
         public Oid? commit { get; private set; }
         public bool staged { get; construct; }
         public bool untracked { get; construct; }
+        public int start_line { get; set; default = 0; }
+        public int end_line { get; set; default = 0; }
+        public string? reflog_ref { get; set; default = null; }
 
         public FileTarget (string path, string? old_path = null, Oid? commit = null, bool staged = false,
-                           bool untracked = false) {
+                           bool untracked = false, int start_line = 0, int end_line = 0,
+                           string? reflog_ref = null) {
             Object (path: path, old_path: old_path, staged: staged, untracked: untracked);
             this.commit = commit;
+            this.start_line = start_line;
+            this.end_line = end_line;
+            this.reflog_ref = reflog_ref;
         }
 
         public FileTarget.from_file_row (Oid commit, FileRow row) {

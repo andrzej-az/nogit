@@ -27,6 +27,7 @@ namespace NoGit.UI {
             var set_ref = (settings != null) ? new WeakObjectRef (settings) : null;
             var st_ref = (status_vm != null) ? new WeakObjectRef (status_vm) : null;
             var g_ref = (graph != null) ? new WeakObjectRef (graph) : null;
+            var stack_ref = (mode_stack != null) ? new WeakObjectRef (mode_stack) : null;
             var cb_ref = (commit_box != null) ? new WeakObjectRef (commit_box) : null;
             var ops = session.operations;
 
@@ -532,6 +533,44 @@ namespace NoGit.UI {
                     }
                 });
                 view_group.add_action (act);
+            }
+
+            if (repo_group.lookup_action ("show_reflog") == null) {
+                var act = new GLib.SimpleAction ("show_reflog", GLib.VariantType.STRING);
+                act.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    if (w != null && param != null) {
+                        string rname = param.get_string ().strip ();
+                        if (rname == "") rname = "HEAD";
+                        ToolActions.open (w, "reflog", new FileTarget (rname, null, null, false, false, 0, 0, rname));
+                    }
+                });
+                repo_group.add_action (act);
+            }
+
+            if (repo_group.lookup_action ("show_commit") == null) {
+                var act = new GLib.SimpleAction ("show_commit", GLib.VariantType.STRING);
+                act.activate.connect ((param) => {
+                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                    var stk = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
+                    if (param == null) {
+                        return;
+                    }
+                    Oid? oid = Oid.parse (param.get_string ().strip ());
+                    if (oid == null) {
+                        return;
+                    }
+                    if (stk != null) {
+                        stk.set_visible_child_name ("history");
+                    }
+                    if (g != null) {
+                        if (!g.select_oid (oid)) {
+                            // Recyclable or orphaned commit not yet in graph walk: turn on recyclable walk.
+                            g.show_recyclable = true;
+                        }
+                    }
+                });
+                repo_group.add_action (act);
             }
         }
 

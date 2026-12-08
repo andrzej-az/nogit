@@ -93,6 +93,15 @@ namespace NoGit.ViewModels {
         public Oid? last_committed_oid { get; private set; default = null; }
         public bool pending_push_after_commit { get; private set; default = false; }
 
+        public bool generating_message { get; private set; default = false; }
+        public string generate_button_label { get; private set; default = "Generate Message"; }
+        public string? generate_error { get; private set; default = null; }
+        public string? pending_generated_message { get; private set; default = null; }
+
+        private bool edited_since_gen = false;
+        private string? message_at_gen_start = null;
+        private GLib.Cancellable? gen_cancel = null;
+
         public signal void history_changed ();
         public signal void commit_succeeded ();
         public signal void commit_and_push_succeeded (Oid? oid);
@@ -153,6 +162,7 @@ namespace NoGit.ViewModels {
         }
 
         public override void dispose_vm () {
+            cancel_generate ();
             if (draft_helper != null) {
                 draft_helper.cancel_pending ();
                 draft_helper.flush_draft ();
@@ -373,6 +383,9 @@ namespace NoGit.ViewModels {
 
         private void on_message_changed () {
             commit_error = null;
+            if (generating_message && message != message_at_gen_start) {
+                edited_since_gen = true;
+            }
             if (draft_helper != null) {
                 draft_helper.save_draft (message, amend);
             }
@@ -535,6 +548,65 @@ namespace NoGit.ViewModels {
 
         private void on_deselect_all () {
             set_all_checked (false);
+        }
+
+        public void cancel_generate () {
+            if (gen_cancel != null) {
+                gen_cancel.cancel ();
+                gen_cancel = null;
+            }
+            generating_message = false;
+            generate_button_label = "Generate Message";
+        }
+
+        public void accept_pending_generated_message () {
+            if (pending_generated_message != null && pending_generated_message != "") {
+                message = pending_generated_message;
+                pending_generated_message = null;
+            }
+        }
+
+        public void dismiss_pending_generated_message () {
+            pending_generated_message = null;
+        }
+
+        public async void generate_message_async (
+            AgentService agents,
+            AgentProviderId provider,
+            string prompt
+        ) {
+            cancel_generate ();
+            var cancel = new GLib.Cancellable ();
+            gen_cancel = cancel;
+            generating_message = true;
+            generate_button_label = "Cancel";
+            generate_error = null;
+            pending_generated_message = null;
+            edited_since_gen = false;
+            message_at_gen_start = message;
+
+            try {
+                GLib.File? wd = (session != null) ? (session.info.work_tree ?? session.info.git_dir) : null;
+                string reply = yield agents.run_one_shot_async (provider, prompt, wd, 120, cancel);
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+                if (!edited_since_gen) {
+                    message = reply;
+                } else {
+                    pending_generated_message = reply;
+                }
+            } catch (GLib.Error e) {
+                if (!(e is GLib.IOError.CANCELLED)) {
+                    generate_error = e.message;
+                }
+            } finally {
+                if (gen_cancel == cancel) {
+                    gen_cancel = null;
+                }
+                generating_message = false;
+                generate_button_label = "Generate Message";
+            }
         }
 
         private void on_invert_selection () {

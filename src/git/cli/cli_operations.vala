@@ -1602,6 +1602,163 @@ namespace NoGit.Git {
             }
         }
 
+        public async void set_global_config (string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {
+            string k = key.strip ();
+            if (k == "") {
+                throw new GitError.FAILED ("Config key cannot be empty.");
+            }
+            reject_option_like (k);
+            var opts = new RunOptions ();
+            string[] args;
+            if (value == null) {
+                opts.ok_exit_codes = { 0, 5 };
+                args = { "config", "--global", "--unset-all", "--", k };
+            } else {
+                args = { "config", "--global", "--", k, value };
+            }
+            yield runner.run (null, args, opts, c);
+        }
+
+        public async void worktree_add (
+            RepoInfo r,
+            GLib.File path,
+            string branch_name,
+            string? start_point = null,
+            bool create_branch = true,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string? p = path.get_path ();
+            if (p == null || p.strip () == "") {
+                throw new GitError.FAILED ("Worktree path cannot be empty.");
+            }
+            string b = branch_name.strip ();
+            string? branch_err = RefNameRules.validate_branch_name (b);
+            if (branch_err != null) {
+                throw new GitError.FAILED ("%s", branch_err);
+            }
+            reject_option_like (b);
+            var args = new Gee.ArrayList<string> ();
+            args.add ("worktree");
+            args.add ("add");
+            if (create_branch) {
+                args.add ("-b");
+                args.add (b);
+                args.add ("--");
+                args.add (p);
+                if (start_point != null && start_point.strip () != "") {
+                    string sp = start_point.strip ();
+                    reject_option_like (sp);
+                    args.add (sp);
+                }
+            } else {
+                args.add ("--");
+                args.add (p);
+                args.add (b);
+            }
+            yield run_write (r, args.to_array (), null, null, c);
+        }
+
+        public async void worktree_remove (
+            RepoInfo r,
+            GLib.File path,
+            bool force = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string? p = path.get_path ();
+            if (p == null || p.strip () == "") {
+                throw new GitError.FAILED ("Worktree path cannot be empty.");
+            }
+            var args = new Gee.ArrayList<string> ();
+            args.add ("worktree");
+            args.add ("remove");
+            if (force) {
+                args.add ("--force");
+            }
+            args.add ("--");
+            args.add (p);
+            yield run_write (r, args.to_array (), null, null, c);
+        }
+
+        public async void worktree_prune (
+            RepoInfo r,
+            GLib.File? only_under_prefix = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            if (only_under_prefix == null) {
+                yield run_write (r, { "worktree", "prune" }, null, null, c);
+                return;
+            }
+            string? raw_prefix = only_under_prefix.get_path ();
+            if (raw_prefix == null || raw_prefix.strip () == "") {
+                return;
+            }
+            string prefix = PathUtil.canonical_path (raw_prefix);
+            if (!prefix.has_suffix ("/")) {
+                prefix += "/";
+            }
+
+            // Inspect all worktrees via --porcelain -z so we only touch prunable entries under our prefix.
+            var list_res = yield runner.run (repo_cwd (r), { "worktree", "list", "--porcelain", "-z" }, null, c);
+            var wts = WorktreeParser.parse_bytes (list_res.stdout_bytes);
+            bool any_under_prefix = false;
+            bool any_outside_prefix = false;
+            foreach (var wt in wts) {
+                if (!wt.is_prunable || wt.is_main) {
+                    continue;
+                }
+                string? wp = wt.path.get_path ();
+                if (wp == null) {
+                    continue;
+                }
+                string canon = PathUtil.canonical_path (wp);
+                if (canon.has_prefix (prefix) || canon + "/" == prefix) {
+                    any_under_prefix = true;
+                } else {
+                    any_outside_prefix = true;
+                }
+            }
+            if (!any_under_prefix) {
+                return;
+            }
+            if (!any_outside_prefix) {
+                yield run_write (r, { "worktree", "prune" }, null, null, c);
+                return;
+            }
+            // Selective removal when unrelated external prunable worktrees also exist.
+            GLib.File admin_dir = r.common_dir.get_child ("worktrees");
+            if (!admin_dir.query_exists ()) {
+                return;
+            }
+            string? admin_path = admin_dir.get_path ();
+            if (admin_path == null) {
+                return;
+            }
+            try {
+                var dir = GLib.Dir.open (admin_path, 0);
+                string? name;
+                while ((name = dir.read_name ()) != null) {
+                    string entry_dir = GLib.Path.build_filename (admin_path, name);
+                    string gitdir_file = GLib.Path.build_filename (entry_dir, "gitdir");
+                    if (!GLib.FileUtils.test (gitdir_file, GLib.FileTest.IS_REGULAR)) {
+                        continue;
+                    }
+                    string target = "";
+                    GLib.FileUtils.get_contents (gitdir_file, out target);
+                    string cleaned = target.strip ();
+                    if (cleaned.has_suffix ("/.git")) {
+                        cleaned = cleaned.substring (0, cleaned.length - 5);
+                    }
+                    string canon = PathUtil.canonical_path (cleaned);
+                    if ((canon.has_prefix (prefix) || canon + "/" == prefix)
+                        && !GLib.FileUtils.test (cleaned, GLib.FileTest.EXISTS)) {
+                        remove_dir_recursive (entry_dir);
+                    }
+                }
+            } catch (GLib.Error e) {
+                // Best effort if worktrees admin directory cannot be scanned.
+            }
+        }
+
         public async void remote_add (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error {
             string n = name.strip ();
             string u = url.strip ();

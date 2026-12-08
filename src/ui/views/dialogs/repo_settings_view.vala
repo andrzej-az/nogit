@@ -21,6 +21,9 @@ namespace NoGit.UI {
         protected override void configure () {
             if (context != null && context.session != null) {
                 view_model = new RepoSettingsViewModel (context.session);
+                if (!context.demo) {
+                    view_model.load_lfs_info_async.begin ();
+                }
             }
             configure_repo_settings (builder, window, view_model);
         }
@@ -74,8 +77,6 @@ namespace NoGit.UI {
                 Widgets.select_row (tabs, 0);
             }
 
-            disable_placeholder_tabs (builder);
-
             var win_ref = new WeakWindowRef (window);
             ViewHelpers.wire_close_button (builder, "repo_settings_cancel_btn", window);
             var ok_btn = builder.get_object ("repo_settings_ok_btn") as Gtk.Button;
@@ -99,7 +100,10 @@ namespace NoGit.UI {
             }
 
             bind_identity_tab (builder, vm);
+            bind_credential_tab (builder, vm);
+            bind_tag_group_tab (builder, vm);
             bind_remotes_tab (builder, win_ref, vm_ref, vm);
+            bind_lfs_tab (builder, vm);
 
             if (ok_btn != null) {
                 vm.bind_property ("busy", ok_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
@@ -109,18 +113,83 @@ namespace NoGit.UI {
             }
         }
 
-        private static void disable_placeholder_tabs (Gtk.Builder builder) {
-            foreach (string id in new string[] {
-                "repo_settings_cred_helper_toggle",
-                "repo_settings_tag_group_enable",
-                "repo_settings_tag_release_pattern",
-                "repo_settings_tag_milestone_pattern",
-                "repo_settings_tag_fallback_entry"
-            }) {
-                var w = builder.get_object (id) as Gtk.Widget;
-                if (w != null) {
-                    w.set_sensitive (false);
-                }
+        private static void bind_credential_tab (Gtk.Builder builder, RepoSettingsViewModel vm) {
+            var drop = builder.get_object ("repo_settings_cred_mode_dropdown") as Gtk.DropDown;
+            var chk = builder.get_object ("repo_settings_cred_helper_toggle") as Gtk.CheckButton;
+            var chain = builder.get_object ("repo_settings_cred_chain_label") as Gtk.Label;
+            if (drop != null) {
+                drop.set_selected ((uint) vm.credential_helper_mode);
+                var vm_ref = new WeakObjectRef (vm);
+                drop.notify["selected"].connect ((o, p) => {
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    var d = o as Gtk.DropDown;
+                    if (v != null && d != null) {
+                        v.credential_helper_mode = (int) d.get_selected ();
+                    }
+                });
+            }
+            if (chk != null) {
+                chk.set_active (vm.credential_helper_mode == 1);
+                var vm_ref = new WeakObjectRef (vm);
+                var d_ref = (drop != null) ? new WeakObjectRef (drop) : null;
+                chk.toggled.connect ((b) => {
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    var d = d_ref != null ? d_ref.get_obj () as Gtk.DropDown : null;
+                    if (v != null) {
+                        v.credential_helper_mode = b.get_active () ? 1 : 0;
+                        if (d != null) d.set_selected ((uint) v.credential_helper_mode);
+                    }
+                });
+            }
+            if (chain != null) {
+                vm.bind_property ("credential-chain-text", chain, "label", GLib.BindingFlags.SYNC_CREATE);
+            }
+        }
+
+        private static void bind_tag_group_tab (Gtk.Builder builder, RepoSettingsViewModel vm) {
+            var en = builder.get_object ("repo_settings_tag_group_enable") as Gtk.CheckButton;
+            var rel = builder.get_object ("repo_settings_tag_release_pattern") as Gtk.Entry;
+            var mil = builder.get_object ("repo_settings_tag_milestone_pattern") as Gtk.Entry;
+            var fb = builder.get_object ("repo_settings_tag_fallback_entry") as Gtk.Entry;
+            var prev = builder.get_object ("repo_settings_tag_preview_label") as Gtk.Label;
+            if (en != null) {
+                vm.bind_property ("tag-group-enabled", en, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            if (rel != null) {
+                vm.bind_property ("tag-release-pattern", rel, "text",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            if (mil != null) {
+                vm.bind_property ("tag-milestone-pattern", mil, "text",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            if (fb != null) {
+                vm.bind_property ("tag-fallback", fb, "text",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            if (prev != null) {
+                vm.bind_property ("tag-preview-text", prev, "label", GLib.BindingFlags.SYNC_CREATE);
+            }
+        }
+
+        private static void bind_lfs_tab (Gtk.Builder builder, RepoSettingsViewModel vm) {
+            var lbl = builder.get_object ("repo_settings_lfs_status_label") as Gtk.Label;
+            var list = builder.get_object ("repo_settings_lfs_list") as Gtk.ListBox;
+            if (lbl != null) {
+                vm.bind_property ("lfs-status-text", lbl, "label", GLib.BindingFlags.SYNC_CREATE);
+            }
+            if (list != null) {
+                list.bind_model (vm.lfs_patterns, (item) => {
+                    var lp = item as LfsPatternRow;
+                    var row = new Gtk.ListBoxRow ();
+                    if (lp != null) {
+                        var l = new Gtk.Label (lp.rule);
+                        l.set_xalign (0);
+                        row.set_child (l);
+                    }
+                    return row;
+                });
             }
         }
 
@@ -393,7 +462,7 @@ namespace NoGit.UI {
                     }
                 }
             }
-            if (!(yield v.save_identity ())) {
+            if (!(yield v.save_all_async ())) {
                 return;
             }
             var w = win_ref.get_window ();

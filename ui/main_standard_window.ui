@@ -648,10 +648,39 @@
                                     <property name="expanded">false</property>
                                     <property name="label">Reflog</property>
                                     <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property>
+                                        <property name="spacing">2</property>
+                                        <child>
+                                          <object class="GtkScrolledWindow">
+                                            <property name="min-content-height">72</property>
+                                            <property name="child">
+                                              <object class="GtkListBox" id="standard_history_reflog_list">
+                                                <property name="selection-mode">single</property>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton" id="standard_reflog_show_all_btn">
+                                            <property name="label">Show all…</property>
+                                            <property name="halign">end</property>
+                                            <style><class name="flat"/><class name="sg-secondary"/></style>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkExpander" id="standard_expander_recyclable">
+                                    <property name="expanded">false</property>
+                                    <property name="label">Recyclable Commits</property>
+                                    <property name="child">
                                       <object class="GtkScrolledWindow">
                                         <property name="min-content-height">72</property>
                                         <property name="child">
-                                          <object class="GtkListBox" id="standard_history_reflog_list">
+                                          <object class="GtkListBox" id="standard_history_recyclable_list">
                                             <property name="selection-mode">single</property>
                                           </object>
                                         </property>
@@ -1610,7 +1639,7 @@
                                 <property name="margin-start">8</property>
                                 <property name="margin-end">8</property>
                                 <child>
-                                  <object class="GtkButton">
+                                  <object class="GtkButton" id="std_agents_new_codex_btn">
                                     <style><class name="sg-primary-btn"/></style>
                                     <property name="child">
                                       <object class="GtkBox">
@@ -1624,7 +1653,7 @@
                                   </object>
                                 </child>
                                 <child>
-                                  <object class="GtkButton">
+                                  <object class="GtkButton" id="std_agents_new_claude_btn">
                                     <property name="child">
                                       <object class="GtkBox">
                                         <property name="orientation">horizontal</property>
@@ -1642,7 +1671,7 @@
                               <object class="GtkBox">
                                 <property name="orientation">horizontal</property>
                                 <style><class name="sg-panel-header"/></style>
-                                <child><object class="GtkLabel"><property name="label">Sessions — features-odyssey</property><property name="xalign">0</property></object></child>
+                                <child><object class="GtkLabel" id="std_agents_sessions_header_label"><property name="label">Sessions — features-odyssey</property><property name="xalign">0</property></object></child>
                               </object>
                             </child>
                             <child>
@@ -1702,18 +1731,20 @@
                                       <class name="sg-panel-header"/>
                                       <class name="active"/>
                                     </style>
-                                    <child><object class="GtkLabel"><property name="label">Keyboard shortcut accessibility audit</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">agent/codex-2284</property><style><class name="sg-pill-local"/></style></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Running</property><style><class name="sg-badge-pass"/></style></object></child>
+                                    <child><object class="GtkLabel" id="std_agents_title_label"><property name="label">Keyboard shortcut accessibility audit</property><property name="ellipsize">end</property></object></child>
+                                    <child><object class="GtkLabel" id="std_agents_branch_label"><property name="label">agent/codex-2284</property><style><class name="sg-pill-local"/></style></object></child>
+                                    <child><object class="GtkLabel" id="std_agents_status_badge"><property name="label">Running</property><style><class name="sg-badge-pass"/></style></object></child>
                                     <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                    <child><object class="GtkButton"><property name="label">Open Worktree</property></object></child>
-                                    <child><object class="GtkButton"><property name="label">Stop</property><style><class name="sg-danger-btn"/></style></object></child>
+                                    <child><object class="GtkButton" id="std_agents_compare_btn"><property name="label">Compare</property><property name="visible">false</property></object></child>
+                                    <child><object class="GtkButton" id="std_agents_merge_btn"><property name="label">Merge Back…</property><property name="visible">false</property></object></child>
+                                    <child><object class="GtkButton" id="std_agents_open_wt_btn"><property name="label">Open Worktree</property></object></child>
+                                    <child><object class="GtkButton" id="std_agents_stop_btn"><property name="label">Stop</property><style><class name="sg-danger-btn"/></style></object></child>
                                   </object>
                                 </child>
 
                                 <!-- Scrollable Conversation Log -->
                                 <child>
-                                  <object class="GtkScrolledWindow">
+                                  <object class="GtkScrolledWindow" id="std_agents_log_scroll">
                                     <property name="vexpand">true</property>
                                     <property name="child">
                                       <object class="GtkBox" id="standard_agents_log_box">
@@ -1825,7 +1856,7 @@
                                         <property name="spacing">8</property>
                                         <child><object class="GtkLabel"><property name="label">Model:</property><style><class name="sg-muted"/></style></object></child>
                                         <child>
-                                          <object class="GtkDropDown">
+                                          <object class="GtkDropDown" id="std_agents_model_drop">
                                             <property name="model">
                                               <object class="GtkStringList">
                                                 <items>
@@ -1838,7 +1869,7 @@
                                         </child>
                                         <child><object class="GtkLabel"><property name="label">Effort:</property><style><class name="sg-muted"/></style></object></child>
                                         <child>
-                                          <object class="GtkDropDown">
+                                          <object class="GtkDropDown" id="std_agents_effort_drop">
                                             <property name="model">
                                               <object class="GtkStringList">
                                                 <items>
@@ -1852,7 +1883,7 @@
                                         </child>
                                         <child><object class="GtkLabel"><property name="label">Sandboxing:</property><style><class name="sg-muted"/></style></object></child>
                                         <child>
-                                          <object class="GtkDropDown">
+                                          <object class="GtkDropDown" id="std_agents_sandbox_drop">
                                             <property name="model">
                                               <object class="GtkStringList">
                                                 <items>
@@ -1900,8 +1931,9 @@
                                           </object>
                                         </child>
                                         <child>
-                                          <object class="GtkButton">
+                                          <object class="GtkButton" id="std_agents_mic_btn">
                                             <property name="tooltip-text">Voice input (Mic)</property>
+                                            <property name="visible">false</property>
                                             <property name="valign">end</property>
                                             <property name="child">
                                               <object class="GtkBox">
@@ -1914,14 +1946,14 @@
                                           </object>
                                         </child>
                                         <child>
-                                          <object class="GtkButton">
+                                          <object class="GtkButton" id="std_agents_steer_btn">
                                             <property name="label">Steer</property>
                                             <property name="valign">end</property>
                                             <style><class name="sg-primary-btn"/></style>
                                           </object>
                                         </child>
                                         <child>
-                                          <object class="GtkButton">
+                                          <object class="GtkButton" id="std_agents_resume_btn">
                                             <property name="label">Resume</property>
                                             <property name="valign">end</property>
                                           </object>

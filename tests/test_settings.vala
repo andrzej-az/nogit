@@ -79,6 +79,53 @@ namespace NoGitTests {
         assert (settings2.log_order == LogOrder.DATE);
         assert (settings2.pull_strategy == PullStrategy.REBASE);
         assert (settings2.recent_commit_messages.size == 2);
+
+        // Stage 8 defaults & read/write
+        assert (settings.date_format == "iso");
+        assert (settings.time_format == "24h");
+        assert (settings.double_click_action == "diff");
+        assert (settings.filename_matching == "exact");
+        assert (settings.show_welcome == true);
+        assert (settings.suppressed_confirmations_count () == 0);
+        assert (settings.get_strv_setting ("ai-providers-enabled").length == 0);
+        assert (!settings.is_provider_enabled ("claude"));
+        assert (!settings.is_provider_enabled ("codex"));
+        assert (settings.ai_claude_path == "");
+        assert (settings.ai_codex_path == "");
+        assert (settings.ai_default_provider == "claude");
+        assert (settings.get_default_model ("claude") == null);
+        assert (settings.ai_default_effort == "medium");
+        assert (settings.ai_default_sandbox == "default");
+        assert (settings.ai_worktree_root == "");
+        assert (settings.get_strv_setting ("ai-confirmed-presets").length == 0);
+        assert (settings.investigate_follow_renames == true);
+        assert (settings.investigate_ignore_ws == false);
+
+        settings.date_format = "relative";
+        settings.time_format = "12h";
+        settings.double_click_action = "stage";
+        settings.filename_matching = "glob";
+        settings.show_welcome = false;
+        settings.suppress_confirmation ("agent.first_session");
+        assert (settings.is_confirmation_suppressed ("agent.first_session"));
+        assert (settings.suppressed_confirmations_count () == 1);
+        settings.set_provider_enabled ("claude", true);
+        assert (settings.is_provider_enabled ("claude"));
+        settings.set_default_model ("claude", "sonnet");
+        assert (settings.get_default_model ("claude") == "sonnet");
+        settings.mark_preset_confirmed ("commit");
+        assert (settings.is_preset_confirmed ("commit"));
+        settings.investigate_follow_renames = false;
+        settings.investigate_ignore_ws = true;
+
+        assert (settings2.date_format == "relative");
+        assert (settings2.show_welcome == false);
+        assert (settings2.is_provider_enabled ("claude"));
+        assert (settings2.get_default_model ("claude") == "sonnet");
+        assert (settings2.is_preset_confirmed ("commit"));
+
+        settings.reset_suppressed_confirmations ();
+        assert (settings.suppressed_confirmations_count () == 0);
     }
 
     private static void test_missing_schema_fallback_subprocess () {
@@ -89,6 +136,15 @@ namespace NoGitTests {
             assert (s.window_theme == "dark");
             s.diff_context_lines = 12;
             assert (s.diff_context_lines == 12);
+            assert (!s.is_provider_enabled ("claude"));
+            s.set_provider_enabled ("claude", true);
+            assert (s.is_provider_enabled ("claude"));
+            s.set_default_model ("claude", "haiku");
+            assert (s.get_default_model ("claude") == "haiku");
+            s.suppress_confirmation ("p1");
+            assert (s.suppressed_confirmations_count () == 1);
+            s.reset_suppressed_confirmations ();
+            assert (s.suppressed_confirmations_count () == 0);
             return;
         }
 

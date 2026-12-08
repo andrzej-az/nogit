@@ -32,6 +32,8 @@ namespace NoGit.Core {
         public Signature author { get; construct; }
         public Signature committer { get; construct; }
         public string subject { get; construct; }
+        public string? reflog_selector { get; construct; }
+        public string? reflog_message { get; construct; }
         public bool is_merge { get { return _parent_arr.length > 1; } }
 
         public Commit (
@@ -39,9 +41,17 @@ namespace NoGit.Core {
             Gee.List<Oid?> parents,
             Signature author,
             Signature committer,
-            string subject
+            string subject,
+            string? reflog_selector = null,
+            string? reflog_message = null
         ) {
-            Object (author: author, committer: committer, subject: subject);
+            Object (
+                author: author,
+                committer: committer,
+                subject: subject,
+                reflog_selector: reflog_selector,
+                reflog_message: reflog_message
+            );
             this.oid = oid;
             var arr = new Oid[parents.size];
             int n = 0;

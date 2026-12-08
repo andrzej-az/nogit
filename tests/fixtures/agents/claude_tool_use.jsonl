@@ -1,0 +1,7 @@
+{"type":"system","subtype":"init","session_id":"claude-sess-002","model":"claude-opus-4-6"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Checking test runner output first."},{"type":"tool_use","id":"tu_bash_1","name":"Bash","input":{"command":"meson test -C build-ci"}}]},"session_id":"claude-sess-002"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu_bash_1","content":"Ok: 42\nFail: 0","is_error":false}]},"session_id":"claude-sess-002"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"tu_read_1","name":"Read","input":{"file_path":"src/main.vala"}},{"type":"tool_use","id":"tu_edit_1","name":"Edit","input":{"file_path":"src/main.vala"}}]},"session_id":"claude-sess-002"}
+{"type":"future_provider_event","payload":{"nested":[1,2,3]},"session_id":"claude-sess-002"}
+not valid json plain text diagnostic line
+{"type":"result","subtype":"success","is_error":false,"duration_ms":980,"cost_usd":0.055,"usage":{"input_tokens":3400,"output_tokens":620},"result":"All tests pass.","session_id":"claude-sess-002"}

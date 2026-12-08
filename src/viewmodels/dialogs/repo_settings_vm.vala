@@ -14,9 +14,19 @@ namespace NoGit.ViewModels {
         }
     }
 
+    public class LfsPatternRow : GLib.Object {
+        public string pattern { get; construct; }
+        public string rule { get; construct; }
+
+        public LfsPatternRow (string pattern, string rule) {
+            Object (pattern: pattern, rule: rule);
+        }
+    }
+
     /**
-     * ViewModel for Repository Settings: manages local `user.name` / `user.email` overrides and
-     * git remotes (`add`, `rename`, `remove`, `set-url`) backed by {@link RepositorySession}.
+     * ViewModel for Repository Settings: manages local `user.name` / `user.email` overrides,
+     * credential.helper, `nogit.tagGroup.*` tag grouping, read-only Git LFS inspection,
+     * and git remotes (`add`, `rename`, `remove`, `set-url`) backed by {@link RepositorySession}.
      */
     public class RepoSettingsViewModel : RepositoryViewModel {
         public string repo_name { get; private set; default = ""; }
@@ -39,6 +49,24 @@ namespace NoGit.ViewModels {
         public bool can_apply_remote { get; private set; default = false; }
         public bool can_remove_remote { get; private set; default = false; }
 
+        // Credential Helper tab
+        public int credential_helper_mode { get; set; default = 0; }
+        public string credential_chain_text { get; private set; default = ""; }
+        private int loaded_cred_mode = 0;
+
+        // Tag-Grouping tab
+        public bool tag_group_enabled { get; set; default = false; }
+        public string tag_release_pattern { get; set; default = "v*"; }
+        public string tag_milestone_pattern { get; set; default = "milestone-*"; }
+        public string tag_fallback { get; set; default = "other"; }
+        public string tag_preview_text { get; private set; default = ""; }
+        private bool tag_dirty = false;
+        private bool syncing_tags = false;
+
+        // Git LFS (read-only)
+        public string lfs_status_text { get; private set; default = "Checking git-lfs..."; }
+        public GLib.ListStore lfs_patterns { get; private set; }
+
         private RepositoryOperations? ops = null;
         private string loaded_local_name = "";
         private string loaded_local_email = "";
@@ -52,6 +80,7 @@ namespace NoGit.ViewModels {
 
         construct {
             remotes = new GLib.ListStore (typeof (RemoteConfigRow));
+            lfs_patterns = new GLib.ListStore (typeof (LfsPatternRow));
             var dir = session.info.work_tree ?? session.info.git_dir;
             repo_name = dir.get_basename () ?? "";
             repo_path = Format.display_path (dir.get_path () ?? dir.get_uri ());
@@ -68,11 +97,16 @@ namespace NoGit.ViewModels {
             notify["remote-form-adding"].connect (on_remote_form_mode_changed);
             notify["remote-name-input"].connect (validate_remote_form);
             notify["remote-url-input"].connect (validate_remote_form);
+            notify["tag-group-enabled"].connect (on_tag_setting_edited);
+            notify["tag-release-pattern"].connect (on_tag_setting_edited);
+            notify["tag-milestone-pattern"].connect (on_tag_setting_edited);
+            notify["tag-fallback"].connect (on_tag_setting_edited);
 
             sync_from_config ();
             if (remotes.get_n_items () == 0) {
                 begin_add_remote ();
             }
+            update_tag_preview ();
         }
 
         public override void dispose_vm () {
@@ -97,6 +131,120 @@ namespace NoGit.ViewModels {
                 identity_dirty = true;
                 identity_error = null;
             }
+        }
+
+        private void on_tag_setting_edited () {
+            if (!syncing_tags) {
+                tag_dirty = true;
+            }
+            update_tag_preview ();
+        }
+
+        private void update_tag_preview () {
+            var tag_rows = new GLib.ListStore (typeof (BranchRow));
+            if (session.refs != null) {
+                foreach (var r in session.refs) {
+                    if (r.kind == RefKind.TAG) {
+                        tag_rows.append (new BranchRow (r, 0, 0));
+                    }
+                }
+            }
+            uint total = tag_rows.get_n_items ();
+            if (!tag_group_enabled) {
+                tag_preview_text = "Preview: disabled (%u tag%s shown flat)".printf (total, total == 1 ? "" : "s");
+                return;
+            }
+            var groups = BranchesPanelViewModel.compute_tag_groups (
+                tag_rows, tag_release_pattern, tag_milestone_pattern, tag_fallback
+            );
+            tag_preview_text = "Preview: %u tag%s into %d group%s".printf (
+                total, total == 1 ? "" : "s", groups.size, groups.size == 1 ? "" : "s"
+            );
+        }
+
+        public async void load_lfs_info_async (GLib.Cancellable? c = null) {
+            var patterns = new Gee.ArrayList<LfsPatternRow> ();
+            var root = session.info.work_tree;
+            if (root != null) {
+                string? root_p = root.get_path ();
+                if (root_p != null) {
+                    string attr_path = GLib.Path.build_filename (root_p, ".gitattributes");
+                    if (GLib.FileUtils.test (attr_path, GLib.FileTest.IS_REGULAR)) {
+                        try {
+                            string raw;
+                            GLib.FileUtils.get_contents (attr_path, out raw);
+                            foreach (string line in raw.split ("\n")) {
+                                string t = line.strip ();
+                                if (t != "" && !t.has_prefix ("#") && t.contains ("filter=lfs")) {
+                                    string[] tok = t.split_set (" \t", 2);
+                                    patterns.add (new LfsPatternRow (tok[0], t));
+                                }
+                            }
+                        } catch (GLib.Error e) {
+                        }
+                    }
+                }
+            }
+            lfs_patterns.splice (0, lfs_patterns.get_n_items (), patterns.to_array ());
+
+            try {
+                var launcher = new GLib.SubprocessLauncher (
+                    GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
+                );
+                var p = launcher.spawnv ({ "git", "lfs", "version" });
+                string? out_s = null;
+                string? err_s = null;
+                yield p.communicate_utf8_async (null, c, out out_s, out err_s);
+                if (p.get_successful ()) {
+                    lfs_status_text = "%s · %d tracked LFS rule%s in .gitattributes".printf (
+                        (out_s ?? "git-lfs installed").strip (),
+                        patterns.size,
+                        patterns.size == 1 ? "" : "s"
+                    );
+                } else {
+                    lfs_status_text = "git-lfs binary not available · %d tracked rule%s in .gitattributes".printf (
+                        patterns.size, patterns.size == 1 ? "" : "s"
+                    );
+                }
+            } catch (GLib.Error e) {
+                lfs_status_text = "git-lfs unavailable (%s)".printf (e.message);
+            }
+        }
+
+        public async bool save_all_async () {
+            if (!(yield save_identity ())) {
+                return false;
+            }
+            if (ops == null) {
+                return true;
+            }
+            if (credential_helper_mode != loaded_cred_mode) {
+                if (credential_helper_mode == 0) {
+                    yield ops.set_config ("credential.helper", null);
+                } else if (credential_helper_mode == 1) {
+                    if (session.credentials != null && session.git_operations != null) {
+                        try {
+                            yield session.credentials.configure_local_credential_helper (
+                                session.git_operations, session.info
+                            );
+                        } catch (GLib.Error e) {
+                            identity_error = e.message;
+                            return false;
+                        }
+                    }
+                } else {
+                    yield ops.set_config ("credential.helper", "");
+                }
+                loaded_cred_mode = credential_helper_mode;
+            }
+            if (tag_dirty) {
+                yield ops.set_config ("nogit.tagGroup.enabled", tag_group_enabled ? "true" : "false");
+                yield ops.set_config ("nogit.tagGroup.release", tag_release_pattern.strip ());
+                yield ops.set_config ("nogit.tagGroup.milestone", tag_milestone_pattern.strip ());
+                yield ops.set_config ("nogit.tagGroup.fallback", tag_fallback.strip ());
+                tag_dirty = false;
+            }
+            return true;
         }
 
         public void select_remote_by_name (string name) {
@@ -344,6 +492,51 @@ namespace NoGit.ViewModels {
             }
             selected_remote = restored;
             on_selected_remote_changed ();
+
+            // Credential helper chain & local mode
+            var chain = new Gee.ArrayList<string> ();
+            string? local_helper = null;
+            if (cfg != null) {
+                foreach (var e in cfg.entries) {
+                    if (e.key.ascii_down () == "credential.helper") {
+                        string val = e.value ?? "";
+                        string scope_lbl = e.scope.to_string ().down ();
+                        string src = (e.origin != "") ? e.origin : scope_lbl;
+                        chain.add ("%s: %s".printf (src, val == "" ? "(reset/disabled)" : val));
+                        if (e.scope == ConfigScope.LOCAL) {
+                            local_helper = val;
+                        }
+                    }
+                }
+            }
+            if (local_helper == null) {
+                loaded_cred_mode = 0;
+            } else if (local_helper == "") {
+                loaded_cred_mode = 2;
+            } else if (local_helper.contains ("nogit") || local_helper.contains ("credential")) {
+                loaded_cred_mode = 1;
+            } else {
+                loaded_cred_mode = 0;
+            }
+            credential_helper_mode = loaded_cred_mode;
+            credential_chain_text = chain.size > 0
+                ? string.joinv ("\n", chain.to_array ())
+                : "(No credential.helper configured at any scope)";
+
+            // Tag-Grouping config
+            if (!tag_dirty && cfg != null) {
+                syncing_tags = true;
+                string? en = cfg.get_string ("nogit.tagGroup.enabled");
+                tag_group_enabled = (en != null && (en.down () == "true" || en == "1"));
+                string? rp = cfg.get_string ("nogit.tagGroup.release");
+                if (rp != null) tag_release_pattern = rp;
+                string? mp = cfg.get_string ("nogit.tagGroup.milestone");
+                if (mp != null) tag_milestone_pattern = mp;
+                string? fb = cfg.get_string ("nogit.tagGroup.fallback");
+                if (fb != null) tag_fallback = fb;
+                syncing_tags = false;
+            }
+            update_tag_preview ();
         }
 
         private void on_selected_remote_changed () {

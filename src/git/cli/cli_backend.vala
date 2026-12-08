@@ -8,6 +8,7 @@ namespace NoGit.Git {
     public class CliBackend : GLib.Object, GitBackend {
         public GitRunner runner { get; private set; }
         private Gee.HashMap<string, BatchReader> batch_readers = new Gee.HashMap<string, BatchReader> ();
+        private bool? line_history_supports_s = null;
 
         public CliBackend (GitRunner? runner = null) {
             this.runner = runner ?? new GitRunner ();
@@ -213,9 +214,14 @@ namespace NoGit.Git {
             args.add ("log");
             args.add ("-z");
             args.add ("--encoding=UTF-8");
-            args.add (q.order == LogOrder.TOPO ? "--topo-order" : "--date-order");
-            args.add ("--format=" + LogParser.LOG_FORMAT);
-            args.add ("--date=iso-strict");
+            if (q.walk_reflogs) {
+                args.add ("-g");
+                args.add ("--format=" + LogParser.REFLOG_LOG_FORMAT);
+            } else {
+                args.add (q.order == LogOrder.TOPO ? "--topo-order" : "--date-order");
+                args.add ("--format=" + LogParser.LOG_FORMAT);
+                args.add ("--date=iso-strict");
+            }
 
             if (q.max_count >= 0) {
                 args.add ("--max-count=%d".printf (q.max_count));
@@ -225,6 +231,9 @@ namespace NoGit.Git {
             }
             if (q.first_parent) {
                 args.add ("--first-parent");
+            }
+            if (q.no_walk) {
+                args.add ("--no-walk=unsorted");
             }
             if (q.paths.size > 0) {
                 args.add ("--parents");   // rewrite parents to the listed commits (connected graph)
@@ -273,7 +282,7 @@ namespace NoGit.Git {
                 foreach (string rev in q.revisions) {
                     args.add (rev);
                 }
-            } else {
+            } else if (!q.no_walk && !q.walk_reflogs) {
                 args.add ("--branches");
                 args.add ("--remotes");
                 args.add ("--tags");
@@ -284,6 +293,15 @@ namespace NoGit.Git {
                     args.add ("--end-of-options");
                     args.add ("HEAD");
                 }
+            } else if (q.walk_reflogs && q.revisions.size == 0) {
+                var opts = new RunOptions ();
+                opts.ok_exit_codes = { 0, 1 };
+                var head_chk = yield runner.run (cwd, { "rev-parse", "-q", "--verify", "HEAD^{commit}" }, opts, c);
+                if (head_chk.exit_status != 0) {
+                    return;
+                }
+                args.add ("--end-of-options");
+                args.add ("HEAD");
             }
 
             if (q.paths.size > 0) {
@@ -293,7 +311,7 @@ namespace NoGit.Git {
                 }
             }
 
-            var adapter = new LogParser.StreamAdapter (sink);
+            var adapter = new LogParser.StreamAdapter (sink, q.walk_reflogs);
             yield runner.stream (cwd, args.to_array (), 0, adapter, stream_opts, c);
             adapter.finish ();
         }
@@ -716,6 +734,135 @@ namespace NoGit.Git {
                 c
             );
             return ConfigParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async ConfigSnapshot global_config (GLib.Cancellable? c = null) throws Error {
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1, 128 };
+            var res = yield runner.run (
+                null,
+                { "config", "--global", "-z", "--list", "--show-origin", "--show-scope" },
+                opts,
+                c
+            );
+            if (res.exit_status != 0) {
+                string low = res.stderr_text.down ();
+                if (res.stdout_bytes.get_size () == 0 && (res.exit_status == 1 || "unable to read config file" in low || "no such file" in low || low.strip () == "")) {
+                    return new ConfigSnapshot (new Gee.ArrayList<ConfigEntry> ());
+                }
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, { "config", "--global" });
+            }
+            return ConfigParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async Gee.List<WorktreeInfo> worktrees (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            var res = yield runner.run (
+                repo_cwd (r),
+                { "worktree", "list", "--porcelain", "-z" },
+                null,
+                c
+            );
+            return WorktreeParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async Gee.List<Commit> line_history (
+            RepoInfo r,
+            string revision,
+            string path,
+            int start_line,
+            int end_line,
+            bool follow_renames = true,
+            int max_count = 100,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            string rev = revision.strip ();
+            if (rev == "") {
+                rev = "HEAD";
+            }
+            reject_option_like (rev);
+            if (path.strip () == "" || path.has_prefix ("-")) {
+                throw new GitError.NOT_FOUND ("Invalid path '%s'", path);
+            }
+            int s = int.max (1, start_line);
+            int e = int.max (s, end_line);
+            string range_spec = "%d,%d:%s".printf (s, e, path);
+
+            bool try_suppress_patch = (line_history_supports_s != false);
+            while (true) {
+                var args = new Gee.ArrayList<string> ();
+                args.add ("log");
+                args.add ("-L");
+                args.add (range_spec);
+                if (try_suppress_patch) {
+                    args.add ("-s");
+                }
+                args.add ("-z");
+                args.add ("--date=iso-strict");
+                args.add ("--format=%x1e" + LogParser.LOG_FORMAT);
+                if (max_count > 0) {
+                    args.add ("-n");
+                    args.add (max_count.to_string ());
+                }
+                args.add ("--end-of-options");
+                args.add (rev);
+
+                var opts = new RunOptions ();
+                opts.truncate_at_limit = true;
+                try {
+                    var res = yield runner.run (repo_cwd (r), args.to_array (), opts, c);
+                    if (try_suppress_patch && line_history_supports_s == null) {
+                        line_history_supports_s = true;
+                    }
+                    return LogParser.parse_line_history_records (res.stdout_bytes);
+                } catch (GLib.Error err) {
+                    if (try_suppress_patch && err is GitError.FAILED) {
+                        line_history_supports_s = false;
+                        try_suppress_patch = false;
+                        continue;
+                    }
+                    throw err;
+                }
+            }
+        }
+
+        public async Gee.List<CommitDetails> pickaxe (
+            RepoInfo r,
+            PickaxeQuery q,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            if (q.search == "") {
+                return new Gee.ArrayList<CommitDetails> ();
+            }
+            var args = new Gee.ArrayList<string> ();
+            args.add ("log");
+            args.add ("-S" + q.search);
+            if (q.is_regex) {
+                args.add ("--pickaxe-regex");
+            }
+            args.add ("--name-only");
+            args.add ("-z");
+            args.add ("--date=iso-strict");
+            args.add ("--format=%x1e" + LogParser.LOG_FORMAT);
+            if (q.max_count > 0) {
+                args.add ("-n");
+                args.add (q.max_count.to_string ());
+            }
+            if (q.revision != null && q.revision.strip () != "") {
+                string rev = q.revision.strip ();
+                reject_option_like (rev);
+                args.add ("--end-of-options");
+                args.add (rev);
+            }
+            if (q.paths.size > 0) {
+                args.add ("--");
+                foreach (string p in q.paths) {
+                    args.add (p);
+                }
+            }
+            var opts = new RunOptions ();
+            opts.truncate_at_limit = true;
+            var res = yield runner.run (repo_cwd (r), args.to_array (), opts, c);
+            return LogParser.parse_pickaxe_records (res.stdout_bytes);
         }
 
         public async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error {

@@ -714,6 +714,75 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_stage8_parsers () {
+        // WorktreeParser
+        var ba = new GLib.ByteArray ();
+        string[] wt_tokens = {
+            "worktree /repo/main", "HEAD 1111111111111111111111111111111111111111", "branch refs/heads/main", "",
+            "worktree /repo/wt1", "HEAD 2222222222222222222222222222222222222222", "detached", "locked user reason", "",
+            "worktree /repo/wt2", "HEAD 3333333333333333333333333333333333333333", "branch refs/heads/nogit/agent/t-1", "prunable gitdir file points to non-existent location", ""
+        };
+        foreach (unowned string t in wt_tokens) {
+            ba.append (t.data);
+            ba.append ({ 0 });
+        }
+        var wts = WorktreeParser.parse_bytes (new GLib.Bytes (ba.data));
+        assert (wts.size == 3);
+        assert (wts.get (0).is_main && wts.get (0).branch == "main");
+        assert (!wts.get (1).is_main && wts.get (1).is_detached && wts.get (1).is_locked && wts.get (1).lock_reason == "user reason");
+        assert (wts.get (2).branch == "nogit/agent/t-1" && wts.get (2).is_prunable);
+
+        // LogParser reflog records (12 NUL fields)
+        string[] reflog_rec = {
+            "4444444444444444444444444444444444444444",
+            "3333333333333333333333333333333333333333",
+            "Alice", "alice@example.com", "1700000000", "2023-11-14T22:13:20+00:00",
+            "Alice", "alice@example.com", "1700000000",
+            "Add widget",
+            "HEAD@{1}",
+            "commit: Add widget"
+        };
+        try {
+            var rcommits = LogParser.parse_records (reflog_rec, LogParser.REFLOG_FIELDS_PER_COMMIT);
+            assert (rcommits.size == 1);
+            assert (rcommits.get (0).reflog_selector == "HEAD@{1}");
+            assert (rcommits.get (0).reflog_message == "commit: Add widget");
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+
+        // LogParser.parse_pickaxe_records with leading \n on filename token (git 2.56 behavior)
+        var pa = new GLib.ByteArray ();
+        pa.append ({ 0x1e });
+        string[] pk_fields = {
+            "5555555555555555555555555555555555555555",
+            "",
+            "Bob", "bob@example.com", "1700000000", "2023-11-14T22:13:20+00:00",
+            "Bob", "bob@example.com", "1700000000",
+            "Touch file",
+            "\nsrc/hello.vala",
+            "src/world.vala"
+        };
+        foreach (unowned string f in pk_fields) {
+            pa.append (f.data);
+            pa.append ({ 0 });
+        }
+        try {
+            var pks = LogParser.parse_pickaxe_records (new GLib.Bytes (pa.data));
+            assert (pks.size == 1);
+            assert (pks.get (0).changes.size == 2);
+            assert (pks.get (0).changes.get (0).path == "src/hello.vala");
+            assert (pks.get (0).changes.get (1).path == "src/world.vala");
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+
+        // RefNameRules.agent_branch_name
+        string bname = RefNameRules.agent_branch_name ("Fix: crash on \"weird\" path..name!", "a1b2c3d4-e5f6");
+        assert (bname.has_prefix ("nogit/agent/"));
+        assert (RefNameRules.validate_branch_name (bname) == null);
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -727,6 +796,7 @@ namespace NoGitTests {
         Test.add_func ("/parsers/progress_and_push", test_progress_and_push_parsers);
         Test.add_func ("/parsers/conflict_region", test_conflict_region_parser);
         Test.add_func ("/parsers/stage7_review_parsers", test_stage7_review_parsers);
+        Test.add_func ("/parsers/stage8_parsers", test_stage8_parsers);
 
         return Test.run ();
     }

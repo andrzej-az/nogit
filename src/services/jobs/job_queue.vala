@@ -108,7 +108,15 @@ namespace NoGit.Services {
         /**
          * Submits {@link job} and awaits its completion, rethrowing any failure.
          */
-        public async JobState submit_and_wait (Job job, RepositorySession? session = null) throws GLib.Error {
+        public async JobState submit_and_wait (
+            Job job,
+            RepositorySession? session = null,
+            GLib.Cancellable? cancellable = null
+        ) throws GLib.Error {
+            if (cancellable != null && cancellable.is_cancelled ()) {
+                job.cancel ();
+                throw new GLib.IOError.CANCELLED ("Cancelled");
+            }
             if (job.state == JobState.COMPLETED ||
                 job.state == JobState.FAILED ||
                 job.state == JobState.CANCELLED) {
@@ -118,8 +126,20 @@ namespace NoGit.Services {
                 return job.state;
             }
 
-            var waiter = new JobWaiter (this, job, session);
-            return yield waiter.wait_async ();
+            ulong cancel_id = 0;
+            if (cancellable != null) {
+                cancel_id = cancellable.cancelled.connect (() => {
+                    job.cancel ();
+                });
+            }
+            try {
+                var waiter = new JobWaiter (this, job, session);
+                return yield waiter.wait_async ();
+            } finally {
+                if (cancellable != null && cancel_id != 0) {
+                    cancellable.disconnect (cancel_id);
+                }
+            }
         }
 
         /**

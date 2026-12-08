@@ -124,6 +124,10 @@ namespace NoGit.Git {
                 || "is not possible because you have unmerged files" in lower) {
                 return new GitError.UNMERGED_FILES ("%s", msg);
             }
+            if ("contains modified or untracked files" in lower
+                || "is a dirty working tree" in lower) {
+                return new GitError.WORKTREE_DIRTY ("%s", msg);
+            }
             if ("unknown revision or path" in lower
                 || "bad revision" in lower
                 || "ambiguous argument" in lower

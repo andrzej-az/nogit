@@ -32,6 +32,7 @@ namespace NoGit.Core {
         NOTHING_TO_CONTINUE,  // Stage 7: continue/skip/abort when no operation is in progress
         EXEC_FAILED,          // Stage 7: interactive rebase exec command failed
         UNMERGED_FILES,       // Stage 7: operation refused due to unmerged files
+        WORKTREE_DIRTY,       // Stage 8: worktree has uncommitted changes
         PARSE,                // unexpected git output (bug or unsupported format)
         TOO_LARGE,            // output exceeded RunOptions.max_output_bytes
         FAILED                // anything else; message carries stderr

@@ -215,7 +215,8 @@ namespace NoGit.App {
         /** Tool windows that open for one file (they take a FileTarget). */
         public static bool is_file_tool (string screen_id) {
             return screen_id == "compare_editor" || screen_id == "index_editor"
-                || screen_id == "blame_window" || screen_id == "scoped_git_log";
+                || screen_id == "blame_window" || screen_id == "scoped_git_log"
+                || screen_id == "investigate";
         }
 
         public static bool needs_repository (string screen_id) {

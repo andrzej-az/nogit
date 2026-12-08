@@ -183,6 +183,22 @@ test('services_operations', t_services_operations, suite: 'unit',
   depends: [compiled_schemas, askpass_exe],
 )
 
+t_services_agents = executable(
+  'test-services-agents',
+  ['support/test_async.vala', 'support/repo_builder.vala', 'test_services_agents.vala'],
+  dependencies: [nogit_services_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('services_agents', t_services_agents, suite: 'git', timeout: 60,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SRC_ROOT': meson.project_source_root(),
+  },
+  depends: [compiled_schemas],
+)
+
 t_layering = executable(
   'test-layering',
   ['test_layering.vala'],
@@ -243,6 +259,7 @@ headless_bins = ':'.join([
   t_services_integration.full_path(),
   t_services_regressions.full_path(),
   t_services_operations.full_path(),
+  t_services_agents.full_path(),
   t_viewmodels.full_path(),
   t_credentials.full_path(),
   askpass_exe.full_path(),
@@ -262,7 +279,7 @@ test('layering', t_layering, suite: 'unit',
   depends: [
     t_core_models, t_core_utils, t_settings,
     t_git_parsers, t_graph_layout, t_patch_builder, t_git_runner, t_cli_backend, t_cli_operations, t_fake_backend, t_fake_operations,
-    t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions, t_services_operations,
+    t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions, t_services_operations, t_services_agents,
     t_viewmodels, t_credentials, askpass_exe,
     nogit_core_lib, nogit_git_lib, nogit_services_lib,
     nogit_fixtures_lib, nogit_viewmodels_lib,
@@ -351,6 +368,23 @@ t_history_workflow = executable(
   vala_args: nogit_vala_args,
 )
 test('history_workflow', t_history_workflow, suite: 'integration', timeout: 240,
+  is_parallel: false,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
+t_advanced_workflow = executable(
+  'test-advanced-workflow',
+  ['support/watch_helpers.vala', 'support/repo_builder.vala', 'test_advanced_workflow.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args,
+)
+test('advanced_workflow', t_advanced_workflow, suite: 'integration', timeout: 240,
   is_parallel: false,
   env: {
     'GSETTINGS_BACKEND': 'memory',

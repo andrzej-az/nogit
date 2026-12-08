@@ -202,9 +202,34 @@ namespace NoGit.UI {
             var parts = new GLib.ListStore (typeof (GLib.ListModel));
             parts.append (vm.local_branches);
             parts.append (vm.remote_branches);
-            parts.append (vm.tags);
+            parts.append (vm.tag_grouping_enabled ? (GLib.ListModel) vm.grouped_tag_rows : (GLib.ListModel) vm.tags);
+            var parts_ref = new WeakObjectRef (parts);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.notify["tag-grouping-enabled"].connect (() => {
+                var p = parts_ref.get_obj () as GLib.ListStore;
+                var v = vm_ref.get_obj () as BranchesPanelViewModel;
+                if (p != null && v != null && p.get_n_items () == 3) {
+                    GLib.ListModel target = v.tag_grouping_enabled
+                        ? (GLib.ListModel) v.grouped_tag_rows
+                        : (GLib.ListModel) v.tags;
+                    GLib.Object[] repl = { target };
+                    p.splice (2, 1, repl);
+                }
+            });
             var flat = new Gtk.FlattenListModel (parts);
-            list.bind_model (flat, create_ref_row);
+            list.bind_model (flat, (item) => {
+                if (item is TagGroupRow) {
+                    var tg = item as TagGroupRow;
+                    var row = new Gtk.ListBoxRow ();
+                    row.set_selectable (false);
+                    var lbl = new Gtk.Label (tg.label);
+                    lbl.set_xalign (0);
+                    lbl.add_css_class ("sg-secondary");
+                    row.set_child (lbl);
+                    return row;
+                }
+                return create_ref_row (item);
+            });
             wire_branch_interactions (list, flat, vm);
         }
 
@@ -321,6 +346,7 @@ namespace NoGit.UI {
                     }
                     sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
                     sec1.append_item (make_menu_item ("Create Tag Here…", "repo.create_tag_at", br.git_ref.peeled.hex));
+                    sec1.append_item (make_menu_item ("Show Reflog…", "repo.show_reflog", br.full_name));
                     sec2.append_item (make_menu_item ("Rename…", "repo.rename_branch", br.name));
                     sec2.append_item (make_menu_item ("Delete…", br.is_head ? "repo.delete_current_branch" : "repo.delete_branch", br.name));
                     sec3.append_item (make_menu_item ("Copy Name", "repo.copy_ref_name", br.name));
@@ -338,6 +364,7 @@ namespace NoGit.UI {
                     }
                     sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
                     sec1.append_item (make_menu_item ("Create Tag Here…", "repo.create_tag_at", br.git_ref.peeled.hex));
+                    sec1.append_item (make_menu_item ("Show Reflog…", "repo.show_reflog", br.full_name));
                     if (br.git_ref.symref_target != null && br.git_ref.symref_target != "") {
                         sec2.append_item (make_menu_item ("Delete…", "repo.delete_remote_head_branch", br.name));
                     } else {
@@ -480,6 +507,113 @@ namespace NoGit.UI {
             }
             Widgets.disable_horizontal_scroll (list);
             list.bind_model (vm.rows, create_reflog_row);
+
+            var list_ref = new WeakObjectRef (list);
+            var vm_ref = new WeakObjectRef (vm);
+            var menu = new GLib.Menu ();
+            list.set_data<GLib.Menu> ("nogit-reflog-menu", menu);
+            var menu_ref = new WeakObjectRef (menu);
+            ContextMenu.attach_with_hook (list, menu, (_x, y) => {
+                var l = list_ref.get_obj () as Gtk.ListBox;
+                var v = vm_ref.get_obj () as ReflogListViewModel;
+                var pop = menu_ref.get_obj () as GLib.Menu;
+                if (l == null || v == null || pop == null) {
+                    return;
+                }
+                pop.remove_all ();
+                var row = l.get_row_at_y ((int) y);
+                if (row == null) {
+                    return;
+                }
+                if (!row.is_selected ()) {
+                    l.select_row (row);
+                }
+                int idx = row.get_index ();
+                if (idx < 0 || (uint) idx >= v.rows.get_n_items ()) {
+                    return;
+                }
+                var rr = v.rows.get_item ((uint) idx) as ReflogRow;
+                if (rr == null) {
+                    return;
+                }
+                append_safe_commit_menu (pop, rr.entry.new_oid.hex, rr.selector, v.reflog_ref);
+            });
+        }
+
+        public static void bind_recyclable_tips (Gtk.ListBox? list, ReflogListViewModel vm) {
+            if (list == null) {
+                return;
+            }
+            Widgets.disable_horizontal_scroll (list);
+            list.bind_model (vm.recyclable_tips, create_recyclable_tip_row);
+
+            var list_ref = new WeakObjectRef (list);
+            var vm_ref = new WeakObjectRef (vm);
+            var menu = new GLib.Menu ();
+            list.set_data<GLib.Menu> ("nogit-recyclable-menu", menu);
+            var menu_ref = new WeakObjectRef (menu);
+            ContextMenu.attach_with_hook (list, menu, (_x, y) => {
+                var l = list_ref.get_obj () as Gtk.ListBox;
+                var v = vm_ref.get_obj () as ReflogListViewModel;
+                var pop = menu_ref.get_obj () as GLib.Menu;
+                if (l == null || v == null || pop == null) {
+                    return;
+                }
+                pop.remove_all ();
+                var row = l.get_row_at_y ((int) y);
+                if (row == null) {
+                    return;
+                }
+                if (!row.is_selected ()) {
+                    l.select_row (row);
+                }
+                int idx = row.get_index ();
+                if (idx < 0 || (uint) idx >= v.recyclable_tips.get_n_items ()) {
+                    return;
+                }
+                var tip = v.recyclable_tips.get_item ((uint) idx) as NoGit.Core.RecyclableTip;
+                if (tip == null) {
+                    return;
+                }
+                append_safe_commit_menu (
+                    pop,
+                    tip.commit.oid.hex,
+                    tip.reflog_selector ?? tip.commit.oid.short_hex (8),
+                    v.reflog_ref
+                );
+            });
+        }
+
+        private static void append_safe_commit_menu (
+            GLib.Menu pop,
+            string oid_hex,
+            string label,
+            string reflog_target
+        ) {
+            var sec1 = new GLib.Menu ();
+            sec1.append_item (make_menu_item ("Restore as Branch…", "repo.create_branch_at", "%s|%s".printf (oid_hex, label)));
+            sec1.append_item (make_menu_item ("Check Out Detached", "repo.checkout_commit", oid_hex));
+            sec1.append_item (make_menu_item ("Cherry-Pick", "repo.cherry_pick_commit", oid_hex));
+            pop.append_section (null, sec1);
+
+            var sec2 = new GLib.Menu ();
+            sec2.append_item (make_menu_item ("Show Changes", "repo.show_commit", oid_hex));
+            sec2.append_item (make_menu_item ("Copy Commit ID", "repo.copy_ref_name", oid_hex));
+            sec2.append_item (make_menu_item ("Show Full Reflog…", "repo.show_reflog", reflog_target));
+            pop.append_section (null, sec2);
+        }
+
+        private static Gtk.Widget create_recyclable_tip_row (GLib.Object obj) {
+            var tip = (NoGit.Core.RecyclableTip) obj;
+            var row = new Gtk.ListBoxRow ();
+            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            box.append (Widgets.make_pill (tip.commit.oid.short_hex (8), "sg-pill-remote"));
+            if (tip.commits_below > 0) {
+                box.append (Widgets.make_pill ("+%d".printf (tip.commits_below), "sg-badge-ahead"));
+            }
+            box.append (Widgets.make_label (tip.commit.subject, null, 0.0f, true, Pango.EllipsizeMode.END));
+            row.set_child (box);
+            return row;
         }
 
         private static Gtk.Widget create_reflog_row (GLib.Object obj) {

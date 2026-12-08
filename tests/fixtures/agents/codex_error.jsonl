@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"codex-thread-err"}
+{"type":"turn.started"}
+{"type":"error","message":"Sandbox write denied"}
+{"type":"turn.failed","error":{"message":"Execution aborted by error"}}

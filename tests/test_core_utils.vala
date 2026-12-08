@@ -199,6 +199,55 @@ namespace NoGitTests {
         assert (new ConfigSnapshot (cl1).equal_to (new ConfigSnapshot (cl2)));
     }
 
+    private static void test_similarity_and_distinctive () {
+        assert (Similarity.normalize_line ("  int   foo  =  1; \r", true) == "int foo = 1;");
+        assert (Similarity.normalize_line ("  int   foo  =  1; \r", false) == "  int   foo  =  1; ");
+
+        string sel = "{\n  alpha_beta_gamma ();\n  // a comment\n  unique_investigate_symbol_xyz (x, y);\n}\n";
+        var picks = Similarity.distinctive_substrings (sel, 2);
+        assert (picks.size == 2);
+        assert (picks.get (0).contains ("unique_investigate_symbol_xyz"));
+
+        string[] needle = {
+            "public int compute_value (int a, int b) {",
+            "    int sum = a + b;",
+            "    return sum * 2;",
+            "}"
+        };
+        string[] hay = {
+            "// preamble",
+            "    public  int   compute_value (int a, int b) {",
+            "        int   sum = a + b;",
+            "        return sum * 2;",
+            "    }",
+            "// footer"
+        };
+        int bs = 0;
+        int be = 0;
+        double sim_ws = Similarity.best_window (needle, hay, true, out bs, out be);
+        assert (sim_ws >= 0.99);
+        assert (bs == 2 && be == 5);
+
+        double sim_strict = Similarity.best_window (needle, hay, false, out bs, out be);
+        assert (sim_strict < 1.0 && sim_strict > 0.6);
+
+        // 20k-line performance budget (< 100 ms)
+        var big = new string[20000];
+        for (int i = 0; i < 20000; i++) {
+            big[i] = "line number %d filler padding value".printf (i);
+        }
+        big[15430] = needle[0];
+        big[15431] = needle[1];
+        big[15432] = needle[2];
+        big[15433] = needle[3];
+        int64 t0 = GLib.get_monotonic_time ();
+        double big_sim = Similarity.best_window (needle, big, false, out bs, out be);
+        int64 elapsed_ms = (GLib.get_monotonic_time () - t0) / 1000;
+        assert (big_sim >= 0.99);
+        assert (bs == 15431 && be == 15434);
+        assert (elapsed_ms < 100);
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -206,6 +255,7 @@ namespace NoGitTests {
         Test.add_func ("/core_utils/json_store", test_json_store);
         Test.add_func ("/core_utils/debouncer", test_debouncer);
         Test.add_func ("/core_utils/model_equality", test_model_equality);
+        Test.add_func ("/core_utils/similarity", test_similarity_and_distinctive);
 
         return Test.run ();
     }

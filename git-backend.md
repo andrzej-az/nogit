@@ -636,6 +636,10 @@ interactive rebase reorder/squash/reword on fixture repo.
 
 ### Stage 8 — Advanced tools: Investigate, Reflog, Agents, Preferences (5–7 days)
 
+Detailed implementation plan: [docs/plans/stage-8-advanced-tools.md](docs/plans/stage-8-advanced-tools.md)
+(re-estimated at 11–13 days; steps 8.1–8.11; agents run Claude Code / Codex CLIs in their own
+worktrees under `$XDG_DATA_HOME/nogit/worktrees`, off by default until a provider is turned on).
+
 1. **Investigate** (`InvestigateService` + `InvestigateVM`): select lines in blame →
    origins via `git blame -C -C -M --porcelain`, line history via `git log -L<start>,<end>:<path>`,
    pickaxe `-S`/`-G` search, candidate similarity scoring (token-based Jaccard/Levenshtein over
@@ -656,6 +660,13 @@ interactive rebase reorder/squash/reword on fixture repo.
    writes global identity via `git config --global` only after confirmation.
 
 Exit: each tool works on a real repo; agent sessions start/stop cleanly and remove worktrees on delete.
+
+**Stage 8 result:**
+- [x] **Foundations & git backend**: added `GitBackend` / `GitOperations` methods (`global_config`, `worktrees`, `line_history`, `pickaxe`, `worktree_add`, `worktree_remove`, `worktree_prune`, `set_global_config`, reflog walking in `LogQuery`), parsers (`WorktreeParser`, `LogParser` reflog fields), `Similarity` token/LCS scorer, `RefNameRules.agent_branch_name` (`nogit/agent/<slug>-<id>`), 17 GSettings keys in `SettingsService`, `AppServices.set_global_config` (`"__global__"` serial lane), `CliBackend`/`CliOperations`, and `FakeGitBackend` parity (`tests/test_cli_backend`, `test_cli_operations`, `test_fake_operations`).
+- [x] **Investigate & Reflog/Recyclable**: `InvestigateService` (cancellable `blame -C -C -M --porcelain`, `log -L`, distinctive-line `-S` pickaxe, similarity scoring, cached blob reads) + `InvestigateViewModel` / `InvestigateView` (5 perspectives, breadcrumb navigation, Go deeper/back, triggered from `BlameView` and `ScopedLogView` via `ToolActions.open("investigate", ...)` / `<Control>i`); arbitrary-ref `GraphPanelViewModel` reflog mode and safe `Restore as Branch…` (`AddBranchViewModel`) for reflog entries and `RecyclableTip`s.
+- [x] **AI Agents & Prompt Presets**: `AgentProcess` (`setpgid(0,0)`, env scrubbing, >64 KiB line off-thread parsing, 64 KiB stderr ring, `SIGINT → SIGTERM → SIGKILL` escalation), `ClaudeCodeProvider` (real CLI & fixture tested), `CodexProvider` (fixture parser, marked experimental), `FakeAgentProvider` (offline CI + `NOGIT_FAKE_SCRIPT` + `{"fake":"commit"}` + demo seeding), `AgentService` (off-by-default privacy guard, worktree lifecycle, 50 MiB transcript persistence, crash recovery, safe two-step delete), `AgentWindowView` (`agent_window`), `StandardWindowView` Agents mode (`standard_agents`), quit confirmation while running, `PromptPresets` (200 KiB cap, binary filename-only), and `CommitDialogView` **Generate…** button (`tests/test_services_agents`, `/viewmodels/agent_vm_and_prompt_presets`, `/windows/agent_window_and_commit_generate`).
+- [x] **Preferences, Welcome Wizard & Repo Settings**: `PrefsViewModel` + `PrefsView` (draft buffer, 9 categories, search filter, Git ≥ 2.38 & binary probe, global git config ordered apply + validation, libsecret `CredentialService.list_saved` + SSH agent status, Privacy & Low-level reset), `WelcomeWizardViewModel`/`WelcomeWizardView` Steps 1 & 3 (Git check & opt-in confirmed global identity), and `RepoSettingsView` Credential Helper (`Inherit` / `NoGit` / `Store Disabled` + `--show-origin` chain), Tag-Grouping (`nogit.tagGroup.*` + `GLib.PatternSpec` in `BranchesPanelViewModel` / `PanelRows`), and read-only Git LFS inspection (`tests/test_viewmodels`, `/windows/prefs_welcome_and_repo_settings`).
+- [x] **E2E, performance, privacy & visual baselines**: `tests/test_advanced_workflow.vala` (`advanced_privacy_zero_provider_calls` verifying 0 provider spawns via `PATH` shims when disabled; `advanced_e2e_workflows` with Log + Standard open together covering Investigate, Reflog/Recyclable restore, Fake Agent start/steer/stop/resume/compare/merge/delete, Commit Generate, Preferences Cancel/OK, Welcome Wizard identity confirm; `advanced_perf_targets`: 20k-line Investigate blame `248 ms` < 500 ms, 5k reflog Recyclable Commits `102 ms` < 300 ms, 1,000 agent events max loop gap `0 us` < 50 ms) and inspected visual baselines (`investigate.png`, `agent_window.png`, `standard_agents.png`, `prefs_window.png`). Live external Claude/Codex manual checklist remains in [docs/plans/stage-8-advanced-tools.md](docs/plans/stage-8-advanced-tools.md) §7–§8.
 
 ### Stage 9 — Integration hardening, performance, packaging (4–5 days)
 

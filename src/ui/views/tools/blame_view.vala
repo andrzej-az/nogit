@@ -11,6 +11,7 @@ namespace NoGit.UI {
 
         protected override void configure () {
             view_model = new BlameViewModel (context.session, context.target);
+            install_tools (window, repo_actions, view_model);
             bind (builder, window, view_model);
         }
 
@@ -95,6 +96,19 @@ namespace NoGit.UI {
             connect_button (builder, "blame_prev_change_btn", vm_ref, 0);
             connect_button (builder, "blame_next_change_btn", vm_ref, 1);
             connect_button (builder, "blame_parent_btn", vm_ref, 2);
+            var inv_btn = builder.get_object ("blame_investigate_btn") as Gtk.Button;
+            if (inv_btn != null) {
+                var w_ref = new WeakWindowRef (window);
+                inv_btn.clicked.connect (() => {
+                    var w = w_ref.get_window ();
+                    var v = vm_ref.get_obj () as BlameViewModel;
+                    if (w != null && v != null && v.path != "") {
+                        NoGit.Core.Oid? at = v.revision != null ? NoGit.Core.Oid.parse (v.revision) : null;
+                        int line = v.selected_line > 0 ? v.selected_line : 1;
+                        ToolActions.open (w, "investigate", new FileTarget (v.path, null, at, false, false, line, line));
+                    }
+                });
+            }
             var view_commit = builder.get_object ("blame_view_commit_btn") as Gtk.Widget;
             if (view_commit != null) {
                 view_commit.set_sensitive (false);   // commit navigation from blame comes later
@@ -363,6 +377,23 @@ namespace NoGit.UI {
                     code.scroll_to_iter (ls, 0.0, false, 0.0, 0.0);
                 }
             }
+        }
+
+        private static void install_tools (Gtk.Window window, GLib.SimpleActionGroup repo_actions,
+                                           BlameViewModel view_model) {
+            var vm_act_ref = new WeakObjectRef (view_model);
+            ToolActions.install (window, repo_actions, () => {
+                var v = vm_act_ref.get_obj () as BlameViewModel;
+                if (v == null || v.path == "") {
+                    return null;
+                }
+                NoGit.Core.Oid? at = null;
+                if (v.revision != null) {
+                    at = NoGit.Core.Oid.parse (v.revision);
+                }
+                int line = v.selected_line > 0 ? v.selected_line : 1;
+                return new FileTarget (v.path, null, at, false, false, line, line);
+            });
         }
     }
 }

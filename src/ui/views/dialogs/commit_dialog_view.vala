@@ -21,11 +21,12 @@ namespace NoGit.UI {
                     SampleRepository.commit_staged_entries ()
                 );
             }
-            bind_widgets (builder, window, view_model);
+            bind_widgets (builder, window, view_model, context);
         }
 
         /* Static on purpose: closures created here must not capture the view (see View). */
-        private static void bind_widgets (Gtk.Builder builder, Gtk.Window window, CommitDialogViewModel vm) {
+        private static void bind_widgets (Gtk.Builder builder, Gtk.Window window,
+                                          CommitDialogViewModel vm, ViewContext? ctx) {
             var radio_staged = builder.get_object ("commit_radio_staged") as Gtk.CheckButton;
             var count_lbl = builder.get_object ("commit_count_label") as Gtk.Label;
             var files_list = builder.get_object ("commit_files_list") as Gtk.ListBox;
@@ -119,6 +120,7 @@ namespace NoGit.UI {
             if (history_btn != null) {
                 bind_history_menu (history_btn, vm);
             }
+            bind_generate_controls (builder, window, vm, ctx);
 
             ViewHelpers.wire_close_button (builder, "commit_cancel_btn", window);
             if (vm.session == null) {
@@ -436,6 +438,184 @@ namespace NoGit.UI {
                     return "sg-file-conflict-symbolic";
                 default:
                     return "sg-file-modified-symbolic";
+            }
+        }
+
+        private static void bind_generate_controls (
+            Gtk.Builder builder,
+            Gtk.Window window,
+            CommitDialogViewModel vm,
+            ViewContext? ctx
+        ) {
+            var gen_btn = builder.get_object ("commit_generate_btn") as Gtk.Button;
+            var gen_err_lbl = builder.get_object ("commit_gen_error_label") as Gtk.Label;
+            if (gen_btn == null) {
+                return;
+            }
+            var services = (ctx != null) ? ctx.services : null;
+            if (services == null || vm.session == null) {
+                gen_btn.set_visible (false);
+                return;
+            }
+
+            var btn_ref = new WeakObjectRef (gen_btn);
+            var svc_ref = new WeakObjectRef (services);
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+
+            bool show = PromptPresets.active_provider (services.agents, services.settings) != null;
+            gen_btn.set_visible (show);
+            vm.bind_property ("generate-button-label", gen_btn, "label", GLib.BindingFlags.SYNC_CREATE);
+
+            ulong set_sig = services.settings.changed.connect ((key) => {
+                var b = btn_ref.get_obj () as Gtk.Button;
+                var s = svc_ref.get_obj () as NoGit.Services.AppServices;
+                if (b != null && s != null && (key == "ai-providers-enabled" || key == "ai-default-provider")) {
+                    b.set_visible (PromptPresets.active_provider (s.agents, s.settings) != null);
+                }
+            });
+            ((Gtk.Widget) window).destroy.connect (() => {
+                var s = svc_ref.get_obj () as NoGit.Services.AppServices;
+                if (s != null && set_sig != 0) {
+                    s.settings.disconnect (set_sig);
+                    set_sig = 0;
+                }
+            });
+
+            if (gen_err_lbl != null) {
+                var err_ref = new WeakObjectRef (gen_err_lbl);
+                vm.notify["generate-error"].connect (() => {
+                    var l = err_ref.get_obj () as Gtk.Label;
+                    var v = vm_ref.get_obj () as CommitDialogViewModel;
+                    if (l != null && v != null) {
+                        bool has_err = (v.generate_error != null && v.generate_error != "");
+                        l.set_label (has_err ? v.generate_error : "");
+                        l.set_visible (has_err);
+                    }
+                });
+            }
+
+            vm.notify["pending-generated-message"].connect (() => {
+                var v = vm_ref.get_obj () as CommitDialogViewModel;
+                var b = btn_ref.get_obj () as Gtk.Button;
+                if (v == null || b == null) {
+                    return;
+                }
+                if (v.pending_generated_message != null && v.pending_generated_message != "") {
+                    var pop = ensure_gen_popover (b, v);
+                    pop.popup ();
+                } else {
+                    var pop = b.get_data<Gtk.Popover> ("nogit-gen-pop");
+                    if (pop != null) {
+                        pop.popdown ();
+                    }
+                }
+            });
+
+            gen_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as CommitDialogViewModel;
+                var s = svc_ref.get_obj () as NoGit.Services.AppServices;
+                var w = win_ref.get_window ();
+                if (v == null || s == null || v.session == null) {
+                    return;
+                }
+                if (v.generating_message) {
+                    v.cancel_generate ();
+                    return;
+                }
+                trigger_generate_flow.begin (w, s, v);
+            });
+        }
+
+        private static Gtk.Popover ensure_gen_popover (Gtk.Button gen_btn, CommitDialogViewModel vm) {
+            var existing = gen_btn.get_data<Gtk.Popover> ("nogit-gen-pop");
+            if (existing != null) {
+                return existing;
+            }
+            var pop = new Gtk.Popover ();
+            pop.set_parent (gen_btn);
+            gen_btn.set_data<Gtk.Popover> ("nogit-gen-pop", pop);
+
+            var pbox = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            pbox.set_margin_top (6);
+            pbox.set_margin_bottom (6);
+            pbox.set_margin_start (8);
+            pbox.set_margin_end (8);
+            var use_btn = new Gtk.Button.with_label ("Use generated message");
+            use_btn.add_css_class ("sg-primary-btn");
+            var disc_btn = new Gtk.Button.with_label ("Dismiss");
+            pbox.append (use_btn);
+            pbox.append (disc_btn);
+            pop.set_child (pbox);
+
+            var vm_ref = new WeakObjectRef (vm);
+            var btn_ref = new WeakObjectRef (gen_btn);
+            use_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as CommitDialogViewModel;
+                var b = btn_ref.get_obj () as Gtk.Button;
+                if (v != null) {
+                    v.accept_pending_generated_message ();
+                }
+                var p = (b != null) ? b.get_data<Gtk.Popover> ("nogit-gen-pop") : null;
+                if (p != null) {
+                    p.popdown ();
+                }
+            });
+            disc_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as CommitDialogViewModel;
+                var b = btn_ref.get_obj () as Gtk.Button;
+                if (v != null) {
+                    v.dismiss_pending_generated_message ();
+                }
+                var p = (b != null) ? b.get_data<Gtk.Popover> ("nogit-gen-pop") : null;
+                if (p != null) {
+                    p.popdown ();
+                }
+            });
+            ((Gtk.Widget) gen_btn).destroy.connect (() => {
+                var b = btn_ref.get_obj () as Gtk.Button;
+                if (b != null) {
+                    var p = b.get_data<Gtk.Popover> ("nogit-gen-pop");
+                    if (p != null) {
+                        p.unparent ();
+                        b.set_data<Gtk.Popover?> ("nogit-gen-pop", null);
+                    }
+                }
+            });
+            return pop;
+        }
+
+        private static async void trigger_generate_flow (
+            Gtk.Window? parent,
+            NoGit.Services.AppServices services,
+            CommitDialogViewModel vm
+        ) {
+            var prov = PromptPresets.active_provider (services.agents, services.settings);
+            if (prov == null || vm.session == null) {
+                return;
+            }
+            try {
+                var preview = yield PromptPresets.build_commit_message_preview (
+                    vm.session, services.settings, null
+                );
+                if (PromptPresets.needs_preset_consent (services.settings, PromptPresetId.COMMIT_MESSAGE)) {
+                    var res = yield Confirm.ask_with_option (
+                        parent,
+                        "Generate Commit Message?",
+                        preview.consent_body (),
+                        "Don't ask again for this preset",
+                        false,
+                        "Send",
+                        "Cancel"
+                    );
+                    if (!res.confirmed) {
+                        return;
+                    }
+                    PromptPresets.confirm_preset (services.settings, PromptPresetId.COMMIT_MESSAGE, res.option_checked);
+                }
+                yield vm.generate_message_async (services.agents, prov, preview.prompt);
+            } catch (GLib.Error e) {
+                yield Confirm.inform (parent, "Generate Commit Message", e.message);
             }
         }
     }

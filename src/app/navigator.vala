@@ -69,6 +69,7 @@ namespace NoGit.App {
         private static async RepositorySession open_and_load (AppServices svc) throws GLib.Error {
             var session = yield svc.open_repository (GLib.File.new_for_path (DemoServices.main_repository_path ()));
             yield session.refresh_now (RefreshScope.ALL);
+            DemoServices.seed_demo_agent_sessions (svc, session);
             return session;
         }
 
@@ -100,7 +101,9 @@ namespace NoGit.App {
             view.context = ctx ?? new ViewContext (current_services (), null, demo_mode);
             if (view.context.demo && view.context.target == null && ScreenRegistry.is_file_tool (screen_id)) {
                 // Demo tool windows (tests, --render-all) show the sample's modified file.
-                view.context.target = new NoGit.ViewModels.FileTarget (DemoServices.TOOL_FILE_PATH);
+                view.context.target = (screen_id == "investigate")
+                    ? new NoGit.ViewModels.FileTarget (DemoServices.TOOL_FILE_PATH, null, null, false, false, 11, 15)
+                    : new NoGit.ViewModels.FileTarget (DemoServices.TOOL_FILE_PATH);
             }
             view.load (screen_id, spec, app);
             return view;

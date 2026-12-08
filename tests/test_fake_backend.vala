@@ -178,6 +178,34 @@ namespace NoGitTests {
         });
         assert (cfg.get_string ("user.name") == "Stuart Corrans");
 
+        // Stage 8 backend reads on FakeGitBackend
+        Gee.List<WorktreeInfo>? wts = null;
+        TestAsync.run ((done) => {
+            backend.worktrees.begin (info, null, (o, r) => {
+                try { wts = backend.worktrees.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (wts != null && wts.size >= 1 && wts.get (0).is_main);
+
+        var rlog_q = new LogQuery ();
+        rlog_q.walk_reflogs = true;
+        var rlog_col = new FakeCommitCollector ();
+        TestAsync.run ((done) => {
+            backend.log.begin (info, rlog_q, rlog_col, null, (o, r) => {
+                try { backend.log.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (rlog_col.items.size == SampleData.branch_tree ().get ("Reflog").size);
+        assert (rlog_col.items.get (0).reflog_selector != null);
+
+        Gee.List<Commit>? lh = null;
+        TestAsync.run ((done) => {
+            backend.line_history.begin (info, "HEAD", "console/web/templates/propulsion.html", 1, 5, true, 10, null, (o, r) => {
+                try { lh = backend.line_history.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (lh != null && lh.size >= 1);
+
         // fail_next injects error once then recovers
         backend.fail_next (new GitError.LOCKED ("index.lock exists"));
         TestAsync.run ((done) => {

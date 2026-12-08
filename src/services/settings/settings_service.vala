@@ -46,6 +46,24 @@ namespace NoGit.Services {
         public string window_theme { get; set; default = "dark"; }
         public bool first_run_completed { get; set; default = false; }
         public MainWindowStyle main_window_style { get; set; default = MainWindowStyle.STANDARD; }
+        public string date_format { get; set; default = "iso"; }
+        public string time_format { get; set; default = "24h"; }
+        public string double_click_action { get; set; default = "diff"; }
+        public string filename_matching { get; set; default = "exact"; }
+        public bool show_welcome { get; set; default = true; }
+        public string ai_claude_path { get; set; default = ""; }
+        public string ai_codex_path { get; set; default = ""; }
+        public string ai_default_provider { get; set; default = "claude"; }
+        public string ai_default_effort { get; set; default = "medium"; }
+        public string ai_default_sandbox { get; set; default = "default"; }
+        public string ai_worktree_root { get; set; default = ""; }
+        public bool investigate_follow_renames { get; set; default = true; }
+        public bool investigate_ignore_ws { get; set; default = false; }
+
+        private string[] _suppressed_confirmations_fb = {};
+        private string[] _ai_providers_enabled_fb = {};
+        private string[] _ai_confirmed_presets_fb = {};
+        private Gee.HashMap<string, string> _ai_default_model_fb = new Gee.HashMap<string, string> ();
 
         private Gee.ArrayList<string> _recent_commit_messages = new Gee.ArrayList<string> ();
         public Gee.List<string> recent_commit_messages {
@@ -128,6 +146,19 @@ namespace NoGit.Services {
             gsettings.bind ("window-theme", this, "window-theme", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("first-run-completed", this, "first-run-completed", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("main-window-style", this, "main-window-style", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("date-format", this, "date-format", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("time-format", this, "time-format", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("double-click-action", this, "double-click-action", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("filename-matching", this, "filename-matching", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("show-welcome", this, "show-welcome", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("ai-claude-path", this, "ai-claude-path", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("ai-codex-path", this, "ai-codex-path", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("ai-default-provider", this, "ai-default-provider", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("ai-default-effort", this, "ai-default-effort", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("ai-default-sandbox", this, "ai-default-sandbox", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("ai-worktree-root", this, "ai-worktree-root", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("investigate-follow-renames", this, "investigate-follow-renames", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("investigate-ignore-ws", this, "investigate-ignore-ws", GLib.SettingsBindFlags.DEFAULT);
         }
 
         private void connect_fallback_notifications () {
@@ -219,6 +250,177 @@ namespace NoGit.Services {
                 builder.add ("{ss}", repo_key, message);
             }
             gsettings.set_value ("commit-drafts", builder.end ());
+        }
+
+        public string[] get_strv_setting (string key) {
+            if (gsettings == null) {
+                switch (key) {
+                    case "suppressed-confirmations": return _suppressed_confirmations_fb;
+                    case "ai-providers-enabled":     return _ai_providers_enabled_fb;
+                    case "ai-confirmed-presets":     return _ai_confirmed_presets_fb;
+                    default:                         return {};
+                }
+            }
+            return gsettings.get_strv (key);
+        }
+
+        public void set_strv_setting (string key, string[] values) {
+            if (gsettings == null) {
+                switch (key) {
+                    case "suppressed-confirmations": _suppressed_confirmations_fb = values; break;
+                    case "ai-providers-enabled":     _ai_providers_enabled_fb = values; break;
+                    case "ai-confirmed-presets":     _ai_confirmed_presets_fb = values; break;
+                    default: break;
+                }
+                changed (key);
+                return;
+            }
+            gsettings.set_strv (key, values);
+        }
+
+        public bool is_confirmation_suppressed (string id) {
+            if (id == "") {
+                return false;
+            }
+            foreach (unowned string s in get_strv_setting ("suppressed-confirmations")) {
+                if (s == id) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void suppress_confirmation (string id) {
+            if (id == "" || is_confirmation_suppressed (id)) {
+                return;
+            }
+            string[] cur = get_strv_setting ("suppressed-confirmations");
+            string[] next = new string[cur.length + 1];
+            for (int i = 0; i < cur.length; i++) {
+                next[i] = cur[i];
+            }
+            next[cur.length] = id;
+            set_strv_setting ("suppressed-confirmations", next);
+        }
+
+        public void reset_suppressed_confirmations () {
+            set_strv_setting ("suppressed-confirmations", {});
+        }
+
+        public int suppressed_confirmations_count () {
+            return get_strv_setting ("suppressed-confirmations").length;
+        }
+
+        public bool is_provider_enabled (string provider_id) {
+            string norm = provider_id.down ().strip ();
+            if (norm == "") {
+                return false;
+            }
+            foreach (unowned string s in get_strv_setting ("ai-providers-enabled")) {
+                if (s == norm) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void set_provider_enabled (string provider_id, bool enabled) {
+            string norm = provider_id.down ().strip ();
+            if (norm == "") {
+                return;
+            }
+            string[] cur = get_strv_setting ("ai-providers-enabled");
+            var list = new Gee.ArrayList<string> ();
+            bool found = false;
+            foreach (unowned string s in cur) {
+                if (s == norm) {
+                    found = true;
+                    if (enabled) {
+                        list.add (s);
+                    }
+                } else if (s != "") {
+                    list.add (s);
+                }
+            }
+            if (enabled && !found) {
+                list.add (norm);
+            }
+            set_strv_setting ("ai-providers-enabled", list.to_array ());
+        }
+
+        public bool is_preset_confirmed (string preset_key) {
+            if (preset_key == "") {
+                return false;
+            }
+            foreach (unowned string s in get_strv_setting ("ai-confirmed-presets")) {
+                if (s == preset_key) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void mark_preset_confirmed (string preset_key) {
+            if (preset_key == "" || is_preset_confirmed (preset_key)) {
+                return;
+            }
+            string[] cur = get_strv_setting ("ai-confirmed-presets");
+            string[] next = new string[cur.length + 1];
+            for (int i = 0; i < cur.length; i++) {
+                next[i] = cur[i];
+            }
+            next[cur.length] = preset_key;
+            set_strv_setting ("ai-confirmed-presets", next);
+        }
+
+        public string? get_default_model (string provider_id) {
+            string norm = provider_id.down ().strip ();
+            if (norm == "") {
+                return null;
+            }
+            if (gsettings == null) {
+                return _ai_default_model_fb.get (norm);
+            }
+            var cur = gsettings.get_value ("ai-default-model");
+            var iter = cur.iterator ();
+            string? k = null;
+            string? v = null;
+            while (iter.next ("{ss}", out k, out v)) {
+                if (k == norm) {
+                    return v;
+                }
+            }
+            return null;
+        }
+
+        public void set_default_model (string provider_id, string? model) {
+            string norm = provider_id.down ().strip ();
+            if (norm == "") {
+                return;
+            }
+            if (gsettings == null) {
+                if (model == null || model.strip () == "") {
+                    _ai_default_model_fb.unset (norm);
+                } else {
+                    _ai_default_model_fb[norm] = model.strip ();
+                }
+                changed ("ai-default-model");
+                return;
+            }
+            var builder = new GLib.VariantBuilder (new GLib.VariantType ("a{ss}"));
+            var cur = gsettings.get_value ("ai-default-model");
+            var iter = cur.iterator ();
+            string? k = null;
+            string? v = null;
+            while (iter.next ("{ss}", out k, out v)) {
+                if (k != null && k != norm && v != null && v != "") {
+                    builder.add ("{ss}", k, v);
+                }
+            }
+            if (model != null && model.strip () != "") {
+                builder.add ("{ss}", norm, model.strip ());
+            }
+            gsettings.set_value ("ai-default-model", builder.end ());
         }
     }
 }

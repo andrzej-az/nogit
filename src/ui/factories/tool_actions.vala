@@ -11,7 +11,7 @@ namespace NoGit.UI {
      * commit's file opens it for the same path.
      */
     public class ToolActions : GLib.Object {
-        private const string[] ACTIONS = { "blame", "compare", "index_editor", "scoped_log", "conflict_solver" };
+        private const string[] ACTIONS = { "blame", "compare", "index_editor", "scoped_log", "conflict_solver", "investigate" };
         private static Gee.HashMap<string, WeakWindowRef>? solver_windows = null;
 
         public static void install (Gtk.Window window, GLib.SimpleActionGroup group, owned CurrentFileFunc current) {
@@ -43,9 +43,12 @@ namespace NoGit.UI {
                     FileTarget? wt = (target != null && target.commit != null) ? new FileTarget (target.path) : target;
                     return View.open_tool (from, "index_editor", wt);
                 case "scoped_log":
+                case "reflog":
                     return View.open_tool (from, "scoped_git_log", target);
                 case "conflict_solver":
                     return open_or_reuse_solver (from, target);
+                case "investigate":
+                    return View.open_tool (from, "investigate", target);
                 default:
                     return null;
             }

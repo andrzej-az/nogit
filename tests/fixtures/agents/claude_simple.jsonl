@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"/tmp/wt","session_id":"claude-sess-001","tools":["Bash","Read","Edit"],"model":"claude-sonnet-4-6"}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Inspecting "}},"session_id":"claude-sess-001"}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"the codebase."}},"session_id":"claude-sess-001"}
+{"type":"assistant","message":{"id":"msg_1","role":"assistant","content":[{"type":"text","text":"Inspecting the codebase.\n- Found two modules\n- Checked `main.vala`"}]},"session_id":"claude-sess-001"}
+{"type":"result","subtype":"success","is_error":false,"duration_ms":412,"total_cost_usd":0.0142,"usage":{"input_tokens":1200,"output_tokens":310},"result":"Completed analysis.","session_id":"claude-sess-001"}

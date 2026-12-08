@@ -18,8 +18,11 @@ namespace NoGit.UI {
             var session = context.session;
             var settings = context.services.settings;
             var target = context.target;
-            string? scope = target != null ? target.path : null;
-            graph_vm = new GraphPanelViewModel (session, settings, scope);
+            string? rlog = (target != null && target.reflog_ref != null && target.reflog_ref != "")
+                ? target.reflog_ref
+                : null;
+            string? scope = (rlog == null && target != null) ? target.path : null;
+            graph_vm = new GraphPanelViewModel (session, settings, scope, rlog);
             branches_vm = new BranchesPanelViewModel (session);
             details_vm = new CommitDetailsViewModel (session);
             files_vm = new FilesPanelViewModel ();
@@ -28,10 +31,11 @@ namespace NoGit.UI {
             BranchActions.install (window, repo_actions, session, branches_vm, graph_vm);
             TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm);
             HistoryActions.install (window, repo_actions, view_actions, session, settings, null, graph_vm);
+            install_tools (window, repo_actions, graph_vm, scope);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
-            bind (builder, window, scope, graph_vm, branches_vm, details_vm, files_vm, changes_vm);
+            bind (builder, window, scope, rlog, graph_vm, branches_vm, details_vm, files_vm, changes_vm);
         }
 
         protected override void cleanup () {
@@ -48,7 +52,7 @@ namespace NoGit.UI {
             changes_vm = null;
         }
 
-        private static void bind (Gtk.Builder builder, Gtk.Window window, string? scope,
+        private static void bind (Gtk.Builder builder, Gtk.Window window, string? scope, string? reflog_ref,
                                   GraphPanelViewModel graph, BranchesPanelViewModel branches,
                                   CommitDetailsViewModel details, FilesPanelViewModel files,
                                   ChangesPanelViewModel changes) {
@@ -79,12 +83,28 @@ namespace NoGit.UI {
                                      GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             }
 
-            string name = scope != null ? GLib.Path.get_basename (scope) : "";
-            window.set_title (scope != null ? "Log — " + name : "Log");
-            CompareEditorView.set_text (builder, "scoped_log_title_label", window.get_title ());
-            CompareEditorView.set_text (builder, "scoped_log_scope_label", scope != null ? "Scope: " + scope : "No file selected");
-            CompareEditorView.set_text (builder, "scoped_log_graph_file_label", name);
-            CompareEditorView.set_text (builder, "scoped_log_status_path_label", scope != null ? "Scoped File Log: " + scope : "");
+            if (reflog_ref != null && reflog_ref != "") {
+                string short_ref = reflog_ref.has_prefix ("refs/heads/")
+                    ? reflog_ref.substring ("refs/heads/".length)
+                    : reflog_ref;
+                window.set_title ("Reflog — " + short_ref);
+                CompareEditorView.set_text (builder, "scoped_log_title_label", window.get_title ());
+                CompareEditorView.set_text (builder, "scoped_log_scope_label", "Reflog: " + reflog_ref);
+                CompareEditorView.set_text (builder, "scoped_log_graph_file_label", short_ref);
+                CompareEditorView.set_text (builder, "scoped_log_status_path_label", "Reflog: " + reflog_ref);
+                if (follow != null) follow.set_visible (false);
+                var bl = builder.get_object ("scoped_log_blame_btn") as Gtk.Widget;
+                if (bl != null) bl.set_visible (false);
+                var inv = builder.get_object ("scoped_log_investigate_btn") as Gtk.Widget;
+                if (inv != null) inv.set_visible (false);
+            } else {
+                string name = scope != null ? GLib.Path.get_basename (scope) : "";
+                window.set_title (scope != null ? "Log — " + name : "Log");
+                CompareEditorView.set_text (builder, "scoped_log_title_label", window.get_title ());
+                CompareEditorView.set_text (builder, "scoped_log_scope_label", scope != null ? "Scope: " + scope : "No file selected");
+                CompareEditorView.set_text (builder, "scoped_log_graph_file_label", name);
+                CompareEditorView.set_text (builder, "scoped_log_status_path_label", scope != null ? "Scoped File Log: " + scope : "");
+            }
             CompareEditorView.hide (builder, "scoped_log_graph_mapped_label");
             CompareEditorView.hide (builder, "scoped_log_changes_selected_label");
             foreach (unowned string id in new string[] { "scoped_log_count_label", "scoped_log_status_right_label" }) {
@@ -117,6 +137,22 @@ namespace NoGit.UI {
                     }
                 });
             }
+            var inv = builder.get_object ("scoped_log_investigate_btn") as Gtk.Button;
+            if (inv != null && scope != null) {
+                string path = scope;
+                inv.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    var g = g_ref.get_obj () as GraphPanelViewModel;
+                    if (w != null && g != null) {
+                        var c = g.selected_commit;
+                        NoGit.Core.Oid? at = null;
+                        if (c != null) {
+                            at = c.oid;
+                        }
+                        ToolActions.open (w, "investigate", new FileTarget (path, null, at));
+                    }
+                });
+            }
             var full = builder.get_object ("scoped_log_open_full_btn") as Gtk.Button;
             if (full != null) {
                 full.clicked.connect (() => {
@@ -126,6 +162,23 @@ namespace NoGit.UI {
                     }
                 });
             }
+        }
+
+        private static void install_tools (Gtk.Window window, GLib.SimpleActionGroup repo_actions,
+                                           GraphPanelViewModel graph_vm, string? scope) {
+            var g_act_ref = new WeakObjectRef (graph_vm);
+            ToolActions.install (window, repo_actions, () => {
+                var g = g_act_ref.get_obj () as GraphPanelViewModel;
+                if (scope == null || g == null) {
+                    return null;
+                }
+                var c = g.selected_commit;
+                NoGit.Core.Oid? at = null;
+                if (c != null) {
+                    at = c.oid;
+                }
+                return new FileTarget (scope, null, at);
+            });
         }
 
         private static bool commits_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {

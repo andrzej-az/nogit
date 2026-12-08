@@ -3850,7 +3850,7 @@ namespace NoGitTests {
             var rec_labels = new Gee.ArrayList<string> ();
             var rec_actions = new Gee.HashMap<string, string?> ();
             collect_menu_actions (g_menu, rec_actions, rec_labels);
-            assert (rec_labels.index_of ("Create Branch Here…") < rec_labels.index_of ("Check Out…"));
+            assert (rec_labels.index_of ("Restore as Branch…") < rec_labels.index_of ("Check Out Detached"));
 
             // 5. Conflicting revert via repo.revert turns REVERTING (disables reset_commit), offers Abort Revert, restores CLEAN
             run_git_step56 (tmp, "reset --hard " + c3_new_hex);
@@ -3967,13 +3967,13 @@ namespace NoGitTests {
 
             var sb = View.builder_of (settings_win);
             assert (sb != null);
-            // Tag-group and credential-helper sample widgets stay disabled
+            // Tag-group and credential-helper widgets are live in Stage 8
             var cred_w = sb.get_object ("repo_settings_cred_helper_toggle") as Gtk.Widget;
             var tag_en_w = sb.get_object ("repo_settings_tag_group_enable") as Gtk.Widget;
             var tag_rel_w = sb.get_object ("repo_settings_tag_release_pattern") as Gtk.Widget;
-            assert (cred_w != null && !cred_w.get_sensitive ());
-            assert (tag_en_w != null && !tag_en_w.get_sensitive ());
-            assert (tag_rel_w != null && !tag_rel_w.get_sensitive ());
+            assert (cred_w != null && cred_w.get_sensitive ());
+            assert (tag_en_w != null && tag_en_w.get_sensitive ());
+            assert (tag_rel_w != null && tag_rel_w.get_sensitive ());
 
             // Identity tab: save user.name + user.email -> persists to .git/config and closes dialog
             var name_entry = sb.get_object ("repo_settings_user_name_entry") as Gtk.Entry;
@@ -5983,6 +5983,571 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_investigate_window_triggers_and_perspectives () {
+        var rb = new RepoBuilder ();
+        var sandbox = new WindowTestSandbox ();
+        try {
+            string dir = rb.new_dir ("inv-win");
+        rb.git (dir, { "init", "-b", "main" });
+        rb.commit_file (dir, "origin.txt", "alpha_inv_line_one ();\nalpha_inv_line_two ();\n", "First commit");
+        rb.commit_file (dir, "origin.txt", "alpha_inv_line_one ();\nalpha_inv_line_two (2);\n", "Second commit");
+
+        var settings = new NoGit.Services.SettingsService (
+            null, GLib.SettingsBackend.memory_settings_backend_new ()
+        );
+        var services = new NoGit.Services.AppServices (
+            new NoGit.Git.CliBackend (), settings, null, 0, false, false
+        );
+        NoGit.Services.RepositorySession? sess = null;
+        services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+            try { sess = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        wait_window_cond ("investigate session ready", () => sess != null);
+
+        // Launch Blame window on origin.txt, then click blame_investigate_btn -> InvestigateView opens live!
+        var blame_win = Navigator.get_default ().build_window_for (
+            "blame_window", null,
+            (new ViewContext (services, sess, false, false)).for_child (
+                new NoGit.ViewModels.FileTarget ("origin.txt")
+            )
+        );
+        assert (blame_win != null);
+        blame_win.present ();
+        drain_pending ();
+        var blame_view = View.for_window (blame_win) as BlameView;
+        var blame_b = View.builder_of (blame_win);
+        assert (blame_view != null && blame_view.view_model != null && blame_b != null);
+        wait_window_cond ("blame loaded lines", () => blame_view.view_model.lines.get_n_items () == 2);
+
+        var inv_btn = blame_b.get_object ("blame_investigate_btn") as Gtk.Button;
+        assert (inv_btn != null);
+        inv_btn.clicked ();
+        drain_pending ();
+
+        // Find the opened Investigate window
+        Gtk.Window? inv_win = null;
+        var tops = Gtk.Window.get_toplevels ();
+        for (uint i = 0; i < tops.get_n_items (); i++) {
+            var w = tops.get_item (i) as Gtk.Window;
+            if (w != null && View.for_window (w) is InvestigateView) {
+                inv_win = w;
+                break;
+            }
+        }
+        assert (inv_win != null);
+        var tracker = new WeakWindowTracker (inv_win, View.builder_of (inv_win));
+        inv_win.present ();
+        drain_pending ();
+        var inv_view = View.for_window (inv_win) as InvestigateView;
+        var inv_b = View.builder_of (inv_win);
+        assert (inv_view != null && inv_view.view_model != null && inv_b != null);
+        var ivm = inv_view.view_model;
+        wait_window_cond ("investigate loaded hits", () => !ivm.loading && ivm.hits.get_n_items () > 0);
+
+        // Perspective switching toggles visibility cleanly
+        var p_origins = inv_b.get_object ("investigate_persp_origins") as Gtk.ToggleButton;
+        var p_diff = inv_b.get_object ("investigate_persp_diff") as Gtk.ToggleButton;
+        var p_blame_orig = inv_b.get_object ("investigate_persp_blame_origins") as Gtk.ToggleButton;
+        assert (p_origins != null && p_diff != null && p_blame_orig != null);
+        p_origins.set_active (true);
+        drain_pending ();
+        assert (ivm.perspective == NoGit.ViewModels.InvestigatePerspective.ORIGINS);
+        p_diff.set_active (true);
+        drain_pending ();
+        assert (ivm.perspective == NoGit.ViewModels.InvestigatePerspective.DIFF);
+        p_blame_orig.set_active (true);
+        drain_pending ();
+        assert (ivm.perspective == NoGit.ViewModels.InvestigatePerspective.BLAME_ORIGINS);
+
+        // Deeper + Back buttons
+        var deeper = inv_b.get_object ("investigate_deeper_btn") as Gtk.Button;
+        var back = inv_b.get_object ("investigate_back_btn") as Gtk.Button;
+        assert (deeper != null && back != null && deeper.get_sensitive ());
+        deeper.clicked ();
+        wait_window_cond ("investigate went deeper", () => !ivm.loading && ivm.frame_count () == 2);
+        assert (back.get_sensitive ());
+        back.clicked ();
+        drain_pending ();
+        assert (ivm.frame_count () == 1);
+
+        ivm = null;
+        inv_view = null;
+        inv_b = null;
+        inv_btn = null;
+        deeper = null;
+        back = null;
+        p_origins = null;
+        p_diff = null;
+        p_blame_orig = null;
+        inv_win.close ();
+        inv_win = null;
+        blame_view = null;
+        blame_b = null;
+        blame_win.close ();
+        blame_win = null;
+        drain_pending ();
+        tracker.assert_all_finalized ();
+
+        services.shutdown ();
+        drain_pending ();
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
+    private static WeakWindowTracker run_reflog_scoped_step (
+        NoGit.Services.AppServices services,
+        NoGit.Services.RepositorySession sess,
+        RepoBuilder rb,
+        string dir,
+        string keep_oid,
+        string dropped_oid
+    ) throws GLib.Error {
+        var std_win = Navigator.get_default ().build_window_for (
+            "standard_history", null, new ViewContext (services, sess, false, false)
+        );
+        std_win.present ();
+        drain_pending ();
+        var std_view = View.for_window (std_win) as StandardWindowView;
+        var std_b = View.builder_of (std_win);
+        assert (std_view != null && std_view.reflog_vm != null && std_b != null);
+        wait_window_cond ("reflog and recyclable loaded",
+            () => !std_view.reflog_vm.loading && std_view.reflog_vm.recyclable_tips.get_n_items () == 1);
+
+        Gtk.Window? reflog_win = null;
+        View.set_open_window_hook (std_win, (child) => { reflog_win = child; });
+        var exp = std_b.get_object ("standard_expander_reflog") as Gtk.Expander;
+        assert (exp != null);
+        exp.set_expanded (true);
+        drain_pending ();
+        var show_all_btn = std_b.get_object ("standard_reflog_show_all_btn") as Gtk.Button;
+        assert (show_all_btn != null);
+        bool activated = show_all_btn.activate_action_variant ("repo.show_reflog", new GLib.Variant.string ("HEAD"));
+        assert (activated);
+        drain_pending ();
+        View.set_open_window_hook (std_win, null);
+
+        assert (reflog_win != null && View.for_window (reflog_win) is ScopedLogView);
+        var tracker = new WeakWindowTracker (reflog_win, View.builder_of (reflog_win));
+        reflog_win.present ();
+        drain_pending ();
+        var s_view = View.for_window (reflog_win) as ScopedLogView;
+        assert (s_view != null && s_view.graph_vm != null);
+        assert (reflog_win.get_title () == "Reflog — HEAD");
+        wait_window_cond ("scoped reflog loaded rows", () => !s_view.graph_vm.loading && s_view.graph_vm.row_count >= 3);
+
+        // Restore orphaned commit as a new branch via AddBranchViewModel (never resets existing 'main').
+        var ab_vm = new NoGit.ViewModels.AddBranchViewModel (sess, NoGit.Core.Oid (dropped_oid), "Reflog restore");
+        ab_vm.branch_name = "restored/from-reflog";
+        bool res = false;
+        ab_vm.create.begin (false, false, (o, r) => {
+            var outc = ab_vm.create.end (r);
+            res = (outc != null && outc.ok);
+        });
+        wait_window_cond ("restore branch finished", () => res);
+        ab_vm.dispose_vm ();
+        assert (rb.git (dir, { "rev-parse", "main" }).strip () == keep_oid);
+        assert (rb.git (dir, { "rev-parse", "restored/from-reflog" }).strip () == dropped_oid);
+
+        reflog_win.close ();
+        std_win.close ();
+        drain_pending ();
+        return tracker;
+    }
+
+    private static void test_reflog_restore_and_scoped_window () {
+        var rb = new RepoBuilder ();
+        var sandbox = new WindowTestSandbox ();
+        try {
+            string dir = rb.new_dir ("reflog-win");
+            rb.git (dir, { "init", "-b", "main" });
+            rb.commit_file (dir, "a.txt", "1\n", "Keep");
+            string keep_oid = rb.git (dir, { "rev-parse", "HEAD" }).strip ();
+            rb.commit_file (dir, "a.txt", "2\n", "Dropped feature");
+            string dropped_oid = rb.git (dir, { "rev-parse", "HEAD" }).strip ();
+            rb.git (dir, { "reset", "--hard", keep_oid });
+
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, null, 0, false, false
+            );
+            NoGit.Services.RepositorySession? sess = null;
+            services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                try { sess = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("reflog window session ready", () => sess != null);
+
+            var tracker = run_reflog_scoped_step (services, sess, rb, dir, keep_oid, dropped_oid);
+            drain_pending ();
+            tracker.assert_all_finalized ();
+
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void run_agent_and_commit_generate_step (
+        NoGit.Services.AppServices services,
+        NoGit.Services.RepositorySession sess,
+        NoGit.Services.SettingsService settings,
+        out WeakWindowTracker agent_tracker,
+        out WeakWindowTracker std_tracker,
+        out WeakWindowTracker commit_tracker
+    ) throws GLib.Error {
+        // 1. Agents off by default -> New Claude/Codex buttons disabled and Mic hidden
+        var agent_win = Navigator.get_default ().build_window_for (
+            "agent_window", null, new ViewContext (services, sess, false, false)
+        );
+        agent_tracker = new WeakWindowTracker (agent_win, View.builder_of (agent_win));
+        agent_win.present ();
+        drain_pending ();
+        var ab = View.builder_of (agent_win);
+        var claude_btn = ab.get_object ("agent_new_claude_btn") as Gtk.Button;
+        var codex_btn = ab.get_object ("agent_new_codex_btn") as Gtk.Button;
+        var mic_btn = ab.get_object ("agent_mic_btn") as Gtk.Button;
+        assert (claude_btn != null && codex_btn != null && mic_btn != null);
+        assert (!claude_btn.get_sensitive () && !codex_btn.get_sensitive ());
+        assert (!mic_btn.get_visible ());
+
+        // Enable Claude -> button becomes sensitive; create draft & start with first-session consent
+        settings.set_provider_enabled ("claude", true);
+        drain_pending ();
+        assert (claude_btn.get_sensitive ());
+        claude_btn.clicked ();
+        drain_pending ();
+
+        var av = View.for_window (agent_win) as AgentWindowView;
+        assert (av != null && av.active_tab_vm != null && av.active_tab_vm.selected_session != null);
+        string? consent_body = null;
+        Confirm.set_test_handler ((t, b, dl, opt, ref opt_chk) => {
+            consent_body = b;
+            opt_chk = true;
+            return true;
+        });
+        var prompt_tv = ab.get_object ("agent_prompt_view") as Gtk.TextView;
+        var steer_btn = ab.get_object ("agent_steer_btn") as Gtk.Button;
+        assert (prompt_tv != null && steer_btn != null);
+        prompt_tv.get_buffer ().set_text ("Run repository check", -1);
+        steer_btn.clicked ();
+        drain_pending ();
+        Confirm.set_test_handler (null);
+        assert (consent_body != null && consent_body.contains ("Command:") && consent_body.contains ("Working directory:"));
+
+        var svm = av.active_tab_vm.selected_session;
+        wait_window_cond ("fake agent session finished turn",
+            () => svm.session.worktree_path != null && !svm.is_running && svm.rows.get_n_items () >= 4);
+
+        // 2. Standard window Agents mode binds live sessions and hides Mic
+        var std_win = Navigator.get_default ().build_window_for (
+            "standard_agents", null, new ViewContext (services, sess, false, false)
+        );
+        std_tracker = new WeakWindowTracker (std_win, View.builder_of (std_win));
+        std_win.present ();
+        drain_pending ();
+        var sb = View.builder_of (std_win);
+        var std_mic = sb.get_object ("std_agents_mic_btn") as Gtk.Button;
+        assert (std_mic != null && !std_mic.get_visible ());
+        var std_agents = sb.get_object ("standard_agents_list") as Gtk.ListBox;
+        assert (std_agents != null && count_listbox_rows (std_agents) >= 1);
+
+        // 3. Commit Dialog Generate Message one-time consent + fills commit message
+        var commit_win = Navigator.get_default ().build_window_for (
+            "commit_dialog", null, new ViewContext (services, sess, false, false)
+        );
+        commit_tracker = new WeakWindowTracker (commit_win, View.builder_of (commit_win));
+        commit_win.present ();
+        drain_pending ();
+        var cb = View.builder_of (commit_win);
+        var gen_btn = cb.get_object ("commit_generate_btn") as Gtk.Button;
+        var cmsg = cb.get_object ("commit_message_view") as Gtk.TextView;
+        assert (gen_btn != null && cmsg != null && gen_btn.get_visible ());
+        string? gen_consent = null;
+        Confirm.set_test_handler ((t, b, dl, opt, ref opt_chk) => {
+            gen_consent = b;
+            opt_chk = true;
+            return true;
+        });
+        gen_btn.clicked ();
+        wait_window_cond ("commit message generated", () => {
+            Gtk.TextIter s_it;
+            Gtk.TextIter e_it;
+            cmsg.get_buffer ().get_bounds (out s_it, out e_it);
+            return cmsg.get_buffer ().get_text (s_it, e_it, false).contains ("feat:");
+        });
+        Confirm.set_test_handler (null);
+        assert (gen_consent != null && gen_consent.contains ("file"));
+
+        commit_win.close ();
+        std_win.close ();
+        agent_win.close ();
+        drain_pending ();
+    }
+
+    private static void test_agent_window_and_commit_generate () {
+        var rb = new RepoBuilder ();
+        var sandbox = new WindowTestSandbox ();
+        try {
+            string dir = rb.new_dir ("agent-ui-repo");
+            rb.git (dir, { "init", "-b", "main" });
+            rb.commit_file (dir, "a.txt", "1\n", "Initial");
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (dir, "a.txt"), "2\n");
+            rb.git (dir, { "add", "a.txt" });
+
+            string xdg = rb.new_dir ("agent-ui-xdg");
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, xdg, 0, false, false
+            );
+            services.agents.use_fake_provider = true;
+
+            NoGit.Services.RepositorySession? sess = null;
+            services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                try { sess = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("agent ui repo ready", () => sess != null);
+
+            WeakWindowTracker agent_t;
+            WeakWindowTracker std_t;
+            WeakWindowTracker commit_t;
+            run_agent_and_commit_generate_step (
+                services, sess, settings, out agent_t, out std_t, out commit_t
+            );
+            drain_pending ();
+            commit_t.assert_all_finalized ();
+            std_t.assert_all_finalized ();
+            agent_t.assert_all_finalized ();
+
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_prefs_welcome_and_repo_settings () {
+        var sandbox = new WindowTestSandbox ();
+        var rb = new RepoBuilder ();
+        string? prev_global_cfg = Environment.get_variable ("GIT_CONFIG_GLOBAL");
+        try {
+            string cfg_dir = rb.new_dir ("win-prefs-cfg");
+            string global_cfg = Path.build_filename (cfg_dir, "gitconfig");
+            GLib.FileUtils.set_contents (global_cfg, "");
+            Environment.set_variable ("GIT_CONFIG_GLOBAL", global_cfg, true);
+
+            string repo = rb.new_dir ("win-prefs-repo");
+            rb.git (repo, { "init", "-b", "main" });
+            rb.commit_file (repo, "a.txt", "hello\n", "init");
+            rb.git (repo, { "tag", "v1.0.0" });
+            rb.git (repo, { "tag", "milestone-1" });
+            rb.git (repo, { "tag", "snap-1" });
+
+            string xdg = rb.new_dir ("win-prefs-xdg");
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, xdg, 0, false, false
+            );
+
+            // 1. Preferences window: Cancel discards, bad email disables OK, OK saves
+            var prefs_win = Navigator.get_default ().build_window_for (
+                "prefs_window", null, new ViewContext (services, null, false, false)
+            );
+            var pb = View.builder_of (prefs_win);
+            var pview = View.for_window (prefs_win) as PrefsView;
+            assert (pview != null && pview.view_model != null);
+            var p_t = new WeakWindowTracker (prefs_win, pb);
+            p_t.track (pview);
+            p_t.track (pview.view_model);
+            prefs_win.present ();
+            drain_pending ();
+
+            wait_window_cond ("prefs external state loaded", () => !pview.view_model.loading_external && !pview.view_model.applying && pview.view_model.categories.get_n_items () == 9);
+            var search_entry = pb.get_object ("prefs_search_entry") as Gtk.SearchEntry;
+            var cat_list = pb.get_object ("prefs_category_list") as Gtk.ListBox;
+            var ok_btn = pb.get_object ("prefs_ok_btn") as Gtk.Button;
+            var cancel_btn = pb.get_object ("prefs_cancel_btn") as Gtk.Button;
+            assert (search_entry != null && cat_list != null && ok_btn != null && cancel_btn != null);
+
+            search_entry.set_text ("Codex");
+            drain_pending ();
+            assert (pview.view_model.categories.get_n_items () == 1);
+            search_entry.set_text ("");
+            drain_pending ();
+            assert (pview.view_model.categories.get_n_items () == 9);
+
+            pview.view_model.tab_width = 8;
+            pview.view_model.global_user_email = "bad-email";
+            drain_pending ();
+            assert (!ok_btn.get_sensitive ());
+            cancel_btn.clicked ();
+            wait_window_cond ("prefs cancelled", () => !prefs_win.get_visible ());
+            prefs_win = null;
+            search_entry = null; cat_list = null; ok_btn = null; cancel_btn = null; pview = null; pb = null;
+            drain_pending ();
+            p_t.assert_all_finalized ();
+            assert (services.settings.tab_width == 4);
+
+            // Re-open Preferences and apply valid values via OK
+            var prefs_win2 = Navigator.get_default ().build_window_for (
+                "prefs_window", null, new ViewContext (services, null, false, false)
+            );
+            var pb2 = View.builder_of (prefs_win2);
+            var pview2 = View.for_window (prefs_win2) as PrefsView;
+            var p_t2 = new WeakWindowTracker (prefs_win2, pb2);
+            p_t2.track (pview2);
+            p_t2.track (pview2.view_model);
+            prefs_win2.present ();
+            drain_pending ();
+            wait_window_cond ("prefs2 loaded", () => !pview2.view_model.loading_external);
+            pview2.view_model.tab_width = 6;
+            pview2.view_model.global_user_name = "Pref Test";
+            pview2.view_model.global_user_email = "pref@example.com";
+            var ok_btn2 = pb2.get_object ("prefs_ok_btn") as Gtk.Button;
+            assert (ok_btn2 != null && ok_btn2.get_sensitive ());
+            ok_btn2.clicked ();
+            wait_window_cond ("prefs apply finished", () => services.settings.tab_width == 6 && !prefs_win2.get_visible ());
+            prefs_win2 = null; ok_btn2 = null; pview2 = null; pb2 = null;
+            drain_pending ();
+            p_t2.assert_all_finalized ();
+
+            string cfg_txt = "";
+            GLib.FileUtils.get_contents (global_cfg, out cfg_txt);
+            assert ("Pref Test" in cfg_txt && "pref@example.com" in cfg_txt);
+
+            // 2. Welcome wizard Steps 1 & 3 + global identity confirmation prompt
+            GLib.FileUtils.set_contents (global_cfg, "");
+            var wiz_win = Navigator.get_default ().build_window_for (
+                "welcome_wizard", null, new ViewContext (services, null, false, false)
+            );
+            View.set_open_window_hook (wiz_win, (child) => {
+                if (child != null) child.close ();
+            });
+            var wb = View.builder_of (wiz_win);
+            var wview = View.for_window (wiz_win) as WelcomeWizardView;
+            assert (wview != null && wview.view_model != null);
+            var w_t = new WeakWindowTracker (wiz_win, wb);
+            w_t.track (wview);
+            w_t.track (wview.view_model);
+            wiz_win.present ();
+            drain_pending ();
+            wait_window_cond ("welcome wizard probed", () => wview.view_model.git_valid && wview.view_model.needs_identity_step);
+
+            wview.show_step (1);
+            drain_pending ();
+            wview.show_step (3);
+            drain_pending ();
+            wview.view_model.global_user_name = "Wiz Test";
+            wview.view_model.global_user_email = "wiztest@example.com";
+            wview.view_model.save_global_identity = true;
+
+            int confirm_hits = 0;
+            Confirm.set_test_handler ((t, b, dl, opt, ref opt_chk) => {
+                confirm_hits++;
+                assert ("Identity" in t && "Wiz Test" in b);
+                return true;
+            });
+            var fin_btn = wb.get_object ("welcome_finish_btn") as Gtk.Button;
+            assert (fin_btn != null);
+            fin_btn.clicked ();
+            wait_window_cond ("wizard finished and wrote config", () => confirm_hits == 1 && !wiz_win.get_visible ());
+            Confirm.set_test_handler (null);
+            wiz_win = null; fin_btn = null; wview = null; wb = null;
+            drain_pending ();
+            w_t.assert_all_finalized ();
+
+            string wiz_cfg_txt = "";
+            GLib.FileUtils.get_contents (global_cfg, out wiz_cfg_txt);
+            assert ("Wiz Test" in wiz_cfg_txt);
+
+            // 3. Repo Settings: Credential Helper, Tag-Grouping, Git LFS + Branches Panel live update
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("repo settings session ready", () => session != null && session.status != null && !session.is_refreshing);
+
+            var rs_win = Navigator.get_default ().build_window_for (
+                "repo_settings", null, new ViewContext (services, session, false, false)
+            );
+            var rsb = View.builder_of (rs_win);
+            var rsview = View.for_window (rs_win) as RepoSettingsView;
+            assert (rsview != null && rsview.view_model != null);
+            var rs_t = new WeakWindowTracker (rs_win, rsb);
+            rs_t.track (rsview);
+            rs_t.track (rsview.view_model);
+            rs_win.present ();
+            drain_pending ();
+
+            var cred_drop = rsb.get_object ("repo_settings_cred_mode_dropdown") as Gtk.DropDown;
+            var tag_chk = rsb.get_object ("repo_settings_tag_group_enable") as Gtk.CheckButton;
+            var lfs_lbl = rsb.get_object ("repo_settings_lfs_status_label") as Gtk.Label;
+            var rs_ok = rsb.get_object ("repo_settings_ok_btn") as Gtk.Button;
+            assert (cred_drop != null && tag_chk != null && lfs_lbl != null && rs_ok != null);
+
+            cred_drop.set_selected (1); // NoGit built-in helper
+            tag_chk.set_active (true);
+            drain_pending ();
+            assert ("3 tags into 3 groups" in rsview.view_model.tag_preview_text);
+            rs_ok.clicked ();
+            wait_window_cond ("repo settings saved", () => !rs_win.get_visible ());
+            rs_win = null; cred_drop = null; tag_chk = null; lfs_lbl = null; rs_ok = null; rsview = null; rsb = null;
+            drain_pending ();
+            rs_t.assert_all_finalized ();
+
+            string local_cfg = "";
+            GLib.FileUtils.get_contents (Path.build_filename (repo, ".git", "config"), out local_cfg);
+            assert ("enabled = true" in local_cfg);
+
+            // Standard window Branches panel reflects tag grouping live
+            var std_win = Navigator.get_default ().build_window_for (
+                "standard_history", null, new ViewContext (services, session, false, false)
+            );
+            var stdb = View.builder_of (std_win);
+            var std_view = View.for_window (std_win) as StandardWindowView;
+            var std_t = new WeakWindowTracker (std_win, stdb);
+            std_t.track (std_view);
+            std_win.present ();
+            wait_window_cond ("tag grouping active in branches panel", () =>
+                std_view.branches_vm != null && std_view.branches_vm.tag_grouping_enabled && std_view.branches_vm.tag_groups.get_n_items () == 3
+            );
+            std_win.close ();
+            std_win = null; std_view = null; stdb = null;
+            drain_pending ();
+            std_t.assert_all_finalized ();
+
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            if (prev_global_cfg != null) {
+                Environment.set_variable ("GIT_CONFIG_GLOBAL", prev_global_cfg, true);
+            } else {
+                Environment.unset_variable ("GIT_CONFIG_GLOBAL");
+            }
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -6053,6 +6618,14 @@ namespace NoGitTests {
             test_git_flow_dialog_and_menu_workflow);
         Test.add_func ("/windows/stage7_review_fixes_window",
             test_stage7_review_fixes_window);
+        Test.add_func ("/windows/investigate_triggers_and_perspectives",
+            test_investigate_window_triggers_and_perspectives);
+        Test.add_func ("/windows/reflog_restore_and_scoped_window",
+            test_reflog_restore_and_scoped_window);
+        Test.add_func ("/windows/agent_window_and_commit_generate",
+            test_agent_window_and_commit_generate);
+        Test.add_func ("/windows/prefs_welcome_and_repo_settings",
+            test_prefs_welcome_and_repo_settings);
 
         return Test.run ();
     }

@@ -43,6 +43,8 @@ namespace NoGit.ViewModels {
         public bool show_recyclable { get; set; default = false; }
         /** Scoped file log: only commits touching this path (null = whole repository). */
         public string? scope_path { get; construct; default = null; }
+        /** Reflog mode: walk reflog entries of this ref (e.g. "HEAD" or "refs/heads/main"). */
+        public string? reflog_ref { get; construct; default = null; }
         /** With a scope: follow the file across renames (`git log --follow`). */
         public bool follow { get; set; default = false; }
 
@@ -68,8 +70,18 @@ namespace NoGit.ViewModels {
         private int anchor_index = -1;
         private bool keep_multi_set = false;
 
-        public GraphPanelViewModel (RepositorySession session, SettingsService settings, string? scope_path = null) {
-            Object (session: session, settings: settings, scope_path: scope_path);
+        public GraphPanelViewModel (
+            RepositorySession session,
+            SettingsService settings,
+            string? scope_path = null,
+            string? reflog_ref = null
+        ) {
+            Object (
+                session: session,
+                settings: settings,
+                scope_path: scope_path,
+                reflog_ref: reflog_ref
+            );
         }
 
         construct {
@@ -326,7 +338,44 @@ namespace NoGit.ViewModels {
                 kinds = {};
                 return;
             }
-            ref_pills.pills_for (cm.oid, out labels, out kinds);
+            string[] ref_labels;
+            string[] ref_kinds;
+            ref_pills.pills_for (cm.oid, out ref_labels, out ref_kinds);
+            if (reflog_ref != null && reflog_ref != "" && cm.reflog_selector != null && cm.reflog_selector != "") {
+                labels = new string[ref_labels.length + 1];
+                kinds = new string[ref_kinds.length + 1];
+                labels[0] = cm.reflog_selector;
+                kinds[0] = "remote";
+                for (int i = 0; i < ref_labels.length; i++) {
+                    labels[i + 1] = ref_labels[i];
+                    kinds[i + 1] = ref_kinds[i];
+                }
+            } else {
+                labels = ref_labels;
+                kinds = ref_kinds;
+            }
+        }
+
+        public string row_display_subject (int row) {
+            var cm = commit_at (row);
+            if (cm == null) {
+                return "";
+            }
+            if (reflog_ref != null && reflog_ref != "" && cm.reflog_message != null && cm.reflog_message != "") {
+                return cm.reflog_message;
+            }
+            return cm.subject;
+        }
+
+        public bool select_oid (Oid oid) {
+            int row = row_of_oid (oid.hex);
+            if (row >= 0) {
+                selected_index = row;
+                return true;
+            }
+            keep_selected_oid = oid.hex;
+            keep_selected_is_wt = false;
+            return false;
         }
 
         /** Local branches (full names) to leave out of the walk; reloads the graph. */
@@ -402,7 +451,7 @@ namespace NoGit.ViewModels {
             working_tree_changed_count = changed;
             working_tree_unstaged_count = unstaged;
             working_tree_staged_count = staged;
-            has_working_tree_row = (changed > 0);
+            has_working_tree_row = (reflog_ref == null || reflog_ref == "") && (changed > 0);
             working_tree_label = changed > 0 ? "Working Tree/Index (%u changed)".printf (changed) : "";
         }
 
@@ -538,13 +587,18 @@ namespace NoGit.ViewModels {
             loading = true;
             var q = new LogQuery ();
             q.order = settings.log_order;
-            build_revisions (q);
-            if (scope_path != null) {
-                q.paths.add (scope_path);
-                q.follow = follow;
+            if (reflog_ref != null && reflog_ref != "") {
+                q.walk_reflogs = true;
+                q.revisions.add (reflog_ref);
+            } else {
+                build_revisions (q);
+                if (scope_path != null) {
+                    q.paths.add (scope_path);
+                    q.follow = follow;
+                }
             }
             try {
-                if (has_working_tree_row && scope_path != null) {
+                if (has_working_tree_row && scope_path != null && reflog_ref == null) {
                     Oid? wt_parent = yield resolve_working_tree_parent (cancel);
                     if (cancel.is_cancelled ()) {
                         return;
@@ -552,7 +606,7 @@ namespace NoGit.ViewModels {
                     prepend_working_tree_placeholder (wt_parent);
                     apply_filter ();
                 }
-                if (show_recyclable) {
+                if (show_recyclable && reflog_ref == null) {
                     recyclable_oids = yield session.backend.recyclable_commits (session.info, cancel);
                     foreach (string hex in recyclable_oids) {
                         q.extra_revisions.add (hex);
@@ -597,13 +651,16 @@ namespace NoGit.ViewModels {
             if (load_cancel == null || load_cancel.is_cancelled ()) {
                 return;
             }
-            var rows = layout.add (batch);
+            bool is_reflog = (reflog_ref != null && reflog_ref != "");
+            Gee.List<GraphRow>? rows = is_reflog ? null : layout.add (batch);
             int start = all_commits.size;
             for (int i = 0; i < batch.size; i++) {
                 var c = batch.get (i);
                 index_by_oid.set (c.oid.hex, start + i);
                 all_commits.add (c);
-                var g = rows.get (i);
+                GraphRow g = (rows != null)
+                    ? rows.get (i)
+                    : new GraphRow (c.oid, 0, 0, {}, 1, false, true);
                 graph_rows.add (g);
                 if (g.lane_count > max_lanes) {
                     max_lanes = g.lane_count;

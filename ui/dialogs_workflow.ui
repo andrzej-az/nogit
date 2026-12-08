@@ -657,7 +657,7 @@
                           </object>
                         </child>
 
-                        <!-- Page 1: Credential Helper (Stage 8 placeholder, disabled) -->
+                        <!-- Page 1: Credential Helper -->
                         <child>
                           <object class="GtkStackPage">
                             <property name="name">credential</property>
@@ -671,7 +671,7 @@
                                 <property name="margin-end">18</property>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Credential Helper (arrives in Stage 8)</property>
+                                    <property name="label">Credential Helper (local repository override)</property>
                                     <property name="xalign">0</property>
                                     <style>
                                       <class name="sg-secondary"/>
@@ -679,17 +679,37 @@
                                   </object>
                                 </child>
                                 <child>
+                                  <object class="GtkDropDown" id="repo_settings_cred_mode_dropdown">
+                                    <property name="model">
+                                      <object class="GtkStringList">
+                                        <items>
+                                          <item>Inherit (unset local override)</item>
+                                          <item>NoGit Keyring Helper</item>
+                                          <item>Store Disabled (empty credential.helper)</item>
+                                        </items>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
                                   <object class="GtkCheckButton" id="repo_settings_cred_helper_toggle">
-                                    <property name="label">Configure NoGit as credential helper for origin</property>
-                                    <property name="active">true</property>
-                                    <property name="sensitive">false</property>
+                                    <property name="label">Configure NoGit as credential helper for this repository</property>
+                                    <property name="active">false</property>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Allows command-line git fetch/push operations to reuse NoGit's encrypted token store.</property>
+                                    <property name="label">Effective helper chain (from git config --show-origin):</property>
+                                    <property name="xalign">0</property>
+                                    <style><class name="sg-secondary"/></style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="repo_settings_cred_chain_label">
+                                    <property name="label">(No credential.helper configured at any scope)</property>
                                     <property name="xalign">0</property>
                                     <property name="wrap">true</property>
+                                    <property name="selectable">true</property>
                                     <style>
                                       <class name="sg-muted"/>
                                     </style>
@@ -700,7 +720,7 @@
                           </object>
                         </child>
 
-                        <!-- Page 2: Tag-Grouping (Stage 6 placeholder, disabled) -->
+                        <!-- Page 2: Tag-Grouping -->
                         <child>
                           <object class="GtkStackPage">
                             <property name="name">tag_group</property>
@@ -714,9 +734,8 @@
                                 <property name="margin-end">18</property>
                                 <child>
                                   <object class="GtkCheckButton" id="repo_settings_tag_group_enable">
-                                    <property name="label">Group tags matching patterns in Graph &amp; Branches tree</property>
-                                    <property name="active">true</property>
-                                    <property name="sensitive">false</property>
+                                    <property name="label">Group tags matching glob patterns in Graph &amp; Branches tree</property>
+                                    <property name="active">false</property>
                                   </object>
                                 </child>
                                 <child>
@@ -725,7 +744,7 @@
                                     <property name="column-spacing">12</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Release Pattern:</property>
+                                        <property name="label">Release Glob:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
                                         <layout>
@@ -736,9 +755,8 @@
                                     </child>
                                     <child>
                                       <object class="GtkEntry" id="repo_settings_tag_release_pattern">
-                                        <property name="text">v(?&lt;group&gt;\d+\.\d+).*</property>
+                                        <property name="text">v*</property>
                                         <property name="hexpand">true</property>
-                                        <property name="sensitive">false</property>
                                         <layout>
                                           <property name="column">1</property>
                                           <property name="row">0</property>
@@ -747,7 +765,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Milestone Pattern:</property>
+                                        <property name="label">Milestone Glob:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
                                         <layout>
@@ -758,9 +776,8 @@
                                     </child>
                                     <child>
                                       <object class="GtkEntry" id="repo_settings_tag_milestone_pattern">
-                                        <property name="text">(?&lt;group&gt;review-milestone|flight-gate)-.*</property>
+                                        <property name="text">milestone-*</property>
                                         <property name="hexpand">true</property>
-                                        <property name="sensitive">false</property>
                                         <layout>
                                           <property name="column">1</property>
                                           <property name="row">1</property>
@@ -780,9 +797,8 @@
                                     </child>
                                     <child>
                                       <object class="GtkEntry" id="repo_settings_tag_fallback_entry">
-                                        <property name="text">milestones</property>
+                                        <property name="text">other</property>
                                         <property name="hexpand">true</property>
-                                        <property name="sensitive">false</property>
                                         <layout>
                                           <property name="column">1</property>
                                           <property name="row">2</property>
@@ -792,8 +808,8 @@
                                   </object>
                                 </child>
                                 <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">Tag grouping configuration arrives in Stage 6.</property>
+                                  <object class="GtkLabel" id="repo_settings_tag_preview_label">
+                                    <property name="label">Preview: 0 tags</property>
                                     <property name="xalign">0</property>
                                     <style>
                                       <class name="sg-muted"/>
@@ -968,7 +984,7 @@
                           </object>
                         </child>
 
-                        <!-- Page 4: Git LFS -->
+                        <!-- Page 4: Git LFS (read-only) -->
                         <child>
                           <object class="GtkStackPage">
                             <property name="name">lfs</property>
@@ -982,7 +998,7 @@
                                 <property name="margin-end">18</property>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Git LFS</property>
+                                    <property name="label">Git LFS (Read-Only Status)</property>
                                     <property name="xalign">0</property>
                                     <style>
                                       <class name="sg-secondary"/>
@@ -990,10 +1006,26 @@
                                   </object>
                                 </child>
                                 <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">Git LFS repository configuration is not yet available.</property>
+                                  <object class="GtkLabel" id="repo_settings_lfs_status_label">
+                                    <property name="label">Checking Git LFS…</property>
                                     <property name="xalign">0</property>
-                                    <property name="sensitive">false</property>
+                                    <property name="wrap">true</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkScrolledWindow">
+                                    <property name="vexpand">true</property>
+                                    <property name="child">
+                                      <object class="GtkListBox" id="repo_settings_lfs_list">
+                                        <property name="selection-mode">none</property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Managing LFS arrives in a later release.</property>
+                                    <property name="xalign">0</property>
                                     <style>
                                       <class name="sg-muted"/>
                                     </style>
@@ -3647,6 +3679,16 @@
                       </object>
                     </child>
                     <child>
+                      <object class="GtkButton" id="commit_generate_btn">
+                        <property name="label">Generate Message</property>
+                        <property name="tooltip-text">Generate commit message from staged diff using active AI provider</property>
+                        <property name="visible">false</property>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkMenuButton" id="commit_history_btn">
                         <property name="label">History</property>
                         <property name="tooltip-text">Recent commit messages by current user</property>
@@ -3675,6 +3717,14 @@
                         </property>
                       </object>
                     </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="commit_gen_error_label">
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <property name="visible">false</property>
+                    <style><class name="sg-danger-text"/></style>
                   </object>
                 </child>
               </object>

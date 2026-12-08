@@ -236,13 +236,31 @@ namespace NoGit.UI {
             bool is_head = (row_idx == v.head_row ());
             bool is_merge = (cm.parents.size > 1);
             bool is_recyclable = v.is_recyclable_at (row_idx);
+            bool is_reflog = (v.reflog_ref != null && v.reflog_ref != "");
 
             var sec1 = new GLib.Menu ();
-            var checkout_item = make_menu_item ("Check Out…", "repo.checkout_commit", cm.oid.hex);
+            var checkout_item = make_menu_item (
+                is_reflog || is_recyclable ? "Check Out Detached" : "Check Out…",
+                "repo.checkout_commit",
+                cm.oid.hex
+            );
             var create_branch_item = make_menu_item (
-                "Create Branch Here…", "repo.create_branch_at", "%s|%s".printf (cm.oid.hex, cm.oid.short_hex ())
+                is_reflog || is_recyclable ? "Restore as Branch…" : "Create Branch Here…",
+                "repo.create_branch_at",
+                "%s|%s".printf (cm.oid.hex, cm.reflog_selector ?? cm.oid.short_hex ())
             );
             var create_tag_item = make_menu_item ("Create Tag Here…", "repo.create_tag_at", cm.oid.hex);
+            if (is_reflog) {
+                sec1.append_item (create_branch_item);
+                sec1.append_item (checkout_item);
+                sec1.append_item (make_menu_item ("Cherry-Pick", "repo.cherry_pick_commit", cm.oid.hex));
+                var sec3 = new GLib.Menu ();
+                sec3.append_item (make_menu_item ("Copy Commit ID", "repo.copy_ref_name", cm.oid.hex));
+                sec3.append_item (make_menu_item ("Copy Message", "repo.copy_commit_message", cm.oid.hex));
+                m.append_section (null, sec1);
+                m.append_section (null, sec3);
+                return true;
+            }
             if (is_recyclable) {
                 sec1.append_item (create_branch_item);
                 sec1.append_item (checkout_item);

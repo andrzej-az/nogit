@@ -300,6 +300,7 @@
             </child>
             <child>
               <object class="GtkButton">
+                <property name="action-name">repo.investigate</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>

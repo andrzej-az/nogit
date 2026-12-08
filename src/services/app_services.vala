@@ -18,6 +18,7 @@ namespace NoGit.Services {
         public JobCenter job_center { get; private set; }
         public CredentialService credentials { get; private set; }
         public AutoFetchService auto_fetch { get; private set; }
+        public AgentService agents { get; private set; }
         public SessionManager sessions { get; private set; }
         public RepositoryRegistry registry { get; private set; }
 
@@ -67,6 +68,10 @@ namespace NoGit.Services {
             this.worktree_writer = worktree_writer ?? new GioWorktreeWriter ();
             this.credentials = new CredentialService ();
             this.auto_fetch = new AutoFetchService (this.settings, this.jobs);
+            this.agents = new AgentService (this.settings, this.jobs, config_dir);
+            if (this.raw_backend.get_type ().name ().has_suffix ("FakeGitBackend")) {
+                this.agents.use_fake_provider = true;
+            }
 
             this.sessions = new SessionManager (
                 this.backend,
@@ -100,6 +105,7 @@ namespace NoGit.Services {
                 registry.touch_opened (entry, session.head != null ? session.head.branch : null);
             }
             session.request_refresh (RefreshScope.ALL);
+            agents.reconcile_repository_async.begin (session);
             return session;
         }
 
@@ -112,6 +118,7 @@ namespace NoGit.Services {
                 settings.disconnect (git_path_sig);
                 git_path_sig = 0;
             }
+            agents.stop_all_async.begin ();
             registry.flush_save ();
             auto_fetch.shutdown ();
             jobs.cancel_all ();
@@ -125,6 +132,36 @@ namespace NoGit.Services {
         private void apply_git_path (CliBackend cli) {
             string p = settings.git_path.strip ();
             cli.set_git_path (p != "" ? p : null);
+        }
+
+        private class GlobalConfigWriteJob : Job {
+            private GitOperations ops;
+            private string key;
+            private string? val;
+
+            public GlobalConfigWriteJob (GitOperations ops, string key, string? val) {
+                base ("Update global setting: %s".printf (key), JobKind.WRITE, "__global__");
+                this.refresh_after = RefreshScope.NONE;
+                this.ops = ops;
+                this.key = key;
+                this.val = val;
+            }
+
+            public override async void run (JobContext ctx) throws GLib.Error {
+                yield ops.set_global_config (key, val, ctx.cancellable);
+            }
+        }
+
+        /**
+         * Queues a global git config update (`git config --global`) on the `"__global__"`
+         * write lane without requiring an open RepositorySession.
+         */
+        public async void set_global_config (string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {
+            var job = new GlobalConfigWriteJob (operations, key, value);
+            JobState st = yield jobs.submit_and_wait (job, null, c);
+            if (st == JobState.CANCELLED) {
+                throw new GLib.IOError.CANCELLED ("Cancelled");
+            }
         }
     }
 }

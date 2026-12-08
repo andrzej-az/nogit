@@ -72,6 +72,18 @@ namespace NoGit.ViewModels {
         }
     }
 
+    /** Classified tag group for Tag-Grouping display. */
+    public class TagGroupRow : GLib.Object {
+        public string label { get; construct; }
+        public int count { get; construct; }
+        public Gee.ArrayList<BranchRow> items { get; private set; default = new Gee.ArrayList<BranchRow> (); }
+
+        public TagGroupRow (string label, Gee.List<BranchRow> tags) {
+            Object (label: label, count: tags.size);
+            items.add_all (tags);
+        }
+    }
+
     /**
      * Branches of one repository, split into local branches (checked-out branch first, then by
      * name), remote branches, tags and stashes. Rebuilt when the session's refs or stashes change;
@@ -81,6 +93,9 @@ namespace NoGit.ViewModels {
         public GLib.ListStore local_branches { get; private set; }
         public GLib.ListStore remote_branches { get; private set; }
         public GLib.ListStore tags { get; private set; }
+        public GLib.ListStore tag_groups { get; private set; }
+        public GLib.ListStore grouped_tag_rows { get; private set; }
+        public bool tag_grouping_enabled { get; private set; default = false; }
         public GLib.ListStore stashes { get; private set; }
         /** One BranchGroupRow per remote, then tags (for windows that show them collapsed). */
         public GLib.ListStore group_summaries { get; private set; }
@@ -103,6 +118,8 @@ namespace NoGit.ViewModels {
             local_branches = new GLib.ListStore (typeof (BranchRow));
             remote_branches = new GLib.ListStore (typeof (BranchRow));
             tags = new GLib.ListStore (typeof (BranchRow));
+            tag_groups = new GLib.ListStore (typeof (TagGroupRow));
+            grouped_tag_rows = new GLib.ListStore (typeof (GLib.Object));
             stashes = new GLib.ListStore (typeof (StashRow));
             group_summaries = new GLib.ListStore (typeof (BranchGroupRow));
             sync_from_session ();
@@ -119,6 +136,10 @@ namespace NoGit.ViewModels {
 
         protected override void on_head_changed () {
             rebuild ();
+        }
+
+        protected override void on_config_changed () {
+            rebuild_tag_groups ();
         }
 
         protected override void on_status_changed () {
@@ -208,6 +229,76 @@ namespace NoGit.ViewModels {
                 groups.add (new BranchGroupRow ("Tags (%d)".printf (tag_refs.size)));
             }
             group_summaries.splice (0, group_summaries.get_n_items (), groups.to_array ());
+            rebuild_tag_groups ();
+        }
+
+        public void rebuild_tag_groups () {
+            var cfg = session.config;
+            string? enabled_str = cfg != null ? cfg.get_string ("nogit.tagGroup.enabled") : null;
+            bool enabled = (enabled_str != null && (enabled_str.down () == "true" || enabled_str == "1"));
+            tag_grouping_enabled = enabled;
+            if (!enabled) {
+                tag_groups.remove_all ();
+                grouped_tag_rows.remove_all ();
+                return;
+            }
+            string rel_pat = (cfg != null ? cfg.get_string ("nogit.tagGroup.release") : null) ?? "v*";
+            string mil_pat = (cfg != null ? cfg.get_string ("nogit.tagGroup.milestone") : null) ?? "milestone-*";
+            string fallback = (cfg != null ? cfg.get_string ("nogit.tagGroup.fallback") : null) ?? "other";
+            if (fallback.strip () == "") {
+                fallback = "other";
+            }
+            var grouped = compute_tag_groups (tags, rel_pat, mil_pat, fallback);
+            tag_groups.splice (0, tag_groups.get_n_items (), grouped.to_array ());
+            var flat = new Gee.ArrayList<GLib.Object> ();
+            foreach (var grp in grouped) {
+                flat.add (grp);
+                foreach (var tr in grp.items) {
+                    flat.add (tr);
+                }
+            }
+            grouped_tag_rows.splice (0, grouped_tag_rows.get_n_items (), flat.to_array ());
+        }
+
+        public static Gee.ArrayList<TagGroupRow> compute_tag_groups (
+            GLib.ListStore tag_rows,
+            string release_pattern,
+            string milestone_pattern,
+            string fallback_name
+        ) {
+            var rel_spec = (release_pattern.strip () != "") ? new GLib.PatternSpec (release_pattern.strip ()) : null;
+            var mil_spec = (milestone_pattern.strip () != "") ? new GLib.PatternSpec (milestone_pattern.strip ()) : null;
+
+            var rel_list = new Gee.ArrayList<BranchRow> ();
+            var mil_list = new Gee.ArrayList<BranchRow> ();
+            var oth_list = new Gee.ArrayList<BranchRow> ();
+
+            for (uint i = 0; i < tag_rows.get_n_items (); i++) {
+                var r = tag_rows.get_item (i) as BranchRow;
+                if (r == null) {
+                    continue;
+                }
+                if (rel_spec != null && rel_spec.match_string (r.name)) {
+                    rel_list.add (r);
+                } else if (mil_spec != null && mil_spec.match_string (r.name)) {
+                    mil_list.add (r);
+                } else {
+                    oth_list.add (r);
+                }
+            }
+
+            var out_groups = new Gee.ArrayList<TagGroupRow> ();
+            if (rel_list.size > 0) {
+                out_groups.add (new TagGroupRow ("Release (%d)".printf (rel_list.size), rel_list));
+            }
+            if (mil_list.size > 0) {
+                out_groups.add (new TagGroupRow ("Milestone (%d)".printf (mil_list.size), mil_list));
+            }
+            if (oth_list.size > 0) {
+                string fb = fallback_name.strip () != "" ? fallback_name.strip () : "Other";
+                out_groups.add (new TagGroupRow ("%s (%d)".printf (fb, oth_list.size), oth_list));
+            }
+            return out_groups;
         }
 
         private static string signature_of (Gee.List<Ref> refs) {

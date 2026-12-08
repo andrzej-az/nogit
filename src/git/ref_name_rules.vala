@@ -323,5 +323,46 @@ namespace NoGit.Git {
             string tail = (slash >= 0) ? after.substring (slash) : "";
             return "%s%s%s".printf (u.substring (0, scheme_sep + 3), host_part, tail);
         }
+
+        /**
+         * Builds a valid Git branch name under `nogit/agent/` from a human title
+         * and session UUID.
+         */
+        public static string agent_branch_name (string title, string session_id) {
+            var slug = new GLib.StringBuilder ();
+            bool last_dash = false;
+            string lower = title.down ().strip ();
+            for (int i = 0; i < lower.length && slug.len < 32; i++) {
+                char c = lower[i];
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+                    slug.append_c (c);
+                    last_dash = false;
+                } else if (!last_dash && slug.len > 0) {
+                    slug.append_c ('-');
+                    last_dash = true;
+                }
+            }
+            while (slug.len > 0 && slug.str[slug.len - 1] == '-') {
+                slug.truncate (slug.len - 1);
+            }
+            string short_id = session_id.length > 8 ? session_id.substring (0, 8) : session_id;
+            string clean_id = "";
+            for (int i = 0; i < short_id.length; i++) {
+                char c = short_id[i];
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                    clean_id += "%c".printf (c).down ();
+                }
+            }
+            if (clean_id == "") {
+                clean_id = "session";
+            }
+            string candidate = slug.len > 0
+                ? "nogit/agent/%s-%s".printf (slug.str, clean_id)
+                : "nogit/agent/%s".printf (clean_id);
+            if (validate_branch_name (candidate) != null) {
+                return "nogit/agent/%s".printf (clean_id);
+            }
+            return candidate;
+        }
     }
 }

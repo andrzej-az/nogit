@@ -520,6 +520,16 @@ namespace NoGitTests {
             while ((s2 == null || s2.status == null || s2.refs == null) && GLib.get_monotonic_time () < end) {
                 ctx.iteration (true);
             }
+            bool ref_done = false;
+            s2.refresh_now.begin (NoGit.Services.RefreshScope.ALL, (o, r) => {
+                s2.refresh_now.end (r);
+                ref_done = true;
+            });
+            end = GLib.get_monotonic_time () + 5000000;
+            while (!ref_done && GLib.get_monotonic_time () < end) {
+                ctx.iteration (true);
+            }
+            assert (ref_done);
             var scoped = new NoGit.ViewModels.GraphPanelViewModel (s2, settings, "file.txt");
             end = GLib.get_monotonic_time () + 5000000;
             while ((scoped.loading || scoped.row_count < 2) && GLib.get_monotonic_time () < end) {

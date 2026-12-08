@@ -780,6 +780,104 @@ namespace NoGitTests {
         assert (op_rb.can_continue && !op_rb.can_skip && op_rb.can_abort);
     }
 
+    private class CliCommitCollector : GLib.Object, CommitSink {
+        public Gee.ArrayList<Commit> items = new Gee.ArrayList<Commit> ();
+        public void commits (Gee.List<Commit> batch) {
+            items.add_all (batch);
+        }
+    }
+
+    private static void test_stage8_cli_reads () {
+        string dir = builder.new_dir ("stage8_reads");
+        builder.git (dir, { "init", "-b", "main" });
+        builder.commit_file (dir, "notes.txt", "header\nalpha_unique_fn ()\nfooter\n", "Initial notes");
+        builder.commit_file (dir, "notes.txt", "header\nalpha_unique_fn (1)\nfooter\nextra\n", "Update alpha");
+        builder.git (dir, { "mv", "notes.txt", "renamed.txt" });
+        builder.git (dir, { "commit", "-m", "Rename notes to renamed" });
+
+        // Linked worktree
+        string wt_dir = Path.build_filename (dir + "-wt");
+        builder.git (dir, { "worktree", "add", "-b", "feature/wt", wt_dir });
+
+        var info = open_sync (dir);
+
+        // 1. worktrees()
+        Gee.List<WorktreeInfo>? wts = null;
+        TestAsync.run ((done) => {
+            backend.worktrees.begin (info, null, (o, r) => {
+                try { wts = backend.worktrees.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (wts != null && wts.size == 2);
+        assert (wts.get (0).is_main && wts.get (0).branch == "main");
+        assert (!wts.get (1).is_main && wts.get (1).branch == "feature/wt");
+
+        // 2. line_history() across rename
+        Gee.List<Commit>? lh = null;
+        TestAsync.run ((done) => {
+            backend.line_history.begin (info, "HEAD", "renamed.txt", 2, 2, true, 50, null, (o, r) => {
+                try { lh = backend.line_history.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (lh != null && lh.size >= 2);
+
+        // 3. pickaxe() substring + changed filenames
+        var pq = new PickaxeQuery ();
+        pq.search = "alpha_unique_fn";
+        Gee.List<CommitDetails>? pks = null;
+        TestAsync.run ((done) => {
+            backend.pickaxe.begin (info, pq, null, (o, r) => {
+                try { pks = backend.pickaxe.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (pks != null && pks.size >= 1);
+        assert (pks.get (0).changes.size >= 1);
+
+        // 4. log() with walk_reflogs = true
+        var rlog_q = new LogQuery ();
+        rlog_q.walk_reflogs = true;
+        rlog_q.revisions.add ("HEAD");
+        var rlog_col = new CliCommitCollector ();
+        TestAsync.run ((done) => {
+            backend.log.begin (info, rlog_q, rlog_col, null, (o, r) => {
+                try { backend.log.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (rlog_col.items.size >= 3);
+        assert (rlog_col.items.get (0).reflog_selector != null);
+        assert (rlog_col.items.get (0).reflog_message != null);
+
+        // 5. global_config() missing file returns empty snapshot; populated file reads values
+        string? prev_gcfg = Environment.get_variable ("GIT_CONFIG_GLOBAL");
+        string missing_gcfg = Path.build_filename (builder.home_dir, "nonexistent-gitconfig");
+        Environment.set_variable ("GIT_CONFIG_GLOBAL", missing_gcfg, true);
+        ConfigSnapshot? empty_snap = null;
+        TestAsync.run ((done) => {
+            backend.global_config.begin (null, (o, r) => {
+                try { empty_snap = backend.global_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (empty_snap != null && empty_snap.entries.size == 0);
+
+        try {
+            FileUtils.set_contents (missing_gcfg, "[user]\n\tname = Global Alice\n");
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+        ConfigSnapshot? pop_snap = null;
+        TestAsync.run ((done) => {
+            backend.global_config.begin (null, (o, r) => {
+                try { pop_snap = backend.global_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (pop_snap != null && pop_snap.get_string ("user.name") == "Global Alice");
+        if (prev_gcfg != null) {
+            Environment.set_variable ("GIT_CONFIG_GLOBAL", prev_gcfg, true);
+        } else {
+            Environment.unset_variable ("GIT_CONFIG_GLOBAL");
+        }
+    }
+
     public static int main (string[] args) {
         builder = new RepoBuilder ();
         Environment.set_variable ("HOME", builder.home_dir, true);
@@ -797,6 +895,7 @@ namespace NoGitTests {
         Test.add_func ("/cli/states_and_conflicts", test_states_and_conflicts);
         Test.add_func ("/cli/detect_operation_real_git_states", test_detect_operation_real_git_states);
         Test.add_func ("/cli/bare_worktree_sub_sha256_blame", test_bare_worktree_submodule_sha256_blame_config);
+        Test.add_func ("/cli/stage8_reads", test_stage8_cli_reads);
 
         int rc = Test.run ();
         backend.close_all_batches ();

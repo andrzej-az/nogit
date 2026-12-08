@@ -120,5 +120,73 @@
       <default>'standard'</default>
       <summary>Main window opened for a repository (Standard, Log or Working Tree)</summary>
     </key>
+    <key name="date-format" type="s">
+      <default>'iso'</default>
+      <summary>Commit/log date display format ('iso', 'locale', or 'relative')</summary>
+    </key>
+    <key name="time-format" type="s">
+      <default>'24h'</default>
+      <summary>Commit/log time display format ('24h', '12h', or '24h_sec')</summary>
+    </key>
+    <key name="double-click-action" type="s">
+      <default>'diff'</default>
+      <summary>Action on double-clicking a changed file in Working Tree ('diff', 'open', or 'stage')</summary>
+    </key>
+    <key name="filename-matching" type="s">
+      <default>'exact'</default>
+      <summary>Default commit/file filter matching mode ('exact', 'contains', or 'glob')</summary>
+    </key>
+    <key name="show-welcome" type="b">
+      <default>true</default>
+      <summary>Show Welcome Wizard on first startup</summary>
+    </key>
+    <key name="suppressed-confirmations" type="as">
+      <default>[]</default>
+      <summary>Confirmation IDs for which "Don't ask again" was chosen</summary>
+    </key>
+    <key name="ai-providers-enabled" type="as">
+      <default>[]</default>
+      <summary>AI provider IDs explicitly enabled in Preferences (empty by default)</summary>
+    </key>
+    <key name="ai-claude-path" type="s">
+      <default>''</default>
+      <summary>Optional custom executable path for Claude Code CLI</summary>
+    </key>
+    <key name="ai-codex-path" type="s">
+      <default>''</default>
+      <summary>Optional custom executable path for Codex CLI</summary>
+    </key>
+    <key name="ai-default-provider" type="s">
+      <default>'claude'</default>
+      <summary>Default AI provider ID ('claude' or 'codex')</summary>
+    </key>
+    <key name="ai-default-model" type="a{ss}">
+      <default>{}</default>
+      <summary>Per-provider default model ID map</summary>
+    </key>
+    <key name="ai-default-effort" type="s">
+      <default>'medium'</default>
+      <summary>Default reasoning effort ('low', 'medium', or 'high')</summary>
+    </key>
+    <key name="ai-default-sandbox" type="s">
+      <default>'default'</default>
+      <summary>Default AI agent sandbox mode ('default', 'read-only', 'workspace-write', or 'full-access')</summary>
+    </key>
+    <key name="ai-worktree-root" type="s">
+      <default>''</default>
+      <summary>Custom parent directory for AI agent git worktrees (empty uses XDG data dir)</summary>
+    </key>
+    <key name="ai-confirmed-presets" type="as">
+      <default>[]</default>
+      <summary>AI prompt/session action keys confirmed at least once by the user</summary>
+    </key>
+    <key name="investigate-follow-renames" type="b">
+      <default>true</default>
+      <summary>Follow file renames in Investigate line history</summary>
+    </key>
+    <key name="investigate-ignore-ws" type="b">
+      <default>false</default>
+      <summary>Ignore whitespace differences during Investigate similarity search</summary>
+    </key>
   </schema>
 </schemalist>

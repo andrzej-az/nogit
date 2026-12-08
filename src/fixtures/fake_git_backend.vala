@@ -17,6 +17,8 @@ namespace NoGit.Fixtures {
         public Gee.ArrayList<FileDiff> sample_diffs { get; private set; }
         public Gee.ArrayList<StashEntry> stashes { get; private set; }
         public Gee.ArrayList<ReflogEntry> reflog_entries { get; private set; }
+        public Gee.ArrayList<WorktreeInfo> worktrees { get; private set; }
+        public Gee.HashSet<string> dirty_worktree_paths { get; private set; }
         public ConflictSet conflicts { get; set; }
         public ConfigSnapshot config { get; set; }
         public Gee.ArrayList<ConfigEntry> config_entries { get; private set; }
@@ -94,6 +96,19 @@ namespace NoGit.Fixtures {
 
             reflog_entries = new Gee.ArrayList<ReflogEntry> ();
             reflog_entries.add_all (sample.reflog_entries);
+
+            worktrees = new Gee.ArrayList<WorktreeInfo> ();
+            dirty_worktree_paths = new Gee.HashSet<string> ();
+            if (info.work_tree != null || info.is_bare) {
+                worktrees.add (new WorktreeInfo (
+                    info.work_tree ?? info.git_dir,
+                    head != null ? head.oid : null,
+                    head != null ? head.branch : null,
+                    true,
+                    info.is_bare,
+                    head != null ? head.detached : false
+                ));
+            }
 
             conflicts = sample.conflict_set;
             config = sample.config_snapshot;
@@ -712,6 +727,7 @@ namespace NoGit.Fixtures {
 
         private GLib.Error? queued_error = null;
         private string? queued_error_method = null;
+        public Gee.ArrayList<ConfigEntry> global_config_entries { get; private set; default = new Gee.ArrayList<ConfigEntry> (); }
 
         public FakeGitBackend (SampleRepository? sample = null) {
             this.sample = sample ?? new SampleRepository ();
@@ -1023,8 +1039,74 @@ namespace NoGit.Fixtures {
             log_calls++;
             yield async_hop ("log", c);
             var st = state_for (r);
+            if (q.walk_reflogs) {
+                var rlist = new Gee.ArrayList<Commit> ();
+                string? target_ref = (q.revisions.size > 0) ? q.revisions.get (0) : null;
+                string? target_short = target_ref;
+                if (target_short != null && target_short.has_prefix ("refs/heads/")) {
+                    target_short = target_short.substring (11);
+                }
+                foreach (var re in st.reflog_entries) {
+                    if (target_ref != null && target_ref != "" && target_ref != "HEAD") {
+                        bool match_sel = re.selector.has_prefix (target_ref + "@{")
+                            || (target_short != null && re.selector.has_prefix (target_short + "@{"))
+                            || re.selector.has_prefix ("HEAD@{");
+                        if (!match_sel) {
+                            continue;
+                        }
+                    }
+                    Commit? base_c = find_commit (st, re.new_oid.hex);
+                    if (base_c != null) {
+                        rlist.add (new Commit (
+                            base_c.oid,
+                            base_c.parents,
+                            base_c.author,
+                            base_c.committer,
+                            base_c.subject,
+                            re.selector,
+                            re.message
+                        ));
+                    } else {
+                        var parents = new Gee.ArrayList<Oid?> ();
+                        if (re.old_oid != null) {
+                            parents.add (re.old_oid);
+                        }
+                        rlist.add (new Commit (
+                            re.new_oid,
+                            parents,
+                            re.committer,
+                            re.committer,
+                            re.message,
+                            re.selector,
+                            re.message
+                        ));
+                    }
+                }
+                int rstart = int.max (0, q.skip);
+                int rend = (q.max_count >= 0) ? int.min (rlist.size, rstart + q.max_count) : rlist.size;
+                var rbatch = new Gee.ArrayList<Commit> ();
+                for (int i = rstart; i < rend; i++) {
+                    rbatch.add (rlist.get (i));
+                }
+                if (rbatch.size > 0) {
+                    sink.commits (rbatch.read_only_view);
+                }
+                return;
+            }
             Gee.Set<string>? selected = null;
-            if (q.revisions.size > 0) {
+            if (q.no_walk) {
+                selected = new Gee.HashSet<string> ();
+                foreach (string rev in q.revisions) {
+                    Oid? resolved = resolve (st, rev);
+                    if (resolved != null) selected.add (resolved.hex);
+                    else selected.add (rev);
+                }
+                foreach (string rev in q.extra_revisions) {
+                    Oid? resolved = resolve (st, rev);
+                    if (resolved != null) selected.add (resolved.hex);
+                    else selected.add (rev);
+                }
+            } else if (q.revisions.size > 0) {
                 var combined = new Gee.ArrayList<string> ();
                 combined.add_all (q.revisions);
                 combined.add_all (q.extra_revisions);
@@ -1570,6 +1652,13 @@ namespace NoGit.Fixtures {
                 st.index_files.has_key (spec.path)) {
                 return st.index_files.get (spec.path);
             }
+            // Check explicit historical commit tree first if populated.
+            if (spec.kind == BlobKind.REVISION && spec.revision != null && st.commit_trees.has_key (spec.revision)) {
+                var tree = st.commit_trees.get (spec.revision);
+                if (tree.has_key (spec.path)) {
+                    return tree.get (spec.path);
+                }
+            }
             // Only HEAD's version is modelled; other revisions are unknown to the demo.
             bool at_head = spec.revision == null || spec.revision == "" || spec.revision == "HEAD"
                 || (st.head.oid != null && spec.revision == st.head.oid.hex);
@@ -1649,6 +1738,111 @@ namespace NoGit.Fixtures {
             config_calls++;
             yield async_hop ("config", c);
             return state_for (r).config;
+        }
+
+        public async ConfigSnapshot global_config (GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("global_config", c);
+            var list = new Gee.ArrayList<ConfigEntry> ();
+            list.add_all (global_config_entries);
+            return new ConfigSnapshot (list);
+        }
+
+        public async Gee.List<WorktreeInfo> worktrees (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("worktrees", c);
+            var list = new Gee.ArrayList<WorktreeInfo> ();
+            list.add_all (state_for (r).worktrees);
+            return list.read_only_view;
+        }
+
+        public async Gee.List<Commit> line_history (
+            RepoInfo r,
+            string revision,
+            string path,
+            int start_line,
+            int end_line,
+            bool follow_renames = true,
+            int max_count = 100,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            yield async_hop ("line_history", c);
+            var st = state_for (r);
+            var list = new Gee.ArrayList<Commit> ();
+            foreach (var cm in st.commits) {
+                var det = st.details_by_oid.get (cm.oid.hex);
+                bool touches = false;
+                if (det != null) {
+                    foreach (var ch in det.changes) {
+                        if (ch.path == path || (follow_renames && ch.old_path == path)) {
+                            touches = true;
+                            break;
+                        }
+                    }
+                } else {
+                    var tree = st.commit_trees.get (cm.oid.hex);
+                    if (tree != null && tree.has_key (path)) {
+                        touches = true;
+                    }
+                }
+                if (touches) {
+                    list.add (cm);
+                    if (max_count > 0 && list.size >= max_count) {
+                        break;
+                    }
+                }
+            }
+            return list;
+        }
+
+        public async Gee.List<CommitDetails> pickaxe (
+            RepoInfo r,
+            PickaxeQuery q,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            yield async_hop ("pickaxe", c);
+            var st = state_for (r);
+            var results = new Gee.ArrayList<CommitDetails> ();
+            if (q.search == "") {
+                return results;
+            }
+            GLib.Regex? rx = null;
+            if (q.is_regex) {
+                try {
+                    rx = new GLib.Regex (q.search);
+                } catch (GLib.RegexError e) {
+                    throw new GitError.FAILED ("Invalid pickaxe regex: %s", e.message);
+                }
+            }
+            foreach (var cm in st.commits) {
+                var matched_changes = new Gee.ArrayList<FileChange> ();
+                var tree = st.commit_trees.get (cm.oid.hex);
+                if (tree != null) {
+                    foreach (var ent in tree.entries) {
+                        if (q.paths.size > 0 && !(ent.key in q.paths)) {
+                            continue;
+                        }
+                        GLib.Bytes? raw_bytes;
+                        string txt = PathUtil.decode_bytes (ent.value.get_data (), out raw_bytes);
+                        bool hit = rx != null ? rx.match (txt) : txt.contains (q.search);
+                        if (hit) {
+                            matched_changes.add (new FileChange (
+                                ChangeKind.MODIFIED, ent.key, null, 0, 0, 0, false, "100644", "100644"
+                            ));
+                        }
+                    }
+                } else {
+                    var det = st.details_by_oid.get (cm.oid.hex);
+                    if (det != null && q.search in cm.subject) {
+                        matched_changes.add_all (det.changes);
+                    }
+                }
+                if (matched_changes.size > 0) {
+                    results.add (new CommitDetails (cm, cm.subject, "", matched_changes));
+                    if (q.max_count > 0 && results.size >= q.max_count) {
+                        break;
+                    }
+                }
+            }
+            return results;
         }
 
         public async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error {
@@ -4642,6 +4836,128 @@ namespace NoGit.Fixtures {
             st.rebuild_config ();
             register_state (st);
             return st.info;
+        }
+
+        public async void set_global_config (string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("set_global_config", c);
+            string k = key.strip ();
+            if (k == "" || k.has_prefix ("-")) {
+                throw new GitError.FAILED ("Invalid config key '%s'", key);
+            }
+            for (int i = global_config_entries.size - 1; i >= 0; i--) {
+                if (global_config_entries.get (i).key == k) {
+                    global_config_entries.remove_at (i);
+                }
+            }
+            if (value != null) {
+                global_config_entries.add (new ConfigEntry (ConfigScope.GLOBAL, "file:~/.gitconfig", k, value));
+            }
+        }
+
+        public async void worktree_add (
+            RepoInfo r,
+            GLib.File path,
+            string branch_name,
+            string? start_point = null,
+            bool create_branch = true,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("worktree_add", c);
+            string? p = path.get_path ();
+            if (p == null || p.strip () == "") {
+                throw new GitError.FAILED ("Worktree path cannot be empty.");
+            }
+            string b = branch_name.strip ();
+            string? err = RefNameRules.validate_branch_name (b);
+            if (err != null) {
+                throw new GitError.FAILED ("%s", err);
+            }
+            var st = state_for (r);
+            foreach (var existing_wt in st.worktrees) {
+                if ((existing_wt.path.get_path () ?? "") == p) {
+                    throw new GitError.FAILED ("Worktree path already exists: %s", p);
+                }
+            }
+            Ref? existing_ref = null;
+            foreach (var rf in st.refs) {
+                if (rf.kind == RefKind.LOCAL_BRANCH && rf.short_name == b) {
+                    existing_ref = rf;
+                    break;
+                }
+            }
+            Oid? target_oid = null;
+            if (create_branch) {
+                if (existing_ref != null) {
+                    throw new GitError.FAILED ("Branch '%s' already exists.", b);
+                }
+                string sp = (start_point != null && start_point.strip () != "") ? start_point.strip () : "HEAD";
+                target_oid = resolve (st, sp);
+                if (target_oid == null) {
+                    throw new GitError.NOT_FOUND ("Unknown start point '%s'", sp);
+                }
+                st.refs.add (new Ref ("refs/heads/" + b, b, RefKind.LOCAL_BRANCH, target_oid, target_oid, false));
+            } else {
+                if (existing_ref == null) {
+                    throw new GitError.NOT_FOUND ("Branch '%s' does not exist.", b);
+                }
+                target_oid = existing_ref.target;
+            }
+            st.worktrees.add (new WorktreeInfo (path, target_oid, b, false, false, false));
+        }
+
+        public async void worktree_remove (
+            RepoInfo r,
+            GLib.File path,
+            bool force = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("worktree_remove", c);
+            string? p = path.get_path ();
+            if (p == null || p.strip () == "") {
+                throw new GitError.FAILED ("Worktree path cannot be empty.");
+            }
+            var st = state_for (r);
+            for (int i = 0; i < st.worktrees.size; i++) {
+                var wt = st.worktrees.get (i);
+                if ((wt.path.get_path () ?? "") == p) {
+                    if (wt.is_main) {
+                        throw new GitError.FAILED ("Cannot remove main worktree.");
+                    }
+                    if (!force && st.dirty_worktree_paths.contains (p)) {
+                        throw new GitError.WORKTREE_DIRTY ("'%s' contains modified or untracked files", p);
+                    }
+                    st.dirty_worktree_paths.remove (p);
+                    st.worktrees.remove_at (i);
+                    return;
+                }
+            }
+            throw new GitError.NOT_FOUND ("'%s' is not a working tree", p);
+        }
+
+        public async void worktree_prune (
+            RepoInfo r,
+            GLib.File? only_under_prefix = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("worktree_prune", c);
+            var st = state_for (r);
+            string? prefix = only_under_prefix != null ? only_under_prefix.get_path () : null;
+            if (prefix != null && !prefix.has_suffix ("/")) {
+                prefix += "/";
+            }
+            for (int i = st.worktrees.size - 1; i >= 0; i--) {
+                var wt = st.worktrees.get (i);
+                if (!wt.is_prunable || wt.is_main) {
+                    continue;
+                }
+                if (prefix != null) {
+                    string? wp = wt.path.get_path ();
+                    if (wp == null || (!wp.has_prefix (prefix) && wp + "/" != prefix)) {
+                        continue;
+                    }
+                }
+                st.worktrees.remove_at (i);
+            }
         }
     }
 }

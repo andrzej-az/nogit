@@ -17,10 +17,20 @@ namespace NoGit.Git {
         public bool first_parent { get; set; default = false; }
         public bool follow { get; set; default = false; }
         public bool include_reflog { get; set; default = false; }
+        public bool walk_reflogs { get; set; default = false; }
+        public bool no_walk { get; set; default = false; }
         public string? author { get; set; default = null; }
         public string? grep { get; set; default = null; }
         public GLib.DateTime? since { get; set; default = null; }
         public GLib.DateTime? until { get; set; default = null; }
+    }
+
+    public class PickaxeQuery : GLib.Object {
+        public string search { get; set; default = ""; }
+        public Gee.ArrayList<string> paths { get; set; default = new Gee.ArrayList<string> (); }
+        public bool is_regex { get; set; default = false; }
+        public int max_count { get; set; default = 200; }
+        public string? revision { get; set; default = null; }
     }
 
     public enum DiffKind {

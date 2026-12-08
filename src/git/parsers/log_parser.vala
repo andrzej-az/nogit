@@ -8,24 +8,26 @@ namespace NoGit.Git {
      */
     public class LogParser : GLib.Object {
         public const string LOG_FORMAT = "%H%x00%P%x00%an%x00%ae%x00%at%x00%ad%x00%cn%x00%ce%x00%ct%x00%s";
+        public const string REFLOG_LOG_FORMAT = "%H%x00%P%x00%an%x00%ae%x00%at%x00%aI%x00%cn%x00%ce%x00%ct%x00%s%x00%gd%x00%gs";
         public const string SHOW_FORMAT = "%H%x00%P%x00%an%x00%ae%x00%at%x00%ad%x00%cn%x00%ce%x00%ct%x00%s%x00%B";
-        private const int FIELDS_PER_COMMIT = 10;
+        public const int FIELDS_PER_COMMIT = 10;
+        public const int REFLOG_FIELDS_PER_COMMIT = 12;
 
         public static Gee.List<Commit> parse_bytes (GLib.Bytes bytes) throws GitError {
             return parse_records (ParserUtil.split_nul_bytes (bytes));
         }
 
-        public static Gee.List<Commit> parse_records (string[] records) throws GitError {
-            if (records.length % FIELDS_PER_COMMIT != 0) {
+        public static Gee.List<Commit> parse_records (string[] records, int stride = FIELDS_PER_COMMIT) throws GitError {
+            if (records.length % stride != 0) {
                 throw new GitError.PARSE (
                     "Expected multiple of %d NUL fields in git log, got %d",
-                    FIELDS_PER_COMMIT,
+                    stride,
                     records.length
                 );
             }
             var list = new Gee.ArrayList<Commit> ();
-            for (int i = 0; i < records.length; i += FIELDS_PER_COMMIT) {
-                list.add (parse_commit_slice (records, i));
+            for (int i = 0; i < records.length; i += stride) {
+                list.add (parse_commit_slice (records, i, stride));
             }
             return list;
         }
@@ -67,7 +69,7 @@ namespace NoGit.Git {
             return b;
         }
 
-        internal static Commit parse_commit_slice (string[] fields, int offset) throws GitError {
+        internal static Commit parse_commit_slice (string[] fields, int offset, int stride = FIELDS_PER_COMMIT) throws GitError {
             Oid oid = ParserUtil.parse_oid_or_throw (fields[offset], "log oid");
 
             var parents = new Gee.ArrayList<Oid?> ();
@@ -92,7 +94,102 @@ namespace NoGit.Git {
             var committer = new Signature (fields[offset + 6], fields[offset + 7], committer_when);
 
             string subject = fields[offset + 9];
-            return new Commit (oid, parents, author, committer, subject);
+            string? sel = null;
+            string? rmsg = null;
+            if (stride >= REFLOG_FIELDS_PER_COMMIT && offset + 11 < fields.length) {
+                sel = fields[offset + 10] != "" ? fields[offset + 10] : null;
+                rmsg = fields[offset + 11] != "" ? fields[offset + 11] : null;
+            }
+            return new Commit (oid, parents, author, committer, subject, sel, rmsg);
+        }
+
+        public static Gee.ArrayList<Commit> parse_line_history_records (GLib.Bytes data) throws GitError {
+            var results = new Gee.ArrayList<Commit> ();
+            if (data.get_size () == 0) {
+                return results;
+            }
+            unowned uint8[] raw = data.get_data ();
+            int len = raw.length;
+            var records = new Gee.ArrayList<int> ();
+            for (int i = 0; i < len; i++) {
+                if (raw[i] == 0x1e) {
+                    records.add (i);
+                }
+            }
+            for (int r = 0; r < records.size; r++) {
+                int start = records.get (r) + 1;
+                int end = (r + 1 < records.size) ? records.get (r + 1) : len;
+                if (end <= start) {
+                    continue;
+                }
+                var slice_bytes = new GLib.Bytes.from_bytes (data, (size_t) start, (size_t) (end - start));
+                string[] parts = PathUtil.split_nul (slice_bytes);
+                if (parts.length < FIELDS_PER_COMMIT) {
+                    continue;
+                }
+                results.add (parse_commit_slice (parts, 0, FIELDS_PER_COMMIT));
+            }
+            return results;
+        }
+
+        public static Gee.ArrayList<CommitDetails> parse_pickaxe_records (GLib.Bytes data) throws GitError {
+            var results = new Gee.ArrayList<CommitDetails> ();
+            if (data.get_size () == 0) {
+                return results;
+            }
+            unowned uint8[] raw = data.get_data ();
+            int len = raw.length;
+            var records = new Gee.ArrayList<int> ();
+            for (int i = 0; i < len; i++) {
+                if (raw[i] == 0x1e) {
+                    records.add (i);
+                }
+            }
+            if (records.size == 0) {
+                return results;
+            }
+            for (int r = 0; r < records.size; r++) {
+                int start = records.get (r) + 1;
+                int end = (r + 1 < records.size) ? records.get (r + 1) : len;
+                if (end <= start) {
+                    continue;
+                }
+                var slice_bytes = new GLib.Bytes.from_bytes (data, (size_t) start, (size_t) (end - start));
+                string[] parts = PathUtil.split_nul (slice_bytes);
+                if (parts.length < 10) {
+                    continue;
+                }
+                string[] commit_fields = new string[10];
+                for (int k = 0; k < 10; k++) {
+                    commit_fields[k] = parts[k];
+                }
+                Commit commit = parse_commit_slice (commit_fields, 0, FIELDS_PER_COMMIT);
+                var changes = new Gee.ArrayList<FileChange> ();
+                for (int p = 10; p < parts.length; p++) {
+                    string tok = parts[p];
+                    if (tok.has_prefix ("\n")) {
+                        tok = tok.substring (1);
+                    }
+                    if (tok == "") {
+                        continue;
+                    }
+                    changes.add (new FileChange (
+                        ChangeKind.MODIFIED,
+                        tok,
+                        null,
+                        0,
+                        0,
+                        0,
+                        false,
+                        "100644",
+                        "100644",
+                        new GLib.Bytes (tok.data),
+                        null
+                    ));
+                }
+                results.add (new CommitDetails (commit, commit.subject, "", changes));
+            }
+            return results;
         }
 
         /**
@@ -100,24 +197,26 @@ namespace NoGit.Git {
          */
         public class StreamAdapter : GLib.Object, RecordSink {
             private CommitSink target;
+            private int stride;
             private Gee.ArrayList<string> pending = new Gee.ArrayList<string> ();
 
-            public StreamAdapter (CommitSink target) {
+            public StreamAdapter (CommitSink target, bool reflog = false) {
                 this.target = target;
+                this.stride = reflog ? REFLOG_FIELDS_PER_COMMIT : FIELDS_PER_COMMIT;
             }
 
             public void records (string[] batch) throws GitError {
                 foreach (unowned string tok in batch) {
                     pending.add (tok);
                 }
-                int complete = (pending.size / FIELDS_PER_COMMIT) * FIELDS_PER_COMMIT;
+                int complete = (pending.size / stride) * stride;
                 if (complete == 0) {
                     return;
                 }
                 var out_commits = new Gee.ArrayList<Commit> ();
                 string[] arr = pending.to_array ();
-                for (int i = 0; i < complete; i += FIELDS_PER_COMMIT) {
-                    out_commits.add (parse_commit_slice (arr, i));
+                for (int i = 0; i < complete; i += stride) {
+                    out_commits.add (parse_commit_slice (arr, i, stride));
                 }
                 var leftover = new Gee.ArrayList<string> ();
                 for (int i = complete; i < pending.size; i++) {

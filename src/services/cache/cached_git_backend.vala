@@ -236,6 +236,35 @@ namespace NoGit.Services {
             return yield inner.config (r, c);
         }
 
+        public async ConfigSnapshot global_config (GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.global_config (c);
+        }
+
+        public async Gee.List<WorktreeInfo> worktrees (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.worktrees (r, c);
+        }
+
+        public async Gee.List<Commit> line_history (
+            RepoInfo r,
+            string revision,
+            string path,
+            int start_line,
+            int end_line,
+            bool follow_renames = true,
+            int max_count = 100,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.line_history (r, revision, path, start_line, end_line, follow_renames, max_count, c);
+        }
+
+        public async Gee.List<CommitDetails> pickaxe (
+            RepoInfo r,
+            PickaxeQuery q,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.pickaxe (r, q, c);
+        }
+
         public async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.read_git_file (r, name, c);
         }

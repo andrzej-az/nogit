@@ -760,9 +760,12 @@ namespace NoGit.UI {
             double row_h = GRAPH_ROW_HEIGHT;
             double lane_step = 15.0;
             double left_pad = 16.0;
-            bool show_lanes = !vm.filter_active;
+            bool is_reflog = (vm.reflog_ref != null && vm.reflog_ref != "");
+            bool show_lanes = !vm.filter_active && !is_reflog;
             int lanes = show_lanes ? vm.max_lanes : 1;
-            double graph_col_w = double.max (46.0, left_pad + lanes * lane_step + 14.0);
+            double graph_col_w = is_reflog
+                ? 28.0
+                : double.max (46.0, left_pad + lanes * lane_step + 14.0);
             graph_col_w = double.min (graph_col_w, double.max (46.0, w * 0.45));
             int first = int.max (0, (int) (scroll_y / row_h));
             int last = int.min (n - 1, (int) ((scroll_y + h) / row_h));
@@ -868,7 +871,7 @@ namespace NoGit.UI {
                         string[] kinds;
                         vm.pills_at (i, out labels, out kinds);
                         draw_row_pills_and_subject (cr, cursor_x, cy, w - right_reserve, labels, kinds,
-                                                    c.subject, i == head_row, row_sel, vm.is_recyclable_at (i));
+                                                    vm.row_display_subject (i), i == head_row, row_sel, vm.is_recyclable_at (i));
                     }
                 }
             }

@@ -22,9 +22,15 @@ namespace NoGit.Services {
     public class CredentialService : GLib.Object {
         public AskpassServer askpass { get; private set; }
         private AskpassPromptHandler? ui_handler = null;
+        private Gee.ArrayList<StoredCredential>? test_saved_override = null;
 
         public CredentialService (string? custom_runtime_dir = null) {
             askpass = new AskpassServer (custom_runtime_dir);
+        }
+
+        /** Overrides `list_saved ()` for deterministic offline UI/viewmodel tests. */
+        public void set_test_saved_credentials (Gee.ArrayList<StoredCredential>? items) {
+            test_saved_override = items;
         }
 
         public void set_prompt_handler (AskpassPromptHandler? handler) {
@@ -200,6 +206,70 @@ namespace NoGit.Services {
             }
             string quoted = "'" + bin.replace ("'", "'\\''") + "'";
             yield ops.set_config (repo, "credential.helper", "!%s credential".printf (quoted), c);
+        }
+
+        public async Gee.ArrayList<StoredCredential> list_saved (GLib.Cancellable? c = null) throws GLib.Error {
+            var list = new Gee.ArrayList<StoredCredential> ();
+            if (test_saved_override != null) {
+                list.add_all (test_saved_override);
+                return list;
+            }
+            if (!(yield is_secret_service_available ())) {
+                return list;
+            }
+            var attrs = new GLib.HashTable<string, string> (GLib.str_hash, GLib.str_equal);
+            var items = yield Secret.password_searchv (
+                credential_schema (),
+                (owned) attrs,
+                Secret.SearchFlags.ALL | Secret.SearchFlags.UNLOCK,
+                c
+            );
+            foreach (unowned Secret.Retrievable item in items) {
+                var ia = item.get_attributes ();
+                list.add (new StoredCredential (
+                    ia.lookup ("protocol") ?? "https",
+                    ia.lookup ("host") ?? "",
+                    ia.lookup ("path") ?? "",
+                    ia.lookup ("username") ?? "",
+                    ""
+                ));
+            }
+            return list;
+        }
+
+        public static async string check_ssh_agent_status (GLib.Cancellable? c = null) {
+            string? sock = GLib.Environment.get_variable ("SSH_AUTH_SOCK");
+            if (sock == null || sock.strip () == "") {
+                return "SSH_AUTH_SOCK is not set (no SSH agent running)";
+            }
+            if (!GLib.FileUtils.test (sock, GLib.FileTest.EXISTS)) {
+                return "SSH_AUTH_SOCK '%s' does not exist".printf (sock);
+            }
+            try {
+                var launcher = new GLib.SubprocessLauncher (
+                    GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
+                );
+                var proc = launcher.spawnv ({ "ssh-add", "-l" });
+                string? stdout_s = null;
+                string? stderr_s = null;
+                yield proc.communicate_utf8_async (null, c, out stdout_s, out stderr_s);
+                int code = proc.get_exit_status ();
+                if (proc.get_if_exited () && code == 0) {
+                    int keys = 0;
+                    foreach (string line in (stdout_s ?? "").split ("\n")) {
+                        if (line.strip () != "") {
+                            keys++;
+                        }
+                    }
+                    return "Reachable (%d SSH key%s loaded)".printf (keys, keys == 1 ? "" : "s");
+                }
+                if (proc.get_if_exited () && code == 1) {
+                    return "Reachable (0 keys loaded)";
+                }
+                return "Error: %s".printf ((stderr_s ?? "unreachable").strip ());
+            } catch (GLib.Error e) {
+                return "Unable to query ssh-add: %s".printf (e.message);
+            }
         }
 
         public void shutdown () {

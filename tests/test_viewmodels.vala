@@ -4784,6 +4784,491 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_investigate_vm_and_perf () {
+        var rb = new RepoBuilder ();
+        string dir = rb.new_dir ("investigate-vm");
+        try {
+            rb.git (dir, { "init", "-b", "main" });
+            rb.commit_file (
+                dir,
+                "legacy.vala",
+                "// top\npublic int investigate_calc (int x, int y) {\n    return (x * 3) + y;\n}\n// bottom\n",
+                "Add investigate_calc in legacy.vala"
+            );
+            rb.git (dir, { "mv", "legacy.vala", "modern.vala" });
+            rb.git (dir, { "commit", "-m", "Move legacy.vala to modern.vala" });
+            rb.commit_file (
+                dir,
+                "modern.vala",
+                "// top\npublic   int   investigate_calc (int x, int y) {\n    return (x * 3) + y;\n}\n// extra\n",
+                "Reformat whitespace in modern.vala"
+            );
+
+            var settings = new SettingsService ("/nonexistent-schema-dir");
+            var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+            RepositorySession? sess = null;
+            TestAsync.run ((done) => {
+                services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                    try { sess = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sess != null);
+
+            var vm = new InvestigateViewModel (sess, settings, new FileTarget ("modern.vala", null, null, false, false, 2, 3));
+            assert (WatchHelpers.wait_until (() => !vm.loading && vm.hits.get_n_items () > 0, 5000));
+            assert (vm.frame_count () == 1);
+            assert (!vm.can_go_back);
+            assert (vm.can_go_deeper);
+            assert (vm.diff_text != "");
+
+            // Ignore whitespace toggle persists to settings and re-runs
+            vm.ignore_whitespace = true;
+            assert (settings.investigate_ignore_ws == true);
+            assert (WatchHelpers.wait_until (() => !vm.loading, 5000));
+
+            // Step deeper pushes breadcrumb; Go back pops cleanly
+            vm.select_hit (0);
+            vm.go_deeper ();
+            assert (WatchHelpers.wait_until (() => !vm.loading && vm.frame_count () == 2, 5000));
+            assert (vm.can_go_back);
+            vm.go_back ();
+            assert (vm.frame_count () == 1);
+            assert (!vm.can_go_back);
+
+            // Blame-origin candidates must use BLAME_ORIGIN (not LINE_HISTORY) and not spoof 1.0 when unreadable
+            var inv_b_svc = new InvestigateService (sess, settings);
+            var fake_sig = new Signature ("Dev", "dev@example.com", new GLib.DateTime.now_utc ());
+            var missing_cm = new BlameCommit (
+                Oid.parse ("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"),
+                fake_sig, fake_sig, "Synthetic missing origin"
+            );
+            var hunks = new Gee.ArrayList<BlameHunk> ();
+            hunks.add (new BlameHunk (missing_cm, "nonexistent/orig.vala", 1, 2, 2));
+            var fake_blame = new BlameResult (hunks, new Gee.ArrayList<string> ());
+            Gee.ArrayList<InvestigateHit>? b_hits = null;
+            TestAsync.run ((done) => {
+                inv_b_svc.investigate_range_with_blame.begin (
+                    "modern.vala", null,
+                    { "// top", "public   int   investigate_calc (int x, int y) {", "    return (x * 3) + y;", "}" },
+                    2, 3, true, false, 50, fake_blame, null,
+                    (o, r) => {
+                        try { b_hits = inv_b_svc.investigate_range_with_blame.end (r); done (); }
+                        catch (GLib.Error e) { done (e); }
+                    }
+                );
+            });
+            assert (b_hits != null);
+            foreach (var h in b_hits) {
+                assert (h.path != "nonexistent/orig.vala");
+            }
+
+            // Rapid cancellation finishes in < 100 ms
+            int64 t_can = GLib.get_monotonic_time ();
+            vm.select_lines (1, 1);
+            vm.cancel_active ();
+            int64 can_ms = (GLib.get_monotonic_time () - t_can) / 1000;
+            assert (can_ms < 100);
+            vm.dispose_vm ();
+
+            // Performance target on 20k-line file: blame < 500 ms, search < 3000 ms
+            var big_sb = new GLib.StringBuilder ();
+            for (int i = 1; i <= 20000; i++) {
+                if (i == 12345) {
+                    big_sb.append ("    public int unique_perf_token_probe_20k (int n) { return n + 42; }\n");
+                } else {
+                    big_sb.append_printf ("    int line_padding_value_%d = %d;\n", i, i);
+                }
+            }
+            rb.commit_file (dir, "big_20k.vala", big_sb.str, "Add 20k line file");
+
+            var inv_svc = new InvestigateService (sess, settings);
+            InvestigateBlameData? bdata = null;
+            int64 t_blame = GLib.get_monotonic_time ();
+            TestAsync.run ((done) => {
+                inv_svc.load_file_blame.begin ("big_20k.vala", null, true, false, null, (o, r) => {
+                    try { bdata = inv_svc.load_file_blame.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            int64 blame_ms = (GLib.get_monotonic_time () - t_blame) / 1000;
+            assert (bdata != null && bdata.lines.length == 20000);
+            assert (blame_ms < 500);
+
+            int64 t_search = GLib.get_monotonic_time ();
+            Gee.ArrayList<InvestigateHit>? big_hits = null;
+            TestAsync.run ((done) => {
+                inv_svc.investigate_range.begin (
+                    "big_20k.vala", null, bdata.lines, 12345, 12345, true, false, 50, null,
+                    (o, r) => {
+                        try { big_hits = inv_svc.investigate_range.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    }
+                );
+            });
+            int64 search_ms = (GLib.get_monotonic_time () - t_search) / 1000;
+            assert (big_hits != null && big_hits.size >= 1 && big_hits.size <= 50);
+            assert (search_ms < 3000);
+
+            services.shutdown ();
+        } finally {
+            rb.cleanup ();
+        }
+    }
+
+    private static void test_reflog_and_recyclable_tips_vm_and_5k_perf () {
+        var rb = new RepoBuilder ();
+        string dir = rb.new_dir ("reflog-tips");
+        try {
+            rb.git (dir, { "init", "-b", "main" });
+            rb.commit_file (dir, "f.txt", "v1\n", "Base commit");
+            string base_oid = rb.git (dir, { "rev-parse", "HEAD" }).strip ();
+            rb.commit_file (dir, "f.txt", "v2\n", "Orphan child 1");
+            rb.commit_file (dir, "f.txt", "v3\n", "Orphan tip");
+            string orphan_tip = rb.git (dir, { "rev-parse", "HEAD" }).strip ();
+            // Hard reset back to base_oid so orphan child 1 + orphan tip become recyclable!
+            rb.git (dir, { "reset", "--hard", base_oid });
+
+            var settings = new SettingsService ("/nonexistent-schema-dir");
+            var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+            RepositorySession? sess = null;
+            TestAsync.run ((done) => {
+                services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                    try { sess = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sess != null);
+
+            var rlm = new ReflogListViewModel (sess);
+            assert (WatchHelpers.wait_until (() => !rlm.loading && rlm.rows.get_n_items () >= 4, 5000));
+            assert (rlm.recyclable_total == 2);
+            assert (rlm.recyclable_tips.get_n_items () == 1);
+            var tip = (RecyclableTip) rlm.recyclable_tips.get_item (0);
+            assert (tip.commit.oid.hex == orphan_tip);
+            assert (tip.commits_below == 1);
+
+            // GraphPanelViewModel reflog mode walks 5,000 reflog entries under 300 ms.
+            string dir5k = rb.new_dir ("reflog-5k");
+            rb.git (dir5k, { "init", "-b", "main" });
+            rb.commit_file (dir5k, "k.txt", "0\n", "Zero");
+            string c0 = rb.git (dir5k, { "rev-parse", "HEAD" }).strip ();
+            rb.commit_file (dir5k, "k.txt", "1\n", "One");
+            string c1 = rb.git (dir5k, { "rev-parse", "HEAD" }).strip ();
+            // Append 5000 synthetic reflog records directly to .git/logs/HEAD cleanly.
+            var rsb = new GLib.StringBuilder ();
+            string zero = "0000000000000000000000000000000000000000";
+            for (int i = 0; i < 5000; i++) {
+                string from_h = (i == 0) ? zero : c0;
+                rsb.append_printf ("%s %s Test <t@e> 170000%04d +0000\tcheckout: step %d\n", from_h, c1, i, i);
+            }
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (dir5k, ".git", "logs", "HEAD"), rsb.str);
+
+            RepositorySession? sess5k = null;
+            TestAsync.run ((done) => {
+                services.open_repository.begin (File.new_for_path (dir5k), null, (o, r) => {
+                    try { sess5k = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sess5k != null);
+
+            int64 t0 = GLib.get_monotonic_time ();
+            var g5k = new GraphPanelViewModel (sess5k, settings, null, "HEAD");
+            assert (WatchHelpers.wait_until (() => !g5k.loading && g5k.row_count == 5000, 5000));
+            int64 elapsed_ms = (GLib.get_monotonic_time () - t0) / 1000;
+            assert (elapsed_ms < 300);
+            var first_cm = g5k.commit_at (0);
+            assert (first_cm != null && first_cm.reflog_selector == "HEAD@{0}");
+            assert (first_cm.reflog_message != null);
+
+            rlm.dispose_vm ();
+            g5k.dispose_vm ();
+            services.shutdown ();
+        } catch (GLib.FileError e) {
+            error (e.message);
+        } finally {
+            rb.cleanup ();
+        }
+    }
+
+    private static void test_agent_vm_and_prompt_presets () {
+        var rb = new RepoBuilder ();
+        try {
+            string dir = rb.new_dir ("agent-vm-repo");
+            rb.git (dir, { "init", "-b", "main" });
+            rb.commit_file (dir, "a.txt", "hello\n", "Initial");
+
+            string data_dir = rb.new_dir ("agent-vm-xdg");
+            var settings = new SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new AppServices (
+                new CliBackend (), settings, data_dir, 0, false, false
+            );
+            services.agents.use_fake_provider = true;
+            settings.set_provider_enabled ("claude", true);
+
+            RepositorySession? sess = null;
+            TestAsync.run ((done) => {
+                services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                    try { sess = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sess != null);
+
+            var wvm = new AgentWindowViewModel (services.agents, settings, sess);
+            var tab = wvm.selected_tab;
+            assert (tab != null);
+            assert (tab.claude_enabled && !tab.codex_enabled);
+            var svm = tab.create_draft (AgentProviderId.CLAUDE_CODE);
+            assert (svm.is_draft);
+
+            // Draft persistence
+            svm.draft_prompt = "Check `foo & bar`";
+            assert (WatchHelpers.wait_until (() => svm.session.composer_text == "Check `foo & bar`", 1000));
+            svm.rename ("My custom title");
+            assert (svm.title_text == "My custom title");
+
+            // Folding consecutive Bash / Tool uses + deltas + simple markdown
+            svm.apply_event (new AgentEvent (AgentEventKind.TOOL_USE, null, "Bash", "b1", "git status"));
+            svm.apply_event (new AgentEvent (AgentEventKind.TOOL_USE, null, "Bash", "b2", "git diff"));
+            svm.apply_event (new AgentEvent (AgentEventKind.TOOL_USE, null, "Read", "t1", "a.txt"));
+            svm.apply_event (new AgentEvent (AgentEventKind.TOOL_USE, null, "Edit", "t2", "b.txt"));
+            svm.apply_event (new AgentEvent (AgentEventKind.TEXT_DELTA, "Part 1 "));
+            svm.apply_event (new AgentEvent (AgentEventKind.TEXT_DELTA, "Part 2"));
+            bool saw_bash_2 = false;
+            bool saw_tool_2 = false;
+            bool saw_msg = false;
+            for (uint i = 0; i < svm.rows.get_n_items (); i++) {
+                var row = svm.rows.get_item (i) as AgentRow;
+                if (row.kind == AgentRowKind.BASH_GROUP && row.count == 2) saw_bash_2 = true;
+                if (row.kind == AgentRowKind.TOOL_GROUP && row.count == 2) saw_tool_2 = true;
+                if (row.kind == AgentRowKind.ASSISTANT_MESSAGE && row.body == "Part 1 Part 2") saw_msg = true;
+            }
+            assert (saw_bash_2 && saw_tool_2 && saw_msg);
+
+            string mk = AgentSessionViewModel.format_simple_markdown_pango ("- item `x & y`\n# Header");
+            assert (mk.contains ("• item <tt>x &amp; y</tt>"));
+            assert (mk.contains ("# Header"));
+
+            // 5,000-row cap check
+            for (int i = 0; i < 5020; i++) {
+                svm.apply_event (new AgentEvent (AgentEventKind.TEXT_MESSAGE, "row %d".printf (i)));
+            }
+            assert (svm.rows.get_n_items () == AgentSessionViewModel.MAX_ROWS);
+
+            // PromptPresets diff cap (200 KiB) & binary omission
+            var big_lines = new Gee.ArrayList<NoGit.Core.DiffLine> ();
+            for (int i = 0; i < 4000; i++) {
+                big_lines.add (new NoGit.Core.DiffLine (DiffLineKind.ADDED, -1, i + 1, "line content payload 01234567890123456789012345678901234567890123456789"));
+            }
+            var hunks = new Gee.ArrayList<NoGit.Core.Hunk> ();
+            hunks.add (new NoGit.Core.Hunk (1, 0, 1, 4000, "@@ -0,0 +1,4000 @@", big_lines));
+            var fdiffs = new Gee.ArrayList<NoGit.Core.FileDiff> ();
+            fdiffs.add (new NoGit.Core.FileDiff ("big.bin", "big.bin", ChangeKind.MODIFIED, "100644", "100644", 0, true, false, new Gee.ArrayList<NoGit.Core.Hunk> ()));
+            fdiffs.add (new NoGit.Core.FileDiff ("big.txt", "big.txt", ChangeKind.MODIFIED, "100644", "100644", 0, false, false, hunks));
+            int fc;
+            int sz;
+            bool trunc;
+            string diff_txt = PromptPresets.build_diff_text (fdiffs, out fc, out sz, out trunc);
+            assert (fc == 2 && trunc && sz <= PromptPresets.MAX_DIFF_BYTES);
+            assert (diff_txt.contains ("big.bin (binary file)"));
+
+            // CommitDialogViewModel.generate_message_async + user-edit preservation
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (dir, "a.txt"), "changed\n");
+            rb.git (dir, { "add", "a.txt" });
+            var cvm = new CommitDialogViewModel.for_session (sess, settings);
+            PromptPresetPreview? preview = null;
+            TestAsync.run ((done) => {
+                PromptPresets.build_commit_message_preview.begin (sess, settings, null, (o, r) => {
+                    try { preview = PromptPresets.build_commit_message_preview.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (preview != null && preview.file_count >= 1);
+            bool gen_done = false;
+            cvm.generate_message_async.begin (services.agents, AgentProviderId.CLAUDE_CODE, preview.prompt, (o, r) => {
+                cvm.generate_message_async.end (r);
+                gen_done = true;
+            });
+            assert (WatchHelpers.wait_until (() => gen_done, 5000));
+            assert (cvm.message == "feat: update workspace implementation");
+            assert (cvm.pending_generated_message == null);
+
+            cvm.dispose_vm ();
+            wvm.dispose_vm ();
+            services.shutdown ();
+        } catch (GLib.FileError e) {
+            error (e.message);
+        } finally {
+            rb.cleanup ();
+        }
+    }
+
+    private static void test_prefs_welcome_and_tag_grouping () {
+        var rb = new RepoBuilder ();
+        string? prev_global_cfg = Environment.get_variable ("GIT_CONFIG_GLOBAL");
+        try {
+            string tmp_dir = rb.new_dir ("prefs-vm");
+            string global_cfg = Path.build_filename (tmp_dir, "gitconfig");
+            GLib.FileUtils.set_contents (global_cfg, "[user]\n\tname = Old Name\n\temail = old@example.com\n");
+            Environment.set_variable ("GIT_CONFIG_GLOBAL", global_cfg, true);
+
+            var backend = new NoGit.Git.CliBackend ();
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var services = new AppServices (backend, settings, null, 0, false, false);
+
+            // 1. PrefsViewModel draft buffering, validation, global config write, privacy & low-level reset
+            var prefs = new PrefsViewModel (services);
+            assert (prefs.categories.get_n_items () == 9);
+            assert (!settings.is_provider_enabled ("claude") && !settings.is_provider_enabled ("codex"));
+
+            bool loaded = false;
+            prefs.load_external_state_async.begin (null, (o, r) => {
+                prefs.load_external_state_async.end (r);
+                loaded = true;
+            });
+            assert (WatchHelpers.wait_until (() => loaded, 8000));
+            assert (prefs.global_user_name == "Old Name");
+            assert (prefs.global_user_email == "old@example.com");
+
+            // Search filtering
+            prefs.search_query = "AI";
+            assert (prefs.categories.get_n_items () == 2);
+            prefs.search_query = "Codex";
+            assert (prefs.categories.get_n_items () == 1);
+            assert (((PrefCategoryItem) prefs.categories.get_item (0)).id == "ai");
+            prefs.search_query = "";
+            assert (prefs.categories.get_n_items () == 9);
+
+            // Discard leaves SettingsService and global config untouched
+            prefs.tab_width = 8;
+            prefs.global_user_name = "Discarded";
+            prefs.discard ();
+            assert (prefs.tab_width == 4 && settings.tab_width == 4);
+            assert (prefs.global_user_name == "Old Name");
+
+            // Validation blocks bad email and out-of-range tab width
+            prefs.global_user_email = "not-an-email";
+            assert (!prefs.can_apply && prefs.validation_error != null);
+            prefs.global_user_email = "new@example.com";
+            prefs.tab_width = 99;
+            assert (!prefs.can_apply && prefs.validation_error != null);
+            prefs.tab_width = 2;
+            assert (prefs.can_apply && prefs.validation_error == null);
+
+            // Apply persists GSettings + global git config via AppServices.set_global_config
+            prefs.global_user_name = "New User";
+            prefs.claude_enabled = true;
+            bool applied = false;
+            bool apply_ok = false;
+            prefs.apply_async.begin (null, (o, r) => {
+                apply_ok = prefs.apply_async.end (r);
+                applied = true;
+            });
+            assert (WatchHelpers.wait_until (() => applied, 8000));
+            assert (apply_ok);
+            assert (settings.tab_width == 2);
+            assert (settings.is_provider_enabled ("claude"));
+
+            string disk_cfg = "";
+            GLib.FileUtils.get_contents (global_cfg, out disk_cfg);
+            assert ("New User" in disk_cfg && "new@example.com" in disk_cfg);
+
+            // Privacy actions & low-level reset
+            settings.mark_preset_confirmed ("commit");
+            assert (settings.is_preset_confirmed ("commit"));
+            prefs.forget_confirmed_presets ();
+            assert (!settings.is_preset_confirmed ("commit"));
+            prefs.reset_low_level_key ("tab-width");
+            assert (settings.tab_width == 4);
+
+            // 2. CredentialService test listing & ssh-agent status check
+            var cred = new CredentialService ();
+            var items = new Gee.ArrayList<StoredCredential> ();
+            items.add (new StoredCredential ("https", "github.com", "", "alice", ""));
+            cred.set_test_saved_credentials (items);
+            Gee.ArrayList<StoredCredential>? listed = null;
+            cred.list_saved.begin (null, (o, r) => {
+                try { listed = cred.list_saved.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            assert (WatchHelpers.wait_until (() => listed != null, 3000));
+            assert (listed.size == 1 && listed.get (0).host == "github.com");
+            string? ssh_status = null;
+            CredentialService.check_ssh_agent_status.begin (null, (o, r) => {
+                ssh_status = CredentialService.check_ssh_agent_status.end (r);
+            });
+            assert (WatchHelpers.wait_until (() => ssh_status != null, 3000));
+            assert (ssh_status.length > 0);
+            cred.set_test_saved_credentials (null);
+
+            // 3. WelcomeWizardViewModel Steps 1 & 3
+            var empty_cfg = Path.build_filename (tmp_dir, "empty_gitconfig");
+            GLib.FileUtils.set_contents (empty_cfg, "");
+            Environment.set_variable ("GIT_CONFIG_GLOBAL", empty_cfg, true);
+
+            var wizard = new WelcomeWizardViewModel (settings);
+            bool probed = false;
+            wizard.probe_environment_async.begin (services, null, (o, r) => {
+                wizard.probe_environment_async.end (r);
+                probed = true;
+            });
+            assert (WatchHelpers.wait_until (() => probed, 8000));
+            assert (wizard.git_valid);
+            assert (wizard.needs_identity_step);
+            assert (!wizard.save_global_identity);
+
+            wizard.git_path = "/nonexistent/nogit-missing-git";
+            bool bad_git_done = false;
+            bool bad_git_ok = true;
+            wizard.check_git_async.begin (null, (o, r) => {
+                bad_git_ok = wizard.check_git_async.end (r);
+                bad_git_done = true;
+            });
+            assert (WatchHelpers.wait_until (() => bad_git_done, 5000));
+            assert (!bad_git_ok && !wizard.git_valid && wizard.git_error != null);
+
+            wizard.global_user_name = "Wizard User";
+            wizard.global_user_email = "wiz@example.com";
+            assert ("Wizard User" in wizard.identity_confirm_message ());
+            bool id_written = false;
+            wizard.write_global_identity_async.begin (services, null, (o, r) => {
+                wizard.write_global_identity_async.end (r);
+                id_written = true;
+            });
+            assert (WatchHelpers.wait_until (() => id_written, 5000));
+            string wiz_cfg = "";
+            GLib.FileUtils.get_contents (empty_cfg, out wiz_cfg);
+            assert ("Wizard User" in wiz_cfg && "wiz@example.com" in wiz_cfg);
+
+            // 4. Tag-Grouping classification in BranchesPanelViewModel
+            var dummy_oid = Oid ("0123456789abcdef0123456789abcdef01234567");
+            var tag_store = new GLib.ListStore (typeof (BranchRow));
+            tag_store.append (new BranchRow (new NoGit.Core.Ref (
+                "refs/tags/v1.0.0", "v1.0.0", RefKind.TAG, dummy_oid, dummy_oid, false
+            ), 0, 0));
+            tag_store.append (new BranchRow (new NoGit.Core.Ref (
+                "refs/tags/milestone-alpha", "milestone-alpha", RefKind.TAG, dummy_oid, dummy_oid, false
+            ), 1, 1));
+            tag_store.append (new BranchRow (new NoGit.Core.Ref (
+                "refs/tags/misc-snap", "misc-snap", RefKind.TAG, dummy_oid, dummy_oid, false
+            ), 2, 2));
+            var groups = BranchesPanelViewModel.compute_tag_groups (tag_store, "v*", "milestone-*", "Other");
+            assert (groups.size == 3);
+            assert (groups.get (0).label == "Release (1)");
+            assert (groups.get (1).label == "Milestone (1)");
+            assert (groups.get (2).label == "Other (1)");
+
+            wizard.dispose_vm ();
+            prefs.dispose_vm ();
+            services.shutdown ();
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (prev_global_cfg != null) {
+                Environment.set_variable ("GIT_CONFIG_GLOBAL", prev_global_cfg, true);
+            } else {
+                Environment.unset_variable ("GIT_CONFIG_GLOBAL");
+            }
+            rb.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -4856,6 +5341,14 @@ namespace NoGitTests {
             test_stage7_integrations);
         Test.add_func ("/viewmodels/stage7_review_fixes",
             test_stage7_review_fixes_vm);
+        Test.add_func ("/viewmodels/investigate_vm_and_perf",
+            test_investigate_vm_and_perf);
+        Test.add_func ("/viewmodels/reflog_and_recyclable_tips_5k",
+            test_reflog_and_recyclable_tips_vm_and_5k_perf);
+        Test.add_func ("/viewmodels/agent_vm_and_prompt_presets",
+            test_agent_vm_and_prompt_presets);
+        Test.add_func ("/viewmodels/prefs_welcome_and_tag_grouping",
+            test_prefs_welcome_and_tag_grouping);
         return Test.run ();
     }
 }

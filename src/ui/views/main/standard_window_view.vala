@@ -23,6 +23,8 @@ namespace NoGit.UI {
         public JournalPanelViewModel? journal_vm { get; private set; }
         public CommitBoxViewModel? commit_box_vm { get; private set; }
         public OperationBannerViewModel? banner_vm { get; private set; }
+        public AgentRepoTabViewModel? agents_tab_vm { get; private set; }
+        private AgentPaneWidgets? bound_agent_pane = null;
 
         protected override void configure () {
             var session = context.session;
@@ -39,6 +41,7 @@ namespace NoGit.UI {
             journal_vm = new JournalPanelViewModel (session);
             commit_box_vm = new CommitBoxViewModel (session, settings);
             banner_vm = new OperationBannerViewModel (session);
+            agents_tab_vm = new AgentRepoTabViewModel (session, context.services.agents, settings);
 
             bind_header (builder, window_vm, working_tree_vm);
             bind_history (builder, branches_vm, reflog_vm, graph_vm, details_vm, files_vm, history_changes_vm);
@@ -63,7 +66,9 @@ namespace NoGit.UI {
             }
 
             var dir = session.info.work_tree ?? session.info.git_dir;
-            configure_standard_window (builder, window, spec.mode_page, dir.get_basename () ?? "");
+            bound_agent_pane = configure_standard_window (
+                builder, window, repo_actions, view_actions, agents_tab_vm, spec.mode_page, dir.get_basename () ?? ""
+            );
             // After configure: the dock setup renames the changes toolbar titles.
             DiffPanes.bind_toolbar (history_changes_vm,
                                     builder.get_object ("std_history_changes_title_label") as Gtk.Label,
@@ -92,9 +97,10 @@ namespace NoGit.UI {
         }
 
         protected override void cleanup () {
+            bound_agent_pane = null;
             ViewModel?[] vms = { window_vm, branches_vm, reflog_vm, graph_vm, details_vm, files_vm,
                                  history_changes_vm, working_tree_vm, local_changes_vm, journal_vm,
-                                 commit_box_vm, banner_vm };
+                                 commit_box_vm, banner_vm, agents_tab_vm };
             foreach (var vm in vms) {
                 if (vm != null) {
                     vm.dispose_vm ();
@@ -112,6 +118,7 @@ namespace NoGit.UI {
             journal_vm = null;
             commit_box_vm = null;
             banner_vm = null;
+            agents_tab_vm = null;
         }
 
         /* Tool windows open for the selected file of the visible mode (History: commit file, Local Files: working file). */
@@ -226,6 +233,17 @@ namespace NoGit.UI {
             PanelRows.bind_all_refs (builder.get_object ("standard_history_all_refs_list") as Gtk.ListBox, branches);
             PanelRows.bind_stashes (builder.get_object ("standard_history_stashes_list") as Gtk.ListBox, branches);
             PanelRows.bind_reflog (builder.get_object ("standard_history_reflog_list") as Gtk.ListBox, reflog);
+            PanelRows.bind_recyclable_tips (builder.get_object ("standard_history_recyclable_list") as Gtk.ListBox, reflog);
+            var reflog_all_btn = builder.get_object ("standard_reflog_show_all_btn") as Gtk.Button;
+            if (reflog_all_btn != null) {
+                var btn_ref = new WeakObjectRef (reflog_all_btn);
+                reflog_all_btn.clicked.connect (() => {
+                    var b = btn_ref.get_obj () as Gtk.Widget;
+                    if (b != null) {
+                        b.activate_action_variant ("repo.show_reflog", new GLib.Variant.string ("HEAD"));
+                    }
+                });
+            }
 
             var canvas = builder.get_object ("standard_graph_canvas") as Gtk.DrawingArea;
             if (canvas != null) {
@@ -337,41 +355,41 @@ namespace NoGit.UI {
             }
         }
 
-        internal static void configure_standard_window (
+        internal static AgentPaneWidgets? configure_standard_window (
             Gtk.Builder builder,
             Gtk.Window window,
+            GLib.SimpleActionGroup repo_actions,
+            GLib.SimpleActionGroup view_actions,
+            AgentRepoTabViewModel? agents_tab,
             string? mode_page,
             string repo_name
         ) {
-            var all_sessions = SampleData.agent_sessions ();
-            var feat_sessions = new Gee.ArrayList<AgentSession> ();
-            foreach (var s in all_sessions) {
-                if (s.repo == "features-odyssey") {
-                    feat_sessions.add (s);
-                }
-            }
-            Widgets.populate_agent_sessions_list (
-                builder.get_object ("standard_history_agents_list") as Gtk.ListBox,
-                feat_sessions
-            );
+            AgentPaneWidgets? bound_pane = null;
+            if (agents_tab != null) {
+                bound_pane = AgentPaneBinder.widgets_from_builder (builder, "std_agents");
+                AgentPaneBinder.bind (window, bound_pane, agents_tab);
+                AgentPaneBinder.install_actions (window, repo_actions, view_actions, agents_tab, bound_pane);
 
-            // Agents page widgets
-            Widgets.populate_agent_sessions_list (
-                builder.get_object ("standard_agents_list") as Gtk.ListBox,
-                feat_sessions
-            );
-            if (feat_sessions.size > 0) {
-                Widgets.populate_agent_log_box (
-                    builder.get_object ("standard_agents_log_box") as Gtk.Box,
-                    feat_sessions.get (0)
-                );
-            }
-            var prompt_tv = builder.get_object ("standard_agents_prompt_view") as Gtk.TextView;
-            if (prompt_tv != null) {
-                prompt_tv.get_buffer ().set_text (
-                    "Verify keyboard accessibility hints across propulsion.html and README.md...",
-                    -1
-                );
+                var hist_list = builder.get_object ("standard_history_agents_list") as Gtk.ListBox;
+                if (hist_list != null) {
+                    var tab_ref = new WeakObjectRef (agents_tab);
+                    var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
+                    var stack_ref = new WeakObjectRef (stack);
+                    hist_list.bind_model (agents_tab.sessions, (item) => {
+                        return AgentPaneBinder.create_session_row (item as AgentSessionViewModel);
+                    });
+                    hist_list.row_activated.connect ((row) => {
+                        var t = tab_ref.get_obj () as AgentRepoTabViewModel;
+                        var st = stack_ref.get_obj () as Gtk.Stack;
+                        int idx = row.get_index ();
+                        if (t != null && idx >= 0 && (uint) idx < t.sessions.get_n_items ()) {
+                            t.selected_session = t.sessions.get_item ((uint) idx) as AgentSessionViewModel;
+                        }
+                        if (st != null) {
+                            st.set_visible_child_name ("page_agents");
+                        }
+                    });
+                }
             }
 
             // Dock workspaces for all 3 StandardWindow modes
@@ -581,8 +599,8 @@ namespace NoGit.UI {
                 );
             }
 
-            var repo_actions = View.repo_actions_of (window);
-            if (repo_actions != null && repo_actions.lookup_action ("add_branch") == null) {
+            var stw_repo_actions = View.repo_actions_of (window);
+            if (stw_repo_actions != null && stw_repo_actions.lookup_action ("add_branch") == null) {
                 var act_add_branch = new GLib.SimpleAction ("add_branch", null);
                 act_add_branch.activate.connect (() => {
                     var w = win_ref.get_window ();
@@ -590,7 +608,7 @@ namespace NoGit.UI {
                         View.open_from (w, "add_branch_dialog", true);
                     }
                 });
-                repo_actions.add_action (act_add_branch);
+                stw_repo_actions.add_action (act_add_branch);
             }
             var add_branch_btn = builder.get_object ("std_btn_add_branch") as Gtk.Button;
             if (add_branch_btn != null) {
@@ -601,6 +619,7 @@ namespace NoGit.UI {
                     }
                 });
             }
+            return bound_pane;
         }
     }
 }

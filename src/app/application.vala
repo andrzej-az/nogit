@@ -55,6 +55,7 @@ namespace NoGit.App {
             quit_action.activate.connect (on_quit);
             add_action (quit_action);
             set_accels_for_action ("app.quit", { "<Control>q" });
+            set_accels_for_action ("repo.investigate", { "<Control>i" });
 
             var init_action = new GLib.SimpleAction ("repo_init", null);
             init_action.activate.connect (() => {
@@ -67,6 +68,72 @@ namespace NoGit.App {
                 NoGit.UI.RepoSelectionView.open_clone_from_app (get_active_window (), services);
             });
             add_action (clone_action);
+
+            var agent_action = new GLib.SimpleAction ("agent_window", null);
+            agent_action.activate.connect (() => {
+                open_or_focus_screen ("agent_window");
+            });
+            add_action (agent_action);
+
+            var prefs_action = new GLib.SimpleAction ("preferences", null);
+            prefs_action.activate.connect (() => {
+                open_or_focus_screen ("preferences_window");
+            });
+            add_action (prefs_action);
+
+            foreach (unowned string name_pair in new string[] {
+                "open_standard:standard_history",
+                "open_log:log_window",
+                "open_wt:working_tree_window"
+            }) {
+                string[] parts = name_pair.split (":");
+                string act_name = parts[0];
+                string sid = parts[1];
+                var act = new GLib.SimpleAction (act_name, null);
+                act.activate.connect (() => {
+                    open_or_focus_screen (sid);
+                });
+                add_action (act);
+            }
+        }
+
+        public override void window_added (Gtk.Window win) {
+            base.window_added (win);
+            var app_ref = new WeakObjectRef (this);
+            var win_ref = new WeakWindowRef (win);
+            win.close_request.connect (() => {
+                var self = app_ref.get_obj () as Application;
+                var w = win_ref.get_window ();
+                if (self == null || w == null || self.services == null) {
+                    return false;
+                }
+                if (self.get_windows ().length () <= 1 && self.services.agents.active_sessions_count () > 0) {
+                    confirm_stop_agents_and_quit.begin (w);
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        private void open_or_focus_screen (string screen_id) {
+            foreach (var w in get_windows ()) {
+                var v = NoGit.UI.View.for_window (w);
+                if (v != null && v.screen_id == screen_id) {
+                    w.present ();
+                    return;
+                }
+            }
+            var active = get_active_window ();
+            if (active != null && screen_id != "preferences_window") {
+                View.open_from (active, screen_id, false);
+                return;
+            }
+            try {
+                var win = Navigator.build_window (screen_id, this);
+                win.present ();
+            } catch (GLib.Error e) {
+                warning ("Unable to open screen '%s': %s", screen_id, e.message);
+            }
         }
 
         protected override void shutdown () {
@@ -115,6 +182,36 @@ namespace NoGit.App {
         }
 
         private void on_quit () {
+            if (services != null && services.agents.active_sessions_count () > 0) {
+                confirm_stop_agents_and_quit.begin (get_active_window ());
+                return;
+            }
+            quit ();
+        }
+
+        private async void confirm_stop_agents_and_quit (Gtk.Window? parent) {
+            if (services == null) {
+                quit ();
+                return;
+            }
+            int active = services.agents.active_sessions_count ();
+            if (active <= 0) {
+                quit ();
+                return;
+            }
+            bool ok = yield Confirm.ask (
+                parent,
+                "Stop %d running agent session%s?".printf (active, active == 1 ? "" : "s"),
+                "Active agent subprocesses cannot run after NoGit exits.",
+                "Stop all & Quit",
+                "Cancel"
+            );
+            if (!ok) {
+                return;
+            }
+            hold ();
+            yield services.agents.stop_all_async ();
+            release ();
             quit ();
         }
 

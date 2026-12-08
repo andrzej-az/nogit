@@ -194,6 +194,94 @@ namespace NoGitTests {
         });
     }
 
+    private static void test_stage8_core_models () {
+        var wt = new WorktreeInfo (
+            File.new_for_path ("/tmp/wt-1"),
+            Oid ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            "nogit/agent/fix-1234",
+            false,
+            false,
+            false,
+            true,
+            "busy",
+            false,
+            null
+        );
+        assert (wt.branch == "nogit/agent/fix-1234");
+        assert (!wt.is_main);
+        assert (wt.is_locked);
+        assert (wt.lock_reason == "busy");
+        assert (wt.head != null && wt.head.hex == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+
+        var sig = new Signature ("Alice", "alice@example.com", new DateTime.now_utc ());
+        var parents = new Gee.ArrayList<Oid?> ();
+        var cm = new Commit (
+            Oid ("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+            parents,
+            sig,
+            sig,
+            "subject",
+            "HEAD@{0}",
+            "commit: subject"
+        );
+        assert (cm.reflog_selector == "HEAD@{0}");
+        assert (cm.reflog_message == "commit: subject");
+
+        var hit = new InvestigateHit (cm, "src/a.vala", 10, 20, 0.85, InvestigateMatchKind.SEARCH_SIMILAR, "hello");
+        assert (hit.start_line == 10 && hit.end_line == 20);
+        assert (hit.similarity > 0.8 && hit.kind == InvestigateMatchKind.SEARCH_SIMILAR);
+
+        var tip = new RecyclableTip (cm, "HEAD@{3}", "rebase: reset", 4);
+        assert (tip.commits_below == 4);
+
+        var sess = new AgentSession ("sess-1");
+        sess.provider = AgentProviderId.CODEX;
+        sess.provider_session_id = "prov-99";
+        sess.repo_path = "/tmp/repo";
+        sess.worktree_path = "/tmp/wt";
+        sess.branch_name = "nogit/agent/demo-sess1";
+        sess.title = "Demo Agent";
+        sess.model = "o3";
+        sess.effort = AgentEffort.HIGH;
+        sess.sandbox = AgentSandboxMode.WORKSPACE_WRITE;
+        sess.status = AgentSessionStatus.STOPPED;
+        sess.composer_text = "draft prompt";
+        sess.total_cost_usd = 0.125;
+        sess.input_tokens = 1000;
+        sess.output_tokens = 250;
+        var parsed_sess = AgentSession.from_json (sess.to_json ());
+        assert (parsed_sess != null);
+        assert (parsed_sess.session_id == "sess-1");
+        assert (parsed_sess.provider == AgentProviderId.CODEX);
+        assert (parsed_sess.effort == AgentEffort.HIGH);
+        assert (parsed_sess.sandbox == AgentSandboxMode.WORKSPACE_WRITE);
+        assert (parsed_sess.status == AgentSessionStatus.STOPPED);
+        assert (parsed_sess.composer_text == "draft prompt");
+        assert (parsed_sess.output_tokens == 250);
+
+        var ev = new AgentEvent (
+            AgentEventKind.TOOL_USE,
+            "Running command",
+            "Bash",
+            "call-1",
+            "{\"cmd\":\"git status\"}",
+            null,
+            false,
+            "prov-99",
+            0.01,
+            50,
+            10,
+            42
+        );
+        string jline = ev.to_json_line ();
+        var parsed_ev = AgentEvent.from_json_line (jline);
+        assert (parsed_ev != null);
+        assert (parsed_ev.kind == AgentEventKind.TOOL_USE);
+        assert (parsed_ev.tool_name == "Bash");
+        assert (parsed_ev.tool_call_id == "call-1");
+        assert (parsed_ev.duration_ms == 42);
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -203,6 +291,7 @@ namespace NoGitTests {
         Test.add_func ("/core/config_snapshot", test_config_snapshot);
         Test.add_func ("/core/status_and_models", test_status_and_models);
         Test.add_func ("/core/async_util", test_async_util);
+        Test.add_func ("/core/stage8_models", test_stage8_core_models);
 
         return Test.run ();
     }

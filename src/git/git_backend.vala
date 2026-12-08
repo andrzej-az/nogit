@@ -25,7 +25,11 @@ namespace NoGit.Git {
         public abstract async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async int conflict_marker_size (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error;
         public abstract async ConfigSnapshot config (RepoInfo r, GLib.Cancellable? c = null) throws Error;
+        public abstract async ConfigSnapshot global_config (GLib.Cancellable? c = null) throws Error;
         public abstract async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error;
+        public abstract async Gee.List<WorktreeInfo> worktrees (RepoInfo r, GLib.Cancellable? c = null) throws Error;
+        public abstract async Gee.List<Commit> line_history (RepoInfo r, string revision, string path, int start_line, int end_line, bool follow_renames = true, int max_count = 100, GLib.Cancellable? c = null) throws Error;
+        public abstract async Gee.List<CommitDetails> pickaxe (RepoInfo r, PickaxeQuery q, GLib.Cancellable? c = null) throws Error;
         public abstract void close (RepoInfo r);
 
         public virtual async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws Error {
@@ -94,5 +98,9 @@ namespace NoGit.Git {
         public abstract async PushResult push (RepoInfo r, PushRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
         public abstract async PushResult push_delete (RepoInfo r, string remote, string ref_name, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
         public abstract async RepoInfo clone (CloneRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
+        public abstract async void worktree_add (RepoInfo r, GLib.File path, string branch_name, string? start_point = null, bool create_branch = true, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void worktree_remove (RepoInfo r, GLib.File path, bool force = false, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void worktree_prune (RepoInfo r, GLib.File? only_under_prefix = null, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void set_global_config (string key, string? value, GLib.Cancellable? c = null) throws GLib.Error;
     }
 }

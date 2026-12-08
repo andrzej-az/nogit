@@ -502,12 +502,18 @@ namespace NoGitTests {
 
         var svc = new CredentialService ();
         bool avail = false;
-        TestAsync.run ((done) => {
-            svc.is_secret_service_available.begin ((o, r) => {
-                avail = svc.is_secret_service_available.end (r);
-                done ();
+        int64 kr_deadline = GLib.get_monotonic_time () + 2000000;
+        while (!avail && GLib.get_monotonic_time () < kr_deadline) {
+            TestAsync.run ((done) => {
+                svc.is_secret_service_available.begin ((o, r) => {
+                    avail = svc.is_secret_service_available.end (r);
+                    done ();
+                });
             });
-        });
+            if (!avail) {
+                GLib.Thread.usleep (25000);
+            }
+        }
         assert (avail);
 
         string rt_dir = make_tmp_dir ("nogit-rt-keyring");
