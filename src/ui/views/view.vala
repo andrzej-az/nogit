@@ -152,7 +152,10 @@ namespace NoGit.UI {
 
         /** Loads one root Gtk.Window from a .ui resource and destroys sibling top-level windows. */
         public static Gtk.Builder load_ui_window (string ui_file, string root_id, out Gtk.Window win) throws GLib.Error {
+            var profiler = NoGit.Core.StartupProfiler.get_default ();
+            int64 t0 = profiler.is_enabled () ? GLib.get_monotonic_time () : 0;
             var b = new Gtk.Builder ();
+            b.set_translation_domain (NoGit.Core.GETTEXT_DOMAIN);
             b.add_from_resource (Theme.RESOURCE_PREFIX + "/ui/" + ui_file);
             var root = b.get_object (root_id) as Gtk.Window;
             if (root == null) {
@@ -168,6 +171,9 @@ namespace NoGit.UI {
             foreach (var sib in siblings) {
                 sib.destroy ();
             }
+            if (t0 != 0) {
+                profiler.add_phase_us ("builder", GLib.get_monotonic_time () - t0);
+            }
             win = root;
             return b;
         }
@@ -176,6 +182,10 @@ namespace NoGit.UI {
         public Gtk.Window load (string screen_id, ScreenSpec spec, Gtk.Application? app) throws GLib.Error {
             this.screen_id = screen_id;
             this.spec = spec;
+            var profiler = NoGit.Core.StartupProfiler.get_default ();
+            if (profiler.is_enabled ()) {
+                profiler.set_screen_id (screen_id);
+            }
 
             Gtk.Window win;
             builder = load_ui_window (spec.ui_file, spec.root_id, out win);
@@ -183,22 +193,70 @@ namespace NoGit.UI {
             if (app != null) {
                 win.set_application (app);
             }
-            win.set_title (spec.title);
+            win.set_title (GLib.dgettext (NoGit.Core.GETTEXT_DOMAIN, spec.title));
             _window = GLib.WeakRef (win);
             win.set_data<View> (WINDOW_KEY, this);
             win.insert_action_group ("repo", repo_actions);
             win.insert_action_group ("view", view_actions);
 
+            int64 cfg_t0 = profiler.is_enabled () ? GLib.get_monotonic_time () : 0;
+            int64 dock_before = (profiler.current != null) ? profiler.current.docking_us : 0;
             configure ();
+            if (cfg_t0 != 0) {
+                int64 dock_delta = (profiler.current != null) ? (profiler.current.docking_us - dock_before) : 0;
+                int64 vm_us = (GLib.get_monotonic_time () - cfg_t0) - dock_delta;
+                profiler.add_phase_us ("view_models", int64.max (0, vm_us));
+            }
             if (context != null && context.session != null && context.services != null) {
                 context.services.auto_fetch.window_opened (context.session);
             }
             follow_title (win, owns_title || win.get_title () != spec.title);
+            ShortcutRegistry.install_menu_accels (builder, screen_id);
+            ShortcutRegistry.install_window_shortcuts (win, screen_id);
+            AccessibilityHelper.apply_defaults (win);
 
             // Connected after configure() so DockWorkspace close_request flush handlers run
             // before the view (and with it the builder) is released.
             connect_release (win);
             return win;
+        }
+
+        /**
+         * Hooks the first rendered frame of `win` for `StartupProfiler`, finishing `timing` once
+         * the frame clock finishes its first paint after map.
+         */
+        public static void track_first_frame (Gtk.Window win, NoGit.Core.StartupWindowTiming? timing) {
+            if (timing == null) {
+                return;
+            }
+            NoGit.Core.StartupProfiler.get_default ().mark_present (timing);
+            var win_ref = new WeakWindowRef (win);
+            ulong map_id = 0;
+            map_id = win.map.connect (() => {
+                var w = win_ref.get_window ();
+                if (w == null) {
+                    return;
+                }
+                if (map_id != 0) {
+                    w.disconnect (map_id);
+                    map_id = 0;
+                }
+                var clock = w.get_frame_clock ();
+                if (clock == null) {
+                    NoGit.Core.StartupProfiler.get_default ().finish_first_frame (timing);
+                    return;
+                }
+                var clk_ref = new WeakObjectRef (clock);
+                ulong paint_id = 0;
+                paint_id = clock.after_paint.connect (() => {
+                    var c = clk_ref.get_obj () as Gdk.FrameClock;
+                    if (c != null && paint_id != 0) {
+                        c.disconnect (paint_id);
+                        paint_id = 0;
+                    }
+                    NoGit.Core.StartupProfiler.get_default ().finish_first_frame (timing);
+                });
+            });
         }
 
         /** True for views that set the window title from their data (the header label shows it at once). */

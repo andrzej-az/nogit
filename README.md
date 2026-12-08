@@ -2,14 +2,7 @@
 
 A desktop git client for Linux, built with **Vala + GTK 4 + Meson**.
 
-Current status: **full local, remote, conflict, and advanced-tools git client** (roadmap Stage 8 done). NoGit clones, fetches,
-pulls, pushes, syncs, merges, rebases (including interactive rebase), cherry-picks, reverts, resolves conflicts visually, manages Git-Flow workflows, and opens or initializes real repositories through the git CLI while keeping Working Tree, Log, and Standard windows live across concurrent operations: virtualised history graph (100 000+ commits, reflog walking, recyclable commits), branches (with optional glob-based tag grouping), tags, stashes and reflog for arbitrary refs, commit details, file diffs, working-tree status, the journal of the current branch against its upstream, live editing in Compare and the Index Editor, **Investigate** (line history + moved/copied origin similarity search across 5 perspectives), **AI Agents** (`agent_window` and Standard Agents mode with isolated worktrees and prompt presets), **Preferences** (9 persisted GSettings + global git config categories), and full 3-step **Welcome Wizard**. Local, remote, and conflict workflows work end-to-end: stage/unstage/discard files and hunks/lines with trash support, commit and Commit & Push with amend/sign-off/author/no-verify/hook retry and one-shot message generation, branch add/switch/rename/delete with stash-and-retry, tag create/push/delete, stash save/apply/pop/drop/inspect, soft/mixed/hard reset, revert, undo last commit, local/global config & remote/credential-helper/tag-group settings, background metered auto-fetch, `fetch`/`pull` (merge/rebase/ff-only/autostash)/`push`/`--force-with-lease`/`sync`/remote branch & tag deletion, Clone Wizard (`clone_wizard`), `nogit-askpass` Unix-socket credential & host-key prompts backed by `libsecret`, in-progress operation banners across windows, three-way Conflict Solver (text regions + file-level conflicts), Interactive Rebase (`nogit-askpass sequence-editor`), and native Git-Flow (`gitflow.*` AVH-compatible). Integration hardening, packaging, and hosting-provider APIs arrive in Stage 9. The roadmap is in
-[git-backend.md](git-backend.md); the Stage 8 plan and measurements are in
-[docs/plans/stage-8-advanced-tools.md](docs/plans/stage-8-advanced-tools.md) (Stage 7:
-[docs/plans/stage-7-merge-rebase-conflicts.md](docs/plans/stage-7-merge-rebase-conflicts.md); Stage 6:
-[docs/plans/stage-6-remotes.md](docs/plans/stage-6-remotes.md); Stage 5:
-[docs/plans/stage-5-local-writes.md](docs/plans/stage-5-local-writes.md); Stage 4:
-[docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md)).
+Current status: **0.9.0 beta** — full local, remote, conflict, submodule, hardening, accessibility, i18n, and packaging support ([stage-10-hardening-release.md](docs/plans/stage-10-hardening-release.md)). NoGit clones, fetches, pulls, pushes, syncs, merges, rebases (including interactive rebase), cherry-picks, reverts, resolves conflicts visually, manages Git-Flow workflows, and opens or initializes real repositories through the git CLI while keeping Working Tree, Log, and Standard windows live across concurrent operations: virtualized history graph (`CommitStore` + `LogStream` streaming 100 000+ commits cleanly), submodules & LFS cards, branches (with optional glob-based tag grouping), tags, stashes and reflog for arbitrary refs, commit details, file diffs & image previews, working-tree status, the journal of the current branch against its upstream, live editing in Compare and the Index Editor, **Investigate** (line history + moved/copied origin similarity search across 5 perspectives), **AI Agents** (`agent_window` and Standard Agents mode with isolated worktrees and prompt presets), **Preferences** (9 persisted GSettings + global git config categories), Searchable **Keyboard Shortcuts** (`Ctrl+?` / `F1`), and full 3-step **Welcome Wizard**. Documentation: [Architecture](docs/architecture.md), [Contributing](CONTRIBUTING.md), [Release Checklist](docs/release-checklist.md), and [Manual Smoke Test](docs/smoke-test.md).
 
 ## Identity
 
@@ -31,16 +24,34 @@ pulls, pushes, syncs, merges, rebases (including interactive rebase), cherry-pic
 - **Worktree isolation & cleanup:** Sessions always execute inside their own linked git worktree on a `nogit/agent/<slug>-<id>` branch rather than the user's main working tree. Deleting a session refuses to force-remove dirty worktrees or unmerged branches without a separate explicit confirmation naming them.
 - **Scrubbed environment:** Provider subprocesses strip `NOGIT_*`, `GIT_ASKPASS`, `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE`, `GIT_EDITOR`, and `GIT_SEQUENCE_EDITOR` and set `GIT_TERMINAL_PROMPT=0` (while preserving normal SSH agent variables such as `SSH_AUTH_SOCK` so authorized pushes work), and clear `agent_transcripts` on demand in **Preferences → Privacy**.
 
-## Requirements
+## System Requirements
 
 - Vala ≥ 0.56, Meson ≥ 0.62, a C compiler
-- GTK 4 ≥ 4.12, GLib/GIO, Cairo, Pango, json-glib-1.0, gee-0.8
-- `gtksourceview-5` and `libsecret-1` (checked at configure time; `libsecret-1` backs Stage 6 credentials)
-- git ≥ 2.38 (the backend will drive the git CLI)
-- `xmllint` and `gtk4-builder-tool` (UI file validation tests)
-- Optional: libgit2 ≥ 1.5 (`-Dlibgit2=enabled`), Weston (headless CI)
+- GTK 4 ≥ 4.12, GLib/GIO ≥ 2.76, Cairo, Pango, `json-glib-1.0`, `gee-0.8`, `libsecret-1` ≥ 0.20
+- `git` ≥ 2.38 (runtime backend), `gettext` (`xgettext`, `msgfmt`)
+- Validation / CI tools: `xmllint`, `gtk4-builder-tool`, `desktop-file-validate`, `appstreamcli`, `weston` (headless CI)
 
-## Build and run
+## Install
+
+### Build from source (Meson)
+
+```bash
+meson setup build-rel --prefix=/usr -Ddemo=false --buildtype=release
+meson compile -C build-rel
+sudo meson install -C build-rel
+```
+
+### Distribution packages & Flatpak
+
+- **Distribution package:** install `nogit`, `nogit-askpass`, GSettings schema (`dev.nogit.NoGit`), desktop entry (`dev.nogit.NoGit.desktop`), AppStream metainfo, and icons from your distribution package when available.
+- **Flatpak:** build locally from the bundled manifest ([build-aux/flatpak/dev.nogit.NoGit.json](build-aux/flatpak/dev.nogit.NoGit.json)):
+  ```bash
+  flatpak-builder --user --install --force-clean build-flatpak build-aux/flatpak/dev.nogit.NoGit.json
+  ```
+  The manifest builds on the GNOME 51 runtime and bundles its own git (the runtime has none). It passes through the SSH agent (`--socket=ssh-auth`), the GPG agent socket and the secret service.
+  Known limitations of the Flatpak build: AI coding agents (`claude`, `codex`) are host programs and are shown as "Not available in the Flatpak build" (the manifest deliberately doesn't grant `org.freedesktop.Flatpak`, which would allow running any host command); git hooks and credential helpers that call host-only tools don't run.
+
+## Build and run (development)
 
 ```bash
 ./nogit
@@ -99,8 +110,13 @@ meson compile -C build
 | Option | Default | Meaning |
 |---|---|---|
 | `demo` | `true` | Build the sample-data demo mode (defines `NOGIT_DEMO`) |
-| `libgit2` | `disabled` | Optional libgit2 read adapter (defines `NOGIT_LIBGIT2`) |
 | `fatal_vala_warnings` | `false` | Treat Vala warnings as errors (CI turns this on) |
+
+Check installed binary version:
+
+```bash
+./nogit --version
+```
 
 ## Tests
 
@@ -139,9 +155,8 @@ on installed fonts; on a machine with different fonts, skip the suite with `--no
 ```
 
 Builds in `build-ci/` with `-Dfatal_vala_warnings=true`, runs all suites with
-`G_DEBUG=fatal-warnings`, then smoke-tests the CLI. Without a display (or with `--headless`)
-it starts a private headless Weston compositor. `--no-visual` skips the visual suite, `--keep`
-reuses the existing `build-ci/`.
+`G_DEBUG=fatal-warnings`, validates desktop/metainfo/`.pot`/pseudo-locale/install layout, then smoke-tests the CLI. Without a display (or with `--headless`)
+it starts a private headless Weston compositor. `--no-visual` skips the visual suite, `--scale` runs the 1M-commit scale tests, `--git238` runs git suites against Git 2.38 in Docker when available, and `--keep` reuses the existing `build-ci/`.
 
 ## Environment variables
 

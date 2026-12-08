@@ -1,0 +1,2 @@
+# Keep alphabetically sorted.
+# Test pseudo-locale (en@pseudo) is compiled build-only in meson.build and not shipped.

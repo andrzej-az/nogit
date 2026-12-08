@@ -213,7 +213,7 @@ namespace NoGit.UI {
 
         private static async void browse_target_dir (Gtk.Window win, CloneViewModel vm) {
             var dialog = new Gtk.FileDialog ();
-            dialog.set_title ("Choose Clone Destination Folder");
+            dialog.set_title (_("Choose Clone Destination Folder"));
             try {
                 var folder = yield dialog.select_folder (win, null);
                 string? path = (folder != null) ? folder.get_path () : null;

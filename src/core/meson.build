@@ -1,6 +1,12 @@
 # NoGit.Core: domain models, errors, async utilities. GLib/GIO/Gee only, no GTK.
+git_rev = run_command('git', 'rev-parse', '--short', 'HEAD', check: false)
+vcs_tag_val = (git_rev.returncode() == 0) ? ('git ' + git_rev.stdout().strip()) : 'unknown'
+
 build_cfg_data = configuration_data()
 build_cfg_data.set('LIBEXECDIR', get_option('prefix') / get_option('libexecdir'))
+build_cfg_data.set('LOCALEDIR', get_option('prefix') / get_option('localedir'))
+build_cfg_data.set('VERSION', meson.project_version())
+build_cfg_data.set('VCS_TAG', vcs_tag_val)
 build_config_vala = configure_file(
   input: 'build_config.vala.in',
   output: 'build_config.vala',
@@ -19,6 +25,7 @@ nogit_core_lib = static_library('nogit_core',
     'util/json_store.vala',
     'util/debouncer.vala',
     'util/similarity.vala',
+    'util/startup_profiler.vala',
     'models/repo_info.vala',
     'models/operation_state.vala',
     'models/signature.vala',
@@ -32,6 +39,7 @@ nogit_core_lib = static_library('nogit_core',
     'models/config.vala',
     'models/conflict.vala',
     'models/worktree.vala',
+    'models/submodule.vala',
     'models/investigate.vala',
     'models/agent.vala',
   ) + [build_config_vala],

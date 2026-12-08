@@ -229,10 +229,10 @@ namespace NoGit.UI {
                     : "Force-push to %s/%s?".printf (remote, dst);
                 bool ok = yield Confirm.ask (
                     win,
-                    "Confirm Force Push?",
+                    _("Confirm Force Push?"),
                     body,
-                    "Force Push",
-                    "Cancel"
+                    _("Force Push"),
+                    _("Cancel")
                 );
                 if (!ok) {
                     return;

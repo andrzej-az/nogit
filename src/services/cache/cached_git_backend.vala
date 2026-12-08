@@ -140,6 +140,25 @@ namespace NoGit.Services {
             yield inner.log (r, q, sink, c);
         }
 
+        public async void log_stream (
+            RepoInfo r,
+            LogQuery q,
+            CommitSink sink,
+            LogStream? stream_ctl,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield inner.log_stream (r, q, sink, stream_ctl, c);
+        }
+
+        public async bool is_ancestor_of_any (
+            RepoInfo r,
+            Oid commit,
+            string[] tips,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.is_ancestor_of_any (r, commit, tips, c);
+        }
+
         public async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.count_range (r, range, c);
         }
@@ -242,6 +261,14 @@ namespace NoGit.Services {
 
         public async Gee.List<WorktreeInfo> worktrees (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.worktrees (r, c);
+        }
+
+        public async int64 object_size (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.object_size (r, spec, c);
+        }
+
+        public async Gee.List<SubmoduleInfo> submodules (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.submodules (r, c);
         }
 
         public async Gee.List<Commit> line_history (

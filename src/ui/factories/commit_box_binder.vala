@@ -23,6 +23,22 @@ namespace NoGit.UI {
             var tv = builder.get_object (text_view_id) as Gtk.TextView;
             if (tv != null) {
                 bind_text_view (tv, vm, "message");
+                var vm_ref = new WeakObjectRef (vm);
+                var keys = new Gtk.ShortcutController ();
+                keys.set_scope (Gtk.ShortcutScope.LOCAL);
+                keys.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+                var trigger = Gtk.ShortcutTrigger.parse_string ("<Control>Return");
+                if (trigger != null) {
+                    keys.add_shortcut (new Gtk.Shortcut (trigger, new Gtk.CallbackAction ((w, args) => {
+                        var v = vm_ref.get_obj () as CommitBoxViewModel;
+                        if (v != null && v.can_commit) {
+                            v.commit.begin ();
+                            return true;
+                        }
+                        return false;
+                    })));
+                    tv.add_controller (keys);
+                }
             }
 
             var amend_chk = builder.get_object (amend_check_id) as Gtk.CheckButton;
@@ -160,7 +176,7 @@ namespace NoGit.UI {
                 return;
             }
             if (vm.identity_missing) {
-                lbl.set_label ("Configure user.name and user.email before committing.");
+                lbl.set_label (_("Configure user.name and user.email before committing."));
                 lbl.remove_css_class ("sg-muted");
                 lbl.add_css_class ("error");
                 if (settings_btn != null) {
@@ -168,8 +184,11 @@ namespace NoGit.UI {
                 }
                 box.set_visible (true);
             } else if (vm.conflict_count > 0) {
-                lbl.set_label (vm.conflict_count == 1 ? "Resolve the conflicted file before committing."
-                    : "Resolve the %u conflicted files before committing.".printf (vm.conflict_count));
+                lbl.set_label (ngettext (
+                    "Resolve the conflicted file before committing.",
+                    "Resolve the %u conflicted files before committing.",
+                    vm.conflict_count
+                ).printf (vm.conflict_count));
                 lbl.remove_css_class ("sg-muted");
                 lbl.add_css_class ("error");
                 if (settings_btn != null) {

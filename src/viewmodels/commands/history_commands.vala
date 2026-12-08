@@ -380,11 +380,11 @@ namespace NoGit.ViewModels {
             }
             string? summary = null;
             if (had_existing_draft) {
-                summary = "Undid %s — commit message prepended to draft in commit box".printf (
+                summary = _("Undid %s — commit message prepended to draft in commit box").printf (
                     det.commit.oid.short_hex ()
                 );
             } else if (commit_msg != "") {
-                summary = "Undid %s — commit message placed in commit box".printf (
+                summary = _("Undid %s — commit message placed in commit box").printf (
                     det.commit.oid.short_hex ()
                 );
             }

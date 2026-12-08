@@ -4,7 +4,7 @@
 
   <!-- 06.1 Clone Wizard (720x560) -->
   <object class="GtkWindow" id="dialog_clone_wizard">
-    <property name="title">Clone Repository</property>
+    <property name="title" translatable="yes">Clone Repository</property>
     <property name="default-width">720</property>
     <property name="default-height">560</property>
     <style>
@@ -16,7 +16,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Clone Repository</property>
+            <property name="label" translatable="yes">Clone Repository</property>
             <style>
               <class name="title"/>
             </style>
@@ -53,7 +53,7 @@
                 <property name="spacing">6</property>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Provider:</property>
+                    <property name="label" translatable="yes">Provider:</property>
                     <property name="valign">center</property>
                     <style>
                       <class name="sg-secondary"/>
@@ -62,7 +62,7 @@
                 </child>
                 <child>
                   <object class="GtkToggleButton" id="clone_provider_url">
-                    <property name="label">URL</property>
+                    <property name="label" translatable="yes">URL</property>
                     <property name="active">true</property>
                     <style>
                       <class name="sg-mode-tab"/>
@@ -72,9 +72,9 @@
                 <child>
                   <object class="GtkToggleButton" id="clone_provider_github">
                     <property name="group">clone_provider_url</property>
-                    <property name="label">GitHub</property>
+                    <property name="label" translatable="yes">GitHub</property>
                     <property name="sensitive">false</property>
-                    <property name="tooltip-text">Hosting accounts arrive later</property>
+                    <property name="tooltip-text" translatable="yes">Hosting accounts arrive later</property>
                     <style>
                       <class name="sg-mode-tab"/>
                     </style>
@@ -83,9 +83,9 @@
                 <child>
                   <object class="GtkToggleButton" id="clone_provider_gitlab">
                     <property name="group">clone_provider_url</property>
-                    <property name="label">GitLab</property>
+                    <property name="label" translatable="yes">GitLab</property>
                     <property name="sensitive">false</property>
-                    <property name="tooltip-text">Hosting accounts arrive later</property>
+                    <property name="tooltip-text" translatable="yes">Hosting accounts arrive later</property>
                     <style>
                       <class name="sg-mode-tab"/>
                     </style>
@@ -94,9 +94,9 @@
                 <child>
                   <object class="GtkToggleButton" id="clone_provider_azure">
                     <property name="group">clone_provider_url</property>
-                    <property name="label">Azure DevOps</property>
+                    <property name="label" translatable="yes">Azure DevOps</property>
                     <property name="sensitive">false</property>
-                    <property name="tooltip-text">Hosting accounts arrive later</property>
+                    <property name="tooltip-text" translatable="yes">Hosting accounts arrive later</property>
                     <style>
                       <class name="sg-mode-tab"/>
                     </style>
@@ -105,9 +105,9 @@
                 <child>
                   <object class="GtkToggleButton" id="clone_provider_bitbucket">
                     <property name="group">clone_provider_url</property>
-                    <property name="label">Bitbucket</property>
+                    <property name="label" translatable="yes">Bitbucket</property>
                     <property name="sensitive">false</property>
-                    <property name="tooltip-text">Hosting accounts arrive later</property>
+                    <property name="tooltip-text" translatable="yes">Hosting accounts arrive later</property>
                     <style>
                       <class name="sg-mode-tab"/>
                     </style>
@@ -123,7 +123,7 @@
                 <property name="spacing">8</property>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">URL:</property>
+                    <property name="label" translatable="yes">URL:</property>
                     <property name="valign">center</property>
                   </object>
                 </child>
@@ -138,9 +138,9 @@
 
             <child>
               <object class="GtkSearchEntry" id="clone_filter_entry">
-                <property name="placeholder-text">Hosting accounts arrive later</property>
+                <property name="placeholder-text" translatable="yes">Hosting accounts arrive later</property>
                 <property name="sensitive">false</property>
-                <property name="tooltip-text">Hosting accounts arrive later</property>
+                <property name="tooltip-text" translatable="yes">Hosting accounts arrive later</property>
               </object>
             </child>
 
@@ -149,7 +149,7 @@
               <object class="GtkFrame">
                 <property name="vexpand">true</property>
                 <property name="sensitive">false</property>
-                <property name="tooltip-text">Hosting accounts arrive later</property>
+                <property name="tooltip-text" translatable="yes">Hosting accounts arrive later</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property>
@@ -162,7 +162,7 @@
                         </style>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">User &amp; Organization Repositories</property>
+                            <property name="label" translatable="yes">User &amp; Organization Repositories</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                             <property name="ellipsize">end</property>
@@ -170,7 +170,7 @@
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Hosting accounts arrive later</property>
+                            <property name="label" translatable="yes">Hosting accounts arrive later</property>
                             <style>
                               <class name="sg-muted"/>
                             </style>
@@ -185,7 +185,7 @@
                           <object class="GtkListBox" id="clone_repos_list">
                             <property name="selection-mode">none</property>
                             <property name="sensitive">false</property>
-                            <property name="tooltip-text">Hosting accounts arrive later</property>
+                            <property name="tooltip-text" translatable="yes">Hosting accounts arrive later</property>
                           </object>
                         </property>
                       </object>
@@ -202,7 +202,7 @@
                 <property name="spacing">8</property>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Local Directory:</property>
+                    <property name="label" translatable="yes">Local Directory:</property>
                     <property name="valign">center</property>
                   </object>
                 </child>
@@ -214,7 +214,7 @@
                 </child>
                 <child>
                   <object class="GtkButton" id="clone_browse_btn">
-                    <property name="label">Browse…</property>
+                    <property name="label" translatable="yes">Browse…</property>
                   </object>
                 </child>
               </object>
@@ -227,19 +227,19 @@
                 <property name="spacing">12</property>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Branch (optional):</property>
+                    <property name="label" translatable="yes">Branch (optional):</property>
                     <property name="valign">center</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkEntry" id="clone_branch_entry">
-                    <property name="placeholder-text">Default branch</property>
+                    <property name="placeholder-text" translatable="yes">Default branch</property>
                     <property name="hexpand">true</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Depth (0 = full):</property>
+                    <property name="label" translatable="yes">Depth (0 = full):</property>
                     <property name="valign">center</property>
                   </object>
                 </child>
@@ -266,19 +266,19 @@
                 <property name="spacing">4</property>
                 <child>
                   <object class="GtkCheckButton" id="clone_submodules_check">
-                    <property name="label">Include Submodules</property>
+                    <property name="label" translatable="yes">Include Submodules</property>
                     <property name="active">true</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkCheckButton" id="clone_fetch_all_check">
-                    <property name="label">Fetch all Heads and Tags</property>
+                    <property name="label" translatable="yes">Fetch all Heads and Tags</property>
                     <property name="active">true</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkCheckButton" id="clone_cred_helper_check">
-                    <property name="label">Configure NoGit as credential helper</property>
+                    <property name="label" translatable="yes">Configure NoGit as credential helper</property>
                     <property name="active">true</property>
                   </object>
                 </child>
@@ -322,7 +322,7 @@
                     <property name="margin-end">32</property>
                     <child>
                       <object class="GtkLabel" id="clone_progress_phase_label">
-                        <property name="label">Cloning repository…</property>
+                        <property name="label" translatable="yes">Cloning repository…</property>
                         <property name="xalign">0</property>
                         <style>
                           <class name="sg-section-title"/>
@@ -376,12 +376,12 @@
             </child>
             <child>
               <object class="GtkButton" id="clone_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="clone_next_btn">
-                <property name="label">Clone</property>
+                <property name="label" translatable="yes">Clone</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>
@@ -446,7 +446,7 @@
                     </style>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Repository Sections</property>
+                        <property name="label" translatable="yes">Repository Sections</property>
                         <property name="xalign">0</property>
                         <property name="ellipsize">end</property>
                       </object>
@@ -463,7 +463,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Git Config</property>
+                                <property name="label" translatable="yes">Git Config</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -474,7 +474,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Credential Helper</property>
+                                <property name="label" translatable="yes">Credential Helper</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -485,7 +485,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Tag-Grouping</property>
+                                <property name="label" translatable="yes">Tag-Grouping</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -496,7 +496,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Remotes</property>
+                                <property name="label" translatable="yes">Remotes</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -507,7 +507,18 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Git LFS</property>
+                                <property name="label" translatable="yes">Git LFS</property>
+                                <property name="xalign">0</property>
+                                <property name="ellipsize">end</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkListBoxRow">
+                            <property name="child">
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Performance</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -538,7 +549,7 @@
                     </style>
                     <child>
                       <object class="GtkLabel" id="repo_settings_section_label">
-                        <property name="label">Git Config</property>
+                        <property name="label" translatable="yes">Git Config</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                         <property name="ellipsize">end</property>
@@ -577,7 +588,7 @@
                                 <property name="margin-end">18</property>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Local Git Identity (.git/config)</property>
+                                    <property name="label" translatable="yes">Local Git Identity (.git/config)</property>
                                     <property name="xalign">0</property>
                                     <style>
                                       <class name="sg-secondary"/>
@@ -590,7 +601,7 @@
                                     <property name="column-spacing">12</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">User Name:</property>
+                                        <property name="label" translatable="yes">User Name:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
                                         <layout>
@@ -601,7 +612,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkEntry" id="repo_settings_user_name_entry">
-                                        <property name="placeholder-text">Leave blank to inherit global user.name</property>
+                                        <property name="placeholder-text" translatable="yes">Leave blank to inherit global user.name</property>
                                         <property name="hexpand">true</property>
                                         <layout>
                                           <property name="column">1</property>
@@ -611,7 +622,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">User Email:</property>
+                                        <property name="label" translatable="yes">User Email:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
                                         <layout>
@@ -622,7 +633,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkEntry" id="repo_settings_user_email_entry">
-                                        <property name="placeholder-text">Leave blank to inherit global user.email</property>
+                                        <property name="placeholder-text" translatable="yes">Leave blank to inherit global user.email</property>
                                         <property name="hexpand">true</property>
                                         <layout>
                                           <property name="column">1</property>
@@ -634,7 +645,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel" id="repo_settings_identity_hint_label">
-                                    <property name="label">Leave both fields empty to use your global Git identity.</property>
+                                    <property name="label" translatable="yes">Leave both fields empty to use your global Git identity.</property>
                                     <property name="xalign">0</property>
                                     <property name="wrap">true</property>
                                     <style>
@@ -671,7 +682,7 @@
                                 <property name="margin-end">18</property>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Credential Helper (local repository override)</property>
+                                    <property name="label" translatable="yes">Credential Helper (local repository override)</property>
                                     <property name="xalign">0</property>
                                     <style>
                                       <class name="sg-secondary"/>
@@ -683,9 +694,9 @@
                                     <property name="model">
                                       <object class="GtkStringList">
                                         <items>
-                                          <item>Inherit (unset local override)</item>
-                                          <item>NoGit Keyring Helper</item>
-                                          <item>Store Disabled (empty credential.helper)</item>
+                                          <item translatable="yes">Inherit (unset local override)</item>
+                                          <item translatable="yes">NoGit Keyring Helper</item>
+                                          <item translatable="yes">Store Disabled (empty credential.helper)</item>
                                         </items>
                                       </object>
                                     </property>
@@ -693,20 +704,20 @@
                                 </child>
                                 <child>
                                   <object class="GtkCheckButton" id="repo_settings_cred_helper_toggle">
-                                    <property name="label">Configure NoGit as credential helper for this repository</property>
+                                    <property name="label" translatable="yes">Configure NoGit as credential helper for this repository</property>
                                     <property name="active">false</property>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Effective helper chain (from git config --show-origin):</property>
+                                    <property name="label" translatable="yes">Effective helper chain (from git config --show-origin):</property>
                                     <property name="xalign">0</property>
                                     <style><class name="sg-secondary"/></style>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkLabel" id="repo_settings_cred_chain_label">
-                                    <property name="label">(No credential.helper configured at any scope)</property>
+                                    <property name="label" translatable="yes">(No credential.helper configured at any scope)</property>
                                     <property name="xalign">0</property>
                                     <property name="wrap">true</property>
                                     <property name="selectable">true</property>
@@ -734,7 +745,7 @@
                                 <property name="margin-end">18</property>
                                 <child>
                                   <object class="GtkCheckButton" id="repo_settings_tag_group_enable">
-                                    <property name="label">Group tags matching glob patterns in Graph &amp; Branches tree</property>
+                                    <property name="label" translatable="yes">Group tags matching glob patterns in Graph &amp; Branches tree</property>
                                     <property name="active">false</property>
                                   </object>
                                 </child>
@@ -744,7 +755,7 @@
                                     <property name="column-spacing">12</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Release Glob:</property>
+                                        <property name="label" translatable="yes">Release Glob:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
                                         <layout>
@@ -765,7 +776,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Milestone Glob:</property>
+                                        <property name="label" translatable="yes">Milestone Glob:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
                                         <layout>
@@ -786,7 +797,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Fallback Group:</property>
+                                        <property name="label" translatable="yes">Fallback Group:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
                                         <layout>
@@ -809,7 +820,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel" id="repo_settings_tag_preview_label">
-                                    <property name="label">Preview: 0 tags</property>
+                                    <property name="label" translatable="yes">Preview: 0 tags</property>
                                     <property name="xalign">0</property>
                                     <style>
                                       <class name="sg-muted"/>
@@ -839,7 +850,7 @@
                                     <property name="spacing">8</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Configured Remotes</property>
+                                        <property name="label" translatable="yes">Configured Remotes</property>
                                         <property name="xalign">0</property>
                                         <property name="hexpand">true</property>
                                         <style>
@@ -849,12 +860,12 @@
                                     </child>
                                     <child>
                                       <object class="GtkButton" id="repo_settings_remote_add_btn">
-                                        <property name="label">Add…</property>
+                                        <property name="label" translatable="yes">Add…</property>
                                       </object>
                                     </child>
                                     <child>
                                       <object class="GtkButton" id="repo_settings_remote_remove_btn">
-                                        <property name="label">Remove</property>
+                                        <property name="label" translatable="yes">Remove</property>
                                       </object>
                                     </child>
                                   </object>
@@ -884,7 +895,7 @@
                                     <property name="spacing">8</property>
                                     <child>
                                       <object class="GtkLabel" id="repo_settings_remote_form_title">
-                                        <property name="label">Selected Remote</property>
+                                        <property name="label" translatable="yes">Selected Remote</property>
                                         <property name="xalign">0</property>
                                         <style>
                                           <class name="sg-secondary"/>
@@ -897,7 +908,7 @@
                                         <property name="column-spacing">12</property>
                                         <child>
                                           <object class="GtkLabel">
-                                            <property name="label">Name:</property>
+                                            <property name="label" translatable="yes">Name:</property>
                                             <property name="xalign">0</property>
                                             <property name="valign">center</property>
                                             <layout>
@@ -908,7 +919,7 @@
                                         </child>
                                         <child>
                                           <object class="GtkEntry" id="repo_settings_remote_name_entry">
-                                            <property name="placeholder-text">origin</property>
+                                            <property name="placeholder-text" translatable="yes">origin</property>
                                             <property name="hexpand">true</property>
                                             <layout>
                                               <property name="column">1</property>
@@ -918,7 +929,7 @@
                                         </child>
                                         <child>
                                           <object class="GtkLabel">
-                                            <property name="label">URL:</property>
+                                            <property name="label" translatable="yes">URL:</property>
                                             <property name="xalign">0</property>
                                             <property name="valign">center</property>
                                             <layout>
@@ -955,7 +966,7 @@
                                         <property name="spacing">8</property>
                                         <child>
                                           <object class="GtkLabel">
-                                            <property name="label">Remote changes apply immediately.</property>
+                                            <property name="label" translatable="yes">Remote changes apply immediately.</property>
                                             <property name="hexpand">true</property>
                                             <property name="xalign">0</property>
                                             <style><class name="sg-muted"/></style>
@@ -963,13 +974,13 @@
                                         </child>
                                         <child>
                                           <object class="GtkButton" id="repo_settings_remote_cancel_btn">
-                                            <property name="label">Cancel Add</property>
+                                            <property name="label" translatable="yes">Cancel Add</property>
                                             <property name="visible">false</property>
                                           </object>
                                         </child>
                                         <child>
                                           <object class="GtkButton" id="repo_settings_remote_apply_btn">
-                                            <property name="label">Save Remote</property>
+                                            <property name="label" translatable="yes">Save Remote</property>
                                             <style>
                                               <class name="sg-primary-btn"/>
                                             </style>
@@ -998,7 +1009,7 @@
                                 <property name="margin-end">18</property>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Git LFS (Read-Only Status)</property>
+                                    <property name="label" translatable="yes">Git LFS (Read-Only Status)</property>
                                     <property name="xalign">0</property>
                                     <style>
                                       <class name="sg-secondary"/>
@@ -1007,7 +1018,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel" id="repo_settings_lfs_status_label">
-                                    <property name="label">Checking Git LFS…</property>
+                                    <property name="label" translatable="yes">Checking Git LFS…</property>
                                     <property name="xalign">0</property>
                                     <property name="wrap">true</property>
                                   </object>
@@ -1024,8 +1035,98 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Managing LFS arrives in a later release.</property>
+                                    <property name="label" translatable="yes">Managing LFS arrives in a later release.</property>
                                     <property name="xalign">0</property>
+                                    <style>
+                                      <class name="sg-muted"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+
+                        <!-- Page 5: Performance -->
+                        <child>
+                          <object class="GtkStackPage">
+                            <property name="name">performance</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">12</property>
+                                <property name="margin-top">16</property>
+                                <property name="margin-bottom">16</property>
+                                <property name="margin-start">18</property>
+                                <property name="margin-end">18</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label" translatable="yes">History &amp; Commit-Graph</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="sg-secondary"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="repo_settings_cg_status_label">
+                                    <property name="label" translatable="yes">Checking commit-graph status…</property>
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="orientation">horizontal</property>
+                                    <property name="spacing">8</property>
+                                    <child>
+                                      <object class="GtkButton" id="repo_settings_cg_write_btn">
+                                        <property name="label" translatable="yes">Speed up history (git commit-graph write --reachable)</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkButton" id="repo_settings_maint_start_btn">
+                                        <property name="label" translatable="yes">Keep current (git maintenance start)</property>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label" translatable="yes">Working Tree Cache &amp; Watchers</property>
+                                    <property name="xalign">0</property>
+                                    <property name="margin-top">8</property>
+                                    <style>
+                                      <class name="sg-secondary"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkCheckButton" id="repo_settings_untracked_cache_check">
+                                    <property name="label" translatable="yes">Enable untracked cache (core.untrackedCache)</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="repo_settings_uc_status_label">
+                                    <property name="label"></property>
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                    <style>
+                                      <class name="sg-muted"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkCheckButton" id="repo_settings_fsmonitor_check">
+                                    <property name="label" translatable="yes">Use built-in filesystem monitor daemon (core.fsmonitor)</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="repo_settings_perf_msg_label">
+                                    <property name="label"></property>
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                    <property name="visible">false</property>
                                     <style>
                                       <class name="sg-muted"/>
                                     </style>
@@ -1061,7 +1162,7 @@
             </style>
             <child>
               <object class="GtkLabel">
-                <property name="label">.git/config · NoGit project settings</property>
+                <property name="label" translatable="yes">.git/config · NoGit project settings</property>
                 <property name="xalign">0</property>
                 <property name="hexpand">true</property>
                 <property name="ellipsize">end</property>
@@ -1072,12 +1173,12 @@
             </child>
             <child>
               <object class="GtkButton" id="repo_settings_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="repo_settings_ok_btn">
-                <property name="label">OK</property>
+                <property name="label" translatable="yes">OK</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>
@@ -1150,7 +1251,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Stage Changes</property>
+                        <property name="label" translatable="yes">Stage Changes</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                       </object>
@@ -1159,7 +1260,7 @@
                       <object class="GtkBox">
                         <child>
                           <object class="GtkLabel" id="stage_view_count_label">
-                            <property name="label">4 of 6 files selected</property>
+                            <property name="label" translatable="yes">4 of 6 files selected</property>
                             <property name="valign">center</property>
                             <style>
                               <class name="sg-badge-ahead"/>
@@ -1187,7 +1288,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Name</property>
+                        <property name="label" translatable="yes">Name</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                         <style>
@@ -1197,7 +1298,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">State</property>
+                        <property name="label" translatable="yes">State</property>
                         <property name="width-request">90</property>
                         <property name="xalign">0</property>
                         <style>
@@ -1207,7 +1308,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Relative Directory</property>
+                        <property name="label" translatable="yes">Relative Directory</property>
                         <property name="width-request">190</property>
                         <property name="xalign">0</property>
                         <style>
@@ -1222,345 +1323,9 @@
                   <object class="GtkScrolledWindow">
                     <property name="vexpand">true</property>
                     <property name="child">
-                      <object class="GtkListBox" id="stage_view_files_list">
-                        <property name="selection-mode">single</property>
-                        <child>
-                          <object class="GtkListBoxRow">
-                            <style>
-                              <class name="sg-card"/>
-                              <class name="selected"/>
-                            </style>
-                            <property name="child">
-                              <object class="GtkBox">
-                                <property name="orientation">horizontal</property>
-                                <property name="spacing">8</property>
-                                <child>
-                                  <object class="GtkCheckButton">
-                                    <property name="active">true</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkImage">
-                                    <property name="icon-name">sg-file-modified-symbolic</property>
-                                    <property name="pixel-size">14</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">propulsion.html</property>
-                                    <property name="xalign">0</property>
-                                    <property name="hexpand">true</property>
-                                    <property name="ellipsize">end</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="width-request">90</property>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label">Modified</property>
-                                        <property name="valign">center</property>
-                                        <style>
-                                          <class name="sg-badge-ahead"/>
-                                        </style>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">console/web/templates</property>
-                                    <property name="width-request">190</property>
-                                    <property name="xalign">0</property>
-                                    <property name="ellipsize">end</property>
-                                    <style>
-                                      <class name="sg-muted"/>
-                                    </style>
-                                  </object>
-                                </child>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkListBoxRow">
-                            <style>
-                              <class name="sg-row-alt"/>
-                            </style>
-                            <property name="child">
-                              <object class="GtkBox">
-                                <property name="orientation">horizontal</property>
-                                <property name="spacing">8</property>
-                                <child>
-                                  <object class="GtkCheckButton">
-                                    <property name="active">true</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkImage">
-                                    <property name="icon-name">sg-file-modified-symbolic</property>
-                                    <property name="pixel-size">14</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">console.md</property>
-                                    <property name="xalign">0</property>
-                                    <property name="hexpand">true</property>
-                                    <property name="ellipsize">end</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="width-request">90</property>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label">Modified</property>
-                                        <property name="valign">center</property>
-                                        <style>
-                                          <class name="sg-badge-ahead"/>
-                                        </style>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">console/docs</property>
-                                    <property name="width-request">190</property>
-                                    <property name="xalign">0</property>
-                                    <property name="ellipsize">end</property>
-                                    <style>
-                                      <class name="sg-muted"/>
-                                    </style>
-                                  </object>
-                                </child>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkListBoxRow">
-                            <property name="child">
-                              <object class="GtkBox">
-                                <property name="orientation">horizontal</property>
-                                <property name="spacing">8</property>
-                                <child>
-                                  <object class="GtkCheckButton">
-                                    <property name="active">false</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkImage">
-                                    <property name="icon-name">sg-file-untracked-symbolic</property>
-                                    <property name="pixel-size">14</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">ground-station-notes.md</property>
-                                    <property name="xalign">0</property>
-                                    <property name="hexpand">true</property>
-                                    <property name="ellipsize">end</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="width-request">90</property>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label">Untracked</property>
-                                        <property name="valign">center</property>
-                                        <style>
-                                          <class name="sg-pill-remote"/>
-                                        </style>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">docs</property>
-                                    <property name="width-request">190</property>
-                                    <property name="xalign">0</property>
-                                    <property name="ellipsize">end</property>
-                                    <style>
-                                      <class name="sg-muted"/>
-                                    </style>
-                                  </object>
-                                </child>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkListBoxRow">
-                            <style>
-                              <class name="sg-row-alt"/>
-                            </style>
-                            <property name="child">
-                              <object class="GtkBox">
-                                <property name="orientation">horizontal</property>
-                                <property name="spacing">8</property>
-                                <child>
-                                  <object class="GtkCheckButton">
-                                    <property name="active">true</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkImage">
-                                    <property name="icon-name">sg-file-modified-symbolic</property>
-                                    <property name="pixel-size">14</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">mission-preview.json</property>
-                                    <property name="xalign">0</property>
-                                    <property name="hexpand">true</property>
-                                    <property name="ellipsize">end</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="width-request">90</property>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label">Modified</property>
-                                        <property name="valign">center</property>
-                                        <style>
-                                          <class name="sg-badge-ahead"/>
-                                        </style>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">sim</property>
-                                    <property name="width-request">190</property>
-                                    <property name="xalign">0</property>
-                                    <property name="ellipsize">end</property>
-                                    <style>
-                                      <class name="sg-muted"/>
-                                    </style>
-                                  </object>
-                                </child>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkListBoxRow">
-                            <property name="child">
-                              <object class="GtkBox">
-                                <property name="orientation">horizontal</property>
-                                <property name="spacing">8</property>
-                                <child>
-                                  <object class="GtkCheckButton">
-                                    <property name="active">true</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkImage">
-                                    <property name="icon-name">sg-file-added-symbolic</property>
-                                    <property name="pixel-size">14</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">nominal.csv</property>
-                                    <property name="xalign">0</property>
-                                    <property name="hexpand">true</property>
-                                    <property name="ellipsize">end</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="width-request">90</property>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label">Added</property>
-                                        <property name="valign">center</property>
-                                        <style>
-                                          <class name="sg-badge-pass"/>
-                                        </style>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">sim</property>
-                                    <property name="width-request">190</property>
-                                    <property name="xalign">0</property>
-                                    <property name="ellipsize">end</property>
-                                    <style>
-                                      <class name="sg-muted"/>
-                                    </style>
-                                  </object>
-                                </child>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkListBoxRow">
-                            <style>
-                              <class name="sg-row-alt"/>
-                            </style>
-                            <property name="child">
-                              <object class="GtkBox">
-                                <property name="orientation">horizontal</property>
-                                <property name="spacing">8</property>
-                                <child>
-                                  <object class="GtkCheckButton">
-                                    <property name="active">false</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkImage">
-                                    <property name="icon-name">sg-file-conflict-symbolic</property>
-                                    <property name="pixel-size">14</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">README.md</property>
-                                    <property name="xalign">0</property>
-                                    <property name="hexpand">true</property>
-                                    <property name="ellipsize">end</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="width-request">90</property>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label">Conflict</property>
-                                        <property name="valign">center</property>
-                                        <style>
-                                          <class name="sg-badge-conflict"/>
-                                        </style>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel">
-                                    <property name="label">.</property>
-                                    <property name="width-request">190</property>
-                                    <property name="xalign">0</property>
-                                    <property name="ellipsize">end</property>
-                                    <style>
-                                      <class name="sg-muted"/>
-                                    </style>
-                                  </object>
-                                </child>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
+                      <object class="GtkListView" id="stage_view_files_list">
+                        <property name="single-click-activate">false</property>
+                        <style><class name="sg-striped"/></style>
                       </object>
                     </property>
                   </object>
@@ -1637,7 +1402,7 @@
             </style>
             <child>
               <object class="GtkCheckButton" id="stage_view_select_all">
-                <property name="label">Select All Unstaged Files</property>
+                <property name="label" translatable="yes">Select All Unstaged Files</property>
               </object>
             </child>
             <child>
@@ -1647,12 +1412,12 @@
             </child>
             <child>
               <object class="GtkButton" id="stage_view_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="stage_view_stage_btn">
-                <property name="label">Stage</property>
+                <property name="label" translatable="yes">Stage</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>
@@ -1666,7 +1431,7 @@
 
   <!-- 06.4 Interactive Rebase / Squash (720x560) -->
   <object class="GtkWindow" id="dialog_interactive_rebase">
-    <property name="title">Interactive Rebase — feature/2284-keyboard-command-shortcuts</property>
+    <property name="title" translatable="yes">Interactive Rebase — feature/2284-keyboard-command-shortcuts</property>
     <property name="default-width">720</property>
     <property name="default-height">560</property>
     <style>
@@ -1678,7 +1443,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel" id="rebase_title_label">
-            <property name="label">Interactive Rebase — feature/2284</property>
+            <property name="label" translatable="yes">Interactive Rebase — feature/2284</property>
             <style>
               <class name="title"/>
             </style>
@@ -1744,7 +1509,7 @@
                       <object class="GtkBox">
                         <child>
                           <object class="GtkLabel" id="rebase_onto_label">
-                            <property name="label">Onto: develop (a91c3d02)</property>
+                            <property name="label" translatable="yes">Onto: develop (a91c3d02)</property>
                             <property name="valign">center</property>
                             <style>
                               <class name="sg-pill-local"/>
@@ -1760,27 +1525,27 @@
                     </child>
                     <child>
                       <object class="GtkButton" id="rebase_pick_btn">
-                        <property name="label">Pick</property>
+                        <property name="label" translatable="yes">Pick</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkButton" id="rebase_squash_btn">
-                        <property name="label">Squash</property>
+                        <property name="label" translatable="yes">Squash</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkButton" id="rebase_reword_btn">
-                        <property name="label">Reword</property>
+                        <property name="label" translatable="yes">Reword</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkButton" id="rebase_edit_btn">
-                        <property name="label">Edit</property>
+                        <property name="label" translatable="yes">Edit</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkButton" id="rebase_drop_btn">
-                        <property name="label">Drop</property>
+                        <property name="label" translatable="yes">Drop</property>
                       </object>
                     </child>
                   </object>
@@ -1796,7 +1561,7 @@
                     </style>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Action</property>
+                        <property name="label" translatable="yes">Action</property>
                         <property name="width-request">80</property>
                         <property name="xalign">0</property>
                         <style>
@@ -1806,7 +1571,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">SHA</property>
+                        <property name="label" translatable="yes">SHA</property>
                         <property name="width-request">74</property>
                         <property name="xalign">0</property>
                         <style>
@@ -1816,7 +1581,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Subject</property>
+                        <property name="label" translatable="yes">Subject</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                         <style>
@@ -1826,7 +1591,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Author</property>
+                        <property name="label" translatable="yes">Author</property>
                         <property name="width-request">130</property>
                         <property name="xalign">0</property>
                         <style>
@@ -1858,7 +1623,7 @@
                                     <property name="width-request">80</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Pick</property>
+                                        <property name="label" translatable="yes">Pick</property>
                                         <property name="valign">center</property>
                                         <style>
                                           <class name="sg-badge-pass"/>
@@ -1887,7 +1652,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Stuart Corrans</property>
+                                    <property name="label" translatable="yes">Stuart Corrans</property>
                                     <property name="width-request">130</property>
                                     <property name="xalign">0</property>
                                     <property name="ellipsize">end</property>
@@ -1914,7 +1679,7 @@
                                     <property name="width-request">80</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Squash</property>
+                                        <property name="label" translatable="yes">Squash</property>
                                         <property name="valign">center</property>
                                         <style>
                                           <class name="sg-badge-ahead"/>
@@ -1943,7 +1708,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Clara Lindqvist</property>
+                                    <property name="label" translatable="yes">Clara Lindqvist</property>
                                     <property name="width-request">130</property>
                                     <property name="xalign">0</property>
                                     <property name="ellipsize">end</property>
@@ -1967,7 +1732,7 @@
                                     <property name="width-request">80</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Reword</property>
+                                        <property name="label" translatable="yes">Reword</property>
                                         <property name="valign">center</property>
                                         <style>
                                           <class name="sg-pill-local"/>
@@ -1988,7 +1753,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Wire command palette action IDs to NoGit-style keymap</property>
+                                    <property name="label" translatable="yes">Wire command palette action IDs to NoGit-style keymap</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -1996,7 +1761,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Stuart Corrans</property>
+                                    <property name="label" translatable="yes">Stuart Corrans</property>
                                     <property name="width-request">130</property>
                                     <property name="xalign">0</property>
                                     <property name="ellipsize">end</property>
@@ -2023,7 +1788,7 @@
                                     <property name="width-request">80</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Edit</property>
+                                        <property name="label" translatable="yes">Edit</property>
                                         <property name="valign">center</property>
                                         <style>
                                           <class name="sg-pill-tag"/>
@@ -2044,7 +1809,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Document thermal radiator duty limits in console manual</property>
+                                    <property name="label" translatable="yes">Document thermal radiator duty limits in console manual</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -2052,7 +1817,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Maya Singh</property>
+                                    <property name="label" translatable="yes">Maya Singh</property>
                                     <property name="width-request">130</property>
                                     <property name="xalign">0</property>
                                     <property name="ellipsize">end</property>
@@ -2076,7 +1841,7 @@
                                     <property name="width-request">80</property>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Drop</property>
+                                        <property name="label" translatable="yes">Drop</property>
                                         <property name="valign">center</property>
                                         <style>
                                           <class name="sg-badge-conflict"/>
@@ -2097,7 +1862,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Experimental gimbal keyboard nudge (amended)</property>
+                                    <property name="label" translatable="yes">Experimental gimbal keyboard nudge (amended)</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -2105,7 +1870,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Stuart Corrans</property>
+                                    <property name="label" translatable="yes">Stuart Corrans</property>
                                     <property name="width-request">130</property>
                                     <property name="xalign">0</property>
                                     <property name="ellipsize">end</property>
@@ -2139,7 +1904,7 @@
                 </style>
                 <child>
                   <object class="GtkLabel" id="rebase_msg_title_label">
-                    <property name="label">Consolidated Commit Message (Squash)</property>
+                    <property name="label" translatable="yes">Consolidated Commit Message (Squash)</property>
                     <property name="xalign">0</property>
                     <style>
                       <class name="sg-secondary"/>
@@ -2173,7 +1938,7 @@
                 </child>
                 <child>
                   <object class="GtkCheckButton" id="rebase_credit_contributors_check">
-                    <property name="label">Credit contributors (append Co-authored-by trailers)</property>
+                    <property name="label" translatable="yes">Credit contributors (append Co-authored-by trailers)</property>
                     <property name="active">true</property>
                   </object>
                 </child>
@@ -2199,7 +1964,7 @@
             </style>
             <child>
               <object class="GtkLabel" id="rebase_summary_label">
-                <property name="label">5 commits · 1 squash · 1 drop</property>
+                <property name="label" translatable="yes">5 commits · 1 squash · 1 drop</property>
                 <property name="xalign">0</property>
                 <property name="hexpand">true</property>
                 <style>
@@ -2209,12 +1974,12 @@
             </child>
             <child>
               <object class="GtkButton" id="rebase_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="rebase_start_btn">
-                <property name="label">Start Rebase</property>
+                <property name="label" translatable="yes">Start Rebase</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>
@@ -2228,7 +1993,7 @@
 
   <!-- 06.5 Merge / Rebase / Cherry-Pick Dialog (720x560) -->
   <object class="GtkWindow" id="dialog_merge_rebase_cherrypick">
-    <property name="title">Merge / Rebase / Cherry-Pick</property>
+    <property name="title" translatable="yes">Merge / Rebase / Cherry-Pick</property>
     <property name="default-width">720</property>
     <property name="default-height">560</property>
     <style>
@@ -2240,7 +2005,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Merge / Rebase / Cherry-Pick</property>
+            <property name="label" translatable="yes">Merge / Rebase / Cherry-Pick</property>
             <style>
               <class name="title"/>
             </style>
@@ -2287,7 +2052,7 @@
                         <property name="spacing">4</property>
                         <child>
                           <object class="GtkToggleButton" id="mrc_mode_merge">
-                            <property name="label">Merge Branch</property>
+                            <property name="label" translatable="yes">Merge Branch</property>
                             <property name="active">true</property>
                             <style>
                               <class name="sg-mode-tab"/>
@@ -2297,7 +2062,7 @@
                         <child>
                           <object class="GtkToggleButton" id="mrc_mode_rebase">
                             <property name="group">mrc_mode_merge</property>
-                            <property name="label">Rebase</property>
+                            <property name="label" translatable="yes">Rebase</property>
                             <style>
                               <class name="sg-mode-tab"/>
                             </style>
@@ -2306,7 +2071,7 @@
                         <child>
                           <object class="GtkToggleButton" id="mrc_mode_cherrypick">
                             <property name="group">mrc_mode_merge</property>
-                            <property name="label">Cherry-Pick</property>
+                            <property name="label" translatable="yes">Cherry-Pick</property>
                             <style>
                               <class name="sg-mode-tab"/>
                             </style>
@@ -2322,7 +2087,7 @@
                         <property name="spacing">10</property>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Source:</property>
+                            <property name="label" translatable="yes">Source:</property>
                             <property name="valign">center</property>
                           </object>
                         </child>
@@ -2354,7 +2119,7 @@
                           <object class="GtkBox">
                             <child>
                               <object class="GtkLabel" id="mrc_target_label">
-                                <property name="label">feature/2284</property>
+                                <property name="label" translatable="yes">feature/2284</property>
                                 <property name="valign">center</property>
                                 <style>
                                   <class name="sg-pill-head"/>
@@ -2368,7 +2133,7 @@
 
                     <child>
                       <object class="GtkLabel" id="mrc_desc_label">
-                        <property name="label">Merge branch develop into checked-out branch feature/2284</property>
+                        <property name="label" translatable="yes">Merge branch develop into checked-out branch feature/2284</property>
                         <property name="xalign">0</property>
                         <property name="wrap">true</property>
                         <style>
@@ -2385,26 +2150,26 @@
                         <property name="margin-start">6</property>
                         <child>
                           <object class="GtkCheckButton" id="mrc_radio_merge_commit">
-                            <property name="label">Create Merge-Commit (--no-ff)</property>
+                            <property name="label" translatable="yes">Create Merge-Commit (--no-ff)</property>
                             <property name="active">true</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkCheckButton" id="mrc_radio_fast_forward">
                             <property name="group">mrc_radio_merge_commit</property>
-                            <property name="label">Fast-Forward if possible (--ff)</property>
+                            <property name="label" translatable="yes">Fast-Forward if possible (--ff)</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkCheckButton" id="mrc_radio_ff_only">
                             <property name="group">mrc_radio_merge_commit</property>
-                            <property name="label">Fast-Forward only (--ff-only)</property>
+                            <property name="label" translatable="yes">Fast-Forward only (--ff-only)</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkCheckButton" id="mrc_radio_squash">
                             <property name="group">mrc_radio_merge_commit</property>
-                            <property name="label">Squash commits (--squash)</property>
+                            <property name="label" translatable="yes">Squash commits (--squash)</property>
                           </object>
                         </child>
                         <child>
@@ -2414,14 +2179,14 @@
                             <property name="margin-top">4</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Message:</property>
+                                <property name="label" translatable="yes">Message:</property>
                                 <property name="valign">center</property>
                               </object>
                             </child>
                             <child>
                               <object class="GtkEntry" id="mrc_message_entry">
                                 <property name="hexpand">true</property>
-                                <property name="placeholder-text">Merge branch 'topic' into main</property>
+                                <property name="placeholder-text" translatable="yes">Merge branch 'topic' into main</property>
                               </object>
                             </child>
                           </object>
@@ -2431,7 +2196,7 @@
 
                     <child>
                       <object class="GtkCheckButton" id="mrc_autostash_check">
-                        <property name="label">Stash uncommitted changes and restore afterwards (--autostash)</property>
+                        <property name="label" translatable="yes">Stash uncommitted changes and restore afterwards (--autostash)</property>
                         <property name="margin-start">6</property>
                       </object>
                     </child>
@@ -2453,7 +2218,7 @@
                         <property name="spacing">6</property>
                         <child>
                           <object class="GtkLabel" id="mrc_preview_count_label">
-                            <property name="label">Preview commits</property>
+                            <property name="label" translatable="yes">Preview commits</property>
                             <property name="xalign">0</property>
                             <style>
                               <class name="sg-secondary"/>
@@ -2489,12 +2254,12 @@
                         </child>
                         <child>
                           <object class="GtkButton" id="mrc_cancel_btn">
-                            <property name="label">Cancel</property>
+                            <property name="label" translatable="yes">Cancel</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkButton" id="mrc_merge_btn">
-                            <property name="label">Merge</property>
+                            <property name="label" translatable="yes">Merge</property>
                             <style>
                               <class name="sg-primary-btn"/>
                             </style>
@@ -2529,7 +2294,7 @@
                         </child>
                         <child>
                           <object class="GtkLabel" id="mrc_op_title_label">
-                            <property name="label">Rebase / Merge in Progress</property>
+                            <property name="label" translatable="yes">Rebase / Merge in Progress</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                             <property name="ellipsize">end</property>
@@ -2539,7 +2304,7 @@
                           <object class="GtkBox">
                             <child>
                               <object class="GtkLabel" id="mrc_op_badge_label">
-                                <property name="label">Conflict: README.md</property>
+                                <property name="label" translatable="yes">Conflict: README.md</property>
                                 <property name="valign">center</property>
                                 <style>
                                   <class name="sg-badge-conflict"/>
@@ -2565,7 +2330,7 @@
                         <property name="spacing">8</property>
                         <child>
                           <object class="GtkButton" id="mrc_continue_btn">
-                            <property name="label">Continue</property>
+                            <property name="label" translatable="yes">Continue</property>
                             <style>
                               <class name="sg-primary-btn"/>
                             </style>
@@ -2573,12 +2338,12 @@
                         </child>
                         <child>
                           <object class="GtkButton" id="mrc_skip_btn">
-                            <property name="label">Skip</property>
+                            <property name="label" translatable="yes">Skip</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkButton" id="mrc_abort_btn">
-                            <property name="label">Abort</property>
+                            <property name="label" translatable="yes">Abort</property>
                             <style>
                               <class name="sg-danger-btn"/>
                             </style>
@@ -2603,7 +2368,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Conflict Solver</property>
+                                    <property name="label" translatable="yes">Conflict Solver</property>
                                   </object>
                                 </child>
                               </object>
@@ -2624,7 +2389,7 @@
 
   <!-- 06.7 Push Dialog (520x420) -->
   <object class="GtkWindow" id="dialog_push">
-    <property name="title">Push Commits</property>
+    <property name="title" translatable="yes">Push Commits</property>
     <property name="default-width">520</property>
     <property name="default-height">420</property>
     <style>
@@ -2636,7 +2401,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Push Commits</property>
+            <property name="label" translatable="yes">Push Commits</property>
             <style>
               <class name="title"/>
             </style>
@@ -2675,7 +2440,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel" id="push_summary_label">
-                    <property name="label">1 commit to push (origin/main..main)</property>
+                    <property name="label" translatable="yes">1 commit to push (origin/main..main)</property>
                     <property name="xalign">0</property>
                     <property name="wrap">true</property>
                     <property name="hexpand">true</property>
@@ -2691,7 +2456,7 @@
 
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Remote:</property>
+                    <property name="label" translatable="yes">Remote:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -2719,7 +2484,7 @@
 
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Local branch:</property>
+                    <property name="label" translatable="yes">Local branch:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -2747,7 +2512,7 @@
 
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Remote branch:</property>
+                    <property name="label" translatable="yes">Remote branch:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -2765,13 +2530,13 @@
                       <object class="GtkEntry" id="push_remote_branch_entry">
                         <property name="text">main</property>
                         <property name="hexpand">true</property>
-                        <property name="placeholder-text">Remote branch name</property>
+                        <property name="placeholder-text" translatable="yes">Remote branch name</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkMenuButton" id="push_remote_branch_suggest_btn">
                         <property name="icon-name">pan-down-symbolic</property>
-                        <property name="tooltip-text">Pick existing remote branch</property>
+                        <property name="tooltip-text" translatable="yes">Pick existing remote branch</property>
                       </object>
                     </child>
                     <layout>
@@ -2783,7 +2548,7 @@
 
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Push tags:</property>
+                    <property name="label" translatable="yes">Push tags:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -2799,9 +2564,9 @@
                     <property name="model">
                       <object class="GtkStringList">
                         <items>
-                          <item>Follow annotated tags (--follow-tags)</item>
-                          <item>None</item>
-                          <item>All tags (--tags)</item>
+                          <item translatable="yes">Follow annotated tags (--follow-tags)</item>
+                          <item translatable="yes">None</item>
+                          <item translatable="yes">All tags (--tags)</item>
                         </items>
                       </object>
                     </property>
@@ -2816,14 +2581,14 @@
 
             <child>
               <object class="GtkCheckButton" id="push_set_upstream_check">
-                <property name="label">Set upstream tracking reference (-u)</property>
+                <property name="label" translatable="yes">Set upstream tracking reference (-u)</property>
                 <property name="active">false</property>
               </object>
             </child>
 
             <child>
               <object class="GtkCheckButton" id="push_force_lease_check">
-                <property name="label">Force push (with lease)</property>
+                <property name="label" translatable="yes">Force push (with lease)</property>
                 <property name="active">false</property>
               </object>
             </child>
@@ -2845,7 +2610,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel" id="push_lease_warning_label">
-                    <property name="label">Force-with-lease overwrites the remote branch only if it has not moved since your last fetch.</property>
+                    <property name="label" translatable="yes">Force-with-lease overwrites the remote branch only if it has not moved since your last fetch.</property>
                     <property name="xalign">0</property>
                     <property name="wrap">true</property>
                     <property name="hexpand">true</property>
@@ -2881,12 +2646,12 @@
             </child>
             <child>
               <object class="GtkButton" id="push_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="push_ok_btn">
-                <property name="label">Push</property>
+                <property name="label" translatable="yes">Push</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>
@@ -2900,7 +2665,7 @@
 
   <!-- 06.8 Pull Dialog (520x360) -->
   <object class="GtkWindow" id="dialog_pull">
-    <property name="title">Pull Commits</property>
+    <property name="title" translatable="yes">Pull Commits</property>
     <property name="default-width">520</property>
     <property name="default-height">360</property>
     <style>
@@ -2912,7 +2677,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Pull Commits</property>
+            <property name="label" translatable="yes">Pull Commits</property>
             <style>
               <class name="title"/>
             </style>
@@ -2951,7 +2716,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel" id="pull_summary_label">
-                    <property name="label">1 incoming commit from origin/main (as of last fetch)</property>
+                    <property name="label" translatable="yes">1 incoming commit from origin/main (as of last fetch)</property>
                     <property name="xalign">0</property>
                     <property name="wrap">true</property>
                     <property name="hexpand">true</property>
@@ -2959,9 +2724,9 @@
                 </child>
                 <child>
                   <object class="GtkButton" id="pull_refresh_btn">
-                    <property name="label">Fetch</property>
+                    <property name="label" translatable="yes">Fetch</property>
                     <property name="valign">center</property>
-                    <property name="tooltip-text">Fetch latest remote state before pulling</property>
+                    <property name="tooltip-text" translatable="yes">Fetch latest remote state before pulling</property>
                     <style>
                       <class name="sg-compact-btn"/>
                     </style>
@@ -2977,7 +2742,7 @@
 
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Remote:</property>
+                    <property name="label" translatable="yes">Remote:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -3005,7 +2770,7 @@
 
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Remote branch:</property>
+                    <property name="label" translatable="yes">Remote branch:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -3033,7 +2798,7 @@
 
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Integration mode:</property>
+                    <property name="label" translatable="yes">Integration mode:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -3049,9 +2814,9 @@
                     <property name="model">
                       <object class="GtkStringList">
                         <items>
-                          <item>Merge</item>
-                          <item>Rebase</item>
-                          <item>Fast-forward only</item>
+                          <item translatable="yes">Merge</item>
+                          <item translatable="yes">Rebase</item>
+                          <item translatable="yes">Fast-forward only</item>
                         </items>
                       </object>
                     </property>
@@ -3066,7 +2831,7 @@
 
             <child>
               <object class="GtkCheckButton" id="pull_autostash_check">
-                <property name="label">Stash uncommitted changes before pulling and restore afterwards</property>
+                <property name="label" translatable="yes">Stash uncommitted changes before pulling and restore afterwards</property>
                 <property name="active">false</property>
               </object>
             </child>
@@ -3098,12 +2863,12 @@
             </child>
             <child>
               <object class="GtkButton" id="pull_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="pull_ok_btn">
-                <property name="label">Pull</property>
+                <property name="label" translatable="yes">Pull</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>
@@ -3117,7 +2882,7 @@
 
   <!-- 06.6 Credential Helper Dialog (560x380) -->
   <object class="GtkWindow" id="dialog_credential_helper">
-    <property name="title">NoGit Credential Helper</property>
+    <property name="title" translatable="yes">NoGit Credential Helper</property>
     <property name="default-width">560</property>
     <property name="default-height">380</property>
     <style>
@@ -3129,7 +2894,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">NoGit Credential Helper</property>
+            <property name="label" translatable="yes">NoGit Credential Helper</property>
             <style>
               <class name="title"/>
             </style>
@@ -3168,7 +2933,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel" id="cred_banner_label">
-                    <property name="label">Git CLI requested credentials for remote repository access.</property>
+                    <property name="label" translatable="yes">Git CLI requested credentials for remote repository access.</property>
                     <property name="xalign">0</property>
                     <property name="wrap">true</property>
                     <property name="hexpand">true</property>
@@ -3202,7 +2967,7 @@
 
                 <child>
                   <object class="GtkLabel" id="cred_url_label">
-                    <property name="label">Repository URL:</property>
+                    <property name="label" translatable="yes">Repository URL:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -3225,7 +2990,7 @@
 
                 <child>
                   <object class="GtkLabel" id="cred_provider_label">
-                    <property name="label">Hosting Provider:</property>
+                    <property name="label" translatable="yes">Hosting Provider:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -3241,7 +3006,7 @@
                     <property name="model">
                       <object class="GtkStringList">
                         <items>
-                          <item>Generic Git / HTTPS</item>
+                          <item translatable="yes">Generic Git / HTTPS</item>
                           <item>GitHub</item>
                           <item>GitLab</item>
                           <item>Azure DevOps</item>
@@ -3258,7 +3023,7 @@
 
                 <child>
                   <object class="GtkLabel" id="cred_username_label">
-                    <property name="label">Username:</property>
+                    <property name="label" translatable="yes">Username:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -3269,7 +3034,7 @@
                 </child>
                 <child>
                   <object class="GtkEntry" id="cred_username_entry">
-                    <property name="placeholder-text">Enter username</property>
+                    <property name="placeholder-text" translatable="yes">Enter username</property>
                     <property name="hexpand">true</property>
                     <layout>
                       <property name="column">1</property>
@@ -3280,7 +3045,7 @@
 
                 <child>
                   <object class="GtkLabel" id="cred_password_label">
-                    <property name="label">Password / Token:</property>
+                    <property name="label" translatable="yes">Password / Token:</property>
                     <property name="xalign">0</property>
                     <property name="valign">center</property>
                     <layout>
@@ -3293,7 +3058,7 @@
                   <object class="GtkEntry" id="cred_password_entry">
                     <property name="visibility">false</property>
                     <property name="input-purpose">password</property>
-                    <property name="placeholder-text">Enter password or personal access token</property>
+                    <property name="placeholder-text" translatable="yes">Enter password or personal access token</property>
                     <property name="hexpand">true</property>
                     <layout>
                       <property name="column">1</property>
@@ -3306,7 +3071,7 @@
 
             <child>
               <object class="GtkCheckButton" id="cred_remember_check">
-                <property name="label">Remember in keyring</property>
+                <property name="label" translatable="yes">Remember in keyring</property>
                 <property name="active">true</property>
               </object>
             </child>
@@ -3334,12 +3099,12 @@
             </child>
             <child>
               <object class="GtkButton" id="cred_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="cred_auth_btn">
-                <property name="label">Authenticate</property>
+                <property name="label" translatable="yes">Authenticate</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>
@@ -3354,42 +3119,42 @@
   <!-- Menus for Commit & Add Branch Dialogs -->
   <menu id="commit_select_menu">
     <item>
-      <attribute name="label">Select All</attribute>
+      <attribute name="label" translatable="yes">Select All</attribute>
       <attribute name="action">dialog.select_all</attribute>
     </item>
     <item>
-      <attribute name="label">Deselect All</attribute>
+      <attribute name="label" translatable="yes">Deselect All</attribute>
       <attribute name="action">dialog.deselect_all</attribute>
     </item>
     <item>
-      <attribute name="label">Invert Selection</attribute>
+      <attribute name="label" translatable="yes">Invert Selection</attribute>
       <attribute name="action">dialog.invert_selection</attribute>
     </item>
   </menu>
 
   <menu id="add_branch_suggest_menu">
     <item>
-      <attribute name="label">feature/</attribute>
+      <attribute name="label" translatable="yes">feature/</attribute>
       <attribute name="action">dialog.suggest_branch</attribute>
       <attribute name="target">feature/</attribute>
     </item>
     <item>
-      <attribute name="label">bugfix/</attribute>
+      <attribute name="label" translatable="yes">bugfix/</attribute>
       <attribute name="action">dialog.suggest_branch</attribute>
       <attribute name="target">bugfix/</attribute>
     </item>
     <item>
-      <attribute name="label">hotfix/</attribute>
+      <attribute name="label" translatable="yes">hotfix/</attribute>
       <attribute name="action">dialog.suggest_branch</attribute>
       <attribute name="target">hotfix/</attribute>
     </item>
     <item>
-      <attribute name="label">release/4.2.x</attribute>
+      <attribute name="label" translatable="yes">release/4.2.x</attribute>
       <attribute name="action">dialog.suggest_branch</attribute>
       <attribute name="target">release/4.2.x</attribute>
     </item>
     <item>
-      <attribute name="label">feature/keyboard-shortcuts</attribute>
+      <attribute name="label" translatable="yes">feature/keyboard-shortcuts</attribute>
       <attribute name="action">dialog.suggest_branch</attribute>
       <attribute name="target">feature/keyboard-shortcuts</attribute>
     </item>
@@ -3397,7 +3162,7 @@
 
   <!-- 06.7 Commit Dialog (610x540) -->
   <object class="GtkWindow" id="dialog_commit">
-    <property name="title">Commit</property>
+    <property name="title" translatable="yes">Commit</property>
     <property name="default-width">610</property>
     <property name="default-height">540</property>
     <style>
@@ -3409,7 +3174,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Commit</property>
+            <property name="label" translatable="yes">Commit</property>
             <style>
               <class name="title"/>
             </style>
@@ -3439,7 +3204,7 @@
                 <property name="valign">center</property>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Commit local or staged changes</property>
+                    <property name="label" translatable="yes">Commit local or staged changes</property>
                     <property name="xalign">0</property>
                     <style>
                       <class name="sg-dialog-banner-title"/>
@@ -3448,7 +3213,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Select the files you want to commit and provide a commit message.</property>
+                    <property name="label" translatable="yes">Select the files you want to commit and provide a commit message.</property>
                     <property name="xalign">0</property>
                     <property name="margin-start">18</property>
                     <property name="wrap">true</property>
@@ -3496,12 +3261,12 @@
                 <property name="spacing">12</property>
                 <child>
                   <object class="GtkCheckButton" id="commit_radio_staged">
-                    <property name="label">Staged Changes</property>
+                    <property name="label" translatable="yes">Staged Changes</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkCheckButton" id="commit_radio_local">
-                    <property name="label">Local Changes</property>
+                    <property name="label" translatable="yes">Local Changes</property>
                     <property name="group">commit_radio_staged</property>
                     <property name="active">true</property>
                   </object>
@@ -3513,7 +3278,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel" id="commit_count_label">
-                    <property name="label">8 files (~8)</property>
+                    <property name="label" translatable="yes">8 files (~8)</property>
                     <property name="valign">center</property>
                     <style>
                       <class name="sg-muted"/>
@@ -3524,7 +3289,7 @@
                   <object class="GtkMenuButton" id="commit_info_btn">
                     <property name="icon-name">dialog-information-symbolic</property>
                     <property name="valign">center</property>
-                    <property name="tooltip-text">About Staged vs. Local Changes</property>
+                    <property name="tooltip-text" translatable="yes">About Staged vs. Local Changes</property>
                     <style>
                       <class name="flat"/>
                     </style>
@@ -3540,7 +3305,7 @@
                             <property name="margin-end">12</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Commit Scope</property>
+                                <property name="label" translatable="yes">Commit Scope</property>
                                 <property name="xalign">0</property>
                                 <style>
                                   <class name="sg-dialog-banner-title"/>
@@ -3549,7 +3314,7 @@
                             </child>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Staged Changes commits only index entries. Local Changes lets you select modified and untracked working-tree files to stage and commit together.</property>
+                                <property name="label" translatable="yes">Staged Changes commits only index entries. Local Changes lets you select modified and untracked working-tree files to stage and commit together.</property>
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <property name="max-width-chars">38</property>
@@ -3589,7 +3354,7 @@
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Name</property>
+                            <property name="label" translatable="yes">Name</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                             <style>
@@ -3604,7 +3369,7 @@
                             <property name="width-request">190</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Directory</property>
+                                <property name="label" translatable="yes">Directory</property>
                                 <property name="xalign">0</property>
                                 <style>
                                   <class name="sg-muted"/>
@@ -3630,10 +3395,11 @@
                         <property name="vexpand">true</property>
                         <property name="min-content-height">140</property>
                         <property name="child">
-                          <object class="GtkListBox" id="commit_files_list">
-                            <property name="selection-mode">single</property>
+                          <object class="GtkListView" id="commit_files_list">
+                            <property name="single-click-activate">false</property>
                             <style>
                               <class name="sg-table"/>
+                              <class name="sg-striped"/>
                             </style>
                           </object>
                         </property>
@@ -3655,7 +3421,7 @@
                 </child>
                 <child>
                   <object class="GtkMenuButton" id="commit_select_btn">
-                    <property name="label">Select</property>
+                    <property name="label" translatable="yes">Select</property>
                     <property name="menu-model">commit_select_menu</property>
                   </object>
                 </child>
@@ -3673,15 +3439,15 @@
                     <property name="spacing">8</property>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Commit Message:</property>
+                        <property name="label" translatable="yes">Commit Message:</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkButton" id="commit_generate_btn">
-                        <property name="label">Generate Message</property>
-                        <property name="tooltip-text">Generate commit message from staged diff using active AI provider</property>
+                        <property name="label" translatable="yes">Generate Message</property>
+                        <property name="tooltip-text" translatable="yes">Generate commit message from staged diff using active AI provider</property>
                         <property name="visible">false</property>
                         <style>
                           <class name="flat"/>
@@ -3690,8 +3456,8 @@
                     </child>
                     <child>
                       <object class="GtkMenuButton" id="commit_history_btn">
-                        <property name="label">History</property>
-                        <property name="tooltip-text">Recent commit messages by current user</property>
+                        <property name="label" translatable="yes">History</property>
+                        <property name="tooltip-text" translatable="yes">Recent commit messages by current user</property>
                         <property name="visible">false</property>
                         <style>
                           <class name="flat"/>
@@ -3741,7 +3507,7 @@
                     <property name="spacing">8</property>
                     <child>
                       <object class="GtkCheckButton" id="commit_amend_check">
-                        <property name="label">Amend last commit</property>
+                        <property name="label" translatable="yes">Amend last commit</property>
                       </object>
                     </child>
                     <child>
@@ -3757,7 +3523,7 @@
                 </child>
                 <child>
                   <object class="GtkCheckButton" id="commit_more_options_check">
-                    <property name="label">More Options</property>
+                    <property name="label" translatable="yes">More Options</property>
                   </object>
                 </child>
                 <child>
@@ -3775,17 +3541,17 @@
                             <property name="spacing">12</property>
                             <child>
                               <object class="GtkCheckButton" id="commit_signoff_check">
-                                <property name="label">Sign off (-s)</property>
+                                <property name="label" translatable="yes">Sign off (-s)</property>
                               </object>
                             </child>
                             <child>
                               <object class="GtkCheckButton" id="commit_noverify_check">
-                                <property name="label">Bypass hooks (--no-verify)</property>
+                                <property name="label" translatable="yes">Bypass hooks (--no-verify)</property>
                               </object>
                             </child>
                             <child>
                               <object class="GtkEntry" id="commit_author_entry">
-                                <property name="placeholder-text">Override author (Name &lt;email&gt;)</property>
+                                <property name="placeholder-text" translatable="yes">Override author (Name &lt;email&gt;)</property>
                                 <property name="hexpand">true</property>
                               </object>
                             </child>
@@ -3821,7 +3587,7 @@
                     </child>
                     <child>
                       <object class="GtkButton" id="commit_repo_settings_btn">
-                        <property name="label">Repository Settings…</property>
+                        <property name="label" translatable="yes">Repository Settings…</property>
                         <property name="visible">false</property>
                         <style>
                           <class name="flat"/>
@@ -3857,12 +3623,12 @@
             </child>
             <child>
               <object class="GtkButton" id="commit_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="commit_ok_btn">
-                <property name="label">Commit</property>
+                <property name="label" translatable="yes">Commit</property>
                 <property name="sensitive">false</property>
                 <style>
                   <class name="sg-primary-btn"/>
@@ -3871,9 +3637,9 @@
             </child>
             <child>
               <object class="GtkButton" id="commit_push_btn">
-                <property name="label">Commit &amp; Push</property>
+                <property name="label" translatable="yes">Commit &amp; Push</property>
                 <property name="sensitive">false</property>
-                <property name="tooltip-text">Push arrives with remotes support</property>
+                <property name="tooltip-text" translatable="yes">Push arrives with remotes support</property>
               </object>
             </child>
           </object>
@@ -3884,7 +3650,7 @@
 
   <!-- 06.8 Add Branch Dialog (420x210) -->
   <object class="GtkWindow" id="dialog_add_branch">
-    <property name="title">Add Branch</property>
+    <property name="title" translatable="yes">Add Branch</property>
     <property name="default-width">420</property>
     <property name="default-height">210</property>
     <property name="resizable">false</property>
@@ -3897,7 +3663,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Add Branch</property>
+            <property name="label" translatable="yes">Add Branch</property>
             <style>
               <class name="title"/>
             </style>
@@ -3927,7 +3693,7 @@
                 <property name="valign">center</property>
                 <child>
                   <object class="GtkLabel" id="add_branch_banner_title">
-                    <property name="label">Add branch at current HEAD commit</property>
+                    <property name="label" translatable="yes">Add branch at current HEAD commit</property>
                     <property name="xalign">0</property>
                     <property name="wrap">true</property>
                     <style>
@@ -3937,7 +3703,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel" id="add_branch_banner_subtitle">
-                    <property name="label">Enter the name of the local branch to create.</property>
+                    <property name="label" translatable="yes">Enter the name of the local branch to create.</property>
                     <property name="xalign">0</property>
                     <property name="margin-start">18</property>
                     <property name="wrap">true</property>
@@ -3984,7 +3750,7 @@
                 <property name="spacing">10</property>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Branch:</property>
+                    <property name="label" translatable="yes">Branch:</property>
                     <property name="valign">center</property>
                   </object>
                 </child>
@@ -4005,7 +3771,7 @@
                       <object class="GtkMenuButton" id="add_branch_suggestions_btn">
                         <property name="icon-name">pan-down-symbolic</property>
                         <property name="menu-model">add_branch_suggest_menu</property>
-                        <property name="tooltip-text">Suggested branch names</property>
+                        <property name="tooltip-text" translatable="yes">Suggested branch names</property>
                       </object>
                     </child>
                   </object>
@@ -4047,18 +3813,18 @@
             </child>
             <child>
               <object class="GtkButton" id="add_branch_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="add_branch_create_btn">
-                <property name="label">Add Branch</property>
+                <property name="label" translatable="yes">Add Branch</property>
                 <property name="sensitive">false</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="add_branch_checkout_btn">
-                <property name="label">Add Branch &amp; Checkout</property>
+                <property name="label" translatable="yes">Add Branch &amp; Checkout</property>
                 <property name="sensitive">false</property>
                 <style>
                   <class name="sg-primary-btn"/>
@@ -4073,7 +3839,7 @@
 
   <!-- 06.9 Shared Input Dialog (Rename Branch, Add Tag, Save Stash) -->
   <object class="GtkWindow" id="dialog_input">
-    <property name="title">Input</property>
+    <property name="title" translatable="yes">Input</property>
     <property name="default-width">440</property>
     <property name="resizable">false</property>
     <style>
@@ -4085,7 +3851,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel" id="input_dialog_header_title">
-            <property name="label">Input</property>
+            <property name="label" translatable="yes">Input</property>
             <style>
               <class name="title"/>
             </style>
@@ -4100,7 +3866,7 @@
 
         <child>
           <object class="GtkLabel" id="input_dialog_subtitle">
-            <property name="label">Enter value.</property>
+            <property name="label" translatable="yes">Enter value.</property>
             <property name="xalign">0</property>
             <property name="wrap">true</property>
             <property name="max-width-chars">54</property>
@@ -4135,7 +3901,7 @@
                 <property name="spacing">10</property>
                 <child>
                   <object class="GtkLabel" id="input_dialog_entry_label">
-                    <property name="label">Name:</property>
+                    <property name="label" translatable="yes">Name:</property>
                     <property name="valign">center</property>
                   </object>
                 </child>
@@ -4165,7 +3931,7 @@
                 <property name="visible">false</property>
                 <child>
                   <object class="GtkLabel" id="input_dialog_message_label">
-                    <property name="label">Message:</property>
+                    <property name="label" translatable="yes">Message:</property>
                     <property name="xalign">0</property>
                   </object>
                 </child>
@@ -4222,12 +3988,12 @@
             </child>
             <child>
               <object class="GtkButton" id="input_dialog_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="input_dialog_ok_btn">
-                <property name="label">OK</property>
+                <property name="label" translatable="yes">OK</property>
                 <property name="sensitive">false</property>
                 <style>
                   <class name="sg-primary-btn"/>
@@ -4241,7 +4007,7 @@
   </object>
 
   <object class="GtkWindow" id="dialog_git_flow">
-    <property name="title">Git-Flow Repository Setup</property>
+    <property name="title" translatable="yes">Git-Flow Repository Setup</property>
     <property name="default-width">640</property>
     <property name="default-height">580</property>
     <style>
@@ -4253,7 +4019,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Git-Flow Repository Setup</property>
+            <property name="label" translatable="yes">Git-Flow Repository Setup</property>
             <style>
               <class name="title"/>
             </style>
@@ -4273,7 +4039,7 @@
 
         <child>
           <object class="GtkLabel">
-            <property name="label">Configure production/development branch names and AVH prefixes (.git/config).</property>
+            <property name="label" translatable="yes">Configure production/development branch names and AVH prefixes (.git/config).</property>
             <property name="xalign">0</property>
             <style>
               <class name="sg-muted"/>
@@ -4288,7 +4054,7 @@
 
             <child>
               <object class="GtkLabel">
-                <property name="label">Production branch:</property>
+                <property name="label" translatable="yes">Production branch:</property>
                 <property name="xalign">0</property>
                 <layout><property name="column">0</property><property name="row">0</property></layout>
               </object>
@@ -4310,7 +4076,7 @@
 
             <child>
               <object class="GtkLabel">
-                <property name="label">Development branch:</property>
+                <property name="label" translatable="yes">Development branch:</property>
                 <property name="xalign">0</property>
                 <layout><property name="column">0</property><property name="row">1</property></layout>
               </object>
@@ -4332,7 +4098,7 @@
 
             <child>
               <object class="GtkLabel" id="gf_develop_note_label">
-                <property name="label">Using existing 'develop' branch.</property>
+                <property name="label" translatable="yes">Using existing 'develop' branch.</property>
                 <property name="xalign">0</property>
                 <style><class name="sg-muted"/></style>
                 <layout><property name="column">1</property><property name="row">2</property></layout>
@@ -4341,7 +4107,7 @@
 
             <child>
               <object class="GtkLabel">
-                <property name="label">Feature prefix:</property>
+                <property name="label" translatable="yes">Feature prefix:</property>
                 <property name="xalign">0</property>
                 <layout><property name="column">0</property><property name="row">3</property></layout>
               </object>
@@ -4356,7 +4122,7 @@
 
             <child>
               <object class="GtkLabel">
-                <property name="label">Release prefix:</property>
+                <property name="label" translatable="yes">Release prefix:</property>
                 <property name="xalign">0</property>
                 <layout><property name="column">0</property><property name="row">4</property></layout>
               </object>
@@ -4371,7 +4137,7 @@
 
             <child>
               <object class="GtkLabel">
-                <property name="label">Hotfix prefix:</property>
+                <property name="label" translatable="yes">Hotfix prefix:</property>
                 <property name="xalign">0</property>
                 <layout><property name="column">0</property><property name="row">5</property></layout>
               </object>
@@ -4386,7 +4152,7 @@
 
             <child>
               <object class="GtkLabel">
-                <property name="label">Support prefix:</property>
+                <property name="label" translatable="yes">Support prefix:</property>
                 <property name="xalign">0</property>
                 <layout><property name="column">0</property><property name="row">6</property></layout>
               </object>
@@ -4401,14 +4167,14 @@
 
             <child>
               <object class="GtkLabel">
-                <property name="label">Version tag prefix:</property>
+                <property name="label" translatable="yes">Version tag prefix:</property>
                 <property name="xalign">0</property>
                 <layout><property name="column">0</property><property name="row">7</property></layout>
               </object>
             </child>
             <child>
               <object class="GtkEntry" id="gf_tag_entry">
-                <property name="placeholder-text">(optional, e.g. v)</property>
+                <property name="placeholder-text" translatable="yes">(optional, e.g. v)</property>
                 <property name="hexpand">true</property>
                 <layout><property name="column">1</property><property name="row">7</property></layout>
               </object>
@@ -4443,12 +4209,12 @@
             </child>
             <child>
               <object class="GtkButton" id="gf_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="gf_save_btn">
-                <property name="label">Save</property>
+                <property name="label" translatable="yes">Save</property>
                 <style><class name="sg-primary-btn"/></style>
               </object>
             </child>

@@ -19,6 +19,7 @@ namespace NoGit.UI {
             jc.da_ref = GLib.WeakRef (da);
             jc.vm_ref = GLib.WeakRef (vm);
             da.set_data<JournalCanvas> (DATA_KEY, jc);
+            da.accessible_role = Gtk.AccessibleRole.LIST;
             da.set_draw_func ((a, cr, w, h) => { Renderers.draw_journal_graph (a, cr, w, h, jc.commits); });
             // Weak: the view model may outlive the canvas.
             var jc_ref = new WeakObjectRef (jc);
@@ -54,6 +55,13 @@ namespace NoGit.UI {
                     Format.relative_date (c.author.when), c.subject, pills));
             }
             da.set_content_height (int.max (180, commits.size * ROW_HEIGHT));
+            AccessibilityHelper.set_accessible_label_and_description (
+                da,
+                _("Journal Graph"),
+                commits.size == 0
+                    ? _("No journal commits")
+                    : ngettext ("%d journal commit", "%d journal commits", (ulong) commits.size).printf (commits.size)
+            );
             da.queue_draw ();
         }
     }

@@ -395,6 +395,232 @@ test('advanced_workflow', t_advanced_workflow, suite: 'integration', timeout: 24
   depends: [compiled_schemas, askpass_exe],
 )
 
+t_scale_workflow = executable(
+  'test-scale-workflow',
+  ['support/repo_builder.vala', 'support/scale_repo.vala', 'test_scale_workflow.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args + ['--pkg', 'posix'],
+)
+test('scale_workflow', t_scale_workflow, suite: 'scale', timeout: 600,
+  is_parallel: false,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+    'NOGIT_SELF_BIN': t_scale_workflow.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
+t_robustness_repo = executable(
+  'test-robustness-repo',
+  ['support/repo_builder.vala', 'test_robustness_repo.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args + ['--pkg', 'posix'],
+)
+test(
+  'robustness_repo',
+  t_robustness_repo,
+  suite: 'integration',
+  is_parallel: false,
+  timeout: 120,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SELF_BIN': t_robustness_repo.full_path(),
+  },
+  depends: [compiled_schemas],
+)
+
+t_robustness_content = executable(
+  'test-robustness-content',
+  ['support/repo_builder.vala', 'test_robustness_content.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args,
+)
+test(
+  'robustness_content',
+  t_robustness_content,
+  suite: 'integration',
+  is_parallel: false,
+  timeout: 120,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+  },
+  depends: [compiled_schemas],
+)
+
+t_accessibility = executable(
+  'test-accessibility',
+  ['support/repo_builder.vala', 'test_accessibility.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args,
+)
+test(
+  'accessibility',
+  t_accessibility,
+  suite: 'ui',
+  is_parallel: false,
+  timeout: 180,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+  },
+  depends: [compiled_schemas],
+)
+
+t_i18n = executable(
+  'test-i18n',
+  ['test_i18n.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args,
+)
+test(
+  'i18n',
+  t_i18n,
+  suite: 'ui',
+  is_parallel: false,
+  timeout: 120,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_LOCALE_DIR': nogit_pseudo_locale_dir,
+    'NOGIT_SOURCE_ROOT': meson.project_source_root(),
+  },
+  depends: [compiled_schemas, nogit_pseudo_mo],
+)
+
+python3_prog = find_program('python3', required: true)
+test(
+  'pot_currency',
+  python3_prog,
+  suite: 'unit',
+  args: [
+    '-c',
+    '''
+import pathlib, re, subprocess, tempfile
+
+root = pathlib.Path(r"''' + meson.project_source_root() + '''")
+potfiles = [
+    l.strip() for l in (root / "po" / "POTFILES.in").read_text(encoding="utf-8").splitlines()
+    if l.strip() and not l.strip().startswith("#")
+]
+
+# Verify every file in POTFILES.in exists
+missing_files = [p for p in potfiles if not (root / p).is_file()]
+assert not missing_files, f"Missing files in po/POTFILES.in: {missing_files}"
+
+# Verify every source file with gettext calls or translatable="yes" is listed
+pot_set = set(potfiles)
+vala_call_re = re.compile(r"(?:^|[^A-Za-z0-9_])(?:_|N_|ngettext|C_)\s*\(")
+for p in sorted((root / "src").rglob("*.vala")):
+    rel = p.relative_to(root).as_posix()
+    if vala_call_re.search(p.read_text(encoding="utf-8")):
+        assert rel in pot_set, f"Vala file uses gettext but missing from po/POTFILES.in: {rel}"
+for p in sorted((root / "ui").glob("*.ui")):
+    rel = p.relative_to(root).as_posix()
+    if "translatable=\"yes\"" in p.read_text(encoding="utf-8"):
+        assert rel in pot_set, f"UI file has translatable strings but missing from po/POTFILES.in: {rel}"
+
+# Regenerate .pot and confirm all msgids match po/nogit.pot
+with tempfile.TemporaryDirectory() as tmp:
+    fresh = pathlib.Path(tmp) / "fresh.pot"
+    subprocess.run([
+        "xgettext",
+        "--from-code=UTF-8",
+        "--add-comments=TRANSLATORS",
+        "--keyword=_",
+        "--keyword=N_",
+        "--keyword=C_:1c,2",
+        "--keyword=ngettext:1,2",
+        "--files-from=" + str(root / "po" / "POTFILES.in"),
+        "--directory=" + str(root),
+        "--output=" + str(fresh),
+    ], check=True)
+    def extract_msgids(path):
+        ids = set()
+        cur = None
+        buf = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("msgid "):
+                if cur == "msgid" and buf:
+                    ids.add("".join(buf))
+                cur = "msgid"
+                buf = [line[6:].strip()[1:-1]]
+            elif line.startswith("msgid_plural ") or line.startswith("msgstr"):
+                if cur == "msgid" and buf:
+                    ids.add("".join(buf))
+                cur = None
+                buf = []
+            elif cur == "msgid" and line.startswith("\""):
+                buf.append(line.strip()[1:-1])
+        if cur == "msgid" and buf:
+            ids.add("".join(buf))
+        ids.discard("")
+        return ids
+    committed_ids = extract_msgids(root / "po" / "nogit.pot")
+    fresh_ids = extract_msgids(fresh)
+    stale = sorted(committed_ids - fresh_ids)
+    missing = sorted(fresh_ids - committed_ids)
+    assert not missing, f"po/nogit.pot is stale, missing {len(missing)} msgids (e.g. {missing[:3]}). Run ninja nogit-pot."
+    assert not stale, f"po/nogit.pot has {len(stale)} obsolete msgids (e.g. {stale[:3]}). Run ninja nogit-pot."
+'''
+  ],
+)
+
+meson_prog = find_program('meson', required: true)
+test(
+  'install_layout',
+  python3_prog,
+  suite: 'unit',
+  is_parallel: false,
+  timeout: 120,
+  args: [
+    '-c',
+    '''
+import json, pathlib, subprocess, tempfile
+
+build_root = pathlib.Path(r"''' + meson.project_build_root() + '''")
+src_root = pathlib.Path(r"''' + meson.project_source_root() + '''")
+prefix = pathlib.Path(r"''' + get_option('prefix').strip('/') + '''")
+libexec = pathlib.Path(r"''' + get_option('libexecdir').strip('/') + '''")
+
+# Check Flatpak manifest parses cleanly and no gtksourceview-5 in meson.build
+manifest = json.loads((src_root / "build-aux/flatpak/dev.nogit.NoGit.json").read_text())
+assert manifest["id"] == "dev.nogit.NoGit"
+assert "gtksourceview-5" not in (src_root / "meson.build").read_text()
+
+# Check --version output
+ver_out = subprocess.check_output([str(build_root / "src/app/nogit"), "--version"], text=True).strip()
+assert ver_out.startswith("NoGit "), f"Unexpected --version output: {ver_out}"
+
+with tempfile.TemporaryDirectory() as tmp:
+    dest = pathlib.Path(tmp)
+    subprocess.run([r"''' + meson_prog.full_path() + '''", "install", "-C", str(build_root), "--no-rebuild", "--destdir", str(dest)], check=True)
+    root = dest / prefix
+    for rel in [
+        pathlib.Path("bin/nogit"),
+        libexec / "nogit-askpass",
+        pathlib.Path("share/applications/dev.nogit.NoGit.desktop"),
+        pathlib.Path("share/metainfo/dev.nogit.NoGit.metainfo.xml"),
+        pathlib.Path("share/glib-2.0/schemas/dev.nogit.NoGit.gschema.xml"),
+        pathlib.Path("share/icons/hicolor/scalable/apps/dev.nogit.NoGit.svg"),
+        pathlib.Path("share/icons/hicolor/symbolic/apps/dev.nogit.NoGit-symbolic.svg"),
+    ]:
+        assert (root / rel).is_file(), f"Missing installed artifact: {root / rel}"
+    pseudo = root / "share/locale/en@pseudo"
+    assert not pseudo.exists(), f"Test pseudo-locale must not be installed: {pseudo}"
+'''
+  ],
+  depends: [nogit_exe, askpass_exe],
+)
+
 # Visual regression against committed PNGs in tests/baseline/.
 # Refresh the baselines after an intended UI change with:
 #   meson compile -C build update-baseline

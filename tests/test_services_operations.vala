@@ -372,12 +372,45 @@ namespace NoGitTests {
         }
     }
 
+    /* Stage 10 maintenance, recovery and submodule operations reach the fake backend (no silent no-ops). */
+    private static void test_maintenance_ops_on_fake () {
+        var fake = new FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var ops = session.operations;
+        OpOutcome? last = null;
+        TestAsync.run ((done) => { ops.write_commit_graph.begin ((o, r) => { last = ops.write_commit_graph.end (r); done (); }); });
+        assert (last.ok);
+        TestAsync.run ((done) => { ops.start_maintenance.begin ((o, r) => { last = ops.start_maintenance.end (r); done (); }); });
+        assert (last.ok);
+        TestAsync.run ((done) => { ops.rebuild_index.begin ((o, r) => { last = ops.rebuild_index.end (r); done (); }); });
+        assert (last.ok);
+        TestAsync.run ((done) => { ops.submodule_update.begin ("libB", true, true, (o, r) => { last = ops.submodule_update.end (r); done (); }); });
+        assert (last.ok);
+        TestAsync.run ((done) => { ops.submodule_sync.begin (null, true, (o, r) => { last = ops.submodule_sync.end (r); done (); }); });
+        assert (last.ok);
+        fake.untracked_cache_supported = false;
+        bool uc = true;
+        TestAsync.run ((done) => { ops.test_untracked_cache.begin ((o, r) => { uc = ops.test_untracked_cache.end (r); done (); }); });
+        assert (!uc);
+        string calls = string.joinv (",", fake.maintenance_calls.to_array ());
+        assert (calls == "write_commit_graph,start_maintenance,rebuild_index,submodule_update:libB,submodule_sync:*,test_untracked_cache");
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
         Test.add_func ("/services/operations_busy_refresh_log_failure", test_services_operations_busy_refresh_log_and_failure);
         Test.add_func ("/services/session_freed_after_operations", test_session_freed_after_operations);
         Test.add_func ("/services/auto_fetch_and_auth_note", test_auto_fetch_service_and_auth_failure);
+        Test.add_func ("/services/maintenance_ops_on_fake", test_maintenance_ops_on_fake);
         Test.add_func ("/services/auto_fetch_cli_never_prompts", test_auto_fetch_cli_never_prompts_on_unreachable_ssh);
 
         return Test.run ();

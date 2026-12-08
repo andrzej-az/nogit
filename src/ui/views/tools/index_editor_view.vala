@@ -169,8 +169,8 @@ namespace NoGit.UI {
             CompareEditorView.bind_text (builder, "index_title_label", vm, "window-title");
             CompareEditorView.bind_text (builder, "index_summary_label", vm, "summary-text");
             CompareEditorView.bind_text (builder, "index_head_commit_label", vm, "head-id");
-            CompareEditorView.set_text (builder, "index_staged_title_label", "Index (Staged)");
-            CompareEditorView.set_text (builder, "index_wt_title_label", "Working Tree");
+            CompareEditorView.set_text (builder, "index_staged_title_label", _("Index (Staged)"));
+            CompareEditorView.set_text (builder, "index_wt_title_label", _("Working Tree"));
             CompareEditorView.set_text (builder, "index_status_right_label", vm.target != null ? vm.target.path : "");
             CompareEditorView.hide (builder, "index_status_pos_label");
 
@@ -354,10 +354,10 @@ namespace NoGit.UI {
             string path = vm.dirty_target_name ();
             bool ok = yield Confirm.ask (
                 win,
-                "Replace Staged Content?",
-                "Replace the staged content of %s?".printf (path),
-                "Replace",
-                "Cancel"
+                _("Replace Staged Content?"),
+                _("Replace the staged content of %s?").printf (path),
+                _("Replace"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -373,10 +373,10 @@ namespace NoGit.UI {
                 string msg = outcome.error.message ?? "The staged content changed since editing started.";
                 bool do_reload = yield Confirm.ask (
                     win,
-                    "Staged Content Changed",
-                    "%s\n\nReload the staged content and discard your edits?".printf (msg),
-                    "Reload",
-                    "Keep Editing"
+                    _("Staged Content Changed"),
+                    _("%s\n\nReload the staged content and discard your edits?").printf (msg),
+                    _("Reload"),
+                    _("Keep Editing")
                 );
                 if (do_reload) {
                     yield vm.reload_edit_from_index ();
@@ -441,11 +441,11 @@ namespace NoGit.UI {
             string name = vm.target != null ? vm.target.name : "file";
             bool ok = yield Confirm.ask (
                 win,
-                "Discard Changes?",
-                "Discard %d changed %s in %s from the working tree?\n\nThis cannot be undone.".printf (
+                _("Discard Changes?"),
+                _("Discard %d changed %s in %s from the working tree?\n\nThis cannot be undone.").printf (
                     n, n == 1 ? "line" : "lines", name),
-                "Discard",
-                "Cancel"
+                _("Discard"),
+                _("Cancel")
             );
             if (ok) {
                 yield vm.revert_rows (first, last);

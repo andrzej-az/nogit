@@ -63,12 +63,12 @@ namespace NoGit.UI {
             if (view_model.is_dirty ()) {
                 bool discard = yield Confirm.ask (
                     window,
-                    "Unsaved Changes",
-                    "Discard unsaved edits to %s before switching to %s?".printf (
+                    _("Unsaved Changes"),
+                    _("Discard unsaved edits to %s before switching to %s?").printf (
                         view_model.dirty_target_name (), GLib.Path.get_basename (target.path)
                     ),
-                    "Discard",
-                    "Cancel"
+                    _("Discard"),
+                    _("Cancel")
                 );
                 if (!discard || view_model == null) {
                     return;
@@ -364,7 +364,7 @@ namespace NoGit.UI {
             var resolved_lbl = new Gtk.Label ("");
             resolved_lbl.set_hexpand (true);
             resolved_lbl.set_xalign (0);
-            var resolved_cont_btn = new Gtk.Button.with_label ("Continue");
+            var resolved_cont_btn = new Gtk.Button.with_label (_("Continue"));
             resolved_cont_btn.add_css_class ("sg-primary-btn");
             resolved_cont_btn.add_css_class ("sg-compact-btn");
             resolved_bar.append (resolved_lbl);
@@ -399,11 +399,11 @@ namespace NoGit.UI {
             if (hb != null) {
                 var sw_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 4);
                 prev_file_btn = new Gtk.Button.from_icon_name ("go-previous-symbolic");
-                prev_file_btn.set_tooltip_text ("Previous conflicted file");
+                prev_file_btn.set_tooltip_text (_("Previous conflicted file"));
                 prev_file_btn.add_css_class ("sg-compact-btn");
                 file_dd = new Gtk.DropDown (null, null);
                 next_file_btn = new Gtk.Button.from_icon_name ("go-next-symbolic");
-                next_file_btn.set_tooltip_text ("Next conflicted file");
+                next_file_btn.set_tooltip_text (_("Next conflicted file"));
                 next_file_btn.add_css_class ("sg-compact-btn");
                 sw_box.append (prev_file_btn);
                 sw_box.append (file_dd);
@@ -457,7 +457,7 @@ namespace NoGit.UI {
             if (working_col != null) {
                 base_panel = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
                 base_panel.set_visible (false);
-                var base_hdr = new Gtk.Label ("Base Changes (Common Ancestor · Read-Only)");
+                var base_hdr = new Gtk.Label (_("Base Changes (Common Ancestor · Read-Only)"));
                 base_hdr.set_xalign (0.0f);
                 base_hdr.add_css_class ("sg-muted");
                 base_hdr.set_margin_start (8);
@@ -985,6 +985,26 @@ namespace NoGit.UI {
                 a.activate.connect (() => jump_region (vm_ref, working_ref, wf_ref, false, false));
                 actions.add_action (a);
             }
+            if (actions.lookup_action ("take_left") == null) {
+                var a = new GLib.SimpleAction ("take_left", null);
+                a.activate.connect (() => take_cursor_region (vm_ref, working_ref, wf_ref, ConflictChoice.CURRENT));
+                actions.add_action (a);
+            }
+            if (actions.lookup_action ("take_right") == null) {
+                var a = new GLib.SimpleAction ("take_right", null);
+                a.activate.connect (() => take_cursor_region (vm_ref, working_ref, wf_ref, ConflictChoice.INCOMING));
+                actions.add_action (a);
+            }
+            if (actions.lookup_action ("take_left_right") == null) {
+                var a = new GLib.SimpleAction ("take_left_right", null);
+                a.activate.connect (() => take_cursor_region (vm_ref, working_ref, wf_ref, ConflictChoice.CURRENT_THEN_INCOMING));
+                actions.add_action (a);
+            }
+            if (actions.lookup_action ("take_right_left") == null) {
+                var a = new GLib.SimpleAction ("take_right_left", null);
+                a.activate.connect (() => take_cursor_region (vm_ref, working_ref, wf_ref, ConflictChoice.INCOMING_THEN_CURRENT));
+                actions.add_action (a);
+            }
             var base_btn = builder.get_object ("conflict_base_changes_btn") as Gtk.ToggleButton;
             if (actions.lookup_action ("base_changes") == null && base_btn != null) {
                 var b_ref = new WeakObjectRef (base_btn);
@@ -1041,7 +1061,7 @@ namespace NoGit.UI {
             page.set_margin_start (32);
             page.set_margin_end (32);
 
-            var title = new Gtk.Label ("File-Level Conflict");
+            var title = new Gtk.Label (_("File-Level Conflict"));
             title.add_css_class ("title-2");
             var reason_lbl = new Gtk.Label ("");
             reason_lbl.set_wrap (true);
@@ -1056,12 +1076,12 @@ namespace NoGit.UI {
 
             var btn_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
             btn_row.set_halign (Gtk.Align.CENTER);
-            var b_curr = new Gtk.Button.with_label ("Use Current");
+            var b_curr = new Gtk.Button.with_label (_("Use Current"));
             b_curr.add_css_class ("sg-primary-btn");
-            var b_inc = new Gtk.Button.with_label ("Use Incoming");
-            var b_del = new Gtk.Button.with_label ("Delete File");
+            var b_inc = new Gtk.Button.with_label (_("Use Incoming"));
+            var b_del = new Gtk.Button.with_label (_("Delete File"));
             b_del.add_css_class ("sg-danger-btn");
-            var b_rst = new Gtk.Button.with_label ("Restart Merge");
+            var b_rst = new Gtk.Button.with_label (_("Restart Merge"));
             btn_row.append (b_curr);
             btn_row.append (b_inc);
             btn_row.append (b_del);
@@ -1163,10 +1183,10 @@ namespace NoGit.UI {
             if (vm.is_dirty ()) {
                 bool ok = yield Confirm.ask (
                     win,
-                    "Unsaved Changes",
-                    "Discard unsaved edits to %s?".printf (vm.dirty_target_name ()),
-                    "Discard",
-                    "Cancel"
+                    _("Unsaved Changes"),
+                    _("Discard unsaved edits to %s?").printf (vm.dirty_target_name ()),
+                    _("Discard"),
+                    _("Cancel")
                 );
                 if (!ok) {
                     return;
@@ -1183,8 +1203,8 @@ namespace NoGit.UI {
             string name = GLib.Path.get_basename (path);
             int choice = yield Confirm.choose (
                 win,
-                "File Changed on Disk",
-                "%s changed on disk since it was loaded: Reload or Overwrite?".printf (name),
+                _("File Changed on Disk"),
+                _("%s changed on disk since it was loaded: Reload or Overwrite?").printf (name),
                 { "Cancel", "Reload", "Overwrite" },
                 1,
                 0

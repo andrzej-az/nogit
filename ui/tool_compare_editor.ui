@@ -5,35 +5,35 @@
   <!-- Top Menubar Model -->
   <menu id="compare_menu_model">
     <submenu>
-      <attribute name="label">File</attribute>
-      <item><attribute name="label">Save</attribute><attribute name="action">view.save</attribute></item>
-      <item><attribute name="label">Reload</attribute><attribute name="action">view.reload</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
+      <attribute name="label" translatable="yes">File</attribute>
+      <item><attribute name="label" translatable="yes">Save</attribute><attribute name="action">view.save</attribute></item>
+      <item><attribute name="label" translatable="yes">Reload</attribute><attribute name="action">view.reload</attribute></item>
+      <item><attribute name="label" translatable="yes">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Undo</attribute><attribute name="action">view.undo</attribute></item>
-      <item><attribute name="label">Redo</attribute><attribute name="action">view.redo</attribute></item>
-      <item><attribute name="label">Find &amp; Replace...</attribute><attribute name="action">view.find_replace</attribute></item>
+      <attribute name="label" translatable="yes">Edit</attribute>
+      <item><attribute name="label" translatable="yes">Undo</attribute><attribute name="action">view.undo</attribute></item>
+      <item><attribute name="label" translatable="yes">Redo</attribute><attribute name="action">view.redo</attribute></item>
+      <item><attribute name="label" translatable="yes">Find &amp; Replace...</attribute><attribute name="action">view.find_replace</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">View</attribute>
-      <item><attribute name="label">Unified</attribute><attribute name="action">view.view_unified</attribute></item>
-      <item><attribute name="label">Side by Side</attribute><attribute name="action">view.view_side_by_side</attribute></item>
-      <item><attribute name="label">Compact</attribute><attribute name="action">view.view_compact</attribute></item>
-      <item><attribute name="label">Word-Wrap</attribute><attribute name="action">view.word_wrap</attribute></item>
-      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
+      <attribute name="label" translatable="yes">View</attribute>
+      <item><attribute name="label" translatable="yes">Unified</attribute><attribute name="action">view.view_unified</attribute></item>
+      <item><attribute name="label" translatable="yes">Side by Side</attribute><attribute name="action">view.view_side_by_side</attribute></item>
+      <item><attribute name="label" translatable="yes">Compact</attribute><attribute name="action">view.view_compact</attribute></item>
+      <item><attribute name="label" translatable="yes">Word-Wrap</attribute><attribute name="action">view.word_wrap</attribute></item>
+      <item><attribute name="label" translatable="yes">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Go To</attribute>
-      <item><attribute name="label">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
-      <item><attribute name="label">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
+      <attribute name="label" translatable="yes">Go To</attribute>
+      <item><attribute name="label" translatable="yes">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
+      <item><attribute name="label" translatable="yes">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Window</attribute>
-      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
-      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+      <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
     </submenu>
   </menu>
 
@@ -97,12 +97,12 @@
 
             <child>
               <object class="GtkButton" id="compare_save_btn">
-                <property name="tooltip-text">Save editable right-hand Working Tree file</property>
+                <property name="tooltip-text" translatable="yes">Save editable right-hand Working Tree file</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-save-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Save</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Save</property></object></child>
                   </object>
                 </property>
               </object>
@@ -111,24 +111,24 @@
 
             <child>
               <object class="GtkButton" id="compare_prev_change_btn">
-                <property name="tooltip-text">Jump to previous diff hunk</property>
+                <property name="tooltip-text" translatable="yes">Jump to previous diff hunk</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Prev. Change</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Prev. Change</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="compare_next_change_btn">
-                <property name="tooltip-text">Jump to next diff hunk</property>
+                <property name="tooltip-text" translatable="yes">Jump to next diff hunk</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Next Change</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Next Change</property></object></child>
                   </object>
                 </property>
               </object>
@@ -137,12 +137,12 @@
 
             <child>
               <object class="GtkToggleButton" id="compare_mode_unified">
-                <property name="tooltip-text">Unified single-pane diff</property>
+                <property name="tooltip-text" translatable="yes">Unified single-pane diff</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-continuous-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Unified</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Unified</property></object></child>
                   </object>
                 </property>
               </object>
@@ -151,12 +151,12 @@
               <object class="GtkToggleButton" id="compare_mode_side">
                 <property name="group">compare_mode_unified</property>
                 <property name="active">true</property>
-                <property name="tooltip-text">Side by Side diff</property>
+                <property name="tooltip-text" translatable="yes">Side by Side diff</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-dual-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Side by Side</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Side by Side</property></object></child>
                   </object>
                 </property>
               </object>
@@ -165,36 +165,36 @@
 
             <child>
               <object class="GtkToggleButton" id="compare_compact_btn">
-                <property name="tooltip-text">Collapse unchanged context lines</property>
+                <property name="tooltip-text" translatable="yes">Collapse unchanged context lines</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-paged-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Compact</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Compact</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="compare_wrap_btn">
-                <property name="tooltip-text">Toggle soft word wrapping</property>
+                <property name="tooltip-text" translatable="yes">Toggle soft word wrapping</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-wrapped-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Word-Wrap</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Word-Wrap</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="compare_ignore_ws_btn">
-                <property name="tooltip-text">Ignore whitespace differences</property>
+                <property name="tooltip-text" translatable="yes">Ignore whitespace differences</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">format-indent-more-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Ignore WS</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Ignore WS</property></object></child>
                   </object>
                 </property>
               </object>
@@ -204,12 +204,12 @@
             <child>
               <object class="GtkToggleButton" id="compare_find_toggle">
                 <property name="active">true</property>
-                <property name="tooltip-text">Toggle inline Find &amp; Replace bar</property>
+                <property name="tooltip-text" translatable="yes">Toggle inline Find &amp; Replace bar</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">edit-find-replace-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Find &amp; Replace</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Find &amp; Replace</property></object></child>
                   </object>
                 </property>
               </object>
@@ -218,7 +218,7 @@
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
               <object class="GtkLabel" id="compare_stats_label">
-                <property name="label">+3 ~3</property>
+                <property name="label" translatable="yes">+3 ~3</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-pass"/></style>
               </object>
@@ -234,64 +234,64 @@
             <style><class name="sg-toolbar"/><class name="sg-action-bar"/></style>
             <child>
               <object class="GtkLabel">
-                <property name="label">Find:</property>
+                <property name="label" translatable="yes">Find:</property>
                 <style><class name="sg-secondary"/></style>
               </object>
             </child>
             <child>
               <object class="GtkSearchEntry" id="compare_find_entry">
-                <property name="placeholder-text">Text to Find</property>
+                <property name="placeholder-text" translatable="yes">Text to Find</property>
                 <property name="width-chars">22</property>
               </object>
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">Replace:</property>
+                <property name="label" translatable="yes">Replace:</property>
                 <style><class name="sg-secondary"/></style>
               </object>
             </child>
             <child>
               <object class="GtkEntry" id="compare_replace_entry">
-                <property name="placeholder-text">Replace With</property>
+                <property name="placeholder-text" translatable="yes">Replace With</property>
                 <property name="width-chars">20</property>
               </object>
             </child>
             <child>
               <object class="GtkCheckButton" id="compare_find_case">
-                <property name="label">Case-sensitive</property>
+                <property name="label" translatable="yes">Case-sensitive</property>
               </object>
             </child>
             <child>
               <object class="GtkCheckButton" id="compare_find_regex">
-                <property name="label">Regex</property>
+                <property name="label" translatable="yes">Regex</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="compare_find_prev_btn">
-                <property name="label">&lt; Find</property>
-                <property name="tooltip-text">Find previous match</property>
+                <property name="label" translatable="yes">&lt; Find</property>
+                <property name="tooltip-text" translatable="yes">Find previous match</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="compare_find_next_btn">
-                <property name="label">Find &gt;</property>
-                <property name="tooltip-text">Find next match</property>
+                <property name="label" translatable="yes">Find &gt;</property>
+                <property name="tooltip-text" translatable="yes">Find next match</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="compare_replace_btn">
-                <property name="label">Replace</property>
+                <property name="label" translatable="yes">Replace</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="compare_replace_all_btn">
-                <property name="label">Replace All</property>
+                <property name="label" translatable="yes">Replace All</property>
               </object>
             </child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
               <object class="GtkLabel">
-                <property name="label">2 matches</property>
+                <property name="label" translatable="yes">2 matches</property>
                 <style><class name="sg-muted"/></style>
               </object>
             </child>
@@ -318,6 +318,7 @@
                 </child>
                 <child>
                   <object class="GtkDrawingArea" id="compare_stripe_left">
+                    <property name="accessible-role">presentation</property>
                     <property name="width-request">12</property>
                     <property name="content-width">12</property>
                     <property name="content-height">140</property>
@@ -341,7 +342,7 @@
                     <style><class name="sg-panel-header"/></style>
                     <child>
                       <object class="GtkLabel" id="compare_left_title_label">
-                        <property name="label">HEAD: 4e1167f1</property>
+                        <property name="label" translatable="yes">HEAD: 4e1167f1</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
@@ -356,7 +357,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel" id="compare_left_note_label">
-                        <property name="label">Read-Only</property>
+                        <property name="label" translatable="yes">Read-Only</property>
                         <style><class name="sg-muted"/></style>
                       </object>
                     </child>
@@ -416,6 +417,7 @@
                 </child>
                 <child>
                   <object class="GtkDrawingArea" id="compare_ribbon_center">
+                    <property name="accessible-role">presentation</property>
                     <property name="width-request">28</property>
                     <property name="content-width">28</property>
                     <property name="content-height">140</property>
@@ -439,7 +441,7 @@
                     <style><class name="sg-panel-header"/><class name="active"/></style>
                     <child>
                       <object class="GtkLabel" id="compare_right_title_label">
-                        <property name="label">Working Tree (Editable)</property>
+                        <property name="label" translatable="yes">Working Tree (Editable)</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
@@ -454,14 +456,14 @@
                     </child>
                     <child>
                       <object class="GtkLabel" id="compare_right_note_label">
-                        <property name="label">UTF-8 · Unix (LF)</property>
+                        <property name="label" translatable="yes">UTF-8 · Unix (LF)</property>
                         <style><class name="sg-muted"/></style>
                       </object>
                     </child>
                     <child>
                       <object class="GtkToggleButton" id="compare_edit_toggle">
-                        <property name="label">Edit</property>
-                        <property name="tooltip-text">Toggle editing of Working Tree file</property>
+                        <property name="label" translatable="yes">Edit</property>
+                        <property name="tooltip-text" translatable="yes">Toggle editing of Working Tree file</property>
                         <style><class name="flat"/></style>
                       </object>
                     </child>
@@ -521,6 +523,7 @@
                 </child>
                 <child>
                   <object class="GtkDrawingArea" id="compare_stripe_right">
+                    <property name="accessible-role">presentation</property>
                     <property name="width-request">12</property>
                     <property name="content-width">12</property>
                     <property name="content-height">140</property>
@@ -538,11 +541,11 @@
             <property name="orientation">horizontal</property>
             <property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkLabel"><property name="label" translatable="yes">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child><object class="GtkLabel" id="compare_status_pos_label"><property name="label">7:18</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel" id="compare_status_changes_label"><property name="label">3 changes (+3 ~3)</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="compare_status_changes_label"><property name="label" translatable="yes">3 changes (+3 ~3)</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child><object class="GtkLabel" id="compare_status_right_label"><property name="label">propulsion.html · HEAD (4e1167f1) vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
           </object>

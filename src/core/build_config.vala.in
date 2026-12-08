@@ -1,3 +1,19 @@
 namespace NoGit.Core {
+    public const string GETTEXT_DOMAIN = "nogit";
     public const string NOGIT_LIBEXECDIR = "@LIBEXECDIR@";
+    public const string NOGIT_LOCALEDIR = "@LOCALEDIR@";
+    public const string NOGIT_VERSION = "@VERSION@";
+    public const string NOGIT_VCS_TAG = "@VCS_TAG@";
+
+    public class BuildConfig : GLib.Object {
+        public const string VERSION = "@VERSION@";
+        public const string VCS_TAG = "@VCS_TAG@";
+
+        public static string version_display () {
+            if (VCS_TAG != "" && VCS_TAG != "unknown") {
+                return "%s (%s)".printf (VERSION, VCS_TAG);
+            }
+            return VERSION;
+        }
+    }
 }

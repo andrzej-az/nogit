@@ -60,7 +60,7 @@ namespace NoGit.ViewModels {
 
         private void schedule_reload () {
             if (reload_source == 0) {
-                reload_source = GLib.Idle.add (on_reload_idle);
+                reload_source = GLib.Idle.add_full (GLib.Priority.DEFAULT_IDLE + 16, on_reload_idle);
             }
         }
 

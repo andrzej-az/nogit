@@ -1,0 +1,29 @@
+# Manual Release Smoke Test
+
+Run these 25 steps interactively on a real clone with a configured upstream remote before tagging a release.
+
+1. Run `nogit --version` and verify it prints the release version and git commit.
+2. Clear or point `XDG_CONFIG_HOME` at an empty temp dir and launch `nogit`: verify the 3-step Welcome Wizard opens cleanly without warnings.
+3. Complete the Welcome Wizard picking Standard mode and verifying config persistence.
+4. Open a real repository with remotes via **Repository → Open…** (`Ctrl+O`) and confirm all panels populate asynchronously.
+5. Verify **Preferences…** (`Ctrl+,`) opens, toggle a setting (e.g. diff context lines), close and reopen to verify GSettings persistence.
+6. Verify **Window → Log Window** (`Ctrl+Shift+L`) renders the commit graph cleanly with smooth wheel and arrow-key scrolling through 500+ commits.
+7. In Log Graph, type into Filter (`Ctrl+F`) to filter by subject or SHA, then click **HEAD** to snap back to HEAD.
+8. Switch to **Working Tree Window** (`Ctrl+Shift+T`): modify a tracked file (two hunks) and create a new untracked file.
+9. Select an unstaged file, stage one hunk from the diff toolbar (`Ctrl+H`), then stage the remaining file changes with `Ctrl+S` (and test `Ctrl+U` unstage).
+10. Focus the Commit box, type a commit message, and press `Ctrl+Return` to commit directly cleanly.
+11. Enable **Amend**, verify the previous commit message is pre-filled, modify it, and commit again; test pre-commit hook failure retry banner with a failing hook.
+12. Create a new branch (`Ctrl+B`), switch to it, check `Ctrl+I` (**Investigate…**), and delete an unused branch.
+13. Save a stash, inspect its diff in **Branches / Stashes**, apply and drop it cleanly.
+14. Open **Repository → Repository Settings…** (`Ctrl+Shift+S`), verify remotes, user identity, and Submodules (if any) display accurately.
+15. Test **Remote → Fetch** (`Ctrl+Shift+F`), **Pull…** (`Ctrl+Shift+P`), and **Push…** (`Ctrl+Shift+U`), triggering `nogit-askpass` over SSH/HTTPS against a remote.
+16. Trigger a real merge conflict between two branches and verify the in-progress **Conflict Banner** appears across all open windows.
+17. Open **Conflict Solver** (`Ctrl+Shift+K`), jump through conflicts with `F8` / `Shift+F8`, resolve with `Ctrl+Alt+Left` / `Right` / manual edit, and save (`Ctrl+S`).
+18. Verify all-resolved banner appears, click **Continue**, and confirm merge finishes cleanly.
+19. Open **Compare Editor** (`Ctrl+Shift+D`) and edit/save changes to disk with live reload confirmation.
+20. Open **Index Editor** (`Ctrl+Shift+E`) to stage/unstage individual lines and verify Working Tree updates live.
+21. Run **Branch → Interactive Rebase…**, reorder/squash a commit, and confirm `nogit-askpass sequence-editor` applies cleanly.
+22. Run **Blame** on a renamed multi-commit file and verify age/author highlighting and parent-commit jump (`Alt+Up`).
+23. Open **AI Agents** (`Ctrl+Shift+A`) (if `claude` or `codex` is enabled in Preferences), verify confirmation prompt shows exact worktree & command, start a session and check diff/merge-back.
+24. Press `Ctrl+?` / `F1` to open **Keyboard Shortcuts**, filter by `"conflict"`, verify entries update live, then close with `Escape`.
+25. Open **Help → About NoGit** and close windows with `Ctrl+W` / quit with `Ctrl+Q`, checking zero lingering background tasks or GTK errors in stderr.

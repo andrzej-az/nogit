@@ -185,10 +185,10 @@ namespace NoGit.UI {
                 }
                 bool ok = yield Confirm.ask (
                     win,
-                    "Uncommitted Changes",
-                    "Stash changes, pull, then restore them?",
-                    "Stash & Pull",
-                    "Cancel"
+                    _("Uncommitted Changes"),
+                    _("Stash changes, pull, then restore them?"),
+                    _("Stash & Pull"),
+                    _("Cancel")
                 );
                 if (!ok) {
                     return false;
@@ -204,8 +204,8 @@ namespace NoGit.UI {
                 }
                 int choice = yield Confirm.choose (
                     win,
-                    "Cannot Fast-Forward",
-                    "Can't fast-forward: your branch and %s/%s have diverged.".printf (req.remote, req.branch),
+                    _("Cannot Fast-Forward"),
+                    _("Can't fast-forward: your branch and %s/%s have diverged.").printf (req.remote, req.branch),
                     { "Cancel", "Merge", "Rebase" },
                     1,
                     0
@@ -227,10 +227,10 @@ namespace NoGit.UI {
                     var win_ref = new WeakWindowRef (win);
                     bool open_solver = yield Confirm.ask (
                         win,
-                        "Pull Stopped With Conflicts",
-                        "Pull stopped with conflicts. Open the Conflict Solver to resolve them, or resolve later / abort from the banner?",
-                        "Open Conflict Solver",
-                        "Later"
+                        _("Pull Stopped With Conflicts"),
+                        _("Pull stopped with conflicts. Open the Conflict Solver to resolve them, or resolve later / abort from the banner?"),
+                        _("Open Conflict Solver"),
+                        _("Later")
                     );
                     var w = win_ref.get_window ();
                     if (open_solver && w != null) {
@@ -250,7 +250,7 @@ namespace NoGit.UI {
             var plan = RemoteCommands.plan_pull (session, settings);
             if (plan.kind == PullPlanKind.DETACHED_HEAD) {
                 if (win != null) {
-                    yield Confirm.inform (win, "Cannot Pull", plan.message ?? "Create a branch first.");
+                    yield Confirm.inform (win, _("Cannot Pull"), plan.message ?? _("Create a branch first."));
                 }
                 return;
             }
@@ -259,7 +259,7 @@ namespace NoGit.UI {
                     if (RemoteCommands.configured_remotes (session).size > 0) {
                         View.open_from (win, "pull_dialog", true);
                     } else {
-                        yield Confirm.inform (win, "Cannot Pull", "No remotes configured.");
+                        yield Confirm.inform (win, _("Cannot Pull"), _("No remotes configured."));
                     }
                 }
                 return;
@@ -305,9 +305,9 @@ namespace NoGit.UI {
                 case PushPlanKind.DETACHED_HEAD:
                     if (win != null) {
                         string msg = post_commit_note != null
-                            ? "%s\n\n%s".printf (post_commit_note, plan.message ?? "Create a branch first.")
-                            : (plan.message ?? "Create a branch first.");
-                        yield Confirm.inform (win, "Cannot Push", msg);
+                            ? "%s\n\n%s".printf (post_commit_note, plan.message ?? _("Create a branch first."))
+                            : (plan.message ?? _("Create a branch first."));
+                        yield Confirm.inform (win, _("Cannot Push"), msg);
                     }
                     return;
                 case PushPlanKind.NOTHING_TO_PUSH:
@@ -315,7 +315,7 @@ namespace NoGit.UI {
                         string msg = post_commit_note != null
                             ? "%s\n\n%s".printf (post_commit_note, plan.message ?? "Nothing to push.")
                             : (plan.message ?? "Nothing to push.");
-                        yield Confirm.inform (win, "Push", msg);
+                        yield Confirm.inform (win, _("Push"), msg);
                     }
                     return;
                 case PushPlanKind.NEEDS_CHOICE:
@@ -355,7 +355,7 @@ namespace NoGit.UI {
             string? remote = pick_remote_for_tag (session);
             if (remote == null) {
                 if (win != null) {
-                    yield Confirm.inform (win, "Push Tag", "No remotes configured.");
+                    yield Confirm.inform (win, _("Push Tag"), _("No remotes configured."));
                 }
                 return;
             }
@@ -369,15 +369,15 @@ namespace NoGit.UI {
         ) {
             string? remote = pick_remote_for_tag (session);
             if (remote == null) {
-                yield Confirm.inform (win, "Delete Remote Tag", "No remotes configured.");
+                yield Confirm.inform (win, _("Delete Remote Tag"), _("No remotes configured."));
                 return;
             }
             bool ok = yield Confirm.ask (
                 win,
-                "Delete Remote Tag '%s'?".printf (tag_name),
-                "Delete tag '%s' on remote '%s'?\n\nThis leaves the local tag intact.".printf (tag_name, remote),
-                "Delete",
-                "Cancel"
+                _("Delete Remote Tag '%s'?").printf (tag_name),
+                _("Delete tag '%s' on remote '%s'?\n\nThis leaves the local tag intact.").printf (tag_name, remote),
+                _("Delete"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -402,12 +402,12 @@ namespace NoGit.UI {
             }
             bool ok = yield Confirm.ask (
                 win,
-                "Delete Remote Branch '%s/%s'?".printf (remote, branch),
-                "Delete branch '%s' on remote '%s'?\n\nCommits only on that remote branch may become unreachable.".printf (
+                _("Delete Remote Branch '%s/%s'?").printf (remote, branch),
+                _("Delete branch '%s' on remote '%s'?\n\nCommits only on that remote branch may become unreachable.").printf (
                     branch, remote
                 ),
-                "Delete",
-                "Cancel"
+                _("Delete"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -484,10 +484,10 @@ namespace NoGit.UI {
             );
             bool ok = yield Confirm.ask (
                 parent,
-                "Force Push With Lease?",
+                _("Force Push With Lease?"),
                 dropped.format_confirmation (plan.remote, plan.remote_branch),
-                "Force Push",
-                "Cancel"
+                _("Force Push"),
+                _("Cancel")
             );
             if (!ok) {
                 return;

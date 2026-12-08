@@ -125,11 +125,13 @@ namespace NoGit.UI {
                     var t = pt_ref.get_obj () as AgentRepoTabViewModel;
                     if (l != null && t != null) {
                         string wt = (t.selected_session != null) ? t.selected_session.worktree_label : "";
-                        l.set_label (wt != "" ? "Worktree: " + wt : "");
+                        /* TRANSLATORS: %s is the agent worktree path or label. */
+                        l.set_label (wt != "" ? _("Worktree: %s").printf (wt) : "");
                     }
                 });
                 string wt = (primary_tab.selected_session != null) ? primary_tab.selected_session.worktree_label : "";
-                status_wt.set_label (wt != "" ? "Worktree: " + wt : "");
+                /* TRANSLATORS: %s is the agent worktree path or label. */
+                status_wt.set_label (wt != "" ? _("Worktree: %s").printf (wt) : "");
             }
         }
 

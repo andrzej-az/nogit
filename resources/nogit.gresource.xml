@@ -18,6 +18,8 @@
     <file>ui/tool_scoped_git_log.ui</file>
     <file>ui/welcome_wizard.ui</file>
     <file>icons/hicolor/index.theme</file>
+    <file>icons/hicolor/scalable/apps/dev.nogit.NoGit.svg</file>
+    <file>icons/hicolor/symbolic/apps/dev.nogit.NoGit-symbolic.svg</file>
     <file>icons/hicolor/scalable/actions/sg-agents-symbolic.svg</file>
     <file>icons/hicolor/scalable/actions/sg-ai-sparkle-symbolic.svg</file>
     <file>icons/hicolor/scalable/actions/sg-apply-symbolic.svg</file>

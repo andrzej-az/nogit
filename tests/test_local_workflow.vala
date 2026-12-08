@@ -173,9 +173,9 @@ namespace NoGitTests {
                 () => refreshed && list_has_working_path (wt_view.working_tree_vm.unstaged, "notes.txt"));
             assert (wt_view.working_tree_vm.staged.get_n_items () == 0);
 
-            var unstaged_list = wt_b.get_object ("wt_unstaged_list") as Gtk.ListBox;
+            var unstaged_list = wt_b.get_object ("wt_unstaged_list") as Gtk.ListView;
             assert (unstaged_list != null);
-            Widgets.select_row (unstaged_list, 0);
+            Widgets.select_listview_item (unstaged_list, 0);
             wait_cond ("2 diff blocks loaded",
                 () => !wt_view.changes_vm.busy && wt_view.changes_vm.blocks.size == 2 && wt_view.changes_vm.can_stage_hunk);
             assert (!wt_view.changes_vm.unified);
@@ -450,6 +450,20 @@ namespace NoGitTests {
                 timer_id = 0;
             }
         }
+
+        public void assert_no_stall (string step_name, PerfMonitor perf) {
+            if (max_gap_us >= PerfMonitor.STALL_THRESHOLD_US) {
+                GLib.Test.message (
+                    "FAIL %s stall: max_gap=%lldms (threshold=%lldms, perf_stalls=%u, longest=%lldms)",
+                    step_name,
+                    max_gap_us / 1000,
+                    PerfMonitor.STALL_THRESHOLD_US / 1000,
+                    perf.stall_count,
+                    perf.longest_stall_us / 1000
+                );
+            }
+            assert (max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
+        }
     }
 
     private static void import_branch_files (string repo, string branch, string content_prefix, int count, int64 epoch) {
@@ -570,7 +584,7 @@ namespace NoGitTests {
             int64 stage_ms = (GLib.get_monotonic_time () - t0) / 1000;
             int64 stage_stall_ms = meter.max_gap_us / 1000;
             assert (stage_out.ok);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
+            meter.assert_no_stall ("stage(6k)", perf);
 
             // 2. Unstage 6000 files
             meter.reset ();
@@ -585,7 +599,7 @@ namespace NoGitTests {
             int64 unstage_ms = (GLib.get_monotonic_time () - t0) / 1000;
             int64 unstage_stall_ms = meter.max_gap_us / 1000;
             assert (unstage_out.ok);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
+            meter.assert_no_stall ("unstage(6k)", perf);
 
             // Re-stage 6000 files, then measure commit 6000 files
             stage_out = null;
@@ -610,7 +624,7 @@ namespace NoGitTests {
             int64 commit_ms = (GLib.get_monotonic_time () - t0) / 1000;
             int64 commit_stall_ms = meter.max_gap_us / 1000;
             assert (commit_out.ok);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
+            meter.assert_no_stall ("commit(6k)", perf);
 
             // 4. Modify 6000 tracked files cleanly with perf paused during test-setup disk I/O
             perf.stop ();
@@ -645,7 +659,7 @@ namespace NoGitTests {
             int64 discard_ms = (GLib.get_monotonic_time () - t0) / 1000;
             int64 discard_stall_ms = meter.max_gap_us / 1000;
             assert (discard_out.ok);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
+            meter.assert_no_stall ("discard(6k)", perf);
 
             // 5. Switch between branches differing in 5000 files
             meter.reset ();
@@ -661,7 +675,7 @@ namespace NoGitTests {
             int64 switch_ms = (GLib.get_monotonic_time () - t0) / 1000;
             int64 switch_stall_ms = meter.max_gap_us / 1000;
             assert (switch_out.ok);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
+            meter.assert_no_stall ("switch(5k)", perf);
             assert (perf.stall_count == 0);
 
             GLib.Test.message (

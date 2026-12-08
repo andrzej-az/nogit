@@ -10,10 +10,141 @@ namespace NoGit.UI {
      */
     public class RepoSelectionView : View {
         public RepoSelectionViewModel? view_model { get; private set; }
+        public Gtk.Box? error_banner { get; private set; default = null; }
+        public PresentedError? active_error { get; private set; default = null; }
+
+        private class ErrorBannerBox : GLib.Object {
+            public Gtk.Box box { get; private set; }
+            private Gtk.Label title_lbl;
+            private Gtk.Label msg_lbl;
+            private Gtk.Button init_btn;
+            private Gtk.Button choose_btn;
+            private Gtk.Button prefs_btn;
+            private Gtk.Button copy_btn;
+            private Gtk.Button dismiss_btn;
+            private string? failed_path = null;
+            private string copy_payload = "";
+
+            public ErrorBannerBox (Gtk.Window win, RepoSelectionViewModel vm, Gtk.Button? open_btn) {
+                box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 10);
+                box.set_name ("repo_selection_error_banner");
+                box.add_css_class ("sg-banner-warning");
+                box.set_margin_bottom (8);
+                box.set_visible (false);
+
+                var icon = new Gtk.Image.from_icon_name ("dialog-warning-symbolic");
+                icon.set_pixel_size (18);
+                icon.set_valign (Gtk.Align.START);
+                box.append (icon);
+
+                var text_col = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+                text_col.set_hexpand (true);
+                title_lbl = Widgets.make_label ("", "heading", 0.0f);
+                msg_lbl = Widgets.make_label ("", "sg-secondary", 0.0f);
+                msg_lbl.set_wrap (true);
+                text_col.append (title_lbl);
+                text_col.append (msg_lbl);
+                box.append (text_col);
+
+                var btn_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+                btn_box.set_valign (Gtk.Align.CENTER);
+
+                init_btn = new Gtk.Button.with_label (_("Initialize…"));
+                init_btn.set_name ("repo_sel_err_init_btn");
+                init_btn.add_css_class ("sg-compact-btn");
+                init_btn.add_css_class ("sg-primary-btn");
+                btn_box.append (init_btn);
+
+                choose_btn = new Gtk.Button.with_label (_("Choose Another…"));
+                choose_btn.set_name ("repo_sel_err_choose_btn");
+                choose_btn.add_css_class ("sg-compact-btn");
+                btn_box.append (choose_btn);
+
+                prefs_btn = new Gtk.Button.with_label (_("Open Preferences…"));
+                prefs_btn.set_name ("repo_sel_err_prefs_btn");
+                prefs_btn.add_css_class ("sg-compact-btn");
+                prefs_btn.add_css_class ("sg-primary-btn");
+                btn_box.append (prefs_btn);
+
+                copy_btn = new Gtk.Button.with_label (_("Copy Details"));
+                copy_btn.set_name ("repo_sel_err_copy_btn");
+                copy_btn.add_css_class ("sg-compact-btn");
+                btn_box.append (copy_btn);
+
+                dismiss_btn = new Gtk.Button.with_label (_("Dismiss"));
+                dismiss_btn.add_css_class ("sg-compact-btn");
+                btn_box.append (dismiss_btn);
+
+                box.append (btn_box);
+
+                var win_ref = new WeakWindowRef (win);
+                var vm_ref = new WeakObjectRef (vm);
+                var ob_ref = open_btn != null ? new WeakObjectRef (open_btn) : null;
+                var self_ref = new WeakObjectRef (this);
+
+                init_btn.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                    var self = self_ref.get_obj () as ErrorBannerBox;
+                    if (w != null && v != null && self != null && self.failed_path != null) {
+                        self.box.set_visible (false);
+                        run_init_folder.begin (w, v, self.failed_path);
+                    }
+                });
+                choose_btn.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                    var ob = ob_ref != null ? ob_ref.get_obj () as Gtk.Button : null;
+                    if (ob != null) {
+                        ob.activate ();
+                    } else if (w != null && v != null) {
+                        prompt_open_folder (w, v);
+                    }
+                });
+                prefs_btn.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    if (w != null) {
+                        View.open_from (w, "prefs_window", false);
+                    }
+                });
+                copy_btn.clicked.connect (() => {
+                    var self = self_ref.get_obj () as ErrorBannerBox;
+                    if (self != null) {
+                        ErrorPresenter.copy_to_clipboard (self.copy_payload);
+                    }
+                });
+                dismiss_btn.clicked.connect (() => {
+                    var self = self_ref.get_obj () as ErrorBannerBox;
+                    if (self != null) {
+                        self.box.set_visible (false);
+                    }
+                });
+            }
+
+            public PresentedError show_error (string? path, GLib.Error err, string? git_version) {
+                var pres = ErrorPresenter.describe (err, ErrorContext.REPO_OPEN, git_version);
+                failed_path = path;
+                copy_payload = pres.copy_text;
+                title_lbl.set_label (pres.title);
+                msg_lbl.set_label (pres.message);
+                init_btn.set_visible (pres.action_kind == PresentedActionKind.INITIALIZE_REPO && path != null);
+                choose_btn.set_visible (
+                    pres.action_kind == PresentedActionKind.INITIALIZE_REPO
+                    || pres.action_kind == PresentedActionKind.CHOOSE_ANOTHER
+                );
+                prefs_btn.set_visible (pres.action_kind == PresentedActionKind.OPEN_PREFERENCES);
+                box.set_visible (true);
+                return pres;
+            }
+
+            public void clear () {
+                box.set_visible (false);
+            }
+        }
 
         protected override void configure () {
             view_model = new RepoSelectionViewModel (context.services);
-            bind_widgets (builder, window, view_model, context.services);
+            bind_widgets (this, builder, window, view_model, context.services);
         }
 
         protected override void cleanup () {
@@ -24,7 +155,7 @@ namespace NoGit.UI {
         }
 
         /* Static: closures must not capture the view (see View). */
-        private static void bind_widgets (Gtk.Builder builder, Gtk.Window window,
+        private static void bind_widgets (RepoSelectionView view, Gtk.Builder builder, Gtk.Window window,
                                           RepoSelectionViewModel vm, AppServices services) {
             window.insert_action_group ("repo-selection", vm.actions);
 
@@ -51,6 +182,29 @@ namespace NoGit.UI {
             if (open_btn != null) {
                 connect_open_folder (open_btn, window, vm);
             }
+            ErrorBannerBox? banner_box = null;
+            if (open_btn != null) {
+                var toolbar = open_btn.get_parent ();
+                var root_box = (toolbar != null) ? (toolbar.get_parent () as Gtk.Box) : null;
+                if (root_box != null) {
+                    banner_box = new ErrorBannerBox (window, vm, open_btn);
+                    view.error_banner = banner_box.box;
+                    root_box.insert_child_after (banner_box.box, toolbar);
+                }
+            } else if (repos_list != null) {
+                Gtk.Widget? child = repos_list;
+                Gtk.Widget? anc = repos_list.get_parent ();
+                while (anc != null && !(anc is Gtk.Box)) {
+                    child = anc;
+                    anc = anc.get_parent ();
+                }
+                var parent_box = anc as Gtk.Box;
+                if (parent_box != null && child != null) {
+                    banner_box = new ErrorBannerBox (window, vm, open_btn);
+                    view.error_banner = banner_box.box;
+                    parent_box.insert_child_after (banner_box.box, child.get_prev_sibling ());
+                }
+            }
             var clone_btn = builder.get_object ("repo_sel_clone_btn") as Gtk.Button;
             if (clone_btn != null) {
                 vm.bind_property ("can-clone", clone_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
@@ -68,7 +222,53 @@ namespace NoGit.UI {
                 connect_init_folder (init_btn, window, vm);
             }
 
+            connect_error_signals (view, vm, banner_box);
             connect_open_requested (vm, window);
+        }
+
+        private static void connect_error_signals (
+            RepoSelectionView view,
+            RepoSelectionViewModel vm,
+            ErrorBannerBox? banner_box
+        ) {
+            var v_ref = new WeakObjectRef (view);
+            var vm_ref = new WeakObjectRef (vm);
+            var b_ref = banner_box != null ? new WeakObjectRef (banner_box) : null;
+            vm.notify["environment-error"].connect (() => {
+                var rsv = v_ref.get_obj () as RepoSelectionView;
+                var m = vm_ref.get_obj () as RepoSelectionViewModel;
+                var b = b_ref != null ? b_ref.get_obj () as ErrorBannerBox : null;
+                if (rsv == null || m == null) {
+                    return;
+                }
+                if (m.environment_error != null) {
+                    var pres = (b != null)
+                        ? b.show_error (null, m.environment_error, m.services.cached_git_version)
+                        : ErrorPresenter.describe (m.environment_error, ErrorContext.REPO_OPEN, m.services.cached_git_version);
+                    rsv.active_error = pres;
+                } else {
+                    rsv.active_error = null;
+                    if (b != null) {
+                        b.clear ();
+                    }
+                }
+            });
+            vm.open_failed.connect ((path, err) => {
+                var rsv = v_ref.get_obj () as RepoSelectionView;
+                var m = vm_ref.get_obj () as RepoSelectionViewModel;
+                var b = b_ref != null ? b_ref.get_obj () as ErrorBannerBox : null;
+                if (rsv == null || m == null) {
+                    return;
+                }
+                rsv.active_error = (b != null)
+                    ? b.show_error (path, err, m.services.cached_git_version)
+                    : ErrorPresenter.describe (err, ErrorContext.REPO_OPEN, m.services.cached_git_version);
+            });
+            if (vm.environment_error != null) {
+                view.active_error = (banner_box != null)
+                    ? banner_box.show_error (null, vm.environment_error, vm.services.cached_git_version)
+                    : ErrorPresenter.describe (vm.environment_error, ErrorContext.REPO_OPEN, vm.services.cached_git_version);
+            }
         }
 
         private static void connect_group_selection (Gtk.ListBox list, RepoSelectionViewModel vm) {
@@ -124,23 +324,32 @@ namespace NoGit.UI {
         }
 
         /* "Open…": pick a folder, add it to the registry and open it. */
+        private static void prompt_open_folder (Gtk.Window window, RepoSelectionViewModel vm) {
+            var vm_ref = new WeakObjectRef (vm);
+            var dialog = new Gtk.FileDialog ();
+            dialog.set_title (_("Open Repository"));
+            dialog.select_folder.begin (window, null, (o, res) => {
+                try {
+                    var folder = dialog.select_folder.end (res);
+                    var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                    if (folder != null && v != null) {
+                        add_and_open.begin (v, folder.get_path ());
+                    }
+                } catch (GLib.Error e) {
+                    // dismissed
+                }
+            });
+        }
+
         private static void connect_open_folder (Gtk.Button btn, Gtk.Window window, RepoSelectionViewModel vm) {
             var vm_ref = new WeakObjectRef (vm);
             var win_ref = new WeakWindowRef (window);
             btn.clicked.connect (() => {
-                var dialog = new Gtk.FileDialog ();
-                dialog.set_title ("Open Repository");
-                dialog.select_folder.begin (win_ref.get_window (), null, (o, res) => {
-                    try {
-                        var folder = dialog.select_folder.end (res);
-                        var v = vm_ref.get_obj () as RepoSelectionViewModel;
-                        if (folder != null && v != null) {
-                            add_and_open.begin (v, folder.get_path ());
-                        }
-                    } catch (GLib.Error e) {
-                        // dismissed
-                    }
-                });
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                if (w != null && v != null) {
+                    prompt_open_folder (w, v);
+                }
             });
         }
 
@@ -160,7 +369,7 @@ namespace NoGit.UI {
             var vm_ref = new WeakObjectRef (vm);
             var win_ref = new WeakWindowRef (window);
             var dialog = new Gtk.FileDialog ();
-            dialog.set_title ("Initialize Git Repository");
+            dialog.set_title (_("Initialize Git Repository"));
             dialog.select_folder.begin (window, null, (o, res) => {
                 try {
                     var folder = dialog.select_folder.end (res);
@@ -210,7 +419,7 @@ namespace NoGit.UI {
             var win_ref = new WeakWindowRef (active_window);
             var svc_ref = new WeakObjectRef (services);
             var dialog = new Gtk.FileDialog ();
-            dialog.set_title ("Initialize Git Repository");
+            dialog.set_title (_("Initialize Git Repository"));
             dialog.select_folder.begin (active_window, null, (o, res) => {
                 try {
                     var folder = dialog.select_folder.end (res);
@@ -260,10 +469,10 @@ namespace NoGit.UI {
                 if (RepoSelectionViewModel.is_same_path (enclosing, path)) {
                     bool open_existing = yield Confirm.ask (
                         w,
-                        "Folder Is Already a Repository",
-                        "\"%s\" is already a Git repository.\n\nOpen the existing repository instead?".printf (path),
-                        "Open Repository",
-                        "Cancel"
+                        _("Folder Is Already a Repository"),
+                        _("\"%s\" is already a Git repository.\n\nOpen the existing repository instead?").printf (path),
+                        _("Open Repository"),
+                        _("Cancel")
                     );
                     if (!open_existing) {
                         return false;
@@ -277,12 +486,12 @@ namespace NoGit.UI {
                 }
                 bool confirmed = yield Confirm.ask (
                     w,
-                    "Folder Already Inside a Repository",
-                    "\"%s\" is already inside Git repository \"%s\".\n\nInitialize a nested repository anyway?".printf (
+                    _("Folder Already Inside a Repository"),
+                    _("\"%s\" is already inside Git repository \"%s\".\n\nInitialize a nested repository anyway?").printf (
                         path, enclosing
                     ),
-                    "Initialize Anyway",
-                    "Cancel"
+                    _("Initialize Anyway"),
+                    _("Cancel")
                 );
                 if (!confirmed) {
                     return false;
@@ -299,7 +508,7 @@ namespace NoGit.UI {
             } catch (GLib.Error e) {
                 var w = win_ref.get_window ();
                 if (w != null) {
-                    yield Confirm.inform (w, "Could Not Initialize Repository", e.message);
+                    ErrorPresenter.present_dialog (w, e, ErrorContext.USER_WRITE, vm.services.cached_git_version, "Initialize Repository");
                 }
                 return false;
             }
@@ -343,6 +552,7 @@ namespace NoGit.UI {
                 }
             } catch (GLib.Error e) {
                 vm.report_error (e.message);
+                vm.open_failed (path, e);
             }
         }
 
@@ -406,6 +616,13 @@ namespace NoGit.UI {
             repo.bind_property ("ahead-behind", badge_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
             repo.bind_property ("ahead-behind", badge, "visible", GLib.BindingFlags.SYNC_CREATE, non_empty);
             top.append (badge);
+            var warn = new Gtk.Image.from_icon_name ("dialog-warning-symbolic");
+            warn.set_pixel_size (14);
+            warn.set_valign (Gtk.Align.CENTER);
+            warn.add_css_class ("sg-warning-icon");
+            repo.bind_property ("has-error", warn, "visible", GLib.BindingFlags.SYNC_CREATE);
+            repo.bind_property ("error-tooltip", warn, "tooltip-text", GLib.BindingFlags.SYNC_CREATE);
+            top.append (warn);
             col.append (top);
 
             var detail = Widgets.make_label ("", "sg-muted", 0.0f, false, Pango.EllipsizeMode.END);

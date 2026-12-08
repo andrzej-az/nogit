@@ -8,10 +8,32 @@ namespace NoGit.ViewModels {
         public string name { get; construct; }
         public string path { get; construct; }
         public bool is_current { get; construct; }
+        public bool is_submodule { get; construct; default = false; }
+        public string? submodule_path { get; construct; default = null; }
+        public string? submodule_url { get; construct; default = null; }
+        public SubmoduleState submodule_state { get; construct; default = SubmoduleState.SYNCED; }
+        public bool has_embedded_git_dir { get; construct; default = false; }
+        public string status_badge { get; construct; default = ""; }
+        public bool can_restore { get { return is_submodule && submodule_state == SubmoduleState.MISSING; } }
         public string branch { get; set; default = ""; }
 
         public RepoListRow (string name, string path, bool is_current, string branch) {
             Object (name: name, path: path, is_current: is_current, branch: branch);
+        }
+
+        public RepoListRow.for_submodule (SubmoduleInfo sub, string full_path) {
+            Object (
+                name: sub.path,
+                path: full_path,
+                is_current: false,
+                is_submodule: true,
+                submodule_path: sub.path,
+                submodule_url: sub.url,
+                submodule_state: sub.state,
+                has_embedded_git_dir: sub.has_embedded_git_dir,
+                status_badge: sub.state_label (),
+                branch: sub.branch ?? (sub.recorded_oid != null ? sub.recorded_oid.short_hex () : "")
+            );
         }
     }
 
@@ -37,19 +59,21 @@ namespace NoGit.ViewModels {
         construct {
             repositories = new GLib.ListStore (typeof (RepoListRow));
             services.registry.entries.items_changed.connect (on_registry_changed);
+            session.submodules_changed.connect (on_submodules_changed);
             rebuild ();
             sync_from_session ();
         }
 
         public override void dispose_vm () {
             services.registry.entries.items_changed.disconnect (on_registry_changed);
+            session.submodules_changed.disconnect (on_submodules_changed);
             base.dispose_vm ();
         }
 
-        /** Opens the repository at `position` unless it is this window's own. */
+        /** Opens the repository at `position` unless it is this window's own or MISSING. */
         public void activate (uint position) {
             var row = repositories.get_item (position) as RepoListRow;
-            if (row != null && !row.is_current) {
+            if (row != null && !row.is_current && !(row.is_submodule && row.can_restore)) {
                 open_requested (row.path);
             }
         }
@@ -64,16 +88,29 @@ namespace NoGit.ViewModels {
             rebuild ();
         }
 
+        private void on_submodules_changed () {
+            rebuild ();
+        }
+
         private void rebuild () {
             var root = session.info.work_tree ?? session.info.git_dir;
-            string current_path = PathUtil.canonical_path (root.get_path () ?? "");
+            string raw_root = root.get_path () ?? "";
+            string current_path = PathUtil.canonical_path (raw_root);
             string current_branch = session.head != null ? branch_label (session.head) : "";
             current_row = new RepoListRow (repository_name, current_path, true, current_branch);
 
             var items = new Gee.ArrayList<GLib.Object> ();
             items.add (current_row);
+            if (session.submodules != null) {
+                foreach (var sub in session.submodules) {
+                    if (sub.state == SubmoduleState.SPARSE_EXCLUDED) {
+                        continue;
+                    }
+                    items.add (new RepoListRow.for_submodule (sub, Path.build_filename (raw_root, sub.path)));
+                }
+            }
             foreach (var entry in services.registry.recent (MAX_OTHERS + 1)) {
-                if (PathUtil.canonical_path (entry.path) == current_path || items.size > MAX_OTHERS) {
+                if (PathUtil.canonical_path (entry.path) == current_path || items.size > MAX_OTHERS + 20) {
                     continue;
                 }
                 items.add (new RepoListRow (entry.name, entry.path, false, entry.last_branch ?? ""));

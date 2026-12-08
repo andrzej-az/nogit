@@ -28,18 +28,18 @@ namespace NoGit.ViewModels {
         public string state_text {
             owned get {
                 if (staged) {
-                    return "Staged";
+                    return _("Staged");
                 }
                 if (is_conflict) {
-                    return "Conflict";
+                    return _("Conflict");
                 }
                 switch (entry.worktree_status) {
-                    case FileStatus.UNTRACKED: return "Untracked";
-                    case FileStatus.DELETED: return "Deleted";
-                    case FileStatus.ADDED: return "Added";
-                    case FileStatus.RENAMED: return "Renamed";
-                    case FileStatus.TYPE_CHANGED: return "Type changed";
-                    default: return "Modified";
+                    case FileStatus.UNTRACKED: return _("Untracked");
+                    case FileStatus.DELETED: return _("Deleted");
+                    case FileStatus.ADDED: return _("Added");
+                    case FileStatus.RENAMED: return _("Renamed");
+                    case FileStatus.TYPE_CHANGED: return _("Type changed");
+                    default: return _("Modified");
                 }
             }
         }
@@ -114,10 +114,17 @@ namespace NoGit.ViewModels {
         }
 
         public static string refusal_text (Gee.List<string> paths) {
-            return "%s still %s conflict markers. Open them in the Conflict Solver to resolve them first: staging marks the conflict as resolved.\n\n%s".printf (
-                paths.size == 1 ? GLib.Path.get_basename (paths[0]) : "%d files".printf (paths.size),
-                paths.size == 1 ? "contains" : "contain",
-                DiscardPreview.bullet_list (paths));
+            /* TRANSLATORS: First %s is filename (1 file) or count string; second %s is bullet list of paths. */
+            return ngettext (
+                "%s still contains conflict markers. Open them in the Conflict Solver to resolve them first: staging marks the conflict as resolved.\n\n%s",
+                "%s still contain conflict markers. Open them in the Conflict Solver to resolve them first: staging marks the conflict as resolved.\n\n%s",
+                (ulong) paths.size
+            ).printf (
+                paths.size == 1
+                    ? GLib.Path.get_basename (paths[0])
+                    : ngettext ("%d file", "%d files", (ulong) paths.size).printf (paths.size),
+                DiscardPreview.bullet_list (paths)
+            );
         }
     }
 
@@ -179,20 +186,234 @@ namespace NoGit.ViewModels {
     }
 
     /**
+     * Lazy {@link GLib.ListModel} backing Working Tree unstaged/staged lists. Holds the
+     * {@link StatusEntry} array and instantiates {@link WorkingFileRow} GObjects on demand for
+     * visible viewport rows, avoiding 50,000+ upfront object allocations on large working trees.
+     */
+    public class StatusRowStore : GLib.Object, GLib.ListModel {
+        private const uint SYNC_LIMIT = 500;
+        private const uint INITIAL_CHUNK = 40;
+        private const uint WARM_THRESHOLD = 240;
+        private const uint CHUNK_SIZE = 200;
+        private const uint SHRINK_TARGET = 200;
+
+        public bool staged { get; construct; }
+        public bool batch_applying { get; private set; default = false; }
+        private StatusEntry[] entries = {};
+        private WorkingFileRow?[] slots = {};
+        private uint visible_len = 0;
+        private uint idle_id = 0;
+        private uint generation = 0;
+        private StatusEntry[] pending_entries = {};
+        private WorkingFileRow?[] pending_slots = {};
+        private bool transition_pending = false;
+        private bool shrinking = false;
+        private bool swapped = false;
+
+        public signal void streaming_finished ();
+
+        public StatusRowStore (bool staged) {
+            Object (staged: staged);
+        }
+
+        public GLib.Type get_item_type () {
+            return typeof (WorkingFileRow);
+        }
+
+        public uint get_n_items () {
+            return visible_len;
+        }
+
+        public GLib.Object? get_item (uint position) {
+            if (position >= visible_len) {
+                return null;
+            }
+            var cached = slots[position];
+            if (cached != null) {
+                return cached;
+            }
+            var row = new WorkingFileRow (entries[position], staged);
+            row.position = position;
+            slots[position] = row;
+            return row;
+        }
+
+        /**
+         * The row at `position` of the list this store is converging to (the pending entries
+         * while a chunked replace is shrinking or streaming), even if it isn't visible yet. The
+         * same object is what {@link get_item} returns once the row streams in.
+         */
+        public WorkingFileRow? target_row (uint position) {
+            if (transition_pending) {
+                if (position >= pending_entries.length) {
+                    return null;
+                }
+                if (pending_slots[position] == null) {
+                    var row = new WorkingFileRow (pending_entries[position], staged);
+                    row.position = position;
+                    pending_slots[position] = row;
+                }
+                return pending_slots[position];
+            }
+            if (position >= entries.length) {
+                return null;
+            }
+            if (slots[position] == null) {
+                var row = new WorkingFileRow (entries[position], staged);
+                row.position = position;
+                slots[position] = row;
+            }
+            return slots[position];
+        }
+
+        /** Row count of the list this store is converging to (see {@link target_row}). */
+        public uint target_count () {
+            return transition_pending ? pending_entries.length : entries.length;
+        }
+
+        public void cancel () {
+            generation++;
+            if (idle_id != 0) {
+                GLib.Source.remove (idle_id);
+                idle_id = 0;
+            }
+            pending_entries = {};
+            pending_slots = {};
+            transition_pending = false;
+            shrinking = false;
+            swapped = false;
+        }
+
+        public void replace (owned StatusEntry[] next) {
+            cancel ();
+            uint old_n = visible_len;
+            uint new_n = next.length;
+            if (old_n <= SYNC_LIMIT && new_n <= SYNC_LIMIT) {
+                entries = (owned) next;
+                slots = new WorkingFileRow?[new_n];
+                visible_len = new_n;
+                if (old_n > 0 || new_n > 0) {
+                    emit_items_changed (0, old_n, new_n);
+                }
+                return;
+            }
+            pending_entries = (owned) next;
+            pending_slots = new WorkingFileRow?[pending_entries.length];
+            transition_pending = true;
+            shrinking = (visible_len > SHRINK_TARGET);
+            swapped = false;
+            uint gen = generation;
+            if (!step_chunk ()) {
+                return;
+            }
+            int prio = GLib.Priority.DEFAULT_IDLE + (staged ? 6 : 4);
+            idle_id = GLib.Idle.add_full (prio, () => {
+                if (gen != generation) {
+                    return GLib.Source.REMOVE;
+                }
+                bool more = step_chunk ();
+                if (!more) {
+                    idle_id = 0;
+                    streaming_finished ();
+                    return GLib.Source.REMOVE;
+                }
+                return GLib.Source.CONTINUE;
+            });
+        }
+
+        private void emit_items_changed (uint pos, uint removed, uint added) {
+            batch_applying = true;
+            items_changed (pos, removed, added);
+            batch_applying = false;
+        }
+
+        private bool step_chunk () {
+            if (shrinking) {
+                if (visible_len > SHRINK_TARGET) {
+                    uint rem = uint.min (visible_len - SHRINK_TARGET, CHUNK_SIZE);
+                    uint pos = visible_len - rem;
+                    visible_len = pos;
+                    emit_items_changed (pos, rem, 0);
+                    return true;
+                }
+                shrinking = false;
+            }
+            if (!swapped) {
+                swapped = true;
+                uint old_n = visible_len;
+                entries = (owned) pending_entries;
+                pending_entries = {};
+                slots = (owned) pending_slots;   // rows handed out by target_row () stay the same objects
+                pending_slots = {};
+                transition_pending = false;
+                uint first_n = uint.min (entries.length, INITIAL_CHUNK);
+                visible_len = first_n;
+                if (old_n > 0 || first_n > 0) {
+                    emit_items_changed (0, old_n, first_n);
+                }
+                return visible_len < entries.length;
+            }
+            if (visible_len < entries.length) {
+                uint step = (visible_len < WARM_THRESHOLD) ? INITIAL_CHUNK : CHUNK_SIZE;
+                uint add_n = uint.min (entries.length - visible_len, step);
+                uint pos = visible_len;
+                visible_len += add_n;
+                emit_items_changed (pos, 0, add_n);
+                return visible_len < entries.length;
+            }
+            return false;
+        }
+
+        /** Visible positions whose row key is in `keys`, optionally limited to [from, to). */
+        public uint[] matching_positions (Gee.Set<string> keys, uint from = 0, uint to = uint.MAX) {
+            var pos = new Gee.ArrayList<uint> ();
+            if (keys.size == 0) {
+                return {};
+            }
+            string pfx = staged ? "S:" : "U:";
+            uint end = uint.min (to, visible_len);
+            for (uint i = from; i < end; i++) {
+                if (keys.contains (pfx + entries[i].path)) {
+                    pos.add (i);
+                }
+            }
+            uint[] res = new uint[pos.size];
+            for (int i = 0; i < pos.size; i++) {
+                res[i] = pos.get (i);
+            }
+            return res;
+        }
+
+        /**
+         * Rows of the target list (see {@link target_row}) whose key is in `keys`, including rows
+         * that are still streaming in, so commands act on exactly the selected files.
+         */
+        public void collect_matching (Gee.Set<string> keys, Gee.List<WorkingFileRow> out_rows) {
+            if (keys.size == 0) {
+                return;
+            }
+            string pfx = staged ? "S:" : "U:";
+            uint n = target_count ();
+            for (uint i = 0; i < n; i++) {
+                unowned StatusEntry e = transition_pending ? pending_entries[i] : entries[i];
+                if (keys.contains (pfx + e.path)) {
+                    var r = target_row (i);
+                    if (r != null) {
+                        out_rows.add (r);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Working Tree window: unstaged and staged files from the live repository status, a name
      * filter, multi-selection across lists (kept across refreshes), change counts, and
      * stage / unstage / discard commands.
      */
     public class WorkingTreeViewModel : RepositoryViewModel {
-        /**
-         * Rows per list. Longer lists are cut (`unstaged_hidden`, `staged_hidden` say how many
-         * files are not listed): building thousands of rows would stall the window, and a list
-         * that long is read through the filter anyway.
-         */
-        public const int MAX_LIST_ROWS = 200;
-
-        public GLib.ListStore unstaged { get; private set; }
-        public GLib.ListStore staged { get; private set; }
+        public StatusRowStore unstaged { get; private set; }
+        public StatusRowStore staged { get; private set; }
         public string filter_text { get; set; default = ""; }
         /** Directories with changes: the root first, then the others by path. */
         public GLib.ListStore directories { get; private set; }
@@ -222,11 +443,18 @@ namespace NoGit.ViewModels {
         /** A command was refused before running (e.g. conflict markers); the view tells the user. */
         public signal void refused (string title, string message);
 
+        private bool _replacing_rows = false;
         /**
          * True while `unstaged` / `staged` are being replaced: views ignore the selection changes
          * their lists report meanwhile (the view model restores the selection right after).
          */
-        public bool replacing_rows { get; private set; default = false; }
+        public bool replacing_rows {
+            get {
+                return _replacing_rows
+                    || (unstaged != null && unstaged.batch_applying)
+                    || (staged != null && staged.batch_applying);
+            }
+        }
 
         public TrashService trash { get; private set; }
         private RepositoryOperations? ops = null;
@@ -244,8 +472,8 @@ namespace NoGit.ViewModels {
         }
 
         construct {
-            unstaged = new GLib.ListStore (typeof (WorkingFileRow));
-            staged = new GLib.ListStore (typeof (WorkingFileRow));
+            unstaged = new StatusRowStore (false);
+            staged = new StatusRowStore (true);
             directories = new GLib.ListStore (typeof (DirectoryRow));
             selection = new Gee.HashSet<string> ();
             trash = session.trash_service ?? new GioTrashService ();
@@ -262,6 +490,12 @@ namespace NoGit.ViewModels {
         }
 
         public override void dispose_vm () {
+            if (unstaged != null) {
+                unstaged.cancel ();
+            }
+            if (staged != null) {
+                staged.cancel ();
+            }
             if (ops != null) {
                 ops.notify["busy"].disconnect (on_ops_busy_changed);
                 ops = null;
@@ -306,19 +540,13 @@ namespace NoGit.ViewModels {
 
         public Gee.List<WorkingFileRow> selected_rows () {
             var rows = new Gee.ArrayList<WorkingFileRow> ();
+            if (selection.size == 1 && selected != null && selection.contains (selected.row_key)) {
+                rows.add (selected);
+                return rows;
+            }
             if (selection.size > 0) {
-                for (uint i = 0; i < unstaged.get_n_items (); i++) {
-                    var r = (WorkingFileRow) unstaged.get_item (i);
-                    if (selection.contains (r.row_key)) {
-                        rows.add (r);
-                    }
-                }
-                for (uint i = 0; i < staged.get_n_items (); i++) {
-                    var r = (WorkingFileRow) staged.get_item (i);
-                    if (selection.contains (r.row_key)) {
-                        rows.add (r);
-                    }
-                }
+                unstaged.collect_matching (selection, rows);
+                staged.collect_matching (selection, rows);
             }
             if (rows.size == 0 && selected != null) {
                 rows.add (selected);
@@ -655,20 +883,20 @@ namespace NoGit.ViewModels {
             last_dir = directory;
             string needle = filter_text.strip ().casefold ();
             var keep = selected;
-            var keep_keys = new Gee.HashSet<string> ();
-            keep_keys.add_all (selection);
-            var unstaged_items = new Gee.ArrayList<GLib.Object> ();
-            var staged_items = new Gee.ArrayList<GLib.Object> ();
-            WorkingFileRow? reselect = null;
-            WorkingFileRow? first_matching_selection = null;
+            bool has_keep_keys = selection.size > 0;
+            var keep_keys = has_keep_keys ? selection : null;
+            var unstaged_entries = new Gee.ArrayList<StatusEntry> ();
+            var staged_entries = new Gee.ArrayList<StatusEntry> ();
+            int reselect_u_idx = -1;
+            int reselect_s_idx = -1;
+            int first_match_u_idx = -1;
+            int first_match_s_idx = -1;
             var surviving_keys = new Gee.HashSet<string> ();
             uint changed = 0;
             uint staged_n = 0;
             var dirs = new Gee.TreeSet<string> ();
             var seen_dirs = new Gee.HashSet<string> ();
             string? prev_dir = null;
-            uint unstaged_cut = 0;
-            uint staged_cut = 0;
             string dir_prefix = directory == "" ? "" : directory + "/";
             if (status != null) {
                 foreach (var e in status.entries) {
@@ -700,37 +928,33 @@ namespace NoGit.ViewModels {
                         continue;
                     }
                     if (in_worktree) {
-                        if (unstaged_items.size >= MAX_LIST_ROWS) {
-                            unstaged_cut++;
-                        } else {
-                            var row = new WorkingFileRow (e, false);
-                            row.position = (uint) unstaged_items.size;
-                            unstaged_items.add (row);
-                            if (row.same_file (keep)) {
-                                reselect = row;
-                            }
-                            if (keep_keys.contains (row.row_key)) {
-                                surviving_keys.add (row.row_key);
-                                if (first_matching_selection == null) {
-                                    first_matching_selection = row;
+                        int idx = unstaged_entries.size;
+                        unstaged_entries.add (e);
+                        if (keep != null && !keep.staged && keep.path == e.path) {
+                            reselect_u_idx = idx;
+                        }
+                        if (has_keep_keys) {
+                            string k = "U:" + e.path;
+                            if (keep_keys.contains (k)) {
+                                surviving_keys.add (k);
+                                if (first_match_u_idx < 0) {
+                                    first_match_u_idx = idx;
                                 }
                             }
                         }
                     }
                     if (in_index) {
-                        if (staged_items.size >= MAX_LIST_ROWS) {
-                            staged_cut++;
-                        } else {
-                            var row = new WorkingFileRow (e, true);
-                            row.position = (uint) staged_items.size;
-                            staged_items.add (row);
-                            if (row.same_file (keep)) {
-                                reselect = row;
-                            }
-                            if (keep_keys.contains (row.row_key)) {
-                                surviving_keys.add (row.row_key);
-                                if (first_matching_selection == null) {
-                                    first_matching_selection = row;
+                        int idx = staged_entries.size;
+                        staged_entries.add (e);
+                        if (keep != null && keep.staged && keep.path == e.path) {
+                            reselect_s_idx = idx;
+                        }
+                        if (has_keep_keys) {
+                            string k = "S:" + e.path;
+                            if (keep_keys.contains (k)) {
+                                surviving_keys.add (k);
+                                if (first_match_s_idx < 0) {
+                                    first_match_s_idx = idx;
                                 }
                             }
                         }
@@ -738,28 +962,41 @@ namespace NoGit.ViewModels {
                 }
             }
             update_directories (dirs);
+            StatusEntry[] u_arr = new StatusEntry[unstaged_entries.size];
+            for (int i = 0; i < unstaged_entries.size; i++) {
+                u_arr[i] = unstaged_entries.get (i);
+            }
+            StatusEntry[] s_arr = new StatusEntry[staged_entries.size];
+            for (int i = 0; i < staged_entries.size; i++) {
+                s_arr[i] = staged_entries.get (i);
+            }
             // Bound lists unselect the rows being replaced; that is not the user's selection.
-            replacing_rows = true;
-            unstaged.splice (0, unstaged.get_n_items (), unstaged_items.to_array ());
-            staged.splice (0, staged.get_n_items (), staged_items.to_array ());
-            replacing_rows = false;
+            _replacing_rows = true;
+            unstaged.replace ((owned) u_arr);
+            staged.replace ((owned) s_arr);
+            _replacing_rows = false;
             changed_count = changed;
             staged_count = staged_n;
-            unstaged_hidden = unstaged_cut;
-            staged_hidden = staged_cut;
-            uint cut = unstaged_cut + staged_cut;
-            hidden_text = cut == 0 ? "" : "%u %s not listed (use the filter)".printf (cut, cut == 1 ? "file" : "files");
-            summary_text = changed == 0 ? "No changes"
-                : (changed == 1 ? "1 changed file" : "%u changed files".printf (changed));
-            if (reselect == null) {
-                reselect = first_matching_selection;
-            }
-            if (reselect == null) {
-                if (unstaged_items.size > 0) {
-                    reselect = (WorkingFileRow) unstaged_items.get (0);
-                } else if (staged_items.size > 0) {
-                    reselect = (WorkingFileRow) staged_items.get (0);
-                }
+            unstaged_hidden = 0;
+            staged_hidden = 0;
+            hidden_text = "";
+            summary_text = changed == 0 ? _("No changes")
+                : ngettext ("%u changed file", "%u changed files", changed).printf (changed);
+            // Select through target_row (): a chunked replace may still be shrinking the old rows
+            // or streaming the new ones, and get_item () only serves rows already visible.
+            WorkingFileRow? reselect = null;
+            if (reselect_u_idx >= 0 && (uint) reselect_u_idx < unstaged.target_count ()) {
+                reselect = unstaged.target_row ((uint) reselect_u_idx);
+            } else if (reselect_s_idx >= 0 && (uint) reselect_s_idx < staged.target_count ()) {
+                reselect = staged.target_row ((uint) reselect_s_idx);
+            } else if (first_match_u_idx >= 0 && (uint) first_match_u_idx < unstaged.target_count ()) {
+                reselect = unstaged.target_row ((uint) first_match_u_idx);
+            } else if (first_match_s_idx >= 0 && (uint) first_match_s_idx < staged.target_count ()) {
+                reselect = staged.target_row ((uint) first_match_s_idx);
+            } else if (unstaged.target_count () > 0) {
+                reselect = unstaged.target_row (0);
+            } else if (staged.target_count () > 0) {
+                reselect = staged.target_row (0);
             }
             internal_selection_update = true;
             selection.clear ();

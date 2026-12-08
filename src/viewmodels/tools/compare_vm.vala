@@ -13,7 +13,7 @@ namespace NoGit.ViewModels {
         public SettingsService settings { get; construct; }
         public FileTarget? target { get; construct; }
         public ChangesPanelViewModel changes { get; private set; }
-        public string window_title { get; private set; default = "Compare"; }
+        public string window_title { get; private set; default = ""; }
         /** "HEAD: 1a2b3c4d" / "Parent of 1a2b3c4d". */
         public string left_title { get; private set; default = ""; }
         /** "Working Tree" / "Commit 1a2b3c4d". */
@@ -32,12 +32,12 @@ namespace NoGit.ViewModels {
         public bool saving { get; private set; default = false; }
         public string editable_text { get; set; default = ""; }
         public string? save_error { get; private set; default = null; }
-        public string right_note { get; private set; default = "Read-Only"; }
+        public string right_note { get; private set; default = ""; }
 
         public signal void edit_content_loaded (string text);
         public signal void save_failed (string title, string message);
 
-        private string base_title = "Compare";
+        private string base_title = "";
         private EditBufferState edit_state = new EditBufferState ();
         private EditTextProviderBox? text_provider_box = null;
         private WorktreeWriter writer;
@@ -49,6 +49,9 @@ namespace NoGit.ViewModels {
 
         public CompareViewModel (RepositorySession session, SettingsService settings, FileTarget? target) {
             Object (session: session, settings: settings, target: target);
+            base_title = _("Compare");
+            window_title = base_title;
+            right_note = _("Read-Only");
             writer = session.worktree_writer ?? new GioWorktreeWriter ();
             changes = new ChangesPanelViewModel (session, settings);
             changes.diff_changed.connect (on_diff_changed);
@@ -170,13 +173,13 @@ namespace NoGit.ViewModels {
             can_save = (editing && dirty && !saving && target != null && target.is_working_tree);
             window_title = EditBufferState.format_title (base_title, dirty);
             if (target != null && target.is_working_tree && worktree_type == GLib.FileType.SYMBOLIC_LINK) {
-                right_note = "Symbolic link — read-only";
+                right_note = _("Symbolic link — read-only");
             } else if (target != null && target.is_working_tree && worktree_type == GLib.FileType.DIRECTORY) {
-                right_note = "Directory — read-only";
+                right_note = _("Directory — read-only");
             } else if (!can_edit || !editing) {
-                right_note = "Read-Only";
+                right_note = _("Read-Only");
             } else {
-                right_note = dirty ? "Modified" : "Editing";
+                right_note = dirty ? _("Modified") : _("Editing");
             }
         }
 
@@ -196,6 +199,23 @@ namespace NoGit.ViewModels {
                 return true;
             }
             save_error = null;
+            try {
+                int64 wt_sz = yield session.backend.object_size (
+                    session.info, new BlobSpec (BlobKind.WORKTREE, target.path), null
+                );
+                if (wt_sz > 0) {
+                    var dec = LargeFileGuard.evaluate_file (
+                        (uint64) wt_sz, 0, false, true, "file", false
+                    );
+                    if (dec.over_hard_limit) {
+                        save_error = dec.notice_text;
+                        save_failed ("File Too Large to Edit", save_error);
+                        return false;
+                    }
+                }
+            } catch (GLib.Error e) {
+                // proceed to WorktreeWriter.read check
+            }
             if (changes.unified) {
                 changes.unified = false;
             }
@@ -282,26 +302,26 @@ namespace NoGit.ViewModels {
 
         private void update_titles () {
             if (target == null) {
-                base_title = "Compare";
+                base_title = _("Compare");
                 left_title = "";
                 right_title = "";
                 path_text = "";
-                status_text = "No file selected";
+                status_text = _("No file selected");
                 update_edit_props ();
                 return;
             }
-            base_title = "Compare — " + target.name;
+            base_title = _("Compare — %s").printf (target.name);
             path_text = target.path;
             if (target.commit != null) {
                 string id = target.commit.short_hex ();
-                left_title = "Parent of " + id;
-                right_title = "Commit " + id;
-                status_text = "%s · %s^ vs. %s".printf (target.name, id, id);
+                left_title = _("Parent of %s").printf (id);
+                right_title = _("Commit %s").printf (id);
+                status_text = _("%s · %s^ vs. %s").printf (target.name, id, id);
             } else {
                 string head = (session.head != null && session.head.oid != null) ? session.head.oid.short_hex () : "";
-                left_title = target.untracked ? "HEAD (not tracked)" : "HEAD: " + head;
-                right_title = "Working Tree";
-                status_text = "%s · HEAD (%s) vs. Working Tree".printf (target.name, head);
+                left_title = target.untracked ? _("HEAD (not tracked)") : _("HEAD: %s").printf (head);
+                right_title = _("Working Tree");
+                status_text = _("%s · HEAD (%s) vs. Working Tree").printf (target.name, head);
             }
             update_edit_props ();
         }
@@ -311,7 +331,7 @@ namespace NoGit.ViewModels {
             if (changes.notice != null && n == 0) {
                 summary_text = changes.notice;
             } else if (n == 0) {
-                summary_text = "No changes";
+                summary_text = _("No changes");
             } else {
                 summary_text = "%d %s (%s)".printf (n, n == 1 ? "change" : "changes", changes.stats_text);
             }

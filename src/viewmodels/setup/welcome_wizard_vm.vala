@@ -17,7 +17,7 @@ namespace NoGit.ViewModels {
 
         // Step 1: Git
         public string git_path { get; set; default = ""; }
-        public string git_version_text { get; private set; default = "Detected Git >= 2.38"; }
+        public string git_version_text { get; private set; default = ""; }
         public bool git_valid { get; private set; default = true; }
         public string? git_error { get; private set; default = null; }
 
@@ -39,6 +39,7 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            git_version_text = _("Detected Git >= 2.38");
             git_path = settings.git_path;
             style = settings.main_window_style;
             theme_index = 0;

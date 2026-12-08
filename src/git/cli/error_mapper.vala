@@ -44,6 +44,37 @@ namespace NoGit.Git {
             if ("this operation must be run in a work tree" in lower) {
                 return new GitError.BARE_REPOSITORY ("%s", msg);
             }
+            bool is_ssh_auth_denied = "permission denied (publickey" in lower
+                || "permission denied (password" in lower
+                || "permission denied (keyboard-interactive" in lower
+                || "permission denied (gssapi" in lower
+                || "permission denied, please try again" in lower;
+            if (!is_ssh_auth_denied && ("permission denied" in lower
+                || "read-only file system" in lower
+                || "insufficient permission" in lower)) {
+                return new GitError.PERMISSION ("%s", msg);
+            }
+            // A bare "bad object <oid>" is also what git prints for a well-formed oid it simply
+            // doesn't have, so it means corruption only with another signal (checked on 2.56.1:
+            // a deleted loose commit adds "Could not read <oid>" / "Failed to traverse parents" /
+            // "unable to parse commit"; a truncated one "header for <oid> too long").
+            if (("loose object" in lower && "corrupt" in lower)
+                || has_oid_after (lower, "could not read ")
+                || "failed to traverse parents" in lower
+                || "unable to parse commit" in lower
+                || ("header for " in lower && "too long" in lower)
+                || "index file corrupt" in lower
+                || "index file smaller than expected" in lower
+                || "bad index file" in lower
+                || "unable to read tree" in lower
+                || "unable to unpack" in lower
+                || "inflate: data stream error" in lower
+                || has_oid_after (lower, "unable to read ")) {
+                return new GitError.CORRUPT ("%s", msg);
+            }
+            if ("bad object" in lower) {
+                return new GitError.NOT_FOUND ("%s", msg);
+            }
             if ("index.lock': file exists" in lower || is_index_lock_error (lower)) {
                 return new GitError.INDEX_LOCKED ("%s", msg);
             }
@@ -280,10 +311,66 @@ namespace NoGit.Git {
             var sb = new GLib.StringBuilder ("(git");
             for (int i = 0; i < args.length; i++) {
                 sb.append_c (' ');
-                sb.append (args[i]);
+                sb.append (redact_arg (args[i]));
             }
             sb.append_c (')');
             return sb.str;
+        }
+
+        private static string redact_arg (string arg) {
+            if ("://" in arg || (arg.index_of_char ('@') >= 0 && arg.index_of_char (':') >= 0)) {
+                return RefNameRules.redact_url (arg);
+            }
+            return arg;
+        }
+
+        /** Redacts embedded credentials from URLs inside multi-line stderr or error strings. */
+        public static string redact_text (string text) {
+            if (!("://" in text)) {
+                return text;
+            }
+            var sb = new GLib.StringBuilder ();
+            int pos = 0;
+            int len = text.length;
+            while (pos < len) {
+                int scheme = text.index_of ("://", pos);
+                if (scheme < 0) {
+                    sb.append (text.substring (pos));
+                    break;
+                }
+                int start = scheme;
+                while (start > pos && (text[start - 1].isalnum () || text[start - 1] == '+' || text[start - 1] == '-' || text[start - 1] == '.')) {
+                    start--;
+                }
+                int end = scheme + 3;
+                while (end < len && !text[end].isspace () && text[end] != '\'' && text[end] != '"' && text[end] != '>' && text[end] != ')') {
+                    end++;
+                }
+                sb.append (text.substring (pos, start - pos));
+                sb.append (RefNameRules.redact_url (text.substring (start, end - start)));
+                pos = end;
+            }
+            return sb.str;
+        }
+
+        /** True when `marker` is followed by at least 7 hex digits ("could not read 1a2b3c4…"),
+         * so "Could not read from remote repository" / "could not read Username" don't match. */
+        private static bool has_oid_after (string lower_stderr, string marker) {
+            int idx = lower_stderr.index_of (marker);
+            if (idx < 0) {
+                return false;
+            }
+            int start = idx + marker.length;
+            int hex_count = 0;
+            for (int i = start; i < lower_stderr.length && i < start + 64; i++) {
+                char c = lower_stderr[i];
+                if (c.isxdigit ()) {
+                    hex_count++;
+                } else {
+                    break;
+                }
+            }
+            return hex_count >= 7;
         }
 
         public static string summary_of (string err_message) {

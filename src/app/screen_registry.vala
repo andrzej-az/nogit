@@ -50,7 +50,7 @@ namespace NoGit.App {
                     _launcher_spec = new ScreenSpec (
                         "launcher_window.ui",
                         "launcher_window",
-                        "NoGit GTK 4 UI Suite — Launcher",
+                        N_ ("NoGit GTK 4 UI Suite — Launcher"),
                         null
                     );
                 }
@@ -65,140 +65,140 @@ namespace NoGit.App {
                     reg.set ("standard_history", new ScreenSpec (
                         "main_standard_window.ui",
                         "standard_window",
-                        "features-odyssey - NoGit (History)",
+                        N_ ("features-odyssey - NoGit (History)"),
                         "page_history"
                     ));
                     reg.set ("standard_local_files", new ScreenSpec (
                         "main_standard_window.ui",
                         "standard_window",
-                        "features-odyssey - NoGit (Local Files)",
+                        N_ ("features-odyssey - NoGit (Local Files)"),
                         "page_local_files"
                     ));
                     reg.set ("standard_agents", new ScreenSpec (
                         "main_standard_window.ui",
                         "standard_window",
-                        "features-odyssey - NoGit (Agents)",
+                        N_ ("features-odyssey - NoGit (Agents)"),
                         "page_agents"
                     ));
                     reg.set ("log_window", new ScreenSpec (
                         "main_log_window.ui",
                         "log_window",
-                        "features-odyssey - NoGit (Log)"
+                        N_ ("features-odyssey - NoGit (Log)")
                     ));
                     reg.set ("working_tree_window", new ScreenSpec (
                         "main_working_tree_window.ui",
                         "working_tree_window",
-                        "working-tree-odyssey - NoGit (Working Tree)"
+                        N_ ("working-tree-odyssey - NoGit (Working Tree)")
                     ));
                     reg.set ("conflict_solver", new ScreenSpec (
                         "tool_conflict_solver.ui",
                         "conflict_solver_window",
-                        "[README.md] - Conflict Solver"
+                        N_ ("[README.md] - Conflict Solver")
                     ));
                     reg.set ("compare_editor", new ScreenSpec (
                         "tool_compare_editor.ui",
                         "compare_editor_window",
-                        "Compare — propulsion.html"
+                        N_ ("Compare — propulsion.html")
                     ));
                     reg.set ("index_editor", new ScreenSpec (
                         "tool_index_editor.ui",
                         "index_editor_window",
-                        "Index Editor — propulsion.html"
+                        N_ ("Index Editor — propulsion.html")
                     ));
                     reg.set ("blame_window", new ScreenSpec (
                         "tool_blame_window.ui",
                         "blame_window",
-                        "Blame — propulsion.html"
+                        N_ ("Blame — propulsion.html")
                     ));
                     reg.set ("investigate", new ScreenSpec (
                         "tool_investigate.ui",
                         "investigate_window",
-                        "Investigate — propulsion.html (Blame+Origins)"
+                        N_ ("Investigate — propulsion.html (Blame+Origins)")
                     ));
                     reg.set ("agent_window", new ScreenSpec (
                         "tool_agent_window.ui",
                         "agent_window",
-                        "AI Agents — features-odyssey"
+                        N_ ("AI Agents — features-odyssey")
                     ));
                     reg.set ("scoped_git_log", new ScreenSpec (
                         "tool_scoped_git_log.ui",
                         "scoped_log_window",
-                        "Log — propulsion.html"
+                        N_ ("Log — propulsion.html")
                     ));
                     reg.set ("prefs_window", new ScreenSpec (
                         "prefs_window.ui",
                         "preferences_window",
-                        "Preferences"
+                        N_ ("Preferences")
                     ));
                     reg.set ("repo_selection_view", new ScreenSpec (
                         "repo_selection_view.ui",
                         "repo_selection_window",
-                        "Select Repository - NoGit"
+                        N_ ("Select Repository - NoGit")
                     ));
                     reg.set ("welcome_wizard", new ScreenSpec (
                         "welcome_wizard.ui",
                         "welcome_wizard_window",
-                        "NoGit Setup"
+                        N_ ("NoGit Setup")
                     ));
                     reg.set ("clone_wizard", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_clone_wizard",
-                        "Clone Repository"
+                        N_ ("Clone Repository")
                     ));
                     reg.set ("repo_settings", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_repo_settings",
-                        "Repository Settings — features-odyssey"
+                        N_ ("Repository Settings — features-odyssey")
                     ));
                     reg.set ("stage_view", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_stage_view",
-                        "Stage Changes — features-odyssey"
+                        N_ ("Stage Changes — features-odyssey")
                     ));
                     reg.set ("interactive_rebase", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_interactive_rebase",
-                        "Interactive Rebase — feature/2284-keyboard-command-shortcuts"
+                        N_ ("Interactive Rebase — feature/2284-keyboard-command-shortcuts")
                     ));
                     reg.set ("merge_rebase_cherrypick", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_merge_rebase_cherrypick",
-                        "Merge / Rebase / Cherry-Pick"
+                        N_ ("Merge / Rebase / Cherry-Pick")
                     ));
                     reg.set ("credential_helper", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_credential_helper",
-                        "NoGit Credential Helper"
+                        N_ ("NoGit Credential Helper")
                     ));
                     reg.set ("commit_dialog", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_commit",
-                        "Commit"
+                        N_ ("Commit")
                     ));
                     reg.set ("add_branch_dialog", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_add_branch",
-                        "Add Branch"
+                        N_ ("Add Branch")
                     ));
                     reg.set ("input_dialog", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_input",
-                        "Input"
+                        N_ ("Input")
                     ));
                     reg.set ("push_dialog", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_push",
-                        "Push Commits"
+                        N_ ("Push Commits")
                     ));
                     reg.set ("pull_dialog", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_pull",
-                        "Pull Commits"
+                        N_ ("Pull Commits")
                     ));
                     reg.set ("git_flow", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_git_flow",
-                        "Git-Flow Setup"
+                        N_ ("Git-Flow Setup")
                     ));
                     _specs = reg;
                 }

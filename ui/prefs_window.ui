@@ -3,7 +3,7 @@
   <requires lib="gtk" version="4.0"/>
 
   <object class="GtkWindow" id="preferences_window">
-    <property name="title">Preferences</property>
+    <property name="title" translatable="yes">Preferences</property>
     <property name="default-width">980</property>
     <property name="default-height">700</property>
     <style>
@@ -15,7 +15,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Preferences</property>
+            <property name="label" translatable="yes">Preferences</property>
             <style>
               <class name="title"/>
             </style>
@@ -57,7 +57,7 @@
                     <property name="margin-end">8</property>
                     <child>
                       <object class="GtkSearchEntry" id="prefs_search_entry">
-                        <property name="placeholder-text">Search preferences...</property>
+                        <property name="placeholder-text" translatable="yes">Search preferences...</property>
                         <property name="hexpand">true</property>
                       </object>
                     </child>
@@ -72,7 +72,7 @@
                     </style>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Categories</property>
+                        <property name="label" translatable="yes">Categories</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                         <property name="ellipsize">end</property>
@@ -99,7 +99,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Main Window</property>
+                                <property name="label" translatable="yes">Main Window</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -110,7 +110,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Commands</property>
+                                <property name="label" translatable="yes">Commands</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -121,7 +121,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Git Executable</property>
+                                <property name="label" translatable="yes">Git Executable</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -132,7 +132,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Git Config</property>
+                                <property name="label" translatable="yes">Git Config</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -143,7 +143,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Authentication</property>
+                                <property name="label" translatable="yes">Authentication</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -158,7 +158,7 @@
                             </style>
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">User Interface</property>
+                                <property name="label" translatable="yes">User Interface</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -169,7 +169,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Built-In Text Editors</property>
+                                <property name="label" translatable="yes">Built-In Text Editors</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -180,7 +180,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Spell Checker</property>
+                                <property name="label" translatable="yes">Spell Checker</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -191,7 +191,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Keyboard Shortcuts</property>
+                                <property name="label" translatable="yes">Keyboard Shortcuts</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -202,7 +202,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Hosting Providers</property>
+                                <property name="label" translatable="yes">Hosting Providers</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -213,7 +213,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Tools</property>
+                                <property name="label" translatable="yes">Tools</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -234,7 +234,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">AI Integration</property>
+                                    <property name="label" translatable="yes">AI Integration</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -242,7 +242,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Codex · Claude</property>
+                                    <property name="label" translatable="yes">Codex · Claude</property>
                                     <style>
                                       <class name="sg-muted"/>
                                     </style>
@@ -256,7 +256,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Proxy</property>
+                                <property name="label" translatable="yes">Proxy</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -267,7 +267,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">NoGit Updates</property>
+                                <property name="label" translatable="yes">NoGit Updates</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -278,7 +278,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Privacy</property>
+                                <property name="label" translatable="yes">Privacy</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -289,7 +289,7 @@
                           <object class="GtkListBoxRow">
                             <property name="child">
                               <object class="GtkLabel">
-                                <property name="label">Low-level Properties</property>
+                                <property name="label" translatable="yes">Low-level Properties</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                               </object>
@@ -327,7 +327,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel" id="prefs_page_title_label">
-                        <property name="label">User Interface</property>
+                        <property name="label" translatable="yes">User Interface</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                         <property name="ellipsize">end</property>
@@ -335,7 +335,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel" id="prefs_page_subtitle_label">
-                        <property name="label">Appearance, localization &amp; file interaction</property>
+                        <property name="label" translatable="yes">Appearance, localization &amp; file interaction</property>
                         <style>
                           <class name="sg-muted"/>
                         </style>
@@ -370,7 +370,7 @@
 
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Language*:</property>
+                                <property name="label" translatable="yes">Language*:</property>
                                 <property name="xalign">0</property>
                                 <property name="valign">center</property>
                                 <layout>
@@ -386,10 +386,10 @@
                                 <property name="model">
                                   <object class="GtkStringList">
                                     <items>
-                                      <item>English (US)</item>
-                                      <item>German</item>
-                                      <item>French</item>
-                                      <item>Japanese</item>
+                                      <item translatable="yes">English (US)</item>
+                                      <item translatable="yes">German</item>
+                                      <item translatable="yes">French</item>
+                                      <item translatable="yes">Japanese</item>
                                     </items>
                                   </object>
                                 </property>
@@ -402,7 +402,7 @@
 
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Theme*:</property>
+                                <property name="label" translatable="yes">Theme*:</property>
                                 <property name="xalign">0</property>
                                 <property name="valign">center</property>
                                 <layout>
@@ -418,9 +418,9 @@
                                 <property name="model">
                                   <object class="GtkStringList">
                                     <items>
-                                      <item>Dark (independent of system)</item>
-                                      <item>Light (independent of system)</item>
-                                      <item>System Default</item>
+                                      <item translatable="yes">Dark (independent of system)</item>
+                                      <item translatable="yes">Light (independent of system)</item>
+                                      <item translatable="yes">System Default</item>
                                     </items>
                                   </object>
                                 </property>
@@ -435,7 +435,7 @@
 
                         <child>
                           <object class="GtkCheckButton" id="prefs_show_welcome_check">
-                            <property name="label">Show welcome dialog when no repository is open</property>
+                            <property name="label" translatable="yes">Show welcome dialog when no repository is open</property>
                             <property name="active">true</property>
                           </object>
                         </child>
@@ -453,7 +453,7 @@
                             <property name="spacing">6</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Double-Clicking Local File</property>
+                                <property name="label" translatable="yes">Double-Clicking Local File</property>
                                 <property name="xalign">0</property>
                                 <style>
                                   <class name="sg-secondary"/>
@@ -467,20 +467,20 @@
                                 <property name="margin-start">14</property>
                                 <child>
                                   <object class="GtkCheckButton" id="prefs_dblclick_changes_radio">
-                                    <property name="label">Opens Changes / Compare Editor</property>
+                                    <property name="label" translatable="yes">Opens Changes / Compare Editor</property>
                                     <property name="active">true</property>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkCheckButton" id="prefs_dblclick_open_radio">
                                     <property name="group">prefs_dblclick_changes_radio</property>
-                                    <property name="label">Opens File in Built-In / External Editor</property>
+                                    <property name="label" translatable="yes">Opens File in Built-In / External Editor</property>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkCheckButton" id="prefs_dblclick_stage_radio">
                                     <property name="group">prefs_dblclick_changes_radio</property>
-                                    <property name="label">Stages or Unstages File</property>
+                                    <property name="label" translatable="yes">Stages or Unstages File</property>
                                   </object>
                                 </child>
                               </object>
@@ -495,7 +495,7 @@
                             <property name="spacing">6</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">File Name Matches*</property>
+                                <property name="label" translatable="yes">File Name Matches*</property>
                                 <property name="xalign">0</property>
                                 <style>
                                   <class name="sg-secondary"/>
@@ -509,20 +509,20 @@
                                 <property name="margin-start">14</property>
                                 <child>
                                   <object class="GtkCheckButton" id="prefs_match_case_insensitive_radio">
-                                    <property name="label">Case-insensitive (recommended on macOS / Windows)</property>
+                                    <property name="label" translatable="yes">Case-insensitive (recommended on macOS / Windows)</property>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkCheckButton" id="prefs_match_case_sensitive_radio">
                                     <property name="group">prefs_match_case_insensitive_radio</property>
-                                    <property name="label">Case-sensitive (standard on Linux)</property>
+                                    <property name="label" translatable="yes">Case-sensitive (standard on Linux)</property>
                                     <property name="active">true</property>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkCheckButton" id="prefs_match_smart_radio">
                                     <property name="group">prefs_match_case_insensitive_radio</property>
-                                    <property name="label">Smart case (case-sensitive when uppercase letters appear)</property>
+                                    <property name="label" translatable="yes">Smart case (case-sensitive when uppercase letters appear)</property>
                                   </object>
                                 </child>
                               </object>
@@ -544,7 +544,7 @@
 
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Date Format*:</property>
+                                <property name="label" translatable="yes">Date Format*:</property>
                                 <property name="xalign">0</property>
                                 <property name="valign">center</property>
                                 <layout>
@@ -563,9 +563,9 @@
                                     <property name="model">
                                       <object class="GtkStringList">
                                         <items>
-                                          <item>ISO 8601 (YYYY-MM-DD)</item>
-                                          <item>Locale Short</item>
-                                          <item>Relative (e.g. 2d ago)</item>
+                                          <item translatable="yes">ISO 8601 (YYYY-MM-DD)</item>
+                                          <item translatable="yes">Locale Short</item>
+                                          <item translatable="yes">Relative (e.g. 2d ago)</item>
                                         </items>
                                       </object>
                                     </property>
@@ -573,7 +573,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel" id="prefs_date_example_label">
-                                    <property name="label">Example: 2026-12-08 14:35</property>
+                                    <property name="label" translatable="yes">Example: 2026-12-08 14:35</property>
                                     <property name="valign">center</property>
                                     <style>
                                       <class name="sg-muted"/>
@@ -589,7 +589,7 @@
 
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Time Format*:</property>
+                                <property name="label" translatable="yes">Time Format*:</property>
                                 <property name="xalign">0</property>
                                 <property name="valign">center</property>
                                 <layout>
@@ -608,9 +608,9 @@
                                     <property name="model">
                                       <object class="GtkStringList">
                                         <items>
-                                          <item>24-hour (HH:mm)</item>
-                                          <item>12-hour (h:mm a)</item>
-                                          <item>24-hour with seconds (HH:mm:ss)</item>
+                                          <item translatable="yes">24-hour (HH:mm)</item>
+                                          <item translatable="yes">12-hour (h:mm a)</item>
+                                          <item translatable="yes">24-hour with seconds (HH:mm:ss)</item>
                                         </items>
                                       </object>
                                     </property>
@@ -618,7 +618,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel" id="prefs_time_example_label">
-                                    <property name="label">Example: 14:22</property>
+                                    <property name="label" translatable="yes">Example: 14:22</property>
                                     <property name="valign">center</property>
                                     <style>
                                       <class name="sg-muted"/>
@@ -641,12 +641,12 @@
                             <property name="spacing">12</property>
                             <child>
                               <object class="GtkButton" id="prefs_restore_confirm_btn">
-                                <property name="label">Restore all confirmation dialogs</property>
+                                <property name="label" translatable="yes">Restore all confirmation dialogs</property>
                               </object>
                             </child>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Re-enables previously suppressed 'Don't ask again' prompts</property>
+                                <property name="label" translatable="yes">Re-enables previously suppressed 'Don't ask again' prompts</property>
                                 <property name="xalign">0</property>
                                 <property name="hexpand">true</property>
                                 <property name="ellipsize">end</property>
@@ -675,7 +675,7 @@
                             </child>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">* Settings marked with an asterisk require restarting NoGit to take full effect.</property>
+                                <property name="label" translatable="yes">* Settings marked with an asterisk require restarting NoGit to take full effect.</property>
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <property name="hexpand">true</property>
@@ -714,7 +714,7 @@
             </style>
             <child>
               <object class="GtkLabel" id="prefs_footer_label">
-                <property name="label">Stored in GSettings (dev.nogit.NoGit)</property>
+                <property name="label" translatable="yes">Stored in GSettings (dev.nogit.NoGit)</property>
                 <property name="xalign">0</property>
                 <property name="hexpand">true</property>
                 <property name="ellipsize">end</property>
@@ -734,12 +734,12 @@
             </child>
             <child>
               <object class="GtkButton" id="prefs_cancel_btn">
-                <property name="label">Cancel</property>
+                <property name="label" translatable="yes">Cancel</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="prefs_ok_btn">
-                <property name="label">OK</property>
+                <property name="label" translatable="yes">OK</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>

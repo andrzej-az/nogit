@@ -5,106 +5,107 @@
   <!-- Top Menubar Model -->
   <menu id="standard_menu_model">
     <submenu>
-      <attribute name="label">Repository</attribute>
-      <item><attribute name="label">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
-      <item><attribute name="label">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
-      <item><attribute name="label">Repository Settings...</attribute><attribute name="action">repo.repo_settings</attribute></item>
-      <item><attribute name="label">Refresh</attribute><attribute name="action">repo.refresh</attribute></item>
+      <attribute name="label" translatable="yes">Repository</attribute>
+      <item><attribute name="label" translatable="yes">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
+      <item><attribute name="label" translatable="yes">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
+      <item><attribute name="label" translatable="yes">Repository Settings...</attribute><attribute name="action">repo.repo_settings</attribute></item>
+      <item><attribute name="label" translatable="yes">Refresh</attribute><attribute name="action">repo.refresh</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Undo</attribute><attribute name="action">view.undo</attribute></item>
-      <item><attribute name="label">Undo Last Commit</attribute><attribute name="action">repo.undo_commit</attribute></item>
-      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
-      <item><attribute name="label">Preferences...</attribute><attribute name="action">app.preferences</attribute></item>
+      <attribute name="label" translatable="yes">Edit</attribute>
+      <item><attribute name="label" translatable="yes">Undo</attribute><attribute name="action">view.undo</attribute></item>
+      <item><attribute name="label" translatable="yes">Undo Last Commit</attribute><attribute name="action">repo.undo_commit</attribute></item>
+      <item><attribute name="label" translatable="yes">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
+      <item><attribute name="label" translatable="yes">Preferences...</attribute><attribute name="action">app.preferences</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">View</attribute>
-      <item><attribute name="label">Local Files</attribute><attribute name="action">win.mode_local_files</attribute></item>
-      <item><attribute name="label">History</attribute><attribute name="action">win.mode_history</attribute></item>
-      <item><attribute name="label">Agents</attribute><attribute name="action">win.mode_agents</attribute></item>
-      <item><attribute name="label">Show Recyclable Commits</attribute><attribute name="action">view.show_recyclable</attribute></item>
+      <attribute name="label" translatable="yes">View</attribute>
+      <item><attribute name="label" translatable="yes">Local Files</attribute><attribute name="action">win.mode_local_files</attribute></item>
+      <item><attribute name="label" translatable="yes">History</attribute><attribute name="action">win.mode_history</attribute></item>
+      <item><attribute name="label" translatable="yes">Agents</attribute><attribute name="action">win.mode_agents</attribute></item>
+      <item><attribute name="label" translatable="yes">Show Recyclable Commits</attribute><attribute name="action">view.show_recyclable</attribute></item>
       <section id="standard_panels_menu_section">
-        <attribute name="label">Panels</attribute>
+        <attribute name="label" translatable="yes">Panels</attribute>
       </section>
       <section>
-        <item><attribute name="label">Reset Layout</attribute><attribute name="action">win.reset_layout</attribute></item>
+        <item><attribute name="label" translatable="yes">Reset Layout</attribute><attribute name="action">win.reset_layout</attribute></item>
       </section>
     </submenu>
     <submenu>
-      <attribute name="label">Remote</attribute>
-      <item><attribute name="label">Pull...</attribute><attribute name="action">repo.pull</attribute></item>
-      <item><attribute name="label">Push...</attribute><attribute name="action">repo.push</attribute></item>
-      <item><attribute name="label">Fetch...</attribute><attribute name="action">repo.fetch</attribute></item>
+      <attribute name="label" translatable="yes">Remote</attribute>
+      <item><attribute name="label" translatable="yes">Pull...</attribute><attribute name="action">repo.pull</attribute></item>
+      <item><attribute name="label" translatable="yes">Push...</attribute><attribute name="action">repo.push</attribute></item>
+      <item><attribute name="label" translatable="yes">Fetch...</attribute><attribute name="action">repo.fetch</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Local</attribute>
-      <item><attribute name="label">Stage</attribute><attribute name="action">repo.stage</attribute></item>
-      <item><attribute name="label">Stage All</attribute><attribute name="action">repo.stage_all</attribute></item>
-      <item><attribute name="label">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
-      <item><attribute name="label">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
-      <item><attribute name="label">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
-      <item><attribute name="label">Conflict Solver...</attribute><attribute name="action">repo.conflict_solver</attribute></item>
+      <attribute name="label" translatable="yes">Local</attribute>
+      <item><attribute name="label" translatable="yes">Stage</attribute><attribute name="action">repo.stage</attribute></item>
+      <item><attribute name="label" translatable="yes">Stage All</attribute><attribute name="action">repo.stage_all</attribute></item>
+      <item><attribute name="label" translatable="yes">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
+      <item><attribute name="label" translatable="yes">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
+      <item><attribute name="label" translatable="yes">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
+      <item><attribute name="label" translatable="yes">Conflict Solver...</attribute><attribute name="action">repo.conflict_solver</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Branch</attribute>
-      <item><attribute name="label">Add Branch...</attribute><attribute name="action">repo.add_branch</attribute></item>
-      <item><attribute name="label">Add Tag...</attribute><attribute name="action">repo.add_tag</attribute></item>
-      <item><attribute name="label">Save Stash...</attribute><attribute name="action">repo.save_stash</attribute></item>
-      <item><attribute name="label">Apply Stash...</attribute><attribute name="action">repo.apply_stash</attribute></item>
-      <item><attribute name="label">Merge...</attribute><attribute name="action">repo.merge</attribute></item>
-      <item><attribute name="label">Rebase...</attribute><attribute name="action">repo.rebase</attribute></item>
-      <item><attribute name="label">Interactive Rebase...</attribute><attribute name="action">repo.interactive_rebase</attribute></item>
-      <item><attribute name="label">Abort Operation</attribute><attribute name="action">repo.abort_operation</attribute></item>
+      <attribute name="label" translatable="yes">Branch</attribute>
+      <item><attribute name="label" translatable="yes">Add Branch...</attribute><attribute name="action">repo.add_branch</attribute></item>
+      <item><attribute name="label" translatable="yes">Add Tag...</attribute><attribute name="action">repo.add_tag</attribute></item>
+      <item><attribute name="label" translatable="yes">Save Stash...</attribute><attribute name="action">repo.save_stash</attribute></item>
+      <item><attribute name="label" translatable="yes">Apply Stash...</attribute><attribute name="action">repo.apply_stash</attribute></item>
+      <item><attribute name="label" translatable="yes">Merge...</attribute><attribute name="action">repo.merge</attribute></item>
+      <item><attribute name="label" translatable="yes">Rebase...</attribute><attribute name="action">repo.rebase</attribute></item>
+      <item><attribute name="label" translatable="yes">Interactive Rebase...</attribute><attribute name="action">repo.interactive_rebase</attribute></item>
+      <item><attribute name="label" translatable="yes">Abort Operation</attribute><attribute name="action">repo.abort_operation</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Query</attribute>
-      <item><attribute name="label">Log (Scoped File)...</attribute><attribute name="action">repo.scoped_log</attribute></item>
-      <item><attribute name="label">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
-      <item><attribute name="label">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
+      <attribute name="label" translatable="yes">Query</attribute>
+      <item><attribute name="label" translatable="yes">Log (Scoped File)...</attribute><attribute name="action">repo.scoped_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
+      <item><attribute name="label" translatable="yes">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Tools</attribute>
-      <item><attribute name="label">Compare Editor...</attribute><attribute name="action">repo.compare</attribute></item>
-      <item><attribute name="label">AI Agent Window...</attribute><attribute name="action">app.agent_window</attribute></item>
+      <attribute name="label" translatable="yes">Tools</attribute>
+      <item><attribute name="label" translatable="yes">Compare Editor...</attribute><attribute name="action">repo.compare</attribute></item>
+      <item><attribute name="label" translatable="yes">AI Agent Window...</attribute><attribute name="action">app.agent_window</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Window</attribute>
-      <item><attribute name="label">Open Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label">Open Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+      <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">Open Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Open Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Help</attribute>
-      <item><attribute name="label">NoGit Manual</attribute><attribute name="action">app.manual</attribute></item>
-      <item><attribute name="label">About NoGit</attribute><attribute name="action">app.about</attribute></item>
+      <attribute name="label" translatable="yes">Help</attribute>
+      <item><attribute name="label" translatable="yes">Keyboard Shortcuts</attribute><attribute name="action">app.shortcuts</attribute></item>
+      <item><attribute name="label" translatable="yes">NoGit Manual</attribute><attribute name="action">app.manual</attribute></item>
+      <item><attribute name="label" translatable="yes">About NoGit</attribute><attribute name="action">app.about</attribute></item>
     </submenu>
   </menu>
 
   <!-- Dropdown Menus -->
   <menu id="standard_pull_menu">
-    <item><attribute name="label">Pull (Fetch + Rebase/Merge)...</attribute><attribute name="action">repo.pull</attribute></item>
-    <item><attribute name="label">Pull Options...</attribute><attribute name="action">repo.pull_dialog</attribute></item>
-    <item><attribute name="label">Fetch Only</attribute><attribute name="action">repo.fetch</attribute></item>
+    <item><attribute name="label" translatable="yes">Pull (Fetch + Rebase/Merge)...</attribute><attribute name="action">repo.pull</attribute></item>
+    <item><attribute name="label" translatable="yes">Pull Options...</attribute><attribute name="action">repo.pull_dialog</attribute></item>
+    <item><attribute name="label" translatable="yes">Fetch Only</attribute><attribute name="action">repo.fetch</attribute></item>
   </menu>
   <menu id="standard_prompts_menu">
-    <item><attribute name="label">Keyboard shortcut audit</attribute><attribute name="action">view.prompt_audit</attribute></item>
-    <item><attribute name="label">Explain current diff</attribute><attribute name="action">view.prompt_diff</attribute></item>
-    <item><attribute name="label">Generate commit message</attribute><attribute name="action">view.prompt_commit</attribute></item>
+    <item><attribute name="label" translatable="yes">Keyboard shortcut audit</attribute><attribute name="action">view.prompt_audit</attribute></item>
+    <item><attribute name="label" translatable="yes">Explain current diff</attribute><attribute name="action">view.prompt_diff</attribute></item>
+    <item><attribute name="label" translatable="yes">Generate commit message</attribute><attribute name="action">view.prompt_commit</attribute></item>
   </menu>
   <menu id="standard_files_context_menu">
     <section>
-      <item><attribute name="label">Stage</attribute><attribute name="action">repo.stage</attribute></item>
-      <item><attribute name="label">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
-      <item><attribute name="label">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
+      <item><attribute name="label" translatable="yes">Stage</attribute><attribute name="action">repo.stage</attribute></item>
+      <item><attribute name="label" translatable="yes">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
+      <item><attribute name="label" translatable="yes">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
     </section>
     <section>
-      <item><attribute name="label">Open Compare...</attribute><attribute name="action">repo.compare</attribute></item>
-      <item><attribute name="label">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
-      <item><attribute name="label">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
-      <item><attribute name="label">Scoped Log...</attribute><attribute name="action">repo.scoped_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Open Compare...</attribute><attribute name="action">repo.compare</attribute></item>
+      <item><attribute name="label" translatable="yes">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
+      <item><attribute name="label" translatable="yes">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
+      <item><attribute name="label" translatable="yes">Scoped Log...</attribute><attribute name="action">repo.scoped_log</attribute></item>
     </section>
     <section>
-      <item><attribute name="label">Copy Path</attribute><attribute name="action">repo.copy_path</attribute></item>
+      <item><attribute name="label" translatable="yes">Copy Path</attribute><attribute name="action">repo.copy_path</attribute></item>
     </section>
   </menu>
 
@@ -210,7 +211,7 @@
             </child>
             <child>
               <object class="GtkButton" id="standard_repo_tab_add">
-                <property name="tooltip-text">Open or select repository</property>
+                <property name="tooltip-text" translatable="yes">Open or select repository</property>
                 <style>
                   <class name="sg-repo-tab"/>
                   <class name="flat"/>
@@ -251,7 +252,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Local Files</property>
+                        <property name="label" translatable="yes">Local Files</property>
                       </object>
                     </child>
                     <child>
@@ -285,7 +286,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">History</property>
+                        <property name="label" translatable="yes">History</property>
                       </object>
                     </child>
                   </object>
@@ -310,7 +311,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Agents</property>
+                        <property name="label" translatable="yes">Agents</property>
                       </object>
                     </child>
                     <child>
@@ -337,7 +338,7 @@
                 <property name="valign">center</property>
                 <child>
                   <object class="GtkLabel" id="standard_head_pill">
-                    <property name="label">origin = ▶ feature/2284-keyboard-command-shortcuts</property>
+                    <property name="label" translatable="yes">origin = ▶ feature/2284-keyboard-command-shortcuts</property>
                     <style>
                       <class name="sg-pill-head"/>
                     </style>
@@ -367,7 +368,7 @@
             <child>
               <object class="GtkStackPage">
                 <property name="name">page_history</property>
-                <property name="title">History</property>
+                <property name="title" translatable="yes">History</property>
                 <property name="child">
                   <object class="GtkBox" id="page_history">
                     <property name="orientation">vertical</property>
@@ -389,7 +390,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-pull-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Pull ▾</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Pull ▾</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -409,7 +410,7 @@
                                     <child><object class="GtkLabel" id="std_history_push_badge"><property name="label">3</property><style><class name="sg-badge-ahead"/></style></object></child>
                                   </object>
                                 </child>
-                                <child><object class="GtkLabel"><property name="label">Push</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Push</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -422,7 +423,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-branch-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Add Branch</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Add Branch</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -435,7 +436,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-tag-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Add Tag</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Add Tag</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -449,7 +450,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-merge-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Merge</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Merge</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -462,7 +463,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-rebase-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Rebase</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Rebase</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -475,7 +476,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-cherry-pick-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Cherry-Pick</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Cherry-Pick</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -488,7 +489,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-revert-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Revert</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Revert</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -501,7 +502,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-discover-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Discover</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Discover</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -546,7 +547,7 @@
                                       <object class="GtkBox">
                                         <property name="orientation">horizontal</property>
                                         <property name="spacing">6</property>
-                                        <child><object class="GtkLabel"><property name="label">My History</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                                        <child><object class="GtkLabel"><property name="label" translatable="yes">My History</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
                                         <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
                                       </object>
                                     </property>
@@ -555,56 +556,8 @@
                                         <property name="vexpand">true</property>
                                         <property name="hscrollbar-policy">never</property>
                                         <property name="child">
-                                          <object class="GtkListBox" id="standard_history_branches_list">
-                                            <property name="selection-mode">single</property>
-                                            <child>
-                                              <object class="GtkListBoxRow">
-                                                <property name="child">
-                                                  <object class="GtkBox">
-                                                    <property name="orientation">horizontal</property>
-                                                    <property name="spacing">6</property>
-                                                    <child><object class="GtkLabel"><property name="label">develop</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                                    <child><object class="GtkLabel"><property name="label">= origin</property><style><class name="sg-muted"/></style></object></child>
-                                                  </object>
-                                                </property>
-                                              </object>
-                                            </child>
-                                            <child>
-                                              <object class="GtkListBoxRow">
-                                                <property name="child">
-                                                  <object class="GtkBox">
-                                                    <property name="orientation">horizontal</property>
-                                                    <property name="spacing">6</property>
-                                                    <child><object class="GtkLabel"><property name="label">docs/thermal-readiness</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                                    <child><object class="GtkLabel"><property name="label">+1</property><style><class name="sg-badge-ahead"/></style></object></child>
-                                                  </object>
-                                                </property>
-                                              </object>
-                                            </child>
-                                            <child>
-                                              <object class="GtkListBoxRow">
-                                                <property name="child">
-                                                  <object class="GtkBox">
-                                                    <property name="orientation">horizontal</property>
-                                                    <property name="spacing">6</property>
-                                                    <child><object class="GtkLabel"><property name="label">▶ feature/2284-keyboard-command-shortcuts</property><property name="ellipsize">middle</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                                    <child><object class="GtkLabel"><property name="label">+3-1</property><style><class name="sg-badge-ahead"/></style></object></child>
-                                                  </object>
-                                                </property>
-                                              </object>
-                                            </child>
-                                            <child>
-                                              <object class="GtkListBoxRow">
-                                                <property name="child">
-                                                  <object class="GtkBox">
-                                                    <property name="orientation">horizontal</property>
-                                                    <property name="spacing">6</property>
-                                                    <child><object class="GtkLabel"><property name="label">release/4.2.0</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                                    <child><object class="GtkLabel"><property name="label">= origin</property><style><class name="sg-muted"/></style></object></child>
-                                                  </object>
-                                                </property>
-                                              </object>
-                                            </child>
+                                          <object class="GtkListView" id="standard_history_branches_list">
+                                            <property name="single-click-activate">false</property>
                                           </object>
                                         </property>
                                       </object>
@@ -614,13 +567,13 @@
                                 <child>
                                   <object class="GtkExpander" id="standard_expander_all_refs">
                                     <property name="expanded">false</property>
-                                    <property name="label">All Branches + Tags</property>
+                                    <property name="label" translatable="yes">All Branches + Tags</property>
                                     <property name="child">
                                       <object class="GtkScrolledWindow">
                                         <property name="min-content-height">90</property>
                                         <property name="child">
-                                          <object class="GtkListBox" id="standard_history_all_refs_list">
-                                            <property name="selection-mode">single</property>
+                                          <object class="GtkListView" id="standard_history_all_refs_list">
+                                            <property name="single-click-activate">false</property>
                                           </object>
                                         </property>
                                       </object>
@@ -630,13 +583,13 @@
                                 <child>
                                   <object class="GtkExpander" id="standard_expander_stashes">
                                     <property name="expanded">false</property>
-                                    <property name="label">Stashes</property>
+                                    <property name="label" translatable="yes">Stashes</property>
                                     <property name="child">
                                       <object class="GtkScrolledWindow">
                                         <property name="min-content-height">72</property>
                                         <property name="child">
-                                          <object class="GtkListBox" id="standard_history_stashes_list">
-                                            <property name="selection-mode">single</property>
+                                          <object class="GtkListView" id="standard_history_stashes_list">
+                                            <property name="single-click-activate">false</property>
                                           </object>
                                         </property>
                                       </object>
@@ -646,7 +599,7 @@
                                 <child>
                                   <object class="GtkExpander" id="standard_expander_reflog">
                                     <property name="expanded">false</property>
-                                    <property name="label">Reflog</property>
+                                    <property name="label" translatable="yes">Reflog</property>
                                     <property name="child">
                                       <object class="GtkBox">
                                         <property name="orientation">vertical</property>
@@ -655,15 +608,15 @@
                                           <object class="GtkScrolledWindow">
                                             <property name="min-content-height">72</property>
                                             <property name="child">
-                                              <object class="GtkListBox" id="standard_history_reflog_list">
-                                                <property name="selection-mode">single</property>
+                                              <object class="GtkListView" id="standard_history_reflog_list">
+                                                <property name="single-click-activate">false</property>
                                               </object>
                                             </property>
                                           </object>
                                         </child>
                                         <child>
                                           <object class="GtkButton" id="standard_reflog_show_all_btn">
-                                            <property name="label">Show all…</property>
+                                            <property name="label" translatable="yes">Show all…</property>
                                             <property name="halign">end</property>
                                             <style><class name="flat"/><class name="sg-secondary"/></style>
                                           </object>
@@ -675,13 +628,13 @@
                                 <child>
                                   <object class="GtkExpander" id="standard_expander_recyclable">
                                     <property name="expanded">false</property>
-                                    <property name="label">Recyclable Commits</property>
+                                    <property name="label" translatable="yes">Recyclable Commits</property>
                                     <property name="child">
                                       <object class="GtkScrolledWindow">
                                         <property name="min-content-height">72</property>
                                         <property name="child">
-                                          <object class="GtkListBox" id="standard_history_recyclable_list">
-                                            <property name="selection-mode">single</property>
+                                          <object class="GtkListView" id="standard_history_recyclable_list">
+                                            <property name="single-click-activate">false</property>
                                           </object>
                                         </property>
                                       </object>
@@ -691,7 +644,7 @@
                                 <child>
                                   <object class="GtkExpander" id="standard_expander_agents">
                                     <property name="expanded">false</property>
-                                    <property name="label">Agents</property>
+                                    <property name="label" translatable="yes">Agents</property>
                                     <property name="child">
                                       <object class="GtkScrolledWindow">
                                         <property name="min-content-height">72</property>
@@ -734,7 +687,7 @@
                                         </style>
                                         <child>
                                           <object class="GtkLabel" id="std_history_graph_title_label">
-                                            <property name="label">Graph</property>
+                                            <property name="label" translatable="yes">Graph</property>
                                           </object>
                                         </child>
                                         <child>
@@ -742,9 +695,9 @@
                                             <property name="model">
                                               <object class="GtkStringList">
                                                 <items>
-                                                  <item>All my branches</item>
-                                                  <item>Current branch</item>
-                                                  <item>All branches + tags</item>
+                                                  <item translatable="yes">All my branches</item>
+                                                  <item translatable="yes">Current branch</item>
+                                                  <item translatable="yes">All branches + tags</item>
                                                 </items>
                                               </object>
                                             </property>
@@ -753,13 +706,13 @@
                                         <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                         <child>
                                           <object class="GtkSearchEntry" id="standard_graph_filter_entry">
-                                            <property name="placeholder-text">Filter graph...</property>
+                                            <property name="placeholder-text" translatable="yes">Filter graph...</property>
                                             <property name="width-chars">18</property>
                                           </object>
                                         </child>
                                         <child>
                                           <object class="GtkButton">
-                                            <property name="tooltip-text">Graph options</property>
+                                            <property name="tooltip-text" translatable="yes">Graph options</property>
                                             <style><class name="flat"/></style>
                                             <property name="child">
                                               <object class="GtkImage">
@@ -777,6 +730,7 @@
                                         <property name="hexpand">true</property>
                                         <property name="child">
                                           <object class="GtkDrawingArea" id="standard_graph_canvas">
+                                            <property name="accessible-role">list</property>
                                             <property name="content-width">780</property>
                                             <property name="content-height">420</property>
                                             <property name="hexpand">true</property>
@@ -806,7 +760,7 @@
                                             <style>
                                               <class name="sg-panel-header"/>
                                             </style>
-                                            <child><object class="GtkLabel"><property name="label">Commit</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Commit</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
                                             <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">13</property></object></child>
                                           </object>
                                         </child>
@@ -828,7 +782,7 @@
                                                     <property name="spacing">10</property>
                                                     <child>
                                                       <object class="GtkLabel">
-                                                        <property name="label">SC</property>
+                                                        <property name="label" translatable="yes">SC</property>
                                                         <property name="width-request">42</property>
                                                         <property name="height-request">42</property>
                                                         <property name="valign">start</property>
@@ -840,9 +794,9 @@
                                                       <object class="GtkBox">
                                                         <property name="orientation">vertical</property>
                                                         <property name="spacing">2</property>
-                                                        <child><object class="GtkLabel"><property name="label">Commit 4e1167f1</property><property name="xalign">0</property></object></child>
-                                                        <child><object class="GtkLabel"><property name="label">by Stuart Corrans · Today 14:22</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                                        <child><object class="GtkLabel"><property name="label">parent c29a8f10</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                                                        <child><object class="GtkLabel"><property name="label" translatable="yes">Commit 4e1167f1</property><property name="xalign">0</property></object></child>
+                                                        <child><object class="GtkLabel"><property name="label" translatable="yes">by Stuart Corrans · Today 14:22</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
+                                                        <child><object class="GtkLabel"><property name="label" translatable="yes">parent c29a8f10</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
                                                       </object>
                                                     </child>
                                                   </object>
@@ -858,9 +812,9 @@
                                                   <object class="GtkBox">
                                                     <property name="orientation">horizontal</property>
                                                     <property name="spacing">6</property>
-                                                    <child><object class="GtkLabel"><property name="label">branches:</property><style><class name="sg-muted"/></style></object></child>
-                                                    <child><object class="GtkLabel"><property name="label">▶ feature/2284-keyboard-command-shortcuts</property><property name="ellipsize">middle</property><style><class name="sg-pill-head"/></style></object></child>
-                                                    <child><object class="GtkLabel"><property name="label">review/keyboard-ready</property><style><class name="sg-pill-remote"/></style></object></child>
+                                                    <child><object class="GtkLabel"><property name="label" translatable="yes">branches:</property><style><class name="sg-muted"/></style></object></child>
+                                                    <child><object class="GtkLabel"><property name="label" translatable="yes">▶ feature/2284-keyboard-command-shortcuts</property><property name="ellipsize">middle</property><style><class name="sg-pill-head"/></style></object></child>
+                                                    <child><object class="GtkLabel"><property name="label" translatable="yes">review/keyboard-ready</property><style><class name="sg-pill-remote"/></style></object></child>
                                                   </object>
                                                 </child>
                                               </object>
@@ -880,42 +834,17 @@
                                             <style>
                                               <class name="sg-panel-header"/>
                                             </style>
-                                            <child><object class="GtkLabel" id="std_history_files_title_label"><property name="label">Changed files ▾</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                            <child><object class="GtkLabel" id="std_history_files_count_label"><property name="label">2 files</property><style><class name="sg-muted"/></style></object></child>
+                                            <child><object class="GtkLabel" id="std_history_files_title_label"><property name="label" translatable="yes">Changed files ▾</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                                            <child><object class="GtkLabel" id="std_history_files_count_label"><property name="label" translatable="yes">2 files</property><style><class name="sg-muted"/></style></object></child>
                                           </object>
                                         </child>
                                         <child>
                                           <object class="GtkScrolledWindow">
                                             <property name="vexpand">true</property>
                                             <property name="child">
-                                              <object class="GtkListBox" id="standard_history_files_list">
-                                                <property name="selection-mode">single</property>
-                                                <child>
-                                                  <object class="GtkListBoxRow">
-                                                    <property name="child">
-                                                      <object class="GtkBox">
-                                                        <property name="orientation">horizontal</property>
-                                                        <property name="spacing">8</property>
-                                                        <child><object class="GtkImage"><property name="icon-name">sg-file-modified-symbolic</property><property name="pixel-size">14</property></object></child>
-                                                        <child><object class="GtkLabel"><property name="label">propulsion.html</property><property name="xalign">0</property></object></child>
-                                                        <child><object class="GtkLabel"><property name="label">console/web/templates</property><property name="hexpand">true</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                                      </object>
-                                                    </property>
-                                                  </object>
-                                                </child>
-                                                <child>
-                                                  <object class="GtkListBoxRow">
-                                                    <property name="child">
-                                                      <object class="GtkBox">
-                                                        <property name="orientation">horizontal</property>
-                                                        <property name="spacing">8</property>
-                                                        <child><object class="GtkImage"><property name="icon-name">sg-file-modified-symbolic</property><property name="pixel-size">14</property></object></child>
-                                                        <child><object class="GtkLabel"><property name="label">console.md</property><property name="xalign">0</property></object></child>
-                                                        <child><object class="GtkLabel"><property name="label">console/docs</property><property name="hexpand">true</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                                                      </object>
-                                                    </property>
-                                                  </object>
-                                                </child>
+                                              <object class="GtkListView" id="standard_history_files_list">
+                                                <property name="single-click-activate">false</property>
+                                                <style><class name="sg-striped"/></style>
                                               </object>
                                             </property>
                                           </object>
@@ -955,17 +884,17 @@
                                   <class name="sg-panel-header"/>
                                 </style>
                                 <child><object class="GtkLabel" id="std_history_changes_title_label"><property name="label">Changes — propulsion.html</property></object></child>
-                                <child><object class="GtkLabel" id="std_history_changes_state_label"><property name="label">(Modified)</property><style><class name="sg-muted"/></style></object></child>
-                                <child><object class="GtkLabel" id="std_history_changes_stats_label"><property name="label">+3 ~3</property><style><class name="sg-badge-pass"/></style></object></child>
+                                <child><object class="GtkLabel" id="std_history_changes_state_label"><property name="label" translatable="yes">(Modified)</property><style><class name="sg-muted"/></style></object></child>
+                                <child><object class="GtkLabel" id="std_history_changes_stats_label"><property name="label" translatable="yes">+3 ~3</property><style><class name="sg-badge-pass"/></style></object></child>
                                 <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                <child><object class="GtkToggleButton" id="standard_diff_mode_unified"><property name="label">Unified</property><style><class name="sg-mode-tab"/></style></object></child>
-                                <child><object class="GtkToggleButton" id="standard_diff_mode_side"><property name="label">Side by Side</property><property name="group">standard_diff_mode_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
-                                <child><object class="GtkToggleButton"><property name="label">Compact</property><style><class name="flat"/></style></object></child>
-                                <child><object class="GtkToggleButton"><property name="label">Word-Wrap</property><style><class name="flat"/></style></object></child>
-                                <child><object class="GtkToggleButton" id="standard_diff_ignore_ws"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
-                                <child><object class="GtkButton" id="standard_diff_prev_btn"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
-                                <child><object class="GtkButton" id="standard_diff_next_btn"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
-                                <child><object class="GtkButton"><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
+                                <child><object class="GtkToggleButton" id="standard_diff_mode_unified"><property name="label" translatable="yes">Unified</property><style><class name="sg-mode-tab"/></style></object></child>
+                                <child><object class="GtkToggleButton" id="standard_diff_mode_side"><property name="label" translatable="yes">Side by Side</property><property name="group">standard_diff_mode_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
+                                <child><object class="GtkToggleButton"><property name="label" translatable="yes">Compact</property><style><class name="flat"/></style></object></child>
+                                <child><object class="GtkToggleButton"><property name="label" translatable="yes">Word-Wrap</property><style><class name="flat"/></style></object></child>
+                                <child><object class="GtkToggleButton" id="standard_diff_ignore_ws"><property name="label" translatable="yes">Ignore WS</property><style><class name="flat"/></style></object></child>
+                                <child><object class="GtkButton" id="standard_diff_prev_btn"><property name="tooltip-text" translatable="yes">Jump to previous change</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
+                                <child><object class="GtkButton" id="standard_diff_next_btn"><property name="tooltip-text" translatable="yes">Jump to next change</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
+                                <child><object class="GtkButton"><property name="tooltip-text" translatable="yes">Open Changes options menu</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                               </object>
                             </child>
                             <child>
@@ -996,6 +925,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkDrawingArea" id="standard_diff_ribbon">
+                                    <property name="accessible-role">presentation</property>
                                     <property name="width-request">32</property>
                                     <property name="content-width">32</property>
                                     <property name="content-height">110</property>
@@ -1039,7 +969,7 @@
             <child>
               <object class="GtkStackPage">
                 <property name="name">page_local_files</property>
-                <property name="title">Local Files</property>
+                <property name="title" translatable="yes">Local Files</property>
                 <property name="child">
                   <object class="GtkBox" id="page_local_files">
                     <property name="orientation">vertical</property>
@@ -1059,7 +989,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-pull-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Pull ▾</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Pull ▾</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1079,7 +1009,7 @@
                                     <child><object class="GtkLabel" id="std_local_push_badge"><property name="label">3</property><style><class name="sg-badge-ahead"/></style></object></child>
                                   </object>
                                 </child>
-                                <child><object class="GtkLabel"><property name="label">Push</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Push</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1091,7 +1021,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Start</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Start</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1105,7 +1035,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-stage-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Stage</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Stage</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1118,7 +1048,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-index-editor-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Index Editor</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Index Editor</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1131,7 +1061,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-unstage-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Unstage</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Unstage</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1144,7 +1074,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-discard-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Discard</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Discard</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1157,7 +1087,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-delete-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Delete</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Delete</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1170,7 +1100,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-stash-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Save Stash</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Save Stash</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1183,7 +1113,7 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <child><object class="GtkImage"><property name="icon-name">sg-discover-symbolic</property><property name="pixel-size">16</property></object></child>
-                                <child><object class="GtkLabel"><property name="label">Discover</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Discover</property></object></child>
                               </object>
                             </property>
                           </object>
@@ -1222,7 +1152,7 @@
                                     <property name="orientation">horizontal</property>
                                     <property name="spacing">6</property>
                                     <style><class name="sg-panel-header"/></style>
-                                    <child><object class="GtkLabel"><property name="label">Directories</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Directories</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
                                     <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">13</property></object></child>
                                   </object>
                                 </child>
@@ -1233,9 +1163,9 @@
                                       <object class="GtkListBox" id="standard_local_dirs_list">
                                         <property name="selection-mode">single</property>
                                         <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label">. (features-odyssey)</property><property name="xalign">0</property></object></child></object></property></object></child>
-                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label">console/web/templates</property><property name="xalign">0</property></object></child></object></property></object></child>
-                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label">docs</property><property name="xalign">0</property></object></child></object></property></object></child>
-                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label">sim</property><property name="xalign">0</property></object></child></object></property></object></child>
+                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label" translatable="yes">console/web/templates</property><property name="xalign">0</property></object></child></object></property></object></child>
+                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label" translatable="yes">docs</property><property name="xalign">0</property></object></child></object></property></object></child>
+                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label" translatable="yes">sim</property><property name="xalign">0</property></object></child></object></property></object></child>
                                       </object>
                                     </property>
                                   </object>
@@ -1266,12 +1196,12 @@
                                           <class name="sg-panel-header"/>
                                           <class name="active"/>
                                         </style>
-                                        <child><object class="GtkLabel" id="std_local_files_title_label"><property name="label">Changed files ▾</property></object></child>
-                                        <child><object class="GtkLabel" id="std_local_files_count_label"><property name="label">6 Working Tree · 4 Staged</property><style><class name="sg-muted"/></style></object></child>
+                                        <child><object class="GtkLabel" id="std_local_files_title_label"><property name="label" translatable="yes">Changed files ▾</property></object></child>
+                                        <child><object class="GtkLabel" id="std_local_files_count_label"><property name="label" translatable="yes">6 Working Tree · 4 Staged</property><style><class name="sg-muted"/></style></object></child>
                                         <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                         <child>
                                           <object class="GtkSearchEntry" id="standard_local_file_filter">
-                                            <property name="placeholder-text">Filter files...</property>
+                                            <property name="placeholder-text" translatable="yes">Filter files...</property>
                                             <property name="width-chars">18</property>
                                           </object>
                                         </child>
@@ -1290,53 +1220,16 @@
                                                 <property name="orientation">horizontal</property>
                                                 <property name="spacing">6</property>
                                                 <style><class name="sg-panel-header"/></style>
-                                                <child><object class="GtkLabel"><property name="label">Working Tree</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
+                                                <child><object class="GtkLabel"><property name="label" translatable="yes">Working Tree</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
                                               </object>
                                             </child>
                                             <child>
                                               <object class="GtkScrolledWindow">
                                                 <property name="vexpand">true</property>
                                                 <property name="child">
-                                                  <object class="GtkListBox" id="standard_local_files_list">
-                                                    <property name="selection-mode">single</property>
-                                                    <child>
-                                                      <object class="GtkListBoxRow">
-                                                        <property name="child">
-                                                          <object class="GtkBox">
-                                                            <property name="orientation">horizontal</property>
-                                                            <property name="spacing">8</property>
-                                                            <child><object class="GtkImage"><property name="icon-name">sg-file-modified-symbolic</property><property name="pixel-size">14</property></object></child>
-                                                            <child><object class="GtkLabel"><property name="label">propulsion.html</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                                            <child>
-                                                              <object class="GtkBox">
-                                                                <property name="width-request">74</property>
-                                                                <child><object class="GtkLabel"><property name="label">Modified</property><property name="halign">start</property><style><class name="sg-muted"/></style></object></child>
-                                                              </object>
-                                                            </child>
-                                                            <child><object class="GtkLabel"><property name="label">console/web/templates</property><property name="width-chars">22</property><property name="ellipsize">end</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                                          </object>
-                                                        </property>
-                                                      </object>
-                                                    </child>
-                                                    <child>
-                                                      <object class="GtkListBoxRow">
-                                                        <property name="child">
-                                                          <object class="GtkBox">
-                                                            <property name="orientation">horizontal</property>
-                                                            <property name="spacing">8</property>
-                                                            <child><object class="GtkImage"><property name="icon-name">sg-file-conflict-symbolic</property><property name="pixel-size">14</property></object></child>
-                                                            <child><object class="GtkLabel"><property name="label">README.md</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                                            <child>
-                                                              <object class="GtkBox">
-                                                                <property name="width-request">74</property>
-                                                                <child><object class="GtkLabel"><property name="label">Conflict</property><property name="halign">start</property><style><class name="sg-badge-conflict"/></style></object></child>
-                                                              </object>
-                                                            </child>
-                                                            <child><object class="GtkLabel"><property name="label">.</property><property name="width-chars">22</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                                          </object>
-                                                        </property>
-                                                      </object>
-                                                    </child>
+                                                  <object class="GtkListView" id="standard_local_files_list">
+                                                    <property name="single-click-activate">false</property>
+                                                    <style><class name="sg-striped"/></style>
                                                   </object>
                                                 </property>
                                               </object>
@@ -1351,34 +1244,16 @@
                                                 <property name="orientation">horizontal</property>
                                                 <property name="spacing">6</property>
                                                 <style><class name="sg-panel-header"/></style>
-                                                <child><object class="GtkLabel"><property name="label">Index (Staged)</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
+                                                <child><object class="GtkLabel"><property name="label" translatable="yes">Index (Staged)</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
                                               </object>
                                             </child>
                                             <child>
                                               <object class="GtkScrolledWindow">
                                                 <property name="vexpand">true</property>
                                                 <property name="child">
-                                                  <object class="GtkListBox" id="standard_local_staged_list">
-                                                    <property name="selection-mode">single</property>
-                                                    <child>
-                                                      <object class="GtkListBoxRow">
-                                                        <property name="child">
-                                                          <object class="GtkBox">
-                                                            <property name="orientation">horizontal</property>
-                                                            <property name="spacing">8</property>
-                                                            <child><object class="GtkImage"><property name="icon-name">sg-file-added-symbolic</property><property name="pixel-size">14</property></object></child>
-                                                            <child><object class="GtkLabel"><property name="label">features-review.md</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                                            <child>
-                                                              <object class="GtkBox">
-                                                                <property name="width-request">74</property>
-                                                                <child><object class="GtkLabel"><property name="label">Staged</property><property name="halign">start</property><style><class name="sg-badge-pass"/></style></object></child>
-                                                              </object>
-                                                            </child>
-                                                            <child><object class="GtkLabel"><property name="label">docs</property><property name="width-chars">22</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                                          </object>
-                                                        </property>
-                                                      </object>
-                                                    </child>
+                                                  <object class="GtkListView" id="standard_local_staged_list">
+                                                    <property name="single-click-activate">false</property>
+                                                    <style><class name="sg-striped"/></style>
                                                   </object>
                                                 </property>
                                               </object>
@@ -1404,10 +1279,10 @@
                                             <property name="orientation">horizontal</property>
                                             <property name="spacing">6</property>
                                             <style><class name="sg-panel-header"/></style>
-                                            <child><object class="GtkLabel"><property name="label">Commit to:</property></object></child>
-                                            <child><object class="GtkLabel" id="std_local_commit_branch_label"><property name="label">feature/2284-keyboard-command-shortcuts</property><property name="ellipsize">middle</property><property name="max-width-chars">34</property><style><class name="sg-pill-head"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Commit to:</property></object></child>
+                                            <child><object class="GtkLabel" id="std_local_commit_branch_label"><property name="label" translatable="yes">feature/2284-keyboard-command-shortcuts</property><property name="ellipsize">middle</property><property name="max-width-chars">34</property><style><class name="sg-pill-head"/></style></object></child>
                                             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                            <child><object class="GtkButton"><property name="tooltip-text">AI Commit Message</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
+                                            <child><object class="GtkButton"><property name="tooltip-text" translatable="yes">AI Commit Message</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
                                             <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">13</property></object></child>
                                           </object>
                                         </child>
@@ -1458,7 +1333,7 @@
                                                 </child>
                                                 <child>
                                                   <object class="GtkButton" id="std_local_commit_settings_btn">
-                                                    <property name="label">Repository Settings…</property>
+                                                    <property name="label" translatable="yes">Repository Settings…</property>
                                                     <property name="visible">false</property>
                                                     <style><class name="flat"/></style>
                                                   </object>
@@ -1469,12 +1344,12 @@
                                               <object class="GtkBox">
                                                 <property name="orientation">horizontal</property>
                                                 <property name="spacing">10</property>
-                                                <child><object class="GtkCheckButton" id="std_local_commit_amend_check"><property name="label">Amend last commit</property></object></child>
-                                                <child><object class="GtkCheckButton" id="std_local_commit_push_check"><property name="label">Push</property><property name="tooltip-text">Push after committing</property></object></child>
+                                                <child><object class="GtkCheckButton" id="std_local_commit_amend_check"><property name="label" translatable="yes">Amend last commit</property></object></child>
+                                                <child><object class="GtkCheckButton" id="std_local_commit_push_check"><property name="label" translatable="yes">Push</property><property name="tooltip-text" translatable="yes">Push after committing</property></object></child>
                                                 <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                                 <child>
                                                   <object class="GtkButton" id="std_local_commit_btn">
-                                                    <property name="label">Commit</property>
+                                                    <property name="label" translatable="yes">Commit</property>
                                                     <style><class name="sg-primary-btn"/></style>
                                                   </object>
                                                 </child>
@@ -1492,7 +1367,7 @@
                                           <object class="GtkBox">
                                             <property name="orientation">horizontal</property>
                                             <style><class name="sg-panel-header"/></style>
-                                            <child><object class="GtkLabel"><property name="label">Recent Commits</property><property name="xalign">0</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Recent Commits</property><property name="xalign">0</property></object></child>
                                           </object>
                                         </child>
                                         <child>
@@ -1500,6 +1375,7 @@
                                             <property name="vexpand">true</property>
                                             <property name="child">
                                               <object class="GtkDrawingArea" id="standard_mini_graph">
+                                                <property name="accessible-role">list</property>
                                                 <property name="content-width">360</property>
                                                 <property name="content-height">200</property>
                                                 <property name="hexpand">true</property>
@@ -1528,16 +1404,16 @@
                                 <property name="spacing">8</property>
                                 <style><class name="sg-panel-header"/></style>
                                 <child><object class="GtkLabel" id="std_local_changes_title_label"><property name="label">Changes — propulsion.html (EOL: Unix)</property></object></child>
-                                <child><object class="GtkLabel" id="std_local_changes_kind_label"><property name="label">Index vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
+                                <child><object class="GtkLabel" id="std_local_changes_kind_label"><property name="label" translatable="yes">Index vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
                                 <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                <child><object class="GtkButton" id="std_local_hunk_stage_btn"><property name="label">&gt;&gt; Stage</property><property name="tooltip-text">Stage selected lines or current hunk</property></object></child>
-                                <child><object class="GtkButton" id="std_local_hunk_unstage_btn"><property name="label">&lt;&lt; Unstage</property><property name="tooltip-text">Unstage selected lines or current hunk</property></object></child>
-                                <child><object class="GtkButton" id="std_local_hunk_discard_btn"><property name="label">× Discard</property><property name="tooltip-text">Discard selected lines or current hunk</property></object></child>
-                                <child><object class="GtkToggleButton" id="standard_local_diff_unified"><property name="label">Unified</property><style><class name="sg-mode-tab"/></style></object></child>
-                                <child><object class="GtkToggleButton" id="standard_local_diff_side"><property name="label">Side by Side</property><property name="group">standard_local_diff_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
-                                <child><object class="GtkToggleButton"><property name="label">Compact</property><style><class name="flat"/></style></object></child>
-                                <child><object class="GtkToggleButton"><property name="label">Word-Wrap</property><style><class name="flat"/></style></object></child>
-                                <child><object class="GtkToggleButton" id="standard_local_diff_ignore_ws"><property name="label">Ignore WS</property><style><class name="flat"/></style></object></child>
+                                <child><object class="GtkButton" id="std_local_hunk_stage_btn"><property name="label" translatable="yes">&gt;&gt; Stage</property><property name="tooltip-text" translatable="yes">Stage selected lines or current hunk</property></object></child>
+                                <child><object class="GtkButton" id="std_local_hunk_unstage_btn"><property name="label" translatable="yes">&lt;&lt; Unstage</property><property name="tooltip-text" translatable="yes">Unstage selected lines or current hunk</property></object></child>
+                                <child><object class="GtkButton" id="std_local_hunk_discard_btn"><property name="label" translatable="yes">× Discard</property><property name="tooltip-text" translatable="yes">Discard selected lines or current hunk</property></object></child>
+                                <child><object class="GtkToggleButton" id="standard_local_diff_unified"><property name="label" translatable="yes">Unified</property><style><class name="sg-mode-tab"/></style></object></child>
+                                <child><object class="GtkToggleButton" id="standard_local_diff_side"><property name="label" translatable="yes">Side by Side</property><property name="group">standard_local_diff_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
+                                <child><object class="GtkToggleButton"><property name="label" translatable="yes">Compact</property><style><class name="flat"/></style></object></child>
+                                <child><object class="GtkToggleButton"><property name="label" translatable="yes">Word-Wrap</property><style><class name="flat"/></style></object></child>
+                                <child><object class="GtkToggleButton" id="standard_local_diff_ignore_ws"><property name="label" translatable="yes">Ignore WS</property><style><class name="flat"/></style></object></child>
                               </object>
                             </child>
                             <child>
@@ -1567,6 +1443,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkDrawingArea" id="standard_local_diff_ribbon">
+                                    <property name="accessible-role">presentation</property>
                                     <property name="width-request">32</property>
                                     <property name="content-width">32</property>
                                     <property name="content-height">110</property>
@@ -1609,7 +1486,7 @@
             <child>
               <object class="GtkStackPage">
                 <property name="name">page_agents</property>
-                <property name="title">Agents</property>
+                <property name="title" translatable="yes">Agents</property>
                 <property name="child">
                   <object class="GtkBox" id="page_agents">
                     <property name="orientation">vertical</property>
@@ -1647,7 +1524,7 @@
                                         <property name="spacing">6</property>
                                         <property name="halign">center</property>
                                         <child><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">15</property></object></child>
-                                        <child><object class="GtkLabel"><property name="label">New Codex Conversation</property></object></child>
+                                        <child><object class="GtkLabel"><property name="label" translatable="yes">New Codex Conversation</property></object></child>
                                       </object>
                                     </property>
                                   </object>
@@ -1660,7 +1537,7 @@
                                         <property name="spacing">6</property>
                                         <property name="halign">center</property>
                                         <child><object class="GtkImage"><property name="icon-name">sg-agents-symbolic</property><property name="pixel-size">15</property></object></child>
-                                        <child><object class="GtkLabel"><property name="label">New Claude Conversation</property></object></child>
+                                        <child><object class="GtkLabel"><property name="label" translatable="yes">New Claude Conversation</property></object></child>
                                       </object>
                                     </property>
                                   </object>
@@ -1686,8 +1563,8 @@
                                           <object class="GtkBox">
                                             <property name="orientation">vertical</property>
                                             <property name="spacing">2</property>
-                                            <child><object class="GtkLabel"><property name="label">Keyboard shortcut accessibility audit</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label">Codex · agent/codex-2284 · Running</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Keyboard shortcut accessibility audit</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Codex · agent/codex-2284 · Running</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
                                           </object>
                                         </property>
                                       </object>
@@ -1698,8 +1575,8 @@
                                           <object class="GtkBox">
                                             <property name="orientation">vertical</property>
                                             <property name="spacing">2</property>
-                                            <child><object class="GtkLabel"><property name="label">Throttle form test coverage</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label">Claude · agent/claude-2284 · Unread</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Throttle form test coverage</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Claude · agent/claude-2284 · Unread</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
                                           </object>
                                         </property>
                                       </object>
@@ -1731,14 +1608,14 @@
                                       <class name="sg-panel-header"/>
                                       <class name="active"/>
                                     </style>
-                                    <child><object class="GtkLabel" id="std_agents_title_label"><property name="label">Keyboard shortcut accessibility audit</property><property name="ellipsize">end</property></object></child>
-                                    <child><object class="GtkLabel" id="std_agents_branch_label"><property name="label">agent/codex-2284</property><style><class name="sg-pill-local"/></style></object></child>
-                                    <child><object class="GtkLabel" id="std_agents_status_badge"><property name="label">Running</property><style><class name="sg-badge-pass"/></style></object></child>
+                                    <child><object class="GtkLabel" id="std_agents_title_label"><property name="label" translatable="yes">Keyboard shortcut accessibility audit</property><property name="ellipsize">end</property></object></child>
+                                    <child><object class="GtkLabel" id="std_agents_branch_label"><property name="label" translatable="yes">agent/codex-2284</property><style><class name="sg-pill-local"/></style></object></child>
+                                    <child><object class="GtkLabel" id="std_agents_status_badge"><property name="label" translatable="yes">Running</property><style><class name="sg-badge-pass"/></style></object></child>
                                     <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                    <child><object class="GtkButton" id="std_agents_compare_btn"><property name="label">Compare</property><property name="visible">false</property></object></child>
-                                    <child><object class="GtkButton" id="std_agents_merge_btn"><property name="label">Merge Back…</property><property name="visible">false</property></object></child>
-                                    <child><object class="GtkButton" id="std_agents_open_wt_btn"><property name="label">Open Worktree</property></object></child>
-                                    <child><object class="GtkButton" id="std_agents_stop_btn"><property name="label">Stop</property><style><class name="sg-danger-btn"/></style></object></child>
+                                    <child><object class="GtkButton" id="std_agents_compare_btn"><property name="label" translatable="yes">Compare</property><property name="visible">false</property></object></child>
+                                    <child><object class="GtkButton" id="std_agents_merge_btn"><property name="label" translatable="yes">Merge Back…</property><property name="visible">false</property></object></child>
+                                    <child><object class="GtkButton" id="std_agents_open_wt_btn"><property name="label" translatable="yes">Open Worktree</property></object></child>
+                                    <child><object class="GtkButton" id="std_agents_stop_btn"><property name="label" translatable="yes">Stop</property><style><class name="sg-danger-btn"/></style></object></child>
                                   </object>
                                 </child>
 
@@ -1757,10 +1634,10 @@
                                         <child>
                                           <object class="GtkExpander">
                                             <property name="expanded">true</property>
-                                            <property name="label">Launch Parameters</property>
+                                            <property name="label" translatable="yes">Launch Parameters</property>
                                             <property name="child">
                                               <object class="GtkLabel">
-                                                <property name="label">Provider: Codex | Model: gpt-6.1-sol | Effort: xhigh | Worktree: agent/codex-2284</property>
+                                                <property name="label" translatable="yes">Provider: Codex | Model: gpt-6.1-sol | Effort: xhigh | Worktree: agent/codex-2284</property>
                                                 <property name="wrap">true</property>
                                                 <property name="xalign">0</property>
                                                 <property name="margin-top">6</property>
@@ -1774,10 +1651,10 @@
                                         <child>
                                           <object class="GtkExpander">
                                             <property name="expanded">false</property>
-                                            <property name="label">Bash (4)</property>
+                                            <property name="label" translatable="yes">Bash (4)</property>
                                             <property name="child">
                                               <object class="GtkLabel">
-                                                <property name="label">$ git status --short&#10;$ rg -n 'data-shortcut' console/web/templates/&#10;$ pytest tests/test_keyboard_shortcuts.py -q&#10;$ npm run lint:a11y</property>
+                                                <property name="label" translatable="yes">$ git status --short&#10;$ rg -n 'data-shortcut' console/web/templates/&#10;$ pytest tests/test_keyboard_shortcuts.py -q&#10;$ npm run lint:a11y</property>
                                                 <property name="wrap">true</property>
                                                 <property name="xalign">0</property>
                                                 <property name="margin-top">6</property>
@@ -1790,7 +1667,7 @@
                                         <child>
                                           <object class="GtkExpander">
                                             <property name="expanded">false</property>
-                                            <property name="label">Tool Uses (6)</property>
+                                            <property name="label" translatable="yes">Tool Uses (6)</property>
                                             <property name="child">
                                               <object class="GtkLabel">
                                                 <property name="label">read_file(propulsion.html) · read_file(console.md) · search_files · edit_file · run_command · git_diff</property>
@@ -1816,7 +1693,7 @@
                                             </child>
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">• Bound Ctrl+Shift+P to Preset Mode badge and added &lt;kbd&gt;Ctrl+Shift+P&lt;/kbd&gt; aria-hint.&#10;• Verified Main Throttle (%) range input step increment (step="2") stays focus-accessible.&#10;• All 14 keyboard navigation checks pass under agent/codex-2284.</property>
+                                                <property name="label" translatable="yes">• Bound Ctrl+Shift+P to Preset Mode badge and added &lt;kbd&gt;Ctrl+Shift+P&lt;/kbd&gt; aria-hint.&#10;• Verified Main Throttle (%) range input step increment (step="2") stays focus-accessible.&#10;• All 14 keyboard navigation checks pass under agent/codex-2284.</property>
                                                 <property name="wrap">true</property>
                                                 <property name="xalign">0</property>
                                                 <style><class name="sg-secondary"/></style>
@@ -1854,7 +1731,7 @@
                                       <object class="GtkBox">
                                         <property name="orientation">horizontal</property>
                                         <property name="spacing">8</property>
-                                        <child><object class="GtkLabel"><property name="label">Model:</property><style><class name="sg-muted"/></style></object></child>
+                                        <child><object class="GtkLabel"><property name="label" translatable="yes">Model:</property><style><class name="sg-muted"/></style></object></child>
                                         <child>
                                           <object class="GtkDropDown" id="std_agents_model_drop">
                                             <property name="model">
@@ -1867,7 +1744,7 @@
                                             </property>
                                           </object>
                                         </child>
-                                        <child><object class="GtkLabel"><property name="label">Effort:</property><style><class name="sg-muted"/></style></object></child>
+                                        <child><object class="GtkLabel"><property name="label" translatable="yes">Effort:</property><style><class name="sg-muted"/></style></object></child>
                                         <child>
                                           <object class="GtkDropDown" id="std_agents_effort_drop">
                                             <property name="model">
@@ -1881,14 +1758,14 @@
                                             </property>
                                           </object>
                                         </child>
-                                        <child><object class="GtkLabel"><property name="label">Sandboxing:</property><style><class name="sg-muted"/></style></object></child>
+                                        <child><object class="GtkLabel"><property name="label" translatable="yes">Sandboxing:</property><style><class name="sg-muted"/></style></object></child>
                                         <child>
                                           <object class="GtkDropDown" id="std_agents_sandbox_drop">
                                             <property name="model">
                                               <object class="GtkStringList">
                                                 <items>
-                                                  <item>Workspace Write</item>
-                                                  <item>Read Only</item>
+                                                  <item translatable="yes">Workspace Write</item>
+                                                  <item translatable="yes">Read Only</item>
                                                 </items>
                                               </object>
                                             </property>
@@ -1897,7 +1774,7 @@
                                         <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                                         <child>
                                           <object class="GtkMenuButton">
-                                            <property name="label">Prompts ▾</property>
+                                            <property name="label" translatable="yes">Prompts ▾</property>
                                             <property name="menu-model">standard_prompts_menu</property>
                                           </object>
                                         </child>
@@ -1932,7 +1809,7 @@
                                         </child>
                                         <child>
                                           <object class="GtkButton" id="std_agents_mic_btn">
-                                            <property name="tooltip-text">Voice input (Mic)</property>
+                                            <property name="tooltip-text" translatable="yes">Voice input (Mic)</property>
                                             <property name="visible">false</property>
                                             <property name="valign">end</property>
                                             <property name="child">
@@ -1940,21 +1817,21 @@
                                                 <property name="orientation">horizontal</property>
                                                 <property name="spacing">4</property>
                                                 <child><object class="GtkImage"><property name="icon-name">audio-input-microphone-symbolic</property><property name="pixel-size">14</property></object></child>
-                                                <child><object class="GtkLabel"><property name="label">Mic</property></object></child>
+                                                <child><object class="GtkLabel"><property name="label" translatable="yes">Mic</property></object></child>
                                               </object>
                                             </property>
                                           </object>
                                         </child>
                                         <child>
                                           <object class="GtkButton" id="std_agents_steer_btn">
-                                            <property name="label">Steer</property>
+                                            <property name="label" translatable="yes">Steer</property>
                                             <property name="valign">end</property>
                                             <style><class name="sg-primary-btn"/></style>
                                           </object>
                                         </child>
                                         <child>
                                           <object class="GtkButton" id="std_agents_resume_btn">
-                                            <property name="label">Resume</property>
+                                            <property name="label" translatable="yes">Resume</property>
                                             <property name="valign">end</property>
                                           </object>
                                         </child>
@@ -1987,12 +1864,12 @@
             </style>
             <child>
               <object class="GtkLabel" id="standard_status_label">
-                <property name="label">Ready</property>
+                <property name="label" translatable="yes">Ready</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="standard_abort_btn">
-                <property name="label">Abort</property>
+                <property name="label" translatable="yes">Abort</property>
                 <property name="visible">false</property>
                 <property name="action-name">repo.abort_operation</property>
                 <style><class name="sg-compact-btn"/></style>

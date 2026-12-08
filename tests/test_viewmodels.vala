@@ -268,6 +268,40 @@ namespace NoGitTests {
         pump_until (() => fake.log_calls > calls && !vm.loading);
         assert (fake.log_calls == calls + 1);
         assert (vm.selected_commit != null && vm.selected_commit.oid.hex == kept);
+
+        // Go-to-commit: loaded hit selects row, unknown OID returns NOT_IN_HISTORY,
+        // and cancel_search resolves a suspended search while log is still loading.
+        var target_commit = vm.commit_at (3);
+        assert (target_commit != null);
+        GoToCommitOutcome? hit_out = null;
+        vm.go_to_commit_async.begin (target_commit.oid, null, (o, r) => {
+            hit_out = vm.go_to_commit_async.end (r);
+        });
+        pump_until (() => hit_out != null);
+        assert (hit_out == GoToCommitOutcome.FOUND);
+        assert (vm.selected_commit != null && Oid.equal (vm.selected_commit.oid, target_commit.oid));
+
+        GoToCommitOutcome? miss_out = null;
+        vm.go_to_commit_async.begin (Oid (string.nfill (40, 'e')), null, (o, r) => {
+            miss_out = vm.go_to_commit_async.end (r);
+        });
+        pump_until (() => miss_out != null);
+        assert (miss_out == GoToCommitOutcome.NOT_IN_HISTORY);
+
+        fake.set_delay ("log", 120);
+        vm.reload ();
+        assert (vm.loading);
+        GoToCommitOutcome? cancel_out = null;
+        vm.go_to_commit_async.begin (Oid (string.nfill (40, 'f')), null, (o, r) => {
+            cancel_out = vm.go_to_commit_async.end (r);
+        });
+        pump_until (() => vm.searching_unloaded);
+        vm.cancel_search ();
+        pump_until (() => cancel_out != null);
+        assert (!vm.searching_unloaded);
+        fake.set_delay ("log", 0);
+        pump_until (() => !vm.loading);
+
         vm.dispose_vm ();
         services.shutdown ();
     }
@@ -303,16 +337,16 @@ namespace NoGitTests {
         files.filter_text = "";
         assert (files.selected != null && files.selected.path == first.path);
 
-        // Overflow cap + post-filter hidden hint (Finding 1).
+        // Large change list renders all rows without a hard row cap; filter still narrows cleanly.
         var many = new Gee.ArrayList<FileChange> ();
         for (int i = 1; i <= 250; i++) {
             many.add (new FileChange (ChangeKind.MODIFIED, "dir/f%03d.txt".printf (i), null, 0, 1, 1, false, "100644", "100644"));
         }
         files.show_changes (head.oid, many);
         assert (files.total_count == 250);
-        assert (files.files.get_n_items () == FilesPanelViewModel.MAX_LIST_ROWS);
-        assert (files.hidden_count == 50);
-        assert (files.hidden_text == "50 more files — use the filter");
+        assert (files.files.get_n_items () == 250);
+        assert (files.hidden_count == 0);
+        assert (files.hidden_text == "");
         files.filter_text = "f250";
         assert (files.files.get_n_items () == 1);
         assert (files.hidden_count == 0 && files.hidden_text == "");
@@ -682,9 +716,9 @@ namespace NoGitTests {
         return session;
     }
 
-    private static WorkingFileRow? find_row (GLib.ListStore store, string path) {
+    private static WorkingFileRow? find_row (GLib.ListModel store, string path) {
         for (uint i = 0; i < store.get_n_items (); i++) {
-            var r = (WorkingFileRow) store.get_item (i);
+            var r = (WorkingFileRow) store.get_object (i);
             if (r.path == path) {
                 return r;
             }
@@ -2142,6 +2176,17 @@ namespace NoGitTests {
         bool removed = false;
         vm.remove_selected_remote.begin ((o, r) => { removed = vm.remove_selected_remote.end (r); });
         pump_until (() => removed && vm.remotes.get_n_items () == 1);
+
+        // Performance toggles: untrackedCache & fsmonitor config updates
+        bool uc_ok = false;
+        vm.set_untracked_cache_async.begin (true, (o, r) => { uc_ok = vm.set_untracked_cache_async.end (r); });
+        pump_until (() => uc_ok && vm.untracked_cache_enabled);
+        assert (session.config.get_string ("core.untrackedCache") == "true");
+
+        bool fsm_ok = false;
+        vm.set_fsmonitor_async.begin (true, (o, r) => { fsm_ok = vm.set_fsmonitor_async.end (r); });
+        pump_until (() => fsm_ok && vm.fsmonitor_enabled);
+        assert (session.config.get_string ("core.fsmonitor") == "true");
 
         // RepoSelectionViewModel init + nested repo refusal on disk
         string? tmp = null;
@@ -4815,11 +4860,10 @@ namespace NoGitTests {
             assert (sess != null);
 
             var vm = new InvestigateViewModel (sess, settings, new FileTarget ("modern.vala", null, null, false, false, 2, 3));
-            assert (WatchHelpers.wait_until (() => !vm.loading && vm.hits.get_n_items () > 0, 5000));
+            assert (WatchHelpers.wait_until (() => !vm.loading && vm.hits.get_n_items () > 0 && vm.diff_text != "", 5000));
             assert (vm.frame_count () == 1);
             assert (!vm.can_go_back);
             assert (vm.can_go_deeper);
-            assert (vm.diff_text != "");
 
             // Ignore whitespace toggle persists to settings and re-runs
             vm.ignore_whitespace = true;
@@ -5269,6 +5313,170 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_commit_store_and_graph_row_store () {
+        // SHA-1 CommitStore: raw fields, parent index resolution, timezone, ASCII & UTF-8 filter
+        var store = new CommitStore (false);
+        string oid1 = "1111111111111111111111111111111111111111";
+        string oid0 = "0000000000000000000000000000000000000000";
+        string[] f1 = {
+            oid1, oid0,
+            "Ada Lovelace", "ada@example.com", "1700000000", "2023-11-14T23:13:20+01:00",
+            "Ada Lovelace", "ada@example.com", "1700000000", "Fix café parser"
+        };
+        string[] f0 = {
+            oid0, "",
+            "Grace Hopper", "grace@example.com", "1699990000", "2023-11-14T19:26:40Z",
+            "Grace Hopper", "grace@example.com", "1699990000", "Initial commit"
+        };
+        try {
+            int i1 = store.append_raw_fields (f1, 0, 10);
+            int i0 = store.append_raw_fields (f0, 0, 10);
+            assert (i1 == 0 && i0 == 1 && store.count == 2);
+            assert (store.index_of_hex (oid1) == 0);
+            assert (store.index_of_hex (oid0) == 1);
+            assert (store.parent_index_at (0, 0) == 1);
+            var c1 = store.commit_at (0);
+            assert (c1.oid.hex == oid1);
+            assert (c1.parents.size == 1 && c1.parents.get (0).hex == oid0);
+            assert (c1.author.name == "Ada Lovelace");
+            assert (c1.author.when.get_utc_offset () == (int64) 3600 * 1000000);
+            assert (c1.subject == "Fix café parser");
+            assert (store.matches_filter (0, "café", false));
+            assert (store.matches_filter (0, "lovelace", true));
+            assert (!store.matches_filter (0, "initial", true));
+            assert (store.matches_filter (1, "initial", true));
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+
+        // SHA-256 CommitStore + GraphRowStore round-trip
+        var store256 = new CommitStore (true);
+        string s256 = string.nfill (64, 'b');
+        var c256 = new Commit (
+            Oid (s256),
+            new Gee.ArrayList<Oid?> (),
+            new Signature ("Linus", "linus@example.com", new GLib.DateTime.now_utc ()),
+            new Signature ("Linus", "linus@example.com", new GLib.DateTime.now_utc ()),
+            "SHA-256 root"
+        );
+        int idx256 = store256.append_commit (c256);
+        assert (idx256 == 0 && store256.index_of_hex (s256) == 0);
+        assert (store256.commit_at (0).oid.hex == s256);
+
+        var grow_store = new GraphRowStore ();
+        GraphEdge[] edges = { GraphEdge (0, 1, 2, EdgeKind.FROM_NODE) };
+        grow_store.append_raw (0, 2, 2, true, false, edges, 1);
+        var gr = grow_store.row_at (0, Oid (oid1));
+        assert (gr.lane == 0 && gr.color == 2 && gr.lane_count == 2 && gr.is_merge && !gr.is_root);
+        assert (gr.edges.size == 1 && gr.edges.get (0).to_lane == 1);
+    }
+
+    private static void test_graph_filter_and_goto_cancel () {
+        var rb = new RepoBuilder ();
+        string repo = rb.new_dir ("p1-p2-graph");
+        rb.git (rb.root_tmp, { "init", repo });
+        rb.git (repo, { "config", "user.name", "Probe Author" });
+        rb.git (repo, { "config", "user.email", "probe@example.com" });
+
+        // Import 25,000 commits: oldest #1 ("needle early") and #2 ("target oid"), newest #24900 ("needle recent").
+        // GraphPanelViewModel pauses around READ_AHEAD=20000, placing #24900 before pause and #1/#2 after pause.
+        var fi = new StringBuilder ();
+        int base_epoch = 1700000000;
+        for (int idx = 1; idx <= 25000; idx++) {
+            string msg;
+            if (idx == 1) {
+                msg = "needle early commit";
+            } else if (idx == 2) {
+                msg = "deep target commit for cancel test";
+            } else if (idx == 24900) {
+                msg = "needle recent commit";
+            } else {
+                msg = "fill commit %d".printf (idx);
+            }
+            fi.append_printf ("commit refs/heads/main\nmark :%d\ncommitter Probe Author <probe@example.com> %d +0000\n",
+                idx, base_epoch + idx);
+            fi.append_printf ("data %d\n%s\n", msg.length, msg);
+            if (idx > 1) {
+                fi.append_printf ("from :%d\n", idx - 1);
+            }
+            fi.append_printf ("M 100644 inline f.txt\ndata 2\nx\n");
+        }
+        try {
+            var launcher = new GLib.SubprocessLauncher (
+                GLib.SubprocessFlags.STDIN_PIPE | GLib.SubprocessFlags.STDERR_PIPE
+            );
+            launcher.set_cwd (repo);
+            var proc = launcher.spawnv ({ "git", "fast-import", "--quiet" });
+            string stderr_buf;
+            proc.communicate_utf8 (fi.str, null, null, out stderr_buf);
+            assert (proc.get_successful ());
+            rb.git (repo, { "checkout", "-f", "main" });
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+
+        string deep_target_hex = rb.git (repo, { "rev-parse", "main~24998" }).strip ();
+        var deep_oid = Oid.parse (deep_target_hex);
+        assert (deep_oid != null);
+
+        var settings = new SettingsService ("/nonexistent-schema-dir");
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? sess = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (File.new_for_path (repo), null, (o, r) => {
+                try { sess = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (sess != null);
+
+        var gvm = new GraphPanelViewModel (sess, settings);
+        try {
+            // Wait until initial stream pauses (~20,200 commits loaded, < 25,000 total).
+            assert (WatchHelpers.wait_until (() => gvm.stream_paused && gvm.commit_count >= 20000, 15000));
+            assert (gvm.commit_count < 25000);
+
+            // 1. Filter matches before pause point without losing tail notification.
+            gvm.filter_text = "needle";
+            assert (gvm.filter_active);
+            assert (gvm.row_count == 1);
+            assert (gvm.stream_paused);
+            assert (!gvm.searching_unloaded);
+            assert (gvm.search_banner_visible);
+            assert (gvm.can_search_all);
+            assert ("1 match in the first" in gvm.search_status_text);
+
+            // Scrolling to the end of filtered matches resumes and finds the older "needle early commit".
+            gvm.set_visible_end (gvm.row_count + 1);
+            assert (WatchHelpers.wait_until (() => gvm.row_count >= 2, 15000));
+            assert (gvm.row_count == 2);
+
+            // Wait/pause check or Search All scans to stream_completed cleanly.
+            if (gvm.stream_paused) {
+                gvm.search_all_filtered ();
+            }
+            assert (WatchHelpers.wait_until (() => gvm.stream_completed && !gvm.searching_unloaded, 15000));
+
+            // 2. Reload to re-enter paused state and verify cancel_search returns CANCELLED (Finding #5).
+            gvm.filter_text = "";
+            gvm.reload ();
+            assert (WatchHelpers.wait_until (() => gvm.stream_paused && !gvm.stream_completed, 15000));
+
+            GoToCommitOutcome? outcome = null;
+            gvm.go_to_commit_async.begin (deep_oid, null, (o, r) => {
+                outcome = gvm.go_to_commit_async.end (r);
+            });
+            assert (WatchHelpers.wait_until (() => gvm.searching_unloaded && gvm.can_cancel_search, 10000));
+            gvm.cancel_search ();
+            assert (WatchHelpers.wait_until (() => outcome != null, 10000));
+            assert (outcome == GoToCommitOutcome.CANCELLED);
+        } finally {
+            gvm.dispose_vm ();
+            services.sessions.release (sess);
+            services.shutdown ();
+            rb.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
@@ -5349,6 +5557,10 @@ namespace NoGitTests {
             test_agent_vm_and_prompt_presets);
         Test.add_func ("/viewmodels/prefs_welcome_and_tag_grouping",
             test_prefs_welcome_and_tag_grouping);
+        Test.add_func ("/viewmodels/commit_store_and_graph_row_store",
+            test_commit_store_and_graph_row_store);
+        Test.add_func ("/viewmodels/graph_filter_and_goto_cancel",
+            test_graph_filter_and_goto_cancel);
         return Test.run ();
     }
 }

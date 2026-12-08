@@ -8,6 +8,7 @@ namespace NoGit.UI {
         private const string POPOVER_KEY = "nogit-context-popover";
 
         public delegate void PrePopupHook (double x, double y);
+        public delegate void ListViewPopupHook (uint position);
 
         internal class HookBox : GLib.Object {
             public PrePopupHook hook;
@@ -15,6 +16,56 @@ namespace NoGit.UI {
             public HookBox (owned PrePopupHook hook) {
                 this.hook = (owned) hook;
             }
+        }
+
+        internal class ListViewHookBox : GLib.Object {
+            public ListViewPopupHook hook;
+
+            public ListViewHookBox (owned ListViewPopupHook hook) {
+                this.hook = (owned) hook;
+            }
+        }
+
+        /**
+         * Returns the model position of the {@link Gtk.ListView} item under `(x, y)` (when row widgets
+         * store `"nogit-list-item"` -> `Gtk.ListItem`), or `Gtk.INVALID_LIST_POSITION`.
+         */
+        public static uint listview_position_at (Gtk.ListView list, double x, double y) {
+            Gtk.Widget? hit = list.pick (x, y, Gtk.PickFlags.DEFAULT);
+            while (hit != null && hit != list) {
+                var li = hit.get_data<Gtk.ListItem> ("nogit-list-item");
+                if (li != null) {
+                    return li.get_position ();
+                }
+                hit = hit.get_parent ();
+            }
+            return Gtk.INVALID_LIST_POSITION;
+        }
+
+        public static void attach_to_listview (
+            Gtk.ListView list,
+            GLib.MenuModel menu,
+            owned ListViewPopupHook? on_popup = null
+        ) {
+            var list_ref = new WeakObjectRef (list);
+            ListViewHookBox? box = (on_popup != null) ? new ListViewHookBox ((owned) on_popup) : null;
+            attach_with_hook (list, menu, (x, y) => {
+                var lv = list_ref.get_obj () as Gtk.ListView;
+                if (lv == null) {
+                    return;
+                }
+                uint pos = listview_position_at (lv, x, y);
+                if (pos == Gtk.INVALID_LIST_POSITION) {
+                    return;
+                }
+                var sel = lv.get_model ();
+                if (sel != null && !sel.is_selected (pos)) {
+                    sel.select_item (pos, true);
+                }
+                if (box != null) {
+                    box.hook (pos);
+                }
+            });
         }
 
         public static void attach_to_listbox (Gtk.ListBox list, GLib.MenuModel menu) {
@@ -67,10 +118,22 @@ namespace NoGit.UI {
             if (pop == null) {
                 pop = new Gtk.PopoverMenu.from_model (menu);
                 pop.set_has_arrow (false);
+                // Headless compositors without input devices lack a default Gdk.Seat; avoid gdk_seat_ungrab(NULL).
+                pop.set_autohide (parent.get_display ().get_default_seat () != null);
                 pop.set_parent (parent);
                 parent.set_data<Gtk.PopoverMenu> (POPOVER_KEY, pop);
                 var p_ref = new WeakObjectRef (parent);
-                parent.destroy.connect (() => {
+                parent.notify["root"].connect (() => {
+                    var w = p_ref.get_obj () as Gtk.Widget;
+                    if (w != null && w.get_root () == null) {
+                        var p = w.get_data<Gtk.PopoverMenu> (POPOVER_KEY);
+                        if (p != null) {
+                            p.unparent ();
+                            w.set_data<Gtk.PopoverMenu?> (POPOVER_KEY, null);
+                        }
+                    }
+                });
+                parent.unrealize.connect (() => {
                     var w = p_ref.get_obj () as Gtk.Widget;
                     if (w != null) {
                         var p = w.get_data<Gtk.PopoverMenu> (POPOVER_KEY);

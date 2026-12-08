@@ -22,12 +22,12 @@ namespace NoGit.ViewModels {
 
         public string label () {
             switch (this) {
-                case COMMIT_MESSAGE: return "Generate commit message";
-                case EXPLAIN_DIFF:   return "Explain current diff";
-                case AUDIT:          return "Keyboard shortcut accessibility audit";
-                case WRITE_TESTS:    return "Write boundary tests";
+                case COMMIT_MESSAGE: return _("Generate commit message");
+                case EXPLAIN_DIFF:   return _("Explain current diff");
+                case AUDIT:          return _("Keyboard shortcut accessibility audit");
+                case WRITE_TESTS:    return _("Write boundary tests");
             }
-            return "Prompt preset";
+            return _("Prompt preset");
         }
     }
 

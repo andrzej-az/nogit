@@ -238,6 +238,14 @@ namespace NoGit.ViewModels {
         /** Shown instead of rows: "Binary file", "No changes", ... (null when rows are shown). */
         public string? notice { get; private set; }
         public bool truncated { get; private set; default = false; }
+        public bool large_file_over_limit { get; private set; default = false; }
+        public bool large_file_can_show_anyway { get; private set; default = false; }
+        public bool large_file_can_open_compare { get; private set; default = false; }
+        public uint64 large_file_size_bytes { get; private set; default = 0; }
+        public string? large_file_notice { get; private set; default = null; }
+        public GLib.Bytes? image_preview_bytes { get; private set; default = null; }
+        public LfsPointerInfo? lfs_pointer { get; private set; default = null; }
+        public LfsPointerInfo? lfs_old_pointer { get; private set; default = null; }
         public bool unified { get; set; default = false; }
         public bool ignore_whitespace { get; set; default = false; }
         public int current_block { get; private set; default = -1; }
@@ -270,6 +278,8 @@ namespace NoGit.ViewModels {
         private FileTarget? target = null;
         private GLib.Cancellable? load_cancel = null;
         private FileDiff? current_diff = null;
+        private bool allow_large_for_current = false;
+        private string current_selection_key = "";
         private uint reload_count = 0;
         private Gee.List<LineRef?> unified_line_refs = new Gee.ArrayList<LineRef?> ();
         private RepositoryOperations? ops = null;
@@ -328,7 +338,7 @@ namespace NoGit.ViewModels {
             }
             // The entry was completely staged/unstaged/discarded; clear stale hunks.
             current_diff = null;
-            notice = "No content changes";
+            notice = _("No content changes");
             unified_line_refs = new Gee.ArrayList<LineRef?> ();
             replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
         }
@@ -340,6 +350,7 @@ namespace NoGit.ViewModels {
             file = row;
             working = null;
             target = null;
+            reset_large_override_if_changed ("C:" + (commit != null ? commit.hex : "") + ":" + (row != null ? row.path : ""));
             reload.begin ();
         }
 
@@ -354,6 +365,7 @@ namespace NoGit.ViewModels {
             commit_oid = null;
             file = null;
             target = null;
+            reset_large_override_if_changed ("W:" + (row != null ? row.row_key : ""));
             reload.begin ();
         }
 
@@ -367,7 +379,48 @@ namespace NoGit.ViewModels {
             working = null;
             commit_oid = null;
             file = null;
+            string k = (t != null) ? ("T:" + (t.commit != null ? t.commit.hex : "wt") + ":" + t.path) : "";
+            reset_large_override_if_changed (k);
             reload.begin ();
+        }
+
+        private void reset_large_override_if_changed (string next_key) {
+            if (current_selection_key != next_key) {
+                current_selection_key = next_key;
+                allow_large_for_current = false;
+            }
+        }
+
+        public void show_anyway () {
+            if (source == Source.NONE || large_file_over_limit) {
+                return;
+            }
+            allow_large_for_current = true;
+            reload.begin ();
+        }
+
+        public void cancel_load () {
+            if (load_cancel != null) {
+                load_cancel.cancel ();
+            }
+            busy = false;
+            notice = _("Cancelled loading large diff.");
+            large_file_can_show_anyway = !large_file_over_limit && large_file_size_bytes > 0;
+            replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
+            diff_changed ();
+        }
+
+        public FileTarget? current_file_target () {
+            if (source == Source.TARGET) {
+                return target;
+            }
+            if (source == Source.COMMIT && commit_oid != null && file != null) {
+                return new FileTarget.from_file_row (commit_oid, file);
+            }
+            if (source == Source.WORKING && working != null) {
+                return new FileTarget.from_working_row (working);
+            }
+            return null;
         }
 
         public void next_change () {
@@ -386,11 +439,23 @@ namespace NoGit.ViewModels {
             scroll_to_row (blocks.get (current_block).first_row);
         }
 
+        private void clear_rich_state () {
+            large_file_over_limit = false;
+            large_file_can_show_anyway = false;
+            large_file_can_open_compare = false;
+            large_file_size_bytes = 0;
+            large_file_notice = null;
+            image_preview_bytes = null;
+            lfs_pointer = null;
+            lfs_old_pointer = null;
+        }
+
         public async void reload () {
             reload_count++;
             if (load_cancel != null) {
                 load_cancel.cancel ();
             }
+            clear_rich_state ();
             if (source == Source.NONE) {
                 has_file = false;
                 file_path = "";
@@ -430,11 +495,11 @@ namespace NoGit.ViewModels {
                 path = working.path;
                 old_path = working.old_path;
                 if (working.is_untracked || (working.is_conflict && !working.staged)) {
-                    title = working.is_conflict ? "Conflict — %s".printf (path) : "Untracked — %s".printf (path);
+                    title = working.is_conflict ? _("Conflict — %s").printf (path) : _("Untracked — %s").printf (path);
                     yield show_whole_file (path, working.is_conflict, cancel);
                     return;
                 }
-                title = working.staged ? "HEAD vs. Index — %s".printf (path) : "Index vs. Working Tree — %s".printf (path);
+                title = working.staged ? _("HEAD vs. Index — %s").printf (path) : _("Index vs. Working Tree — %s").printf (path);
                 spec.kind = working.staged ? DiffKind.INDEX_VS_HEAD : DiffKind.WORKTREE_VS_INDEX;
             }
             file_path = path;
@@ -444,21 +509,40 @@ namespace NoGit.ViewModels {
             }
             spec.context_lines = FULL_CONTEXT;
             spec.whitespace = ignore_whitespace ? DiffWhitespace.IGNORE_ALL : DiffWhitespace.NONE;
-            spec.max_bytes = (uint64) settings.max_diff_bytes;
+            uint64 soft_limit = (settings.max_diff_bytes > 0)
+                ? (uint64) settings.max_diff_bytes
+                : LargeFileGuard.DEFAULT_SOFT_LIMIT_BYTES;
+            spec.max_bytes = allow_large_for_current ? LargeFileGuard.HARD_LIMIT_BYTES : soft_limit;
             busy = true;
             try {
+                // Pre-check size so >200 MB objects are blocked without streaming huge stdout.
+                int64 est_sz = yield estimate_new_side_size (spec, path, cancel);
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+                if (est_sz > (int64) LargeFileGuard.HARD_LIMIT_BYTES) {
+                    var dec = LargeFileGuard.evaluate_diff (
+                        (uint64) est_sz, soft_limit, false, allow_large_for_current, true
+                    );
+                    apply_large_decision (dec, null);
+                    error_message = null;
+                    busy = false;
+                    return;
+                }
+
                 var diffs = yield session.backend.diff (session.info, spec, cancel);
                 if (cancel.is_cancelled ()) {
                     return;
                 }
-                apply (diffs);
+                yield apply_async (diffs, spec, soft_limit, est_sz, cancel);
                 error_message = null;
             } catch (GLib.IOError.CANCELLED e) {
                 return;
             } catch (GLib.Error e) {
                 if (!cancel.is_cancelled ()) {
-                    error_message = e.message;
-                    notice = e.message;
+                    string msg = format_diff_error (e);
+                    error_message = msg;
+                    notice = msg;
                     replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
                 }
             }
@@ -473,6 +557,26 @@ namespace NoGit.ViewModels {
             file_path = path;
             busy = true;
             try {
+                uint64 soft_limit = (settings.max_diff_bytes > 0)
+                    ? (uint64) settings.max_diff_bytes
+                    : LargeFileGuard.DEFAULT_SOFT_LIMIT_BYTES;
+                int64 wt_sz = yield session.backend.object_size (
+                    session.info, new BlobSpec (BlobKind.WORKTREE, path), cancel
+                );
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+                if (wt_sz > 0) {
+                    var dec = LargeFileGuard.evaluate_file (
+                        (uint64) wt_sz, soft_limit, false, allow_large_for_current, _("diff")
+                    );
+                    if (dec.blocked) {
+                        apply_large_decision (dec, null);
+                        error_message = null;
+                        busy = false;
+                        return;
+                    }
+                }
                 var bytes = yield session.backend.read_blob (session.info, new BlobSpec (BlobKind.WORKTREE, path), cancel);
                 if (cancel.is_cancelled ()) {
                     return;
@@ -488,33 +592,46 @@ namespace NoGit.ViewModels {
                 if (binary) {
                     current_diff = null;
                     unified_line_refs = new Gee.ArrayList<LineRef?> ();
-                    notice = "Binary file";
+                    uint64 sz = (wt_sz >= 0) ? (uint64) wt_sz : (uint64) data.length;
+                    notice = _("Binary file, %s").printf (ByteSizeFormat.format (sz));
+                    if (LargeFileGuard.is_previewable_image_path (path) && data.length > 0 && (uint64) data.length < LargeFileGuard.IMAGE_PREVIEW_MAX_BYTES) {
+                        image_preview_bytes = bytes;
+                    }
                     replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
                 } else {
-                    string text = ((string) data).make_valid ((ssize_t) data.length);
-                    string[] lines = text.split ("\n");
-                    int count = (text.has_suffix ("\n")) ? lines.length - 1 : lines.length;
-                    var new_rows = new Gee.ArrayList<DiffRow> ();
-                    var unified = new GLib.StringBuilder ();
-                    for (int i = 0; i < count; i++) {
-                        new_rows.add (conflict
-                            ? new DiffRow (DiffRowKind.CONTEXT, i + 1, lines[i], i + 1, lines[i])
-                            : new DiffRow (DiffRowKind.ADDED, -1, null, i + 1, lines[i]));
-                        unified.append (conflict ? " " : "+").append (lines[i]).append_c ('\n');
+                    var ptr = LfsPointerInfo.parse_bytes (bytes);
+                    if (ptr != null) {
+                        lfs_pointer = ptr;
+                        current_diff = null;
+                        unified_line_refs = new Gee.ArrayList<LineRef?> ();
+                        notice = ptr.format_card ();
+                        replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
+                    } else {
+                        string text = ((string) data).make_valid ((ssize_t) data.length);
+                        string[] lines = text.split ("\n");
+                        int count = (text.has_suffix ("\n")) ? lines.length - 1 : lines.length;
+                        var new_rows = new Gee.ArrayList<DiffRow> ();
+                        var unified = new GLib.StringBuilder ();
+                        for (int i = 0; i < count; i++) {
+                            new_rows.add (conflict
+                                ? new DiffRow (DiffRowKind.CONTEXT, i + 1, lines[i], i + 1, lines[i])
+                                : new DiffRow (DiffRowKind.ADDED, -1, null, i + 1, lines[i]));
+                            unified.append (conflict ? " " : "+").append (lines[i]).append_c ('\n');
+                        }
+                        current_diff = null;
+                        unified_line_refs = new Gee.ArrayList<LineRef?> ();
+                        notice = null;
+                        replace_rows (new_rows, DiffAlign.compute_blocks (new_rows), unified.str);
                     }
-                    current_diff = null;
-                    unified_line_refs = new Gee.ArrayList<LineRef?> ();
-                    notice = null;
-                    replace_rows (new_rows, DiffAlign.compute_blocks (new_rows), unified.str);
                 }
-                error_message = conflict ? "Conflicted: resolve the markers, then stage the file" : null;
+                error_message = conflict ? _("Conflicted: resolve the markers, then stage the file") : null;
             } catch (GLib.IOError.CANCELLED e) {
                 return;
             } catch (GLib.Error e) {
                 if (!cancel.is_cancelled ()) {
                     current_diff = null;
                     unified_line_refs = new Gee.ArrayList<LineRef?> ();
-                    notice = e.message;
+                    notice = format_diff_error (e);
                     replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
                 }
             }
@@ -523,7 +640,82 @@ namespace NoGit.ViewModels {
             }
         }
 
-        private void apply (Gee.List<FileDiff> diffs) {
+        private async int64 estimate_new_side_size (DiffSpec spec, string path, GLib.Cancellable cancel) {
+            try {
+                if (spec.kind == DiffKind.COMMIT && spec.oid_a != null) {
+                    return yield session.backend.object_size (
+                        session.info, new BlobSpec (BlobKind.REVISION, path, spec.oid_a.hex), cancel
+                    );
+                }
+                if (spec.kind == DiffKind.INDEX_VS_HEAD) {
+                    return yield session.backend.object_size (
+                        session.info, new BlobSpec (BlobKind.INDEX, path), cancel
+                    );
+                }
+                return yield session.backend.object_size (
+                    session.info, new BlobSpec (BlobKind.WORKTREE, path), cancel
+                );
+            } catch (GLib.Error e) {
+                return -1;
+            }
+        }
+
+        private async int64 measure_old_side_size (DiffSpec spec, FileDiff? fd, GLib.Cancellable cancel) {
+            string p = (fd != null && fd.old_path != null) ? fd.old_path : file_path;
+            try {
+                if (spec.kind == DiffKind.WORKTREE_VS_INDEX) {
+                    return yield session.backend.object_size (
+                        session.info, new BlobSpec (BlobKind.INDEX, p), cancel
+                    );
+                }
+                if (spec.kind == DiffKind.INDEX_VS_HEAD || spec.kind == DiffKind.WORKTREE_VS_HEAD) {
+                    return yield session.backend.object_size (
+                        session.info, new BlobSpec (BlobKind.REVISION, p, "HEAD"), cancel
+                    );
+                }
+                if (spec.kind == DiffKind.COMMIT && spec.oid_a != null) {
+                    return yield session.backend.object_size (
+                        session.info, new BlobSpec (BlobKind.REVISION, p, spec.oid_a.hex + "^"), cancel
+                    );
+                }
+            } catch (GLib.Error e) {
+                // ignore missing parent/HEAD object
+            }
+            return -1;
+        }
+
+        private BlobSpec make_new_blob_spec (DiffSpec spec, string path) {
+            if (spec.kind == DiffKind.COMMIT && spec.oid_a != null) {
+                return new BlobSpec (BlobKind.REVISION, path, spec.oid_a.hex);
+            }
+            if (spec.kind == DiffKind.INDEX_VS_HEAD) {
+                return new BlobSpec (BlobKind.INDEX, path);
+            }
+            return new BlobSpec (BlobKind.WORKTREE, path);
+        }
+
+        private void apply_large_decision (LargeFileDecision dec, FileDiff? fd) {
+            truncated = true;
+            large_file_size_bytes = dec.size_bytes;
+            large_file_over_limit = dec.over_hard_limit;
+            large_file_can_show_anyway = dec.can_show_anyway;
+            large_file_can_open_compare = dec.can_open_in_compare && source != Source.TARGET;
+            large_file_notice = dec.notice_text;
+            if (dec.over_hard_limit || fd == null) {
+                current_diff = fd;
+                unified_line_refs = new Gee.ArrayList<LineRef?> ();
+                notice = dec.notice_text;
+                replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
+            }
+        }
+
+        private async void apply_async (
+            Gee.List<FileDiff> diffs,
+            DiffSpec spec,
+            uint64 soft_limit,
+            int64 est_new_sz,
+            GLib.Cancellable cancel
+        ) {
             FileDiff? fd = null;
             foreach (var d in diffs) {
                 if (d.new_path == file_path || d.old_path == file_path) {
@@ -535,17 +727,76 @@ namespace NoGit.ViewModels {
                 fd = diffs.get (0);
             }
             truncated = fd != null && fd.truncated;
+            if (fd != null && fd.truncated && !allow_large_for_current) {
+                int64 old_sz = yield measure_old_side_size (spec, fd, cancel);
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+                int64 max_sz = int64.max (est_new_sz, old_sz);
+                uint64 sz = (max_sz > 0) ? (uint64) max_sz : soft_limit;
+                var dec = LargeFileGuard.evaluate_diff (sz, soft_limit, fd.binary, allow_large_for_current, true);
+                if (dec.blocked) {
+                    apply_large_decision (dec, fd);
+                    if (dec.over_hard_limit) {
+                        return;
+                    }
+                }
+            }
             if (fd == null || (fd.hunks.size == 0 && !fd.binary)) {
                 current_diff = fd;
                 unified_line_refs = new Gee.ArrayList<LineRef?> ();
-                notice = ignore_whitespace ? "No changes (whitespace ignored)" : "No content changes";
+                notice = ignore_whitespace ? _("No changes (whitespace ignored)") : _("No content changes");
                 replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
                 return;
             }
             if (fd.binary) {
                 current_diff = fd;
                 unified_line_refs = new Gee.ArrayList<LineRef?> ();
-                notice = "Binary file";
+                int64 old_sz = yield measure_old_side_size (spec, fd, cancel);
+                int64 new_sz = est_new_sz >= 0 ? est_new_sz : yield estimate_new_side_size (spec, fd.new_path ?? file_path, cancel);
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+                if (old_sz >= 0 && new_sz >= 0) {
+                    notice = _("Binary file, %s → %s").printf (
+                        ByteSizeFormat.format ((uint64) old_sz),
+                        ByteSizeFormat.format ((uint64) new_sz)
+                    );
+                } else if (new_sz >= 0) {
+                    notice = _("Binary file, %s").printf (ByteSizeFormat.format ((uint64) new_sz));
+                } else if (old_sz >= 0) {
+                    notice = _("Binary file, %s (deleted)").printf (ByteSizeFormat.format ((uint64) old_sz));
+                } else {
+                    notice = _("Binary file");
+                }
+                string img_path = fd.new_path ?? fd.old_path ?? file_path;
+                int64 preview_sz = (new_sz >= 0) ? new_sz : old_sz;
+                if (LargeFileGuard.is_previewable_image_path (img_path)
+                    && preview_sz > 0 && (uint64) preview_sz < LargeFileGuard.IMAGE_PREVIEW_MAX_BYTES) {
+                    try {
+                        BlobSpec bspec = (new_sz >= 0)
+                            ? make_new_blob_spec (spec, fd.new_path ?? file_path)
+                            : new BlobSpec (BlobKind.REVISION, fd.old_path ?? file_path,
+                                (spec.kind == DiffKind.COMMIT && spec.oid_a != null) ? (spec.oid_a.hex + "^") : "HEAD");
+                        var img_bytes = yield session.backend.read_blob (session.info, bspec, cancel);
+                        if (!cancel.is_cancelled ()) {
+                            image_preview_bytes = img_bytes;
+                        }
+                    } catch (GLib.Error e) {
+                        // best-effort preview
+                    }
+                }
+                replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
+                return;
+            }
+            LfsPointerInfo? old_ptr;
+            var new_ptr = LfsPointerInfo.from_diff (fd, out old_ptr);
+            if (new_ptr != null) {
+                current_diff = fd;
+                unified_line_refs = new Gee.ArrayList<LineRef?> ();
+                lfs_pointer = new_ptr;
+                lfs_old_pointer = old_ptr;
+                notice = new_ptr.format_card ();
                 replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
                 return;
             }
@@ -700,14 +951,14 @@ namespace NoGit.ViewModels {
                 return null;
             }
             if (current_diff.truncated) {
-                refused ("Cannot Apply Patch",
-                         "This diff was cut at the size limit, so parts of the file cannot be staged line by line. Stage or discard the whole file instead.");
+                refused (_("Cannot Apply Patch"),
+                         _("This diff was cut at the size limit, so parts of the file cannot be staged line by line. Stage or discard the whole file instead."));
                 return null;
             }
             int lo = int.max (0, first_row);
             int hi = int.min (rows.size - 1, last_row);
             if (lo > hi) {
-                refused ("Cannot Apply Patch", "No changed lines selected.");
+                refused (_("Cannot Apply Patch"), _("No changed lines selected."));
                 return null;
             }
             var selected_refs = LineRef.new_set ();
@@ -740,7 +991,7 @@ namespace NoGit.ViewModels {
             if (prep.patch == null) {
                 if (prep.refused_message != null) {
                     error_message = prep.refused_message;
-                    refused (prep.refused_title ?? "Cannot Apply Patch", prep.refused_message);
+                    refused (prep.refused_title ?? _("Cannot Apply Patch"), prep.refused_message);
                     if (prep.needs_reload) {
                         yield reload ();
                     }
@@ -753,7 +1004,7 @@ namespace NoGit.ViewModels {
             uint reloads_before = reload_count;
             var outcome = yield ops.apply_patch (prep.patch, target, reverse);
             if (!outcome.ok) {
-                error_message = outcome.error != null ? outcome.error.message : "Patch failed to apply";
+                error_message = outcome.error != null ? outcome.error.message : _("Patch failed to apply");
             }
             // The status refresh reloads the diff when the file's status changed; when it did not
             // (still modified on both sides) the diff has to be reloaded here.
@@ -778,8 +1029,8 @@ namespace NoGit.ViewModels {
         ) {
             if (current_diff.truncated) {
                 return new PatchPrepResult.refuse (
-                    "Cannot Apply Patch",
-                    "This diff was cut at the size limit, so parts of the file cannot be staged line by line. Stage or discard the whole file instead."
+                    _("Cannot Apply Patch"),
+                    _("This diff was cut at the size limit, so parts of the file cannot be staged line by line. Stage or discard the whole file instead.")
                 );
             }
             FileDiff diff_for_patch = current_diff;
@@ -789,22 +1040,40 @@ namespace NoGit.ViewModels {
                     diff_for_patch = yield fetch_exact_diff_for (session, settings, kind, path, old_path);
                     if (diff_for_patch == null) {
                         return new PatchPrepResult.refuse (
-                            "Cannot Apply Patch",
-                            "No changes match the current file state.",
+                            _("Cannot Apply Patch"),
+                            _("No changes match the current file state."),
                             true
                         );
                     }
                     selected_refs = match_lines_in_diff (diff_for_patch, selected_old_lines, selected_new_lines);
                 } catch (GLib.Error e) {
-                    return new PatchPrepResult.refuse ("Cannot Apply Patch", e.message);
+                    return new PatchPrepResult.refuse (_("Cannot Apply Patch"), e.message);
                 }
             }
             try {
                 var patch = PatchBuilder.for_lines (diff_for_patch, selected_refs, dir);
                 return new PatchPrepResult.ok (patch);
             } catch (GLib.Error e) {
-                return new PatchPrepResult.refuse ("Cannot Apply Patch", e.message);
+                return new PatchPrepResult.refuse (_("Cannot Apply Patch"), e.message);
             }
+        }
+
+        private static string format_diff_error (GLib.Error e) {
+            if (e is GitError.CORRUPT) {
+                try {
+                    var re = new GLib.Regex ("\\b([0-9a-fA-F]{7,64})\\b");
+                    GLib.MatchInfo mi;
+                    if (re.match (e.message ?? "", 0, out mi)) {
+                        string full = mi.fetch (1);
+                        string short_oid = full.length > 7 ? full.substring (0, 7) : full;
+                        return _("Object %s is missing or corrupt. Run `git fsck`").printf (short_oid);
+                    }
+                } catch (GLib.RegexError re_err) {
+                    // ignore
+                }
+                return _("Object is missing or corrupt. Run `git fsck`");
+            }
+            return e.message;
         }
 
         private bool working_entry_exists () {

@@ -5,35 +5,35 @@
   <!-- Top Menubar Model -->
   <menu id="investigate_menu_model">
     <submenu>
-      <attribute name="label">File</attribute>
-      <item><attribute name="label">Open...</attribute><attribute name="action">view.open</attribute></item>
-      <item><attribute name="label">Reload</attribute><attribute name="action">view.reload</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
+      <attribute name="label" translatable="yes">File</attribute>
+      <item><attribute name="label" translatable="yes">Open...</attribute><attribute name="action">view.open</attribute></item>
+      <item><attribute name="label" translatable="yes">Reload</attribute><attribute name="action">view.reload</attribute></item>
+      <item><attribute name="label" translatable="yes">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
-      <item><attribute name="label">Find...</attribute><attribute name="action">view.find</attribute></item>
+      <attribute name="label" translatable="yes">Edit</attribute>
+      <item><attribute name="label" translatable="yes">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
+      <item><attribute name="label" translatable="yes">Find...</attribute><attribute name="action">view.find</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">View</attribute>
-      <item><attribute name="label">Blame</attribute><attribute name="action">view.persp_blame</attribute></item>
-      <item><attribute name="label">Blame+Origins</attribute><attribute name="action">view.persp_blame_origins</attribute></item>
-      <item><attribute name="label">Origins</attribute><attribute name="action">view.persp_origins</attribute></item>
-      <item><attribute name="label">Diff</attribute><attribute name="action">view.persp_diff</attribute></item>
-      <item><attribute name="label">Log</attribute><attribute name="action">view.persp_log</attribute></item>
+      <attribute name="label" translatable="yes">View</attribute>
+      <item><attribute name="label" translatable="yes">Blame</attribute><attribute name="action">view.persp_blame</attribute></item>
+      <item><attribute name="label" translatable="yes">Blame+Origins</attribute><attribute name="action">view.persp_blame_origins</attribute></item>
+      <item><attribute name="label" translatable="yes">Origins</attribute><attribute name="action">view.persp_origins</attribute></item>
+      <item><attribute name="label" translatable="yes">Diff</attribute><attribute name="action">view.persp_diff</attribute></item>
+      <item><attribute name="label" translatable="yes">Log</attribute><attribute name="action">view.persp_log</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Investigate</attribute>
-      <item><attribute name="label">Blame (go deeper)</attribute><attribute name="action">view.blame_deeper</attribute></item>
-      <item><attribute name="label">Follow Renames</attribute><attribute name="action">view.follow_renames</attribute></item>
-      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
+      <attribute name="label" translatable="yes">Investigate</attribute>
+      <item><attribute name="label" translatable="yes">Blame (go deeper)</attribute><attribute name="action">view.blame_deeper</attribute></item>
+      <item><attribute name="label" translatable="yes">Follow Renames</attribute><attribute name="action">view.follow_renames</attribute></item>
+      <item><attribute name="label" translatable="yes">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Window</attribute>
-      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
-      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label">Blame Window</attribute><attribute name="action">repo.open_blame</attribute></item>
+      <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Blame Window</attribute><attribute name="action">repo.open_blame</attribute></item>
     </submenu>
   </menu>
 
@@ -78,24 +78,24 @@
 
             <child>
               <object class="GtkButton" id="investigate_open_btn">
-                <property name="tooltip-text">Open file or repository for origin investigation</property>
+                <property name="tooltip-text" translatable="yes">Open file or repository for origin investigation</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">document-open-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Open</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Open</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="investigate_deeper_btn">
-                <property name="tooltip-text">Step deeper into the origin commit of selected lines</property>
+                <property name="tooltip-text" translatable="yes">Step deeper into the origin commit of selected lines</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-blame-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Blame (go deeper)</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Blame (go deeper)</property></object></child>
                   </object>
                 </property>
               </object>
@@ -105,24 +105,24 @@
             <child>
               <object class="GtkToggleButton" id="investigate_follow_renames_btn">
                 <property name="active">true</property>
-                <property name="tooltip-text">Follow file renames and code moves across commits</property>
+                <property name="tooltip-text" translatable="yes">Follow file renames and code moves across commits</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-branch-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Follow Renames</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Follow Renames</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="investigate_ignore_ws_btn">
-                <property name="tooltip-text">Ignore whitespace differences when matching origins</property>
+                <property name="tooltip-text" translatable="yes">Ignore whitespace differences when matching origins</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">format-indent-more-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Ignore Whitespace</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Ignore Whitespace</property></object></child>
                   </object>
                 </property>
               </object>
@@ -132,20 +132,20 @@
             <!-- Perspective Switcher -->
             <child>
               <object class="GtkLabel">
-                <property name="label">Perspective:</property>
+                <property name="label" translatable="yes">Perspective:</property>
                 <property name="valign">center</property>
                 <style><class name="sg-muted"/></style>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="investigate_persp_blame">
-                <property name="label">Blame</property>
+                <property name="label" translatable="yes">Blame</property>
                 <style><class name="sg-mode-tab"/></style>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="investigate_persp_blame_origins">
-                <property name="label">Blame+Origins</property>
+                <property name="label" translatable="yes">Blame+Origins</property>
                 <property name="group">investigate_persp_blame</property>
                 <property name="active">true</property>
                 <style><class name="sg-mode-tab"/></style>
@@ -153,21 +153,21 @@
             </child>
             <child>
               <object class="GtkToggleButton" id="investigate_persp_origins">
-                <property name="label">Origins</property>
+                <property name="label" translatable="yes">Origins</property>
                 <property name="group">investigate_persp_blame</property>
                 <style><class name="sg-mode-tab"/></style>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="investigate_persp_diff">
-                <property name="label">Diff</property>
+                <property name="label" translatable="yes">Diff</property>
                 <property name="group">investigate_persp_blame</property>
                 <style><class name="sg-mode-tab"/></style>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="investigate_persp_log">
-                <property name="label">Log</property>
+                <property name="label" translatable="yes">Log</property>
                 <property name="group">investigate_persp_blame</property>
                 <style><class name="sg-mode-tab"/></style>
               </object>
@@ -176,7 +176,7 @@
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
               <object class="GtkLabel" id="investigate_summary_badge">
-                <property name="label">4 candidates · 94% top match</property>
+                <property name="label" translatable="yes">4 candidates · 94% top match</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-pass"/></style>
               </object>
@@ -205,11 +205,11 @@
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property><property name="spacing">6</property>
                     <style><class name="sg-panel-header"/></style>
-                    <child><object class="GtkLabel"><property name="label">Navigation</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Navigation</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
                     <child>
                       <object class="GtkButton" id="investigate_back_btn">
                         <property name="icon-name">go-previous-symbolic</property>
-                        <property name="tooltip-text">Go back in investigation trail</property>
+                        <property name="tooltip-text" translatable="yes">Go back in investigation trail</property>
                         <property name="sensitive">false</property>
                         <style><class name="flat"/></style>
                       </object>
@@ -229,6 +229,7 @@
                     <property name="hexpand">true</property>
                     <property name="child">
                       <object class="GtkDrawingArea" id="investigate_nav_canvas">
+                        <property name="accessible-role">list</property>
                         <property name="content-width">300</property>
                         <property name="content-height">140</property>
                         <property name="hexpand">true</property>
@@ -263,7 +264,7 @@
                         <child><object class="GtkLabel" id="investigate_blame_title_label"><property name="label">Blame — console/web/templates/propulsion.html</property><property name="ellipsize">middle</property></object></child>
                         <child><object class="GtkLabel" id="investigate_blame_rev_pill"><property name="label">4e1167f1</property><style><class name="sg-pill-head"/></style></object></child>
                         <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                        <child><object class="GtkLabel" id="investigate_selection_badge"><property name="label">Selected block: lines 11–15</property><style><class name="sg-badge-ahead"/></style></object></child>
+                        <child><object class="GtkLabel" id="investigate_selection_badge"><property name="label" translatable="yes">Selected block: lines 11–15</property><style><class name="sg-badge-ahead"/></style></object></child>
                       </object>
                     </child>
                     <child>
@@ -328,8 +329,8 @@ d30e54a1  Maya Singh       1d  |  15      &lt;div class="metric thermal-margin"&
                           <object class="GtkBox">
                             <property name="orientation">horizontal</property><property name="spacing">6</property>
                             <style><class name="sg-panel-header"/></style>
-                            <child><object class="GtkLabel"><property name="label">Origin Candidates</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                            <child><object class="GtkLabel" id="investigate_matches_count_label"><property name="label">4 matches</property><style><class name="sg-muted"/></style></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">Origin Candidates</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                            <child><object class="GtkLabel" id="investigate_matches_count_label"><property name="label" translatable="yes">4 matches</property><style><class name="sg-muted"/></style></object></child>
                           </object>
                         </child>
                         <child>
@@ -350,7 +351,7 @@ d30e54a1  Maya Singh       1d  |  15      &lt;div class="metric thermal-margin"&
                                             <child><object class="GtkLabel"><property name="label">94%</property><style><class name="sg-badge-pass"/></style></object></child>
                                             <child><object class="GtkLabel"><property name="label">21d0c4a7</property><style><class name="sg-pill-local"/></style></object></child>
                                             <child><object class="GtkLabel"><property name="label">console/web/templates/controls.html</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label">11d ago</property><style><class name="sg-muted"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">11d ago</property><style><class name="sg-muted"/></style></object></child>
                                           </object>
                                         </child>
                                         <child><object class="GtkLabel"><property name="label">Daria Novak · lines 18–26 · Archive legacy controls.html markup into propulsion template</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-secondary"/></style></object></child>
@@ -370,7 +371,7 @@ d30e54a1  Maya Singh       1d  |  15      &lt;div class="metric thermal-margin"&
                                             <child><object class="GtkLabel"><property name="label">78%</property><style><class name="sg-badge-ahead"/></style></object></child>
                                             <child><object class="GtkLabel"><property name="label">38b4e109</property><style><class name="sg-pill-remote"/></style></object></child>
                                             <child><object class="GtkLabel"><property name="label">flight/burn_panel.html</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label">6d ago</property><style><class name="sg-muted"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">6d ago</property><style><class name="sg-muted"/></style></object></child>
                                           </object>
                                         </child>
                                         <child><object class="GtkLabel"><property name="label">Clara Lindqvist · lines 42–49 · Integrate orbital burn abort guardrails</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
@@ -389,10 +390,10 @@ d30e54a1  Maya Singh       1d  |  15      &lt;div class="metric thermal-margin"&
                                             <child><object class="GtkLabel"><property name="label">61%</property><style><class name="sg-badge-ahead"/></style></object></child>
                                             <child><object class="GtkLabel"><property name="label">61e02c88</property><style><class name="sg-pill-remote"/></style></object></child>
                                             <child><object class="GtkLabel"><property name="label">sim/throttle_widget.html</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label">3d ago</property><style><class name="sg-muted"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">3d ago</property><style><class name="sg-muted"/></style></object></child>
                                           </object>
                                         </child>
-                                        <child><object class="GtkLabel"><property name="label">Stuart Corrans · lines 9–15 · Wire command palette action IDs</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                        <child><object class="GtkLabel"><property name="label" translatable="yes">Stuart Corrans · lines 9–15 · Wire command palette action IDs</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                       </object>
                                     </property>
                                   </object>
@@ -408,8 +409,8 @@ d30e54a1  Maya Singh       1d  |  15      &lt;div class="metric thermal-margin"&
                                             <property name="orientation">horizontal</property><property name="spacing">6</property>
                                             <child><object class="GtkLabel"><property name="label">45%</property><style><class name="sg-pill-remote"/></style></object></child>
                                             <child><object class="GtkLabel"><property name="label">01c9d311</property><style><class name="sg-pill-remote"/></style></object></child>
-                                            <child><object class="GtkLabel"><property name="label">console/docs/console.md</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label">21d ago</property><style><class name="sg-muted"/></style></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">console/docs/console.md</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
+                                            <child><object class="GtkLabel"><property name="label" translatable="yes">21d ago</property><style><class name="sg-muted"/></style></object></child>
                                           </object>
                                         </child>
                                         <child><object class="GtkLabel"><property name="label">Stuart Corrans · lines 3–10 · Initialize Odyssey flight console propulsion module</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
@@ -433,10 +434,10 @@ d30e54a1  Maya Singh       1d  |  15      &lt;div class="metric thermal-margin"&
                           <object class="GtkBox">
                             <property name="orientation">horizontal</property><property name="spacing">8</property>
                             <style><class name="sg-panel-header"/><class name="active"/></style>
-                            <child><object class="GtkLabel"><property name="label">Diff / Origins</property></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">Diff / Origins</property></object></child>
                             <child><object class="GtkLabel" id="investigate_diff_subtitle_label"><property name="label">controls.html (21d0c4a7) → propulsion.html (52a7d91c)</property><property name="ellipsize">end</property><style><class name="sg-secondary"/></style></object></child>
                             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                            <child><object class="GtkLabel" id="investigate_diff_sim_badge"><property name="label">94% similarity</property><style><class name="sg-badge-pass"/></style></object></child>
+                            <child><object class="GtkLabel" id="investigate_diff_sim_badge"><property name="label" translatable="yes">94% similarity</property><style><class name="sg-badge-pass"/></style></object></child>
                           </object>
                         </child>
                         <child>
@@ -487,9 +488,9 @@ d30e54a1  Maya Singh       1d  |  15      &lt;div class="metric thermal-margin"&
           <object class="GtkBox">
             <property name="orientation">horizontal</property><property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel" id="investigate_status_label"><property name="label">Ready</property></object></child>
+            <child><object class="GtkLabel" id="investigate_status_label"><property name="label" translatable="yes">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel" id="investigate_status_detail_label"><property name="label">Investigate · Follow Renames: On</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="investigate_status_detail_label"><property name="label" translatable="yes">Investigate · Follow Renames: On</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child><object class="GtkLabel" id="investigate_status_origin_label"><property name="label">Origin: 21d0c4a7 (controls.html, 94% match)</property><style><class name="sg-muted"/></style></object></child>
           </object>

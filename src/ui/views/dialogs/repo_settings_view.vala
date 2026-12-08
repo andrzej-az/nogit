@@ -12,10 +12,10 @@ namespace NoGit.UI {
         public RepoSettingsViewModel? view_model { get; private set; }
 
         private const string[] TAB_PAGE_NAMES = {
-            "identity", "credential", "tag_group", "remotes", "lfs"
+            "identity", "credential", "tag_group", "remotes", "lfs", "performance", "submodules"
         };
         private const string[] TAB_TITLES = {
-            "Git Config", "Credential Helper", "Tag-Grouping", "Remotes", "Git LFS"
+            N_("Git Config"), N_("Credential Helper"), N_("Tag-Grouping"), N_("Remotes"), N_("Git LFS"), N_("Performance"), N_("Submodules")
         };
 
         protected override void configure () {
@@ -23,6 +23,7 @@ namespace NoGit.UI {
                 view_model = new RepoSettingsViewModel (context.session);
                 if (!context.demo) {
                     view_model.load_lfs_info_async.begin ();
+                    view_model.load_submodules_async.begin ();
                 }
             }
             configure_repo_settings (builder, window, view_model);
@@ -71,7 +72,7 @@ namespace NoGit.UI {
                     }
                     var lbl = (sec_ref != null) ? (sec_ref.get_obj () as Gtk.Label) : null;
                     if (lbl != null && idx >= 0 && idx < TAB_TITLES.length) {
-                        lbl.set_label (TAB_TITLES[idx]);
+                        lbl.set_label (_ (TAB_TITLES[idx]));
                     }
                 });
                 Widgets.select_row (tabs, 0);
@@ -104,6 +105,8 @@ namespace NoGit.UI {
             bind_tag_group_tab (builder, vm);
             bind_remotes_tab (builder, win_ref, vm_ref, vm);
             bind_lfs_tab (builder, vm);
+            bind_performance_tab (builder, vm);
+            bind_submodules_tab (tabs, stack, win_ref, vm_ref, vm);
 
             if (ok_btn != null) {
                 vm.bind_property ("busy", ok_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
@@ -311,7 +314,7 @@ namespace NoGit.UI {
             if (apply_btn != null) {
                 vm.bind_property ("can-apply-remote", apply_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
                 vm.bind_property ("remote-form-adding", apply_btn, "label", GLib.BindingFlags.SYNC_CREATE, (b, src, ref dst) => {
-                    dst.set_string (src.get_boolean () ? "Add Remote" : "Save Remote");
+                    dst.set_string (src.get_boolean () ? _("Add Remote") : _("Save Remote"));
                     return true;
                 });
                 apply_btn.clicked.connect (() => {
@@ -323,7 +326,7 @@ namespace NoGit.UI {
             }
             if (form_title != null) {
                 vm.bind_property ("remote-form-adding", form_title, "label", GLib.BindingFlags.SYNC_CREATE, (b, src, ref dst) => {
-                    dst.set_string (src.get_boolean () ? "Add New Remote" : "Selected Remote");
+                    dst.set_string (src.get_boolean () ? _("Add New Remote") : _("Selected Remote"));
                     return true;
                 });
             }
@@ -398,10 +401,10 @@ namespace NoGit.UI {
             string name = v.selected_remote.name;
             bool ok = yield Confirm.ask (
                 w,
-                "Remove Remote '%s'?".printf (name),
-                "Remove remote '%s' and all its remote-tracking branches from local configuration?\n\nLocal branches currently tracking '%s' will lose their upstream configuration.".printf (name, name),
-                "Remove",
-                "Cancel"
+                _("Remove Remote '%s'?").printf (name),
+                _("Remove remote '%s' and all its remote-tracking branches from local configuration?\n\nLocal branches currently tracking '%s' will lose their upstream configuration.").printf (name, name),
+                _("Remove"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -425,11 +428,11 @@ namespace NoGit.UI {
                 if (v.can_apply_remote) {
                     int choice = yield Confirm.choose (
                         w_prompt,
-                        "Unapplied Remote Edits",
-                        "The Remotes form has unapplied changes (%s).\n\nApply them before saving identity settings and closing?".printf (
+                        _("Unapplied Remote Edits"),
+                        _("The Remotes form has unapplied changes (%s).\n\nApply them before saving identity settings and closing?").printf (
                             v.remote_name_input.strip ()
                         ),
-                        { "Apply & Close", "Discard Remote Edits", "Cancel" },
+                        { _("Apply & Close"), _("Discard Remote Edits"), _("Cancel") },
                         0,
                         2
                     );
@@ -444,12 +447,12 @@ namespace NoGit.UI {
                         return;
                     }
                 } else {
-                    string detail = v.remote_validation_error ?? "Remote name and URL must both be filled in.";
+                    string detail = v.remote_validation_error ?? _("Remote name and URL must both be filled in.");
                     int choice = yield Confirm.choose (
                         w_prompt,
-                        "Unapplied Remote Edits",
-                        "The Remotes form has incomplete or invalid changes (%s).\n\nDiscard remote edits and continue?".printf (detail),
-                        { "Discard Remote Edits", "Cancel" },
+                        _("Unapplied Remote Edits"),
+                        _("The Remotes form has incomplete or invalid changes (%s).\n\nDiscard remote edits and continue?").printf (detail),
+                        { _("Discard Remote Edits"), _("Cancel") },
                         1,
                         1
                     );
@@ -469,6 +472,190 @@ namespace NoGit.UI {
             if (w != null) {
                 w.close ();
             }
+        }
+
+        private static void bind_performance_tab (Gtk.Builder builder, RepoSettingsViewModel vm) {
+            var status_lbl = builder.get_object ("repo_settings_cg_status_label") as Gtk.Label;
+            if (status_lbl != null) {
+                vm.bind_property ("commit-graph-status-text", status_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
+            }
+            var msg_lbl = builder.get_object ("repo_settings_perf_msg_label") as Gtk.Label;
+            if (msg_lbl != null) {
+                var msg_ref = new WeakObjectRef (msg_lbl);
+                var vm_ref = new WeakObjectRef (vm);
+                vm.notify["performance-message"].connect (() => {
+                    var l = msg_ref.get_obj () as Gtk.Label;
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (l != null && v != null) {
+                        l.set_text (v.performance_message ?? "");
+                        l.set_visible (v.performance_message != null && v.performance_message != "");
+                    }
+                });
+            }
+            var vm_ref = new WeakObjectRef (vm);
+            var cg_btn = builder.get_object ("repo_settings_cg_write_btn") as Gtk.Button;
+            if (cg_btn != null) {
+                vm.bind_property ("busy", cg_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                cg_btn.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null) {
+                        v.write_commit_graph_async.begin ();
+                    }
+                });
+            }
+            var maint_btn = builder.get_object ("repo_settings_maint_start_btn") as Gtk.Button;
+            if (maint_btn != null) {
+                vm.bind_property ("busy", maint_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                maint_btn.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null) {
+                        v.start_maintenance_async.begin ();
+                    }
+                });
+            }
+            var uc_lbl = builder.get_object ("repo_settings_uc_status_label") as Gtk.Label;
+            if (uc_lbl != null) {
+                vm.bind_property ("untracked-cache-status-text", uc_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
+            }
+            var uc_chk = builder.get_object ("repo_settings_untracked_cache_check") as Gtk.CheckButton;
+            if (uc_chk != null) {
+                vm.bind_property ("busy", uc_chk, "sensitive", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                var uc_ref = new WeakObjectRef (uc_chk);
+                bool syncing_uc = true;
+                uc_chk.set_active (vm.untracked_cache_enabled);
+                syncing_uc = false;
+                vm.notify["untracked-cache-enabled"].connect (() => {
+                    var c = uc_ref.get_obj () as Gtk.CheckButton;
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (c != null && v != null && c.get_active () != v.untracked_cache_enabled) {
+                        syncing_uc = true;
+                        c.set_active (v.untracked_cache_enabled);
+                        syncing_uc = false;
+                    }
+                });
+                uc_chk.toggled.connect ((c) => {
+                    if (syncing_uc) {
+                        return;
+                    }
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null && c.get_active () != v.untracked_cache_enabled) {
+                        v.set_untracked_cache_async.begin (c.get_active ());
+                    }
+                });
+            }
+            var fsm_chk = builder.get_object ("repo_settings_fsmonitor_check") as Gtk.CheckButton;
+            if (fsm_chk != null) {
+                vm.bind_property ("busy", fsm_chk, "sensitive", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                var fsm_ref = new WeakObjectRef (fsm_chk);
+                bool syncing_fsm = true;
+                fsm_chk.set_active (vm.fsmonitor_enabled);
+                syncing_fsm = false;
+                vm.notify["fsmonitor-enabled"].connect (() => {
+                    var c = fsm_ref.get_obj () as Gtk.CheckButton;
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (c != null && v != null && c.get_active () != v.fsmonitor_enabled) {
+                        syncing_fsm = true;
+                        c.set_active (v.fsmonitor_enabled);
+                        syncing_fsm = false;
+                    }
+                });
+                fsm_chk.toggled.connect ((c) => {
+                    if (syncing_fsm) {
+                        return;
+                    }
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null && c.get_active () != v.fsmonitor_enabled) {
+                        v.set_fsmonitor_async.begin (c.get_active ());
+                    }
+                });
+            }
+        }
+
+        private static void bind_submodules_tab (
+            Gtk.ListBox? tabs,
+            Gtk.Stack? stack,
+            WeakWindowRef win_ref,
+            WeakObjectRef vm_ref,
+            RepoSettingsViewModel vm
+        ) {
+            if (tabs == null || stack == null) {
+                return;
+            }
+            var tab_row = new Gtk.ListBoxRow ();
+            var tab_lbl = Widgets.make_label (_("Submodules"));
+            tab_lbl.set_margin_start (10);
+            tab_lbl.set_margin_end (10);
+            tab_lbl.set_margin_top (6);
+            tab_lbl.set_margin_bottom (6);
+            tab_row.set_child (tab_lbl);
+            tabs.append (tab_row);
+
+            var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 10);
+            page.set_margin_top (12);
+            page.set_margin_bottom (12);
+            page.set_margin_start (12);
+            page.set_margin_end (12);
+
+            var toolbar = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            var sync_all_btn = new Gtk.Button.with_label (_("Sync URLs (git submodule sync)"));
+            sync_all_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                if (v != null) v.submodule_sync_async.begin ();
+            });
+            toolbar.append (sync_all_btn);
+            page.append (toolbar);
+
+            var list = new Gtk.ListBox ();
+            list.set_selection_mode (Gtk.SelectionMode.NONE);
+            list.add_css_class ("boxed-list");
+            list.bind_model (vm.submodules, (obj) => {
+                var row_vm = (SubmoduleConfigRow) obj;
+                var r = new Gtk.ListBoxRow ();
+                var hbox = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                hbox.set_margin_top (6);
+                hbox.set_margin_bottom (6);
+                hbox.set_margin_start (8);
+                hbox.set_margin_end (8);
+
+                var info_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+                info_box.set_hexpand (true);
+                info_box.append (Widgets.make_label ("%s (%s)".printf (row_vm.path, row_vm.state_label)));
+                var url_entry = new Gtk.Entry ();
+                url_entry.set_text (row_vm.url);
+                url_entry.set_hexpand (true);
+                info_box.append (url_entry);
+                hbox.append (info_box);
+
+                string sm_path = row_vm.path;
+                var save_url_btn = new Gtk.Button.with_label (_("Set URL"));
+                save_url_btn.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null) {
+                        v.submodule_set_url_async.begin (sm_path, url_entry.get_text ().strip ());
+                    }
+                });
+                hbox.append (save_url_btn);
+
+                var upd_btn = new Gtk.Button.with_label (_("Update"));
+                upd_btn.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null) v.submodule_update_async.begin (sm_path);
+                });
+                hbox.append (upd_btn);
+
+                r.set_child (hbox);
+                return r;
+            });
+            var sc = new Gtk.ScrolledWindow ();
+            sc.set_vexpand (true);
+            sc.set_child (list);
+            page.append (sc);
+
+            var msg_lbl = Widgets.make_label ("", "sg-secondary", 0.0f, true);
+            vm.bind_property ("submodule-message", msg_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
+            page.append (msg_lbl);
+
+            stack.add_named (page, "submodules");
         }
     }
 }

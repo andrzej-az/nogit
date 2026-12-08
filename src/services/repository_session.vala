@@ -46,7 +46,9 @@ namespace NoGit.Services {
         public GLib.Error? last_error { get; private set; default = null; }
         public bool is_refreshing { get; private set; default = false; }
         public bool closed { get; private set; default = false; }
+        public bool is_network_polling { get; private set; default = false; }
         public string? background_note { get; set; default = null; }
+        public Gee.List<SubmoduleInfo>? submodules { get; private set; default = null; }
 
         private RefreshScope pending_scope = RefreshScope.NONE;
         private bool scheduled = false;
@@ -65,6 +67,7 @@ namespace NoGit.Services {
         public signal void stashes_changed (Gee.List<StashEntry> stashes);
         public signal void status_changed (StatusSnapshot status);
         public signal void config_changed (ConfigSnapshot config);
+        public signal void submodules_changed ();
         public signal void refreshed (RefreshScope scope);
         public signal void session_broken (GLib.Error error);
         /** A refresh completed with an error in at least one part (see last_error). */
@@ -122,7 +125,13 @@ namespace NoGit.Services {
                 watcher.stop ();
             }
             watcher = w;
+            is_network_polling = (watcher != null) && watcher.is_network_polling;
             if (watcher != null) {
+                watcher.notify["is-network-polling"].connect (() => {
+                    if (watcher != null) {
+                        is_network_polling = watcher.is_network_polling;
+                    }
+                });
                 watcher.changed.connect ((scope) => {
                     request_refresh (scope);
                 });
@@ -325,6 +334,8 @@ namespace NoGit.Services {
 
             generation++;
             uint64 my_gen = generation;
+            var profiler = StartupProfiler.get_default ();
+            int64 refresh_t0 = (my_gen == 1 && profiler.is_enabled ()) ? GLib.get_monotonic_time () : 0;
 
             var linked = new GLib.Cancellable ();
             ulong s1 = session_cancellable.cancelled.connect (() => {
@@ -363,6 +374,9 @@ namespace NoGit.Services {
                     }
                 }
             } finally {
+                if (refresh_t0 != 0) {
+                    profiler.add_phase_us ("first_refresh", GLib.get_monotonic_time () - refresh_t0);
+                }
                 if (active_pass_cancellable == linked) {
                     active_pass_cancellable = null;
                 }
@@ -395,40 +409,69 @@ namespace NoGit.Services {
                 broken_error = null;
             }
 
-            if (batch.new_state != null && (!has_state || state != batch.new_state)) {
+            bool emit_state = batch.new_state != null && (!has_state || state != batch.new_state);
+            if (emit_state) {
                 has_state = true;
                 state = batch.new_state;
-                state_changed (state);
             }
-            if (batch.new_operation != null && (!has_operation || !operation.equal_to (batch.new_operation))) {
+            bool emit_op = batch.new_operation != null && (!has_operation || !operation.equal_to (batch.new_operation));
+            if (emit_op) {
                 has_operation = true;
                 operation = batch.new_operation;
-                operation_changed (operation);
             }
             if (batch.new_operation != null && batch.new_operation.kind == RepoState.CLEAN
                 && (operations == null || !operations.busy)) {
                 cleanup_stale_operation_files ();
             }
-            if (batch.new_head != null && (head == null || !head.equal_to (batch.new_head))) {
+            bool emit_head = batch.new_head != null && (head == null || !head.equal_to (batch.new_head));
+            if (emit_head) {
                 head = batch.new_head;
+            }
+            bool emit_refs = batch.new_refs != null && (refs == null || !Ref.list_equal (refs, batch.new_refs));
+            if (emit_refs) {
+                refs = batch.new_refs;
+            }
+            bool emit_stashes = batch.new_stashes != null &&
+                (stashes == null || !StashEntry.list_equal (stashes, batch.new_stashes));
+            if (emit_stashes) {
+                stashes = batch.new_stashes;
+            }
+            bool emit_status = batch.new_status != null && (status == null || !status.equal_to (batch.new_status));
+            if (emit_status) {
+                status = batch.new_status;
+            }
+            bool emit_config = batch.new_config != null && (config == null || !config.equal_to (batch.new_config));
+            if (emit_config) {
+                config = batch.new_config;
+            }
+            bool emit_submodules = batch.new_submodules != null;
+            if (emit_submodules) {
+                submodules = batch.new_submodules;
+            }
+
+            if (emit_state) {
+                state_changed (state);
+            }
+            if (emit_op) {
+                operation_changed (operation);
+            }
+            if (emit_head) {
                 head_changed (head);
             }
-            if (batch.new_refs != null && (refs == null || !Ref.list_equal (refs, batch.new_refs))) {
-                refs = batch.new_refs;
+            if (emit_refs) {
                 refs_changed (refs);
             }
-            if (batch.new_stashes != null &&
-                (stashes == null || !StashEntry.list_equal (stashes, batch.new_stashes))) {
-                stashes = batch.new_stashes;
+            if (emit_stashes) {
                 stashes_changed (stashes);
             }
-            if (batch.new_status != null && (status == null || !status.equal_to (batch.new_status))) {
-                status = batch.new_status;
+            if (emit_status) {
                 status_changed (status);
             }
-            if (batch.new_config != null && (config == null || !config.equal_to (batch.new_config))) {
-                config = batch.new_config;
+            if (emit_config) {
                 config_changed (config);
+            }
+            if (emit_submodules) {
+                submodules_changed ();
             }
 
             if (batch.fatal_error != null) {
@@ -482,6 +525,7 @@ namespace NoGit.Services {
             public Gee.List<StashEntry>? new_stashes = null;
             public StatusSnapshot? new_status = null;
             public ConfigSnapshot? new_config = null;
+            public Gee.List<SubmoduleInfo>? new_submodules = null;
             public GLib.Error? fatal_error = null;
 
             private int remaining = 0;
@@ -503,11 +547,17 @@ namespace NoGit.Services {
             }
 
             public async void run_all () {
+                string? wt_path = session.info.work_tree != null ? session.info.work_tree.get_path () : null;
+                bool check_submodules = (scope & (RefreshScope.STATUS | RefreshScope.CONFIG)) != 0
+                    && wt_path != null
+                    && (GLib.FileUtils.test (Path.build_filename (wt_path, ".gitmodules"), GLib.FileTest.EXISTS)
+                        || (session.submodules != null && session.submodules.size > 0));
                 if ((scope & RefreshScope.HEAD) != 0) remaining++;
                 if ((scope & RefreshScope.REFS) != 0) remaining++;
                 if ((scope & RefreshScope.STASHES) != 0) remaining++;
                 if ((scope & RefreshScope.STATUS) != 0) remaining++;
                 if ((scope & RefreshScope.CONFIG) != 0) remaining++;
+                if (check_submodules) remaining++;
 
                 if (remaining == 0) {
                     return;
@@ -520,6 +570,7 @@ namespace NoGit.Services {
                 if ((scope & RefreshScope.STASHES) != 0) fetch_stashes.begin ();
                 if ((scope & RefreshScope.STATUS) != 0) fetch_status.begin ();
                 if ((scope & RefreshScope.CONFIG) != 0) fetch_config.begin ();
+                if (check_submodules) fetch_submodules.begin ();
 
                 if (remaining > 0) {
                     yield;
@@ -587,6 +638,15 @@ namespace NoGit.Services {
                     err = e;
                 }
                 task_finished (err);
+            }
+
+            private async void fetch_submodules () {
+                try {
+                    new_submodules = yield session.backend.submodules (session.info, cancellable);
+                } catch (GLib.Error e) {
+                    GLib.debug ("submodule status skipped: %s", e.message);
+                }
+                task_finished (null);
             }
         }
     }

@@ -80,28 +80,28 @@ namespace NoGit.ViewModels {
             string m = master_branch.strip ();
             string d = develop_branch.strip ();
             if (m == "" || d == "") {
-                validation_error = "Production and development branch names cannot be empty.";
+                validation_error = _("Production and development branch names cannot be empty.");
                 can_save = false;
                 return;
             }
             if (m == d) {
-                validation_error = "Production and development branches must be different.";
+                validation_error = _("Production and development branches must be different.");
                 can_save = false;
                 return;
             }
             if (!branch_exists (m)) {
-                validation_error = "Production branch '%s' does not exist locally yet.".printf (m);
+                validation_error = _("Production branch '%s' does not exist locally yet.").printf (m);
                 can_save = false;
                 return;
             }
             if (feature_prefix.strip () == "" || release_prefix.strip () == "" || hotfix_prefix.strip () == "") {
-                validation_error = "Feature, release, and hotfix prefixes cannot be empty.";
+                validation_error = _("Feature, release, and hotfix prefixes cannot be empty.");
                 can_save = false;
                 return;
             }
             develop_note = branch_exists (d)
-                ? "Using existing '%s' branch.".printf (d)
-                : "Will create '%s' from '%s' on Save.".printf (d, m);
+                ? _("Using existing '%s' branch.").printf (d)
+                : _("Will create '%s' from '%s' on Save.").printf (d, m);
             validation_error = null;
             can_save = !saving;
         }
@@ -127,7 +127,7 @@ namespace NoGit.ViewModels {
             if (outcome == null || !outcome.ok) {
                 validation_error = (outcome != null && outcome.error != null)
                     ? outcome.error.message
-                    : "Failed to save Git-Flow configuration.";
+                    : _("Failed to save Git-Flow configuration.");
                 can_save = true;
                 return false;
             }

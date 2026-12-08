@@ -47,7 +47,7 @@ namespace NoGit.Git {
                 );
             }
             commit = parse_commit_slice (records, 0);
-            message = records[FIELDS_PER_COMMIT];
+            message = ParserUtil.valid_text (records[FIELDS_PER_COMMIT]);
             body = extract_body (message);
         }
 
@@ -86,19 +86,27 @@ namespace NoGit.Git {
             GLib.DateTime author_when = ParserUtil.parse_iso_or_unix (
                 fields[offset + 5], fields[offset + 4], "log author date"
             );
-            var author = new Signature (fields[offset + 2], fields[offset + 3], author_when);
+            var author = new Signature (
+                ParserUtil.valid_text (fields[offset + 2]),
+                ParserUtil.valid_text (fields[offset + 3]),
+                author_when
+            );
 
             GLib.DateTime committer_when = ParserUtil.parse_unix_utc (
                 fields[offset + 8], "log committer date"
             );
-            var committer = new Signature (fields[offset + 6], fields[offset + 7], committer_when);
+            var committer = new Signature (
+                ParserUtil.valid_text (fields[offset + 6]),
+                ParserUtil.valid_text (fields[offset + 7]),
+                committer_when
+            );
 
-            string subject = fields[offset + 9];
+            string subject = ParserUtil.valid_text (fields[offset + 9]);
             string? sel = null;
             string? rmsg = null;
             if (stride >= REFLOG_FIELDS_PER_COMMIT && offset + 11 < fields.length) {
-                sel = fields[offset + 10] != "" ? fields[offset + 10] : null;
-                rmsg = fields[offset + 11] != "" ? fields[offset + 11] : null;
+                sel = fields[offset + 10] != "" ? ParserUtil.valid_text (fields[offset + 10]) : null;
+                rmsg = fields[offset + 11] != "" ? ParserUtil.valid_text (fields[offset + 11]) : null;
             }
             return new Commit (oid, parents, author, committer, subject, sel, rmsg);
         }
@@ -213,16 +221,23 @@ namespace NoGit.Git {
                 if (complete == 0) {
                     return;
                 }
-                var out_commits = new Gee.ArrayList<Commit> ();
                 string[] arr = pending.to_array ();
-                for (int i = 0; i < complete; i += stride) {
-                    out_commits.add (parse_commit_slice (arr, i, stride));
-                }
                 var leftover = new Gee.ArrayList<string> ();
                 for (int i = complete; i < pending.size; i++) {
                     leftover.add (pending.get (i));
                 }
                 pending = leftover;
+
+                var raw_target = target as RawCommitSink;
+                if (raw_target != null) {
+                    raw_target.raw_commit_records (arr, 0, complete, stride);
+                    return;
+                }
+
+                var out_commits = new Gee.ArrayList<Commit> ();
+                for (int i = 0; i < complete; i += stride) {
+                    out_commits.add (parse_commit_slice (arr, i, stride));
+                }
                 if (out_commits.size > 0) {
                     target.commits (out_commits.read_only_view);
                 }

@@ -17,7 +17,7 @@ namespace NoGit.ViewModels {
         public CredentialPromptKind prompt_kind { get; private set; default = CredentialPromptKind.PASSWORD; }
         public CredentialDialogLayout layout { get; private set; default = CredentialDialogLayout.CREDENTIALS; }
 
-        public string banner_text { get; private set; default = "Git requested credentials for remote repository access."; }
+        public string banner_text { get; private set; default = ""; }
         public string url { get; set; default = ""; }
         public string username { get; set; default = ""; }
         public string password { get; set; default = ""; }
@@ -32,17 +32,23 @@ namespace NoGit.ViewModels {
         public bool show_remember { get; private set; default = true; }
         public bool show_host_key { get; private set; default = false; }
 
-        public string url_label { get; private set; default = "Repository URL:"; }
-        public string password_label { get; private set; default = "Password / Token:"; }
-        public string password_placeholder { get; private set; default = "Enter password or personal access token"; }
+        public string url_label { get; private set; default = ""; }
+        public string password_label { get; private set; default = ""; }
+        public string password_placeholder { get; private set; default = ""; }
         public string fingerprint_text { get; private set; default = ""; }
         public bool host_key_changed { get; private set; default = false; }
 
-        public string cancel_label { get; private set; default = "Cancel"; }
-        public string submit_label { get; private set; default = "Authenticate"; }
+        public string cancel_label { get; private set; default = ""; }
+        public string submit_label { get; private set; default = ""; }
         public bool can_submit { get; private set; default = true; }
 
         public CredentialViewModel () {
+            banner_text = _("Git requested credentials for remote repository access.");
+            url_label = _("Repository URL:");
+            password_label = _("Password / Token:");
+            password_placeholder = _("Enter password or personal access token");
+            cancel_label = _("Cancel");
+            submit_label = _("Authenticate");
             notify["provider-index"].connect (update_secret_labels);
             notify["username"].connect (update_can_submit);
             notify["password"].connect (update_can_submit);
@@ -50,6 +56,12 @@ namespace NoGit.ViewModels {
         }
 
         public CredentialViewModel.for_prompt (CredentialPromptInfo info, JobAuthContext? ctx = null) {
+            banner_text = _("Git requested credentials for remote repository access.");
+            url_label = _("Repository URL:");
+            password_label = _("Password / Token:");
+            password_placeholder = _("Enter password or personal access token");
+            cancel_label = _("Cancel");
+            submit_label = _("Authenticate");
             notify["provider-index"].connect (update_secret_labels);
             notify["username"].connect (update_can_submit);
             notify["password"].connect (update_can_submit);
@@ -71,9 +83,9 @@ namespace NoGit.ViewModels {
             show_password = true;
             show_remember = true;
             show_host_key = false;
-            url_label = "Repository URL:";
-            cancel_label = "Cancel";
-            submit_label = "Authenticate";
+            url_label = _("Repository URL:");
+            cancel_label = _("Cancel");
+            submit_label = _("Authenticate");
             update_secret_labels ();
             update_can_submit ();
         }
@@ -85,9 +97,9 @@ namespace NoGit.ViewModels {
 
             if (info.kind == CredentialPromptKind.SSH_PASSPHRASE) {
                 layout = CredentialDialogLayout.SSH_PASSPHRASE;
-                banner_text = "Enter the passphrase to unlock your SSH private key.";
+                banner_text = _("Enter the passphrase to unlock your SSH private key.");
                 url = info.key_path ?? "";
-                url_label = "SSH Key:";
+                url_label = _("SSH Key:");
                 show_url = (url != "");
                 show_provider = false;
                 show_username = false;
@@ -95,10 +107,10 @@ namespace NoGit.ViewModels {
                 show_password = true;
                 show_remember = false;
                 show_host_key = false;
-                password_label = "Passphrase:";
-                password_placeholder = "Enter SSH key passphrase";
-                cancel_label = "Cancel";
-                submit_label = "Unlock";
+                password_label = _("Passphrase:");
+                password_placeholder = _("Enter SSH key passphrase");
+                cancel_label = _("Cancel");
+                submit_label = _("Unlock");
                 update_can_submit ();
                 return;
             }
@@ -107,17 +119,17 @@ namespace NoGit.ViewModels {
                 layout = CredentialDialogLayout.HOST_KEY_CONFIRM;
                 host_key_changed = info.host_key_changed;
                 banner_text = info.host_key_changed
-                    ? "WARNING: Remote host identification has changed! Verify ~/.ssh/known_hosts before continuing."
-                    : "The authenticity of host '%s' can't be established.".printf (info.host != "" ? info.host : "remote");
+                    ? _("WARNING: Remote host identification has changed! Verify ~/.ssh/known_hosts before continuing.")
+                    : _("The authenticity of host '%s' can't be established.").printf (info.host != "" ? info.host : _("remote"));
                 var fp_sb = new GLib.StringBuilder ();
                 if (info.host != "") {
-                    fp_sb.append_printf ("Host: %s\n", info.host);
+                    fp_sb.append (_("Host: %s\n").printf (info.host));
                 }
                 if (info.key_type != null && info.key_type != "") {
-                    fp_sb.append_printf ("Key type: %s\n", info.key_type);
+                    fp_sb.append (_("Key type: %s\n").printf (info.key_type));
                 }
                 if (info.fingerprint != null && info.fingerprint != "") {
-                    fp_sb.append_printf ("Fingerprint: %s", info.fingerprint);
+                    fp_sb.append (_("Fingerprint: %s").printf (info.fingerprint));
                 } else {
                     fp_sb.append (info.raw_prompt.strip ());
                 }
@@ -130,8 +142,8 @@ namespace NoGit.ViewModels {
                 show_password = false;
                 show_remember = false;
                 show_host_key = true;
-                cancel_label = "Reject";
-                submit_label = "Accept";
+                cancel_label = _("Reject");
+                submit_label = _("Accept");
                 can_submit = true;
                 return;
             }
@@ -140,7 +152,7 @@ namespace NoGit.ViewModels {
                 layout = CredentialDialogLayout.CREDENTIALS;
                 banner_text = info.raw_prompt.strip ();
                 url = info.url;
-                url_label = "Repository URL:";
+                url_label = _("Repository URL:");
                 show_url = (url != "");
                 show_provider = false;
                 show_username = false;
@@ -148,19 +160,19 @@ namespace NoGit.ViewModels {
                 show_password = true;
                 show_remember = false;
                 show_host_key = false;
-                password_label = "Response:";
-                password_placeholder = "Enter response";
-                cancel_label = "Cancel";
-                submit_label = "Authenticate";
+                password_label = _("Response:");
+                password_placeholder = _("Enter response");
+                cancel_label = _("Cancel");
+                submit_label = _("Authenticate");
                 update_can_submit ();
                 return;
             }
 
             // USERNAME or PASSWORD
             layout = CredentialDialogLayout.CREDENTIALS;
-            banner_text = "Git CLI requested credentials for remote repository access.";
+            banner_text = _("Git CLI requested credentials for remote repository access.");
             url = info.url;
-            url_label = "Repository URL:";
+            url_label = _("Repository URL:");
             show_url = true;
             show_provider = true;
             show_username = true;
@@ -177,8 +189,8 @@ namespace NoGit.ViewModels {
             }
 
             provider_index = detect_provider_index (info.host);
-            cancel_label = "Cancel";
-            submit_label = "Authenticate";
+            cancel_label = _("Cancel");
+            submit_label = _("Authenticate");
             update_secret_labels ();
             update_can_submit ();
         }
@@ -200,11 +212,11 @@ namespace NoGit.ViewModels {
                 return;
             }
             if (provider_index >= 1) {
-                password_label = "Personal Access Token:";
-                password_placeholder = "Enter personal access token";
+                password_label = _("Personal Access Token:");
+                password_placeholder = _("Enter personal access token");
             } else {
-                password_label = "Password / Token:";
-                password_placeholder = "Enter password or personal access token";
+                password_label = _("Password / Token:");
+                password_placeholder = _("Enter password or personal access token");
             }
         }
 

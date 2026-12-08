@@ -59,7 +59,15 @@ namespace NoGit.UI {
 
             var scroll = new Gtk.EventControllerScroll (Gtk.EventControllerScrollFlags.VERTICAL);
             scroll.scroll.connect ((dx, dy) => {
-                gc.adjustment.set_value (gc.adjustment.get_value () + dy * Renderers.GRAPH_ROW_HEIGHT * 3);
+                double max_val = double.max (0.0, gc.adjustment.get_upper () - gc.adjustment.get_page_size ());
+                double next = gc.adjustment.get_value () + dy * Renderers.GRAPH_ROW_HEIGHT * 3;
+                gc.adjustment.set_value (next);
+                if (dy > 0 && next >= max_val) {
+                    var v = gc.vm_ref.get () as GraphPanelViewModel;
+                    if (v != null && v.filter_active && v.stream_paused) {
+                        v.set_visible_end (v.row_count + 1);
+                    }
+                }
                 return true;
             });
             canvas.add_controller (scroll);
@@ -87,8 +95,11 @@ namespace NoGit.UI {
             canvas.add_controller (click);
 
             var keys = new Gtk.EventControllerKey ();
-            keys.key_pressed.connect ((keyval, code, state) => gc.on_key (keyval));
+            keys.key_pressed.connect ((keyval, code, state) => gc.on_key (keyval, state));
             canvas.add_controller (keys);
+
+            canvas.accessible_role = Gtk.AccessibleRole.LIST;
+            AccessibilityHelper.set_accessible_label (canvas, _("Commit Graph"));
 
             var ctx_menu = new GLib.Menu ();
             canvas.set_data<GLib.Menu> ("nogit-graph-menu", ctx_menu);
@@ -119,6 +130,7 @@ namespace NoGit.UI {
                         v.filter_text = e.get_text ();
                     }
                 });
+                attach_search_progress_bar (filter, vm);
             }
             if (head_button != null) {
                 head_button.clicked.connect (() => {
@@ -130,14 +142,82 @@ namespace NoGit.UI {
             }
         }
 
+        private static void attach_search_progress_bar (Gtk.SearchEntry filter, GraphPanelViewModel vm) {
+            var toolbar = filter.get_parent ();
+            var panel_box = (toolbar != null) ? (toolbar.get_parent () as Gtk.Box) : null;
+            if (panel_box == null) {
+                return;
+            }
+            var bar = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            bar.add_css_class ("sg-banner-info");
+            bar.set_margin_start (6);
+            bar.set_margin_end (6);
+            bar.set_margin_top (2);
+            bar.set_margin_bottom (2);
+            bar.set_visible (false);
+
+            var lbl = new Gtk.Label ("");
+            lbl.set_xalign (0);
+            lbl.set_hexpand (true);
+            lbl.add_css_class ("sg-secondary");
+            lbl.set_ellipsize (Pango.EllipsizeMode.END);
+            bar.append (lbl);
+
+            var search_all_btn = new Gtk.Button.with_label (_("Search All"));
+            search_all_btn.add_css_class ("sg-compact-btn");
+            search_all_btn.set_tooltip_text (_("Scan all remaining history for matches"));
+            bar.append (search_all_btn);
+
+            var cancel_btn = new Gtk.Button.with_label (_("Cancel"));
+            cancel_btn.add_css_class ("sg-compact-btn");
+            cancel_btn.set_tooltip_text (_("Cancel history search"));
+            bar.append (cancel_btn);
+
+            panel_box.insert_child_after (bar, toolbar);
+
+            vm.bind_property ("search-banner-visible", bar, "visible", GLib.BindingFlags.SYNC_CREATE);
+            vm.bind_property ("search-status-text", lbl, "label", GLib.BindingFlags.SYNC_CREATE);
+            vm.bind_property ("can-search-all", search_all_btn, "visible", GLib.BindingFlags.SYNC_CREATE);
+            vm.bind_property ("can-cancel-search", cancel_btn, "visible", GLib.BindingFlags.SYNC_CREATE);
+            var vm_ref = new WeakObjectRef (vm);
+            search_all_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as GraphPanelViewModel;
+                if (v != null) {
+                    v.search_all_filtered ();
+                }
+            });
+            cancel_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as GraphPanelViewModel;
+                if (v != null) {
+                    v.cancel_search ();
+                }
+            });
+        }
+
         // ---- internals ---------------------------------------------------------------------------
 
         private void on_value_changed () {
+            notify_visible_end ();
+            update_accessible_state ();
             redraw ();
+        }
+
+        private void notify_visible_end () {
+            var v = vm_ref.get () as GraphPanelViewModel;
+            if (v == null) {
+                return;
+            }
+            double page = adjustment.get_page_size ();
+            if (page <= Renderers.GRAPH_ROW_HEIGHT) {
+                return;
+            }
+            int end_row = (int) ((adjustment.get_value () + page) / Renderers.GRAPH_ROW_HEIGHT) + 1;
+            v.set_visible_end (end_row);
         }
 
         private void on_rows_changed () {
             update_range ();
+            update_accessible_state ();
         }
 
         private void on_selection_changed () {
@@ -145,7 +225,30 @@ namespace NoGit.UI {
             if (v != null && v.selected_index >= 0) {
                 scroll_to_row (v.selected_index);
             }
+            update_accessible_state ();
             redraw ();
+        }
+
+        private void update_accessible_state () {
+            var v = vm_ref.get () as GraphPanelViewModel;
+            var c = canvas_ref.get () as Gtk.DrawingArea;
+            if (v == null || c == null) {
+                return;
+            }
+            string desc;
+            if (v.row_count == 0) {
+                desc = _("Empty commit graph");
+            } else if (v.selected_index >= 0 && v.selected_commit != null) {
+                var cm = v.selected_commit;
+                /* TRANSLATORS: Accessible description for selected commit row: index, total rows, subject, short OID. */
+                desc = _("Row %d of %d: %s (%s)").printf (
+                    v.selected_index + 1, v.row_count, cm.subject, cm.oid.short_hex ());
+            } else if (v.selected_index >= 0 && v.is_working_tree_at (v.selected_index)) {
+                desc = _("Row %d of %d: Working Tree Changes").printf (v.selected_index + 1, v.row_count);
+            } else {
+                desc = ngettext ("%d row, no commit selected", "%d rows, no commit selected", (ulong) v.row_count).printf (v.row_count);
+            }
+            AccessibilityHelper.set_accessible_label_and_description (c, _("Commit Graph"), desc);
         }
 
         private void update_range () {
@@ -160,6 +263,8 @@ namespace NoGit.UI {
                 double.min (adjustment.get_value (), upper - page),
                 0, upper, Renderers.GRAPH_ROW_HEIGHT, page * 0.9, page
             );
+            notify_visible_end ();
+            update_accessible_state ();
             redraw ();
         }
 
@@ -179,10 +284,35 @@ namespace NoGit.UI {
             }
         }
 
-        private bool on_key (uint keyval) {
+        public bool open_context_menu_for_selected () {
+            var v = vm_ref.get () as GraphPanelViewModel;
+            var c = canvas_ref.get () as Gtk.DrawingArea;
+            if (v == null || c == null || v.row_count == 0) {
+                return false;
+            }
+            int row_idx = v.selected_index;
+            if (row_idx < 0 || row_idx >= v.row_count) {
+                row_idx = 0;
+            }
+            var menu = c.get_data<GLib.Menu> ("nogit-graph-menu");
+            if (menu == null || !populate_menu_for_row (v, menu, row_idx) || menu.get_n_items () == 0) {
+                return false;
+            }
+            double y = (row_idx * Renderers.GRAPH_ROW_HEIGHT) - adjustment.get_value ()
+                + (Renderers.GRAPH_ROW_HEIGHT * 0.5);
+            y = double.max (4.0, double.min ((double) c.get_height () - 4.0, y));
+            ContextMenu.popup_at (c, menu, 40.0, y);
+            return true;
+        }
+
+        private bool on_key (uint keyval, Gdk.ModifierType state = 0) {
             var v = vm_ref.get () as GraphPanelViewModel;
             if (v == null || v.row_count == 0) {
                 return false;
+            }
+            if (keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter || keyval == Gdk.Key.Menu
+                || (keyval == Gdk.Key.F10 && (state & Gdk.ModifierType.SHIFT_MASK) != 0)) {
+                return open_context_menu_for_selected ();
             }
             int page_rows = int.max (1, (int) (adjustment.get_page_size () / Renderers.GRAPH_ROW_HEIGHT) - 1);
             int sel = v.selected_index;
@@ -195,7 +325,12 @@ namespace NoGit.UI {
                 case Gdk.Key.End: sel = v.row_count - 1; break;
                 default: return false;
             }
-            v.selected_index = int.max (0, int.min (v.row_count - 1, sel));
+            int clamped = int.max (0, int.min (v.row_count - 1, sel));
+            if ((keyval == Gdk.Key.Down || keyval == Gdk.Key.Page_Down || keyval == Gdk.Key.End)
+                && v.filter_active && v.stream_paused && clamped >= v.row_count - 1) {
+                v.set_visible_end (v.row_count + 1);
+            }
+            v.selected_index = clamped;
             return true;
         }
 
@@ -224,7 +359,7 @@ namespace NoGit.UI {
                 sec1.append_item (new GLib.MenuItem ("Commit…", "repo.commit"));
                 sec1.append_item (new GLib.MenuItem ("Save Stash…", "repo.save_stash"));
                 var sec2 = new GLib.Menu ();
-                sec2.append_item (new GLib.MenuItem ("Working Tree Window", "app.open_wt"));
+                sec2.append_item (new GLib.MenuItem (_("Working Tree Window"), "app.open_wt"));
                 m.append_section (null, sec1);
                 m.append_section (null, sec2);
                 return true;

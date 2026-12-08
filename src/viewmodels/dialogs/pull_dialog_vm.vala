@@ -20,7 +20,7 @@ namespace NoGit.ViewModels {
         public bool autostash { get; set; default = false; }
 
         public bool can_pull { get; private set; default = false; }
-        public string incoming_text { get; private set; default = "Checking incoming commits…"; }
+        public string incoming_text { get; private set; default = ""; }
         public int incoming_count { get; private set; default = -1; }
         public string? validation_message { get; private set; default = null; }
 
@@ -34,6 +34,8 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            incoming_text = _("Checking incoming commits…");
+            count_basis = _("as of last fetch");
             notify["selected-remote"].connect (on_remote_changed);
             notify["selected-branch"].connect (on_branch_changed);
             notify["mode-index"].connect (update_state);
@@ -108,17 +110,17 @@ namespace NoGit.ViewModels {
 
         private void update_state () {
             if (remotes.size == 0 || selected_remote.strip () == "") {
-                validation_message = "No remote selected";
+                validation_message = _("No remote selected");
                 can_pull = false;
                 return;
             }
             if (selected_branch.strip () == "") {
-                validation_message = "Select a remote branch to pull";
+                validation_message = _("Select a remote branch to pull");
                 can_pull = false;
                 return;
             }
             if (session.head != null && session.head.detached) {
-                validation_message = "Create a branch first";
+                validation_message = _("Create a branch first");
                 can_pull = false;
                 return;
             }
@@ -132,13 +134,13 @@ namespace NoGit.ViewModels {
             string rb = selected_branch.strip ();
             if (r == "" || rb == "") {
                 incoming_count = -1;
-                incoming_text = "Select a remote branch (%s)".printf (count_basis);
+                incoming_text = _("Select a remote branch (%s)").printf (count_basis);
                 return;
             }
             string remote_ref = "refs/remotes/%s/%s".printf (r, rb);
             if (RemoteCommands.remote_tracking_oid (session, r, rb) == null) {
                 incoming_count = -1;
-                incoming_text = "Remote branch %s/%s not fetched yet".printf (r, rb);
+                incoming_text = _("Remote branch %s/%s not fetched yet").printf (r, rb);
                 return;
             }
             string head_rev = (session.head != null && !session.head.unborn) ? "HEAD" : "";
@@ -152,7 +154,7 @@ namespace NoGit.ViewModels {
             if (n < 0) {
                 incoming_text = "%s/%s (%s)".printf (r, rb, count_basis);
             } else if (n == 0) {
-                incoming_text = "Up to date (%s)".printf (count_basis);
+                incoming_text = _("Up to date (%s)").printf (count_basis);
             } else {
                 incoming_text = n == 1
                     ? "1 incoming commit from %s/%s (%s)".printf (r, rb, count_basis)

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.nogit.NoGit</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>NoGit</name>
+  <summary>Native GTK 4 Git client with commit graph, 3-way conflict solver, and AI agent integration</summary>
+  <description>
+    <p>NoGit is a fast native GTK 4 desktop client for Git repositories written in Vala, featuring virtualized history graphs and integrated review tools.</p>
+    <ul>
+      <li>Standard, Log, and Working Tree window layouts with dockable panels</li>
+      <li>Virtualized commit graph capable of streaming large repositories cleanly</li>
+      <li>Three-way Conflict Solver, Compare Editor, Index Editor, Blame, and Origin Investigate tools</li>
+      <li>Integrated Claude Code and Codex CLI workflows with isolated worktrees</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">dev.nogit.NoGit.desktop</launchable>
+  <url type="homepage">https://github.com/nogit-dev/nogit</url>
+  <developer id="dev.nogit">
+    <name>NoGit Contributors</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.9.0" date="2026-12-08">
+      <description>
+        <p>First beta release with full repository, working tree, diff/merge, remote, credential, and AI agent workflows.</p>
+      </description>
+    </release>
+  </releases>
+</component>

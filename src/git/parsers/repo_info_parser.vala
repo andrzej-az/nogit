@@ -34,6 +34,9 @@ namespace NoGit.Git {
             var git_dir = GLib.File.new_for_path (git_dir_path);
             var common_dir = GLib.File.new_for_path (common_dir_path);
             bool is_worktree = !git_dir.equal (common_dir);
+            var info_dir = common_dir.get_child ("objects").get_child ("info");
+            bool has_cg = info_dir.get_child ("commit-graph").query_exists ()
+                || info_dir.get_child ("commit-graphs").query_exists ();
 
             return new RepoInfo (
                 is_bare ? null : work_tree,
@@ -41,7 +44,8 @@ namespace NoGit.Git {
                 common_dir,
                 is_bare,
                 obj_fmt,
-                is_worktree
+                is_worktree,
+                has_cg
             );
         }
 

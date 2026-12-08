@@ -21,7 +21,8 @@ namespace NoGit.UI {
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
-            window.set_title ("Stage Changes — %s".printf (view_model.repository_name));
+            /* TRANSLATORS: %s is the repository name. */
+            window.set_title (_("Stage Changes — %s").printf (view_model.repository_name));
 
             var count_lbl = builder.get_object ("stage_view_count_label") as Gtk.Label;
             if (count_lbl != null) {
@@ -45,29 +46,34 @@ namespace NoGit.UI {
         }
 
         private static void bind_files_list (Gtk.Builder builder, StageDialogViewModel vm) {
-            var list = builder.get_object ("stage_view_files_list") as Gtk.ListBox;
+            var list = builder.get_object ("stage_view_files_list") as Gtk.ListView;
             if (list == null) {
                 return;
             }
+            Widgets.disable_horizontal_scroll (list);
             var vm_ref = new WeakObjectRef (vm);
-            list.bind_model (vm.files, (obj) => {
-                var r = (StageFileRow) obj;
-                var row = Widgets.make_file_row (
-                    new FileEntry (r.name, r.state_text, r.relative_dir, r.path),
-                    90,
-                    -1,
-                    190,
-                    true,
-                    true,
-                    r.checked,
-                    r.position % 2 == 1
-                );
-                var box = row.get_child () as Gtk.Box;
-                var chk = box != null ? box.get_first_child () as Gtk.CheckButton : null;
-                if (chk != null) {
+            var sel = new Gtk.SingleSelection (vm.files);
+            sel.autoselect = false;
+            sel.can_unselect = true;
+
+            var factory = new Gtk.SignalListItemFactory ();
+            factory.setup.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var slot = new Widgets.FileRowSlot (90, -1, 190, true, true, false);
+                Widgets.attach_file_row_slot (item, slot);
+            });
+            factory.bind.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var slot = Widgets.file_row_slot_of (item);
+                var r = item.get_item () as StageFileRow;
+                if (slot == null || r == null) {
+                    return;
+                }
+                slot.bind_values (r.name, r.state_text, r.relative_dir, null, r.position % 2 == 1);
+                if (slot.check != null) {
                     var r_ref = new WeakObjectRef (r);
-                    r.bind_property ("checked", chk, "active", GLib.BindingFlags.SYNC_CREATE);
-                    chk.toggled.connect ((btn) => {
+                    slot.check_binding = r.bind_property ("checked", slot.check, "active", GLib.BindingFlags.SYNC_CREATE);
+                    slot.check_toggled_id = slot.check.toggled.connect ((btn) => {
                         var v = vm_ref.get_obj () as StageDialogViewModel;
                         var sr = r_ref.get_obj () as StageFileRow;
                         if (v != null && sr != null) {
@@ -75,41 +81,57 @@ namespace NoGit.UI {
                         }
                     });
                 }
-                return row;
             });
-
-            list.row_selected.connect ((row) => {
-                var v = vm_ref.get_obj () as StageDialogViewModel;
-                if (v == null || row == null) {
+            factory.unbind.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var slot = Widgets.file_row_slot_of (item);
+                if (slot == null) {
                     return;
                 }
-                int idx = row.get_index ();
-                if (idx >= 0 && (uint) idx < v.files.get_n_items ()) {
-                    var item = v.files.get_item ((uint) idx) as StageFileRow;
+                if (slot.check_binding != null) {
+                    slot.check_binding.unbind ();
+                    slot.check_binding = null;
+                }
+                if (slot.check_toggled_id != 0 && slot.check != null) {
+                    slot.check.disconnect (slot.check_toggled_id);
+                    slot.check_toggled_id = 0;
+                }
+            });
+            list.set_factory (factory);
+            list.set_model (sel);
+
+            var sel_ref = new WeakObjectRef (sel);
+            sel.notify["selected"].connect (() => {
+                var v = vm_ref.get_obj () as StageDialogViewModel;
+                var s = sel_ref.get_obj () as Gtk.SingleSelection;
+                if (v == null || s == null) {
+                    return;
+                }
+                uint pos = s.get_selected ();
+                if (pos != Gtk.INVALID_LIST_POSITION && pos < v.files.get_n_items ()) {
+                    var item = v.files.get_item (pos) as StageFileRow;
                     if (item != null && item != v.selected) {
                         v.selected = item;
                     }
                 }
             });
 
-            var list_ref = new WeakObjectRef (list);
             vm.notify["selected"].connect (() => {
                 var v = vm_ref.get_obj () as StageDialogViewModel;
-                var lb = list_ref.get_obj () as Gtk.ListBox;
-                if (v == null || lb == null) {
+                var s = sel_ref.get_obj () as Gtk.SingleSelection;
+                if (v == null || s == null) {
                     return;
                 }
-                sync_selected_row (lb, v);
+                sync_selected_row (s, v);
             });
-            sync_selected_row (list, vm);
+            sync_selected_row (sel, vm);
         }
 
-        private static void sync_selected_row (Gtk.ListBox list, StageDialogViewModel vm) {
+        private static void sync_selected_row (Gtk.SingleSelection sel, StageDialogViewModel vm) {
             uint pos = 0;
             if (vm.selected != null && vm.files.find (vm.selected, out pos)) {
-                var cur = list.get_selected_row ();
-                if (cur == null || cur.get_index () != (int) pos) {
-                    Widgets.select_row (list, (int) pos);
+                if (sel.get_selected () != pos) {
+                    sel.set_selected (pos);
                 }
             }
         }

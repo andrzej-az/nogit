@@ -29,7 +29,7 @@ namespace NoGit.UI {
                                           CommitDialogViewModel vm, ViewContext? ctx) {
             var radio_staged = builder.get_object ("commit_radio_staged") as Gtk.CheckButton;
             var count_lbl = builder.get_object ("commit_count_label") as Gtk.Label;
-            var files_list = builder.get_object ("commit_files_list") as Gtk.ListBox;
+            var files_list = builder.get_object ("commit_files_list") as Gtk.ListView;
             var msg_view = builder.get_object ("commit_message_view") as Gtk.TextView;
             var ok_btn = builder.get_object ("commit_ok_btn") as Gtk.Button;
             var push_btn = builder.get_object ("commit_push_btn") as Gtk.Button;
@@ -49,9 +49,7 @@ namespace NoGit.UI {
             window.insert_action_group ("dialog", vm.actions);
 
             if (files_list != null) {
-                files_list.bind_model (vm.files, create_file_row);
-                reselect_first_row_on_change (vm.files, files_list);
-                Widgets.select_row (files_list, 0);
+                bind_files_list (files_list, vm);
             }
             if (count_lbl != null) {
                 vm.bind_property ("summary-text", count_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
@@ -220,7 +218,7 @@ namespace NoGit.UI {
             string body = "Continue the %s (%d %s left)?".printf (
                 op_word, commits_left, commits_left == 1 ? "commit" : "commits"
             );
-            bool go = yield Confirm.ask (parent, title, body, "Continue", "Later");
+            bool go = yield Confirm.ask (parent, title, body, _("Continue"), _("Later"));
             if (go) {
                 yield HistoryCommands.execute_continue_operation (session);
             }
@@ -306,7 +304,7 @@ namespace NoGit.UI {
                 return;
             }
             if (vm.identity_missing) {
-                lbl.set_label ("Configure user.name and user.email before committing.");
+                lbl.set_label (_("Configure user.name and user.email before committing."));
                 if (settings_btn != null) {
                     settings_btn.set_visible (true);
                 }
@@ -388,41 +386,59 @@ namespace NoGit.UI {
          * in one Vala scope share a block, and a shared block would let the files store's
          * handler keep the view model alive (vm -> files -> handler -> block -> vm).
          */
-        private static void reselect_first_row_on_change (GLib.ListModel files, Gtk.ListBox list) {
-            var list_ref = new WeakObjectRef (list);
-            files.items_changed.connect (() => {
-                Widgets.select_row (list_ref.get_obj () as Gtk.ListBox, 0);
+        private static void bind_files_list (Gtk.ListView list, CommitDialogViewModel vm) {
+            Widgets.disable_horizontal_scroll (list);
+            var sel = new Gtk.SingleSelection (vm.files);
+            sel.autoselect = false;
+            sel.can_unselect = true;
+
+            var factory = new Gtk.SignalListItemFactory ();
+            factory.setup.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var slot = new Widgets.FileRowSlot (74, -1, 190, false, true, true, 0.0f);
+                Widgets.attach_file_row_slot (item, slot);
             });
-        }
-
-        private static Gtk.Widget create_file_row (GLib.Object obj) {
-            var item = (CommitFileItem) obj;
-            var row = new Gtk.ListBoxRow ();
-            if (item.position % 2 == 1) {
-                row.add_css_class ("sg-row-alt");
+            factory.bind.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var slot = Widgets.file_row_slot_of (item);
+                var row = item.get_item () as CommitFileItem;
+                if (slot == null || row == null) {
+                    return;
+                }
+                slot.bind_values (
+                    row.name,
+                    "",
+                    row.relative_dir,
+                    icon_for_status (row.status),
+                    row.position % 2 == 1
+                );
+                if (slot.check != null) {
+                    slot.check_binding = row.bind_property (
+                        "checked", slot.check, "active",
+                        GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                    );
+                }
+            });
+            factory.unbind.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var slot = Widgets.file_row_slot_of (item);
+                if (slot != null && slot.check_binding != null) {
+                    slot.check_binding.unbind ();
+                    slot.check_binding = null;
+                }
+            });
+            list.set_factory (factory);
+            list.set_model (sel);
+            var sel_ref = new WeakObjectRef (sel);
+            vm.files.items_changed.connect (() => {
+                var s = sel_ref.get_obj () as Gtk.SingleSelection;
+                if (s != null && s.get_n_items () > 0) {
+                    s.set_selected (0);
+                }
+            });
+            if (sel.get_n_items () > 0) {
+                sel.set_selected (0);
             }
-            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-
-            var chk = new Gtk.CheckButton ();
-            item.bind_property (
-                "checked", chk, "active",
-                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
-            );
-            box.append (chk);
-
-            string icon_name = icon_for_status (item.status);
-            var img = new Gtk.Image.from_icon_name (icon_name);
-            img.set_pixel_size (14);
-            img.add_css_class ("sg-commit-file-icon");
-            box.append (img);
-
-            box.append (Widgets.make_label (item.name, null, 0.0f, true, Pango.EllipsizeMode.END));
-            box.append (Widgets.make_label (
-                item.relative_dir, "sg-muted", 0.0f, false, Pango.EllipsizeMode.END, false, 190
-            ));
-
-            row.set_child (box);
-            return row;
         }
 
         private static string icon_for_status (FileStatus status) {
@@ -541,9 +557,9 @@ namespace NoGit.UI {
             pbox.set_margin_bottom (6);
             pbox.set_margin_start (8);
             pbox.set_margin_end (8);
-            var use_btn = new Gtk.Button.with_label ("Use generated message");
+            var use_btn = new Gtk.Button.with_label (_("Use generated message"));
             use_btn.add_css_class ("sg-primary-btn");
-            var disc_btn = new Gtk.Button.with_label ("Dismiss");
+            var disc_btn = new Gtk.Button.with_label (_("Dismiss"));
             pbox.append (use_btn);
             pbox.append (disc_btn);
             pop.set_child (pbox);
@@ -615,7 +631,7 @@ namespace NoGit.UI {
                 }
                 yield vm.generate_message_async (services.agents, prov, preview.prompt);
             } catch (GLib.Error e) {
-                yield Confirm.inform (parent, "Generate Commit Message", e.message);
+                yield Confirm.inform (parent, _("Generate Commit Message"), e.message);
             }
         }
     }

@@ -33,6 +33,8 @@ namespace NoGit.Core {
         EXEC_FAILED,          // Stage 7: interactive rebase exec command failed
         UNMERGED_FILES,       // Stage 7: operation refused due to unmerged files
         WORKTREE_DIRTY,       // Stage 8: worktree has uncommitted changes
+        CORRUPT,              // Stage 10: corrupt object / index / broken HEAD
+        PERMISSION,           // Stage 10: permission denied / read-only repository
         PARSE,                // unexpected git output (bug or unsupported format)
         TOO_LARGE,            // output exceeded RunOptions.max_output_bytes
         FAILED                // anything else; message carries stderr

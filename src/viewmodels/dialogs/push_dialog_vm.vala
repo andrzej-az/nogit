@@ -22,7 +22,7 @@ namespace NoGit.ViewModels {
 
         public bool can_push { get; private set; default = false; }
         public bool show_lease_warning { get; private set; default = false; }
-        public string lease_warning_text { get; private set; default = "Force-with-lease overwrites the remote branch only if it has not moved since your last fetch."; }
+        public string lease_warning_text { get; private set; default = ""; }
         public string commit_count_text { get; private set; default = ""; }
         public int commit_count { get; private set; default = -1; }
         public string? validation_message { get; private set; default = null; }
@@ -38,6 +38,7 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            lease_warning_text = _("Force-with-lease overwrites the remote branch only if it has not moved since your last fetch.");
             notify["selected-remote"].connect (on_remote_changed);
             notify["local-branch"].connect (on_target_changed);
             notify["remote-branch"].connect (on_target_changed);
@@ -146,18 +147,18 @@ namespace NoGit.ViewModels {
         private void update_state () {
             show_lease_warning = force_with_lease;
             if (remotes.size == 0 || selected_remote.strip () == "") {
-                validation_message = "No remote selected";
+                validation_message = _("No remote selected");
                 can_push = false;
                 return;
             }
             if (local_branch.strip () == "") {
-                validation_message = "Create or switch to a branch first";
+                validation_message = _("Create or switch to a branch first");
                 can_push = false;
                 return;
             }
             string dst = remote_branch.strip ();
             if (dst == "") {
-                validation_message = "Enter a remote branch name";
+                validation_message = _("Enter a remote branch name");
                 can_push = false;
                 return;
             }
@@ -183,7 +184,7 @@ namespace NoGit.ViewModels {
             }
             if (RemoteCommands.remote_tracking_oid (session, r, rb) == null) {
                 commit_count = -1;
-                commit_count_text = "New remote branch %s/%s".printf (r, rb);
+                commit_count_text = _("New remote branch %s/%s").printf (r, rb);
                 return;
             }
             string tracking = "refs/remotes/%s/%s".printf (r, rb);
@@ -195,11 +196,14 @@ namespace NoGit.ViewModels {
             if (n < 0) {
                 commit_count_text = "%s/%s..%s".printf (r, rb, lb);
             } else if (n == 0) {
-                commit_count_text = "0 commits ahead of %s/%s".printf (r, rb);
+                commit_count_text = _("0 commits ahead of %s/%s").printf (r, rb);
             } else {
-                commit_count_text = n == 1
-                    ? "1 commit to push (%s/%s..%s)".printf (r, rb, lb)
-                    : "%d commits to push (%s/%s..%s)".printf (n, r, rb, lb);
+                /* TRANSLATORS: First placeholder is commit count; remaining placeholders are remote, remote branch, local branch. */
+                commit_count_text = ngettext (
+                    "%d commit to push (%s/%s..%s)",
+                    "%d commits to push (%s/%s..%s)",
+                    (ulong) n
+                ).printf (n, r, rb, lb);
             }
         }
 

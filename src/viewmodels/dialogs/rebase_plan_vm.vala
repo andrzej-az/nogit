@@ -14,13 +14,13 @@ namespace NoGit.ViewModels {
 
         public string label () {
             switch (this) {
-                case PICK: return "Pick";
-                case REWORD: return "Reword";
-                case SQUASH: return "Squash";
-                case FIXUP: return "Fixup";
-                case EDIT: return "Edit";
-                case DROP: return "Drop";
-                default: return "Pick";
+                case PICK: return _("Pick");
+                case REWORD: return _("Reword");
+                case SQUASH: return _("Squash");
+                case FIXUP: return _("Fixup");
+                case EDIT: return _("Edit");
+                case DROP: return _("Drop");
+                default: return _("Pick");
             }
         }
 
@@ -75,7 +75,7 @@ namespace NoGit.ViewModels {
     public class RebasePlanViewModel : RepositoryViewModel {
         public string base_ref { get; private set; default = ""; }
         public string branch_name { get; private set; default = ""; }
-        public string header_title { get; private set; default = "Interactive Rebase"; }
+        public string header_title { get; private set; default = ""; }
         public string onto_label { get; private set; default = ""; }
         public string summary_text { get; private set; default = ""; }
         public string? warning_text { get; private set; default = null; }
@@ -86,7 +86,12 @@ namespace NoGit.ViewModels {
         public bool all_dropped { get; private set; default = false; }
         public bool credit_contributors { get; set; default = true; }
         public int selected_index { get; set; default = 0; }
-        public string message_title { get; private set; default = "Commit Message"; }
+        public string message_title { get; private set; default = ""; }
+
+        construct {
+            header_title = _("Interactive Rebase");
+            message_title = _("Commit Message");
+        }
         public bool message_editable { get; private set; default = false; }
         public string selected_message_text { get; private set; default = ""; }
 
@@ -199,39 +204,39 @@ namespace NoGit.ViewModels {
 
             if (session.head == null || session.head.unborn) {
                 loading = false;
-                validation_error = "Cannot start interactive rebase on an unborn branch.";
+                validation_error = _("Cannot start interactive rebase on an unborn branch.");
                 recompute_state (true);
                 return;
             }
             if (session.head.detached || session.head.branch == null || session.head.branch == "") {
                 loading = false;
-                validation_error = "Detached HEAD: check out a branch first before interactive rebasing.";
+                validation_error = _("Detached HEAD: check out a branch first before interactive rebasing.");
                 recompute_state (true);
                 return;
             }
             if (session.operation.kind != RepoState.CLEAN) {
                 loading = false;
-                validation_error = "Finish or abort the current operation before starting an interactive rebase.";
+                validation_error = _("Finish or abort the current operation before starting an interactive rebase.");
                 recompute_state (true);
                 return;
             }
 
             branch_name = session.head.branch;
-            header_title = "Interactive Rebase — %s".printf (branch_name);
-            onto_label = "Onto: %s".printf (base_ref);
+            header_title = _("Interactive Rebase — %s").printf (branch_name);
+            onto_label = _("Onto: %s").printf (base_ref);
 
             if (base_ref == "") {
                 loading = false;
-                validation_error = "No base commit or branch selected for interactive rebase.";
+                validation_error = _("No base commit or branch selected for interactive rebase.");
                 recompute_state (true);
                 return;
             }
 
-            onto_label = "Onto: %s".printf (base_ref.length > 10 ? base_ref.substring (0, 8) : base_ref);
+            onto_label = _("Onto: %s").printf (base_ref.length > 10 ? base_ref.substring (0, 8) : base_ref);
             if (session.refs != null) {
                 foreach (var rf in session.refs) {
                     if (rf.short_name == base_ref || rf.full_name == base_ref) {
-                        onto_label = "Onto: %s (%s)".printf (rf.short_name, rf.peeled.short_hex ());
+                        onto_label = _("Onto: %s (%s)").printf (rf.short_name, rf.peeled.short_hex ());
                         break;
                     }
                 }
@@ -254,7 +259,7 @@ namespace NoGit.ViewModels {
             }
             if (sink.items.size == 0) {
                 loading = false;
-                validation_error = "No commits between %s and %s to rebase.".printf (base_ref, branch_name);
+                validation_error = _("No commits between %s and %s to rebase.").printf (base_ref, branch_name);
                 recompute_state (true);
                 return;
             }
@@ -264,7 +269,7 @@ namespace NoGit.ViewModels {
                 var cm = sink.items.get (i);
                 if (cm.parents.size > 1) {
                     loading = false;
-                    validation_error = "Range contains merge commits, not supported in Interactive Rebase.";
+                    validation_error = _("Range contains merge commits, not supported in Interactive Rebase.");
                     recompute_state (true);
                     return;
                 }
@@ -508,7 +513,7 @@ namespace NoGit.ViewModels {
         private void sync_message_editor () {
             int leader_idx = squash_leader_for (selected_index);
             if (leader_idx < 0 || leader_idx >= rows.size) {
-                message_title = "Commit Message";
+                message_title = _("Commit Message");
                 message_editable = false;
                 selected_message_text = "";
                 message_editor_sync ("", false, message_title);
@@ -518,10 +523,10 @@ namespace NoGit.ViewModels {
             bool is_squash_group = has_squash_followers (leader_idx);
             bool editable = (leader.action == RebaseAction.REWORD) || is_squash_group;
             string title = is_squash_group
-                ? "Consolidated Commit Message (Squash)"
+                ? _("Consolidated Commit Message (Squash)")
                 : (leader.action == RebaseAction.REWORD
-                    ? "Reword Commit Message (%s)".printf (leader.short_oid)
-                    : "Commit Message (%s — read-only unless Reword or Squash)".printf (leader.short_oid));
+                    ? _("Reword Commit Message (%s)").printf (leader.short_oid)
+                    : _("Commit Message (%s — read-only unless Reword or Squash)").printf (leader.short_oid));
             string text = effective_message_for_leader (leader_idx);
             message_title = title;
             message_editable = editable;
@@ -561,14 +566,14 @@ namespace NoGit.ViewModels {
 
             // First row and any row before first non-drop commit cannot be Squash or Fixup
             if (rows.get (0).action == RebaseAction.SQUASH || rows.get (0).action == RebaseAction.FIXUP) {
-                err = "The first commit cannot be Squash or Fixup.";
+                err = _("The first commit cannot be Squash or Fixup.");
             } else {
                 bool saw_kept = false;
                 for (int i = 0; i < rows.size; i++) {
                     var a = rows.get (i).action;
                     if (a == RebaseAction.DROP) continue;
                     if ((a == RebaseAction.SQUASH || a == RebaseAction.FIXUP) && !saw_kept) {
-                        err = "A Squash or Fixup commit needs a preceding non-dropped commit.";
+                        err = _("A Squash or Fixup commit needs a preceding non-dropped commit.");
                         break;
                     }
                     saw_kept = true;
@@ -580,7 +585,7 @@ namespace NoGit.ViewModels {
                     var r = rows.get (i);
                     if (r.action == RebaseAction.REWORD || has_squash_followers (i)) {
                         if (effective_message_for_leader (i).strip () == "") {
-                            err = "Reword and Squash messages cannot be empty.";
+                            err = _("Reword and Squash messages cannot be empty.");
                             break;
                         }
                     }
@@ -592,11 +597,11 @@ namespace NoGit.ViewModels {
             can_start = (err == null);
 
             var parts = new Gee.ArrayList<string> ();
-            parts.add (rows.size == 1 ? "1 commit" : "%d commits".printf (rows.size));
-            if (squashes > 0) parts.add ("%d squash/fixup".printf (squashes));
-            if (rewords > 0) parts.add ("%d reword".printf (rewords));
-            if (edits > 0) parts.add ("%d edit".printf (edits));
-            if (drops > 0) parts.add ("%d drop".printf (drops));
+            parts.add (ngettext ("1 commit", "%d commits", (ulong) rows.size).printf (rows.size));
+            if (squashes > 0) parts.add (_("%d squash/fixup").printf (squashes));
+            if (rewords > 0) parts.add (_("%d reword").printf (rewords));
+            if (edits > 0) parts.add (_("%d edit").printf (edits));
+            if (drops > 0) parts.add (_("%d drop").printf (drops));
             summary_text = string.joinv (" · ", parts.to_array ());
         }
 
@@ -615,11 +620,11 @@ namespace NoGit.ViewModels {
         public RebaseRequest build_request () throws GLib.Error {
             validate ();
             if (!can_start) {
-                throw new GitError.FAILED (validation_error ?? "Interactive rebase plan is not valid.");
+                throw new GitError.FAILED (validation_error ?? _("Interactive rebase plan is not valid."));
             }
             string? git_path = session.info.git_dir.get_path ();
             if (git_path == null) {
-                throw new GitError.FAILED ("Repository .git directory path is unavailable.");
+                throw new GitError.FAILED (_("Repository .git directory path is unavailable."));
             }
             string plan_dir = GLib.Path.build_filename (git_path, "nogit-rebase");
             var plan_files = new Gee.HashMap<string, string> ();

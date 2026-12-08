@@ -117,8 +117,13 @@ namespace NoGit.UI {
             if (active_providers != null && active_providers.has_key (resolved)) {
                 return;
             }
+            var profiler = NoGit.Core.StartupProfiler.get_default ();
+            int64 t0 = profiler.is_enabled () ? GLib.get_monotonic_time () : 0;
             apply_dark_theme (resolved);
             register_icon_theme (resolved);
+            if (t0 != 0) {
+                profiler.add_phase_us ("theme", GLib.get_monotonic_time () - t0);
+            }
         }
 
         public static ThemeLoadResult apply_dark_theme (Gdk.Display? display = null) throws GLib.Error {

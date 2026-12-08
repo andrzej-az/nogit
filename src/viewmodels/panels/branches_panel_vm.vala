@@ -55,9 +55,10 @@ namespace NoGit.ViewModels {
     public class BranchGroupRow : GLib.Object {
         public string label { get; construct; }
         public string? remote_name { get; construct; }
+        public GLib.ListModel? children { get; construct; default = null; }
 
-        public BranchGroupRow (string label, string? remote_name = null) {
-            Object (label: label, remote_name: remote_name);
+        public BranchGroupRow (string label, string? remote_name = null, GLib.ListModel? children = null) {
+            Object (label: label, remote_name: remote_name, children: children);
         }
     }
 
@@ -84,6 +85,34 @@ namespace NoGit.ViewModels {
         }
     }
 
+    /** Worktree row item inside the Worktrees group (R12). */
+    public class WorktreeRow : GLib.Object {
+        public WorktreeInfo info { get; construct; }
+        public bool is_current { get; construct; }
+        public bool is_main { get; construct; }
+        public bool is_agent_session { get; construct; }
+        public string path { owned get { return info.path.get_path () ?? ""; } }
+        public string display_name { get; construct; }
+        public string badge_text { get; construct; }
+
+        public WorktreeRow (WorktreeInfo info, bool is_current, bool is_main, bool is_agent_session) {
+            string label = info.branch ?? (info.head != null ? info.head.short_hex () : "(detached)");
+            string? p = info.path.get_path ();
+            string base_name = (p != null) ? (GLib.Path.get_basename (p)) : "";
+            string disp = base_name != "" ? "%s (%s)".printf (label, base_name) : label;
+            string badge = is_agent_session ? "agent session"
+                : (info.is_prunable ? "prunable" : (is_current ? "current" : ""));
+            Object (
+                info: info,
+                is_current: is_current,
+                is_main: is_main,
+                is_agent_session: is_agent_session,
+                display_name: disp,
+                badge_text: badge
+            );
+        }
+    }
+
     /**
      * Branches of one repository, split into local branches (checked-out branch first, then by
      * name), remote branches, tags and stashes. Rebuilt when the session's refs or stashes change;
@@ -97,7 +126,8 @@ namespace NoGit.ViewModels {
         public GLib.ListStore grouped_tag_rows { get; private set; }
         public bool tag_grouping_enabled { get; private set; default = false; }
         public GLib.ListStore stashes { get; private set; }
-        /** One BranchGroupRow per remote, then tags (for windows that show them collapsed). */
+        public GLib.ListStore worktrees { get; private set; }
+        /** One BranchGroupRow per remote, then tags, then worktrees (for windows that show them collapsed). */
         public GLib.ListStore group_summaries { get; private set; }
         /** Position of the checked-out branch in local_branches (-1 when detached / unborn). */
         public int head_position { get; private set; default = -1; }
@@ -109,6 +139,9 @@ namespace NoGit.ViewModels {
 
         private Gee.HashSet<string> hidden_in_graph = new Gee.HashSet<string> ();
         private string last_signature = "";
+        private uint wt_idle_id = 0;
+        private GLib.Cancellable? wt_cancel = null;
+        private Gee.ArrayList<BranchGroupRow> cached_remote_tag_groups = new Gee.ArrayList<BranchGroupRow> ();
 
         public BranchesPanelViewModel (RepositorySession session) {
             Object (session: session);
@@ -121,6 +154,7 @@ namespace NoGit.ViewModels {
             tag_groups = new GLib.ListStore (typeof (TagGroupRow));
             grouped_tag_rows = new GLib.ListStore (typeof (GLib.Object));
             stashes = new GLib.ListStore (typeof (StashRow));
+            worktrees = new GLib.ListStore (typeof (WorktreeRow));
             group_summaries = new GLib.ListStore (typeof (BranchGroupRow));
             sync_from_session ();
         }
@@ -213,23 +247,99 @@ namespace NoGit.ViewModels {
                 local_rows.add (row);
             }
             local_branches.splice (0, local_branches.get_n_items (), local_rows.to_array ());
-            remote_branches.splice (0, remote_branches.get_n_items (), rows_of (remote));
-            tags.splice (0, tags.get_n_items (), rows_of (tag_refs));
-
-            var per_remote = new Gee.TreeMap<string, int> ();
-            foreach (var r in remote) {
-                string name = r.remote_name ?? "remote";
-                per_remote.set (name, (per_remote.has_key (name) ? per_remote.get (name) : 0) + 1);
+            var remote_items = rows_of (remote);
+            if (remote_items.length > 0 || remote_branches.get_n_items () > 0) {
+                remote_branches.splice (0, remote_branches.get_n_items (), remote_items);
             }
-            var groups = new Gee.ArrayList<GLib.Object> ();
+            if (tag_refs.size > 0 || tags.get_n_items () > 0) {
+                tags.splice (0, tags.get_n_items (), rows_of (tag_refs));
+            }
+
+            var per_remote = new Gee.TreeMap<string, Gee.ArrayList<GLib.Object>> ();
+            for (int i = 0; i < remote_items.length; i++) {
+                var br = (BranchRow) remote_items[i];
+                string name = br.git_ref.remote_name ?? "remote";
+                var list = per_remote.get (name);
+                if (list == null) {
+                    list = new Gee.ArrayList<GLib.Object> ();
+                    per_remote.set (name, list);
+                }
+                list.add (br);
+            }
+            var groups = new Gee.ArrayList<BranchGroupRow> ();
             foreach (var entry in per_remote.entries) {
-                groups.add (new BranchGroupRow ("%s (%d)".printf (entry.key, entry.value), entry.key));
+                var store = new GLib.ListStore (typeof (BranchRow));
+                store.splice (0, 0, entry.value.to_array ());
+                groups.add (new BranchGroupRow ("%s (%d)".printf (entry.key, entry.value.size), entry.key, store));
             }
             if (tag_refs.size > 0) {
-                groups.add (new BranchGroupRow ("Tags (%d)".printf (tag_refs.size)));
+                /* TRANSLATORS: %d is the tag count in the branches panel group header. */
+                groups.add (new BranchGroupRow (_("Tags (%d)").printf (tag_refs.size), null, tags));
             }
-            group_summaries.splice (0, group_summaries.get_n_items (), groups.to_array ());
-            rebuild_tag_groups ();
+            cached_remote_tag_groups = groups;
+            rebuild_group_summaries ();
+            if (tag_refs.size > 0 || tag_groups.get_n_items () > 0 || grouped_tag_rows.get_n_items () > 0) {
+                rebuild_tag_groups ();
+            }
+            schedule_worktrees_refresh ();
+        }
+
+        private void schedule_worktrees_refresh () {
+            if (wt_idle_id != 0) {
+                return;
+            }
+            wt_idle_id = GLib.Idle.add_full (GLib.Priority.DEFAULT_IDLE + 24, () => {
+                wt_idle_id = 0;
+                refresh_worktrees_async.begin ();
+                return GLib.Source.REMOVE;
+            });
+        }
+
+        public async void refresh_worktrees_async () {
+            if (wt_cancel != null) {
+                wt_cancel.cancel ();
+            }
+            var cancel = new GLib.Cancellable ();
+            wt_cancel = cancel;
+            try {
+                var list = yield session.backend.worktrees (session.info, cancel);
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+                string? cur_root = (session.info.work_tree ?? session.info.git_dir).get_path ();
+                string cur_canon = (cur_root != null) ? PathUtil.canonical_path (cur_root) : "";
+                var wt_rows = new Gee.ArrayList<GLib.Object> ();
+                for (int i = 0; i < list.size; i++) {
+                    var wt = list.get (i);
+                    string p = wt.path.get_path () ?? "";
+                    string canon = p != "" ? PathUtil.canonical_path (p) : "";
+                    bool is_cur = (cur_canon != "" && canon == cur_canon);
+                    bool is_agent = ("/nogit/worktrees/" in p) || ("\\nogit\\worktrees\\" in p);
+                    wt_rows.add (new WorktreeRow (wt, is_cur, i == 0, is_agent));
+                }
+                worktrees.splice (0, worktrees.get_n_items (), wt_rows.to_array ());
+                rebuild_group_summaries ();
+            } catch (GLib.IOError.CANCELLED e) {
+                // superseded
+            } catch (GLib.Error e) {
+                // ignore worktree query errors on damaged/bare repos
+            }
+        }
+
+        private void rebuild_group_summaries () {
+            var all_groups = new Gee.ArrayList<GLib.Object> ();
+            foreach (var grp in cached_remote_tag_groups) {
+                all_groups.add (grp);
+            }
+            if (worktrees.get_n_items () > 1) {
+                /* TRANSLATORS: %u is the worktree count in the branches panel group header. */
+                all_groups.add (new BranchGroupRow (
+                    _("Worktrees (%u)").printf (worktrees.get_n_items ()),
+                    "__worktrees__",
+                    worktrees
+                ));
+            }
+            group_summaries.splice (0, group_summaries.get_n_items (), all_groups.to_array ());
         }
 
         public void rebuild_tag_groups () {
@@ -357,6 +467,14 @@ namespace NoGit.ViewModels {
         }
 
         public override void dispose_vm () {
+            if (wt_idle_id != 0) {
+                GLib.Source.remove (wt_idle_id);
+                wt_idle_id = 0;
+            }
+            if (wt_cancel != null) {
+                wt_cancel.cancel ();
+                wt_cancel = null;
+            }
             disconnect_rows (local_branches);
             base.dispose_vm ();
         }

@@ -73,7 +73,7 @@ namespace NoGit.ViewModels {
 
         private void schedule_reload () {
             if (reload_source == 0) {
-                reload_source = GLib.Idle.add (on_reload_idle);
+                reload_source = GLib.Idle.add_full (GLib.Priority.DEFAULT_IDLE + 12, on_reload_idle);
             }
         }
 
@@ -127,8 +127,8 @@ namespace NoGit.ViewModels {
                     var shared = yield log ({ "HEAD", upstream }, outgoing.size + incoming_list.size + MAX_COMMON, cancel);
                     ahead = outgoing.size;
                     incoming = incoming_list.size;
-                    tracking_text = (ahead == 0 && incoming == 0) ? "up to date"
-                        : "+%d ahead · %d incoming".printf (ahead, incoming);
+                    tracking_text = (ahead == 0 && incoming == 0) ? _("up to date")
+                        : _("+%d ahead · %d incoming").printf (ahead, incoming);
                     var out_set = new Gee.HashSet<string> ();
                     foreach (var c in outgoing) {
                         out_set.add (c.oid.hex);

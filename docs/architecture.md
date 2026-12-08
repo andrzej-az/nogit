@@ -1,0 +1,66 @@
+# NoGit Architecture
+
+NoGit is structured as an MVVM desktop application in Vala on top of a strict, GTK-free core stack.
+
+## 1. Layering and Dependencies
+
+Dependency direction is strictly one-way (enforced at build/test time by [tests/test_layering.vala](../tests/test_layering.vala)):
+
+```text
+core <- git <- services <- viewmodels <- ui <- app
+                  ^
+fixtures --------/ (sample data for --demo and unit tests; never linked into core/git/services)
+```
+
+- **`src/core/` (`NoGit.Core`):** Application ID (`dev.nogit.NoGit`), `BuildConfig` (`VERSION`, `VCS_TAG`, `LOCALEDIR`, `LIBEXECDIR`, `GETTEXT_DOMAIN`), `GitError`, `Oid`, `GitVersion`, utilities (`LruCache`, `JsonStore`, `Debouncer`, `StartupProfiler`, `PathUtil`, `Similarity`), and immutable domain models (`Commit`, `Diff`, `Ref`, `Status`, `Submodule`, `Worktree`, `Conflict`, `Blame`, `Investigate`, `Agent`).
+- **`src/git/` (`NoGit.Git`):** Abstract `GitBackend` / `GitOperations` interfaces, `GitRunner` (async NUL-delimited process execution, timeout/cancellation, `--encoding=UTF-8`), `BatchReader` (`git cat-file --batch`), `CliBackend` / `CliOperations`, `ErrorMapper`, `PatchBuilder`, `RefNameRules`, `GraphLayout`, and line-by-line parsers in `src/git/parsers/`.
+- **`src/services/` (`NoGit.Services`):**
+  - `AppServices`, `SettingsService` (`dev.nogit.NoGit.gschema.xml`), `SessionManager`, `RepositorySession` (live repository state owner).
+  - `CachedGitBackend` (`src/services/cache/cached_git_backend.vala`): commit/status/diff/graph caching over `GitBackend`.
+  - `DirectoryTreeMonitor` & `RepositoryWatcher` (`src/services/watch/`): GLib `inotify` watching with automatic fallback to interval polling on network filesystems (`cifs`, `nfs`, `sshfs`, `fuse.*`, configurable via `NOGIT_TEST_FS_TYPE`).
+  - `AskpassServer`, `CredentialService` (`libsecret`), `AutoFetchService`, `JobQueue`, `RepositoryOperations`.
+  - `AgentService`, `ClaudeCodeProvider`, `CodexProvider`, `AgentProcess` (`src/services/agents/`).
+- **`src/fixtures/` (`NoGit.Fixtures`):** In-memory `FakeGitBackend` and deterministic fixture repositories used by `--demo` and unit tests.
+- **`src/viewmodels/` (`NoGit.ViewModels`):** GTK-free observable GObjects backing every screen, panel, and tool (`GraphPanelViewModel`, `ChangesPanelViewModel`, `WorkingTreeViewModel`, `CommitBoxViewModel`, `ConflictSolverViewModel`, `CompareViewModel`, `IndexEditorViewModel`, `BlameViewModel`, `InvestigateViewModel`, `AgentWindowViewModel`, plus dialog/workflow VMs).
+- **`src/ui/` (`NoGit.UI`):** GTK 4 layer. Theme CSS & icon theme (`Theme`), custom Cairo renderers (`Renderers`), dockable workspace (`DockWorkspace`), reusable custom widgets (`GraphCanvas`, `DiffPanes`, `JournalCanvas`, `Confirm`, `OperationBanner`), `ShortcutRegistry`, `AccessibilityHelper`, `ShortcutsWindow`, factory binders (`PanelRows`, `StatusLists`, `CommitBoxBinder`, `ContextMenu`, `ErrorPresenter`, `OperationFeedback`, action installers), and one `View` subclass per `.ui` family.
+- **`src/app/` (`NoGit.App`):** `Application` (`HANDLES_OPEN` single-instance + `--new-instance`), `Navigator` / `ScreenRegistry`, `Cli` (`--version`, `--list`, `--screen`, `--gallery`, `--render-all`, `--demo`), and `LauncherView`.
+
+## 2. Data & Mutation Flow
+
+1. **Read path:** `View` widgets bind to `ViewModel` properties and `GLib.ListModel`s (`CommitStore`, `Gio.ListStore`). Large commit histories stream incrementally through `LogStream` with viewport-driven backpressure (`GraphPanelViewModel` + `GraphCanvas`) so 100 000+ commit repos open without O(N) UI widget instantiation.
+2. **Write path:** User actions route through `RepositoryOperations` (`src/services/operations/repository_operations.vala`) or `WorktreeWriter`, serialized per repository with explicit cancellation and `ErrorMapper` error classification. `OperationBannerViewModel` monitors `.git/` state (`MERGE_HEAD`, `rebase-merge`, `rebase-apply`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_LOG`) and `CORRUPT` / `PERMISSION` conditions across every open window.
+3. **Large-file & binary protection:** `LargeFileGuard` enforces a 4 MiB default soft truncation limit (with off-thread `Show Anyway` + `Cancel`) and a 200 MiB hard block across diffs, Blame, and Compare/Index Editor.
+
+## 3. Window Lifecycle & Memory Safety
+
+Vala closures inside instance methods implicitly capture `this`, creating reference cycles with `Gtk.Builder` and child widgets. Every `View` subclass follows the pattern enforced in [src/ui/views/view.vala](../src/ui/views/view.vala):
+
+- Wire signal handlers inside `static` helper methods.
+- Hold windows via `WeakWindowRef` and other `GLib.Object`s via `WeakObjectRef`.
+- Unparent popovers and dispose view models in `View.cleanup ()`.
+- `tests/test_window_instantiation.vala` verifies window/builder/VM finalization across open-and-close cycles.
+
+## 4. Helper Binary (`nogit-askpass`)
+
+[src/askpass/askpass_main.vala](../src/askpass/askpass_main.vala) compiles into `<libexecdir>/nogit-askpass` (GLib/GIO/`libsecret` only, never GTK) and fulfills three git subprocess hooks without interactive shells:
+
+1. `GIT_ASKPASS` / `SSH_ASKPASS`: prompts the running GUI over `$NOGIT_ASKPASS_SOCKET`.
+2. `credential get|store|erase`: bridges git credentials to `libsecret` (`--read-only` prevents keyring unlock popups during background fetch).
+3. `sequence-editor`: safely applies pre-validated interactive rebase todo plans via `GIT_SEQUENCE_EDITOR`.
+
+## 5. AI Coding Agents
+
+- Providers (`claude`, `codex`) stay off until enabled in Preferences.
+- Each conversation runs in an isolated linked worktree under `$XDG_DATA_HOME/nogit/worktrees/` on branch `nogit/agent/<slug>-<id>`.
+- `AgentProcess` scrubs `NOGIT_*`, `GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_EDITOR`, and `GIT_SEQUENCE_EDITOR` before spawning providers, sets `GIT_TERMINAL_PROMPT=0`, and checks `/.flatpak-info` (`AgentSandbox.is_flatpak`) to report clear guidance when sandboxed.
+
+## 6. Testing Pyramid
+
+| Suite | Scope |
+|---|---|
+| `ui` | XML/GtkBuilder schema & `.ui` validation, `gschema_validate`, `desktop_validate`, `metainfo_validate`, `accessibility`, `i18n` |
+| `unit` | Layering rules, core models/utils, git parsers, `GraphLayout`, `FakeGitBackend`, `ViewModels`, `pot_currency`, `install_layout` |
+| `git` | Real `git` CLI runner, streaming, cancellation, error mapping, `CliBackend`, `RepositoryWatcher`, `services_integration` |
+| `integration` | Live window instantiation, docking, local/remote/history/advanced/robustness workflows over real temp repos |
+| `visual` | Pixel diff of every screen against `tests/baseline/*.png` (C locale under headless Weston) |
+| `scale` | Opt-in (`./ci.sh --scale`) 1 000 000-commit fixture and 50 000-file status benchmark |

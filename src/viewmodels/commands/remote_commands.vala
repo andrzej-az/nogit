@@ -257,7 +257,7 @@ namespace NoGit.ViewModels {
             var plan = new PushPlan ();
             if (session.head == null || session.head.detached || session.head.unborn || session.head.branch == null) {
                 plan.kind = PushPlanKind.DETACHED_HEAD;
-                plan.message = "Create a branch first";
+                plan.message = _("Create a branch first");
                 return plan;
             }
 
@@ -303,7 +303,7 @@ namespace NoGit.ViewModels {
                 plan.ahead_count = local_ref.upstream.ahead;
                 if (plan.ahead_count == 0) {
                     plan.kind = PushPlanKind.NOTHING_TO_PUSH;
-                    plan.message = "Nothing to push";
+                    plan.message = _("Nothing to push");
                 } else {
                     plan.kind = PushPlanKind.READY;
                 }
@@ -342,10 +342,10 @@ namespace NoGit.ViewModels {
             if (chosen_remote == null) {
                 if (remotes.size == 0) {
                     plan.kind = PushPlanKind.NOTHING_TO_PUSH;
-                    plan.message = "No remotes configured";
+                    plan.message = _("No remotes configured");
                 } else {
                     plan.kind = PushPlanKind.NEEDS_CHOICE;
-                    plan.message = "Choose a remote and branch to push";
+                    plan.message = _("Choose a remote and branch to push");
                 }
                 return plan;
             }
@@ -555,7 +555,7 @@ namespace NoGit.ViewModels {
             var plan = new PullPlan ();
             if (session.head == null || session.head.detached || session.head.unborn || session.head.branch == null) {
                 plan.kind = PullPlanKind.DETACHED_HEAD;
-                plan.message = "Create a branch first";
+                plan.message = _("Create a branch first");
                 return plan;
             }
             string branch = session.head.branch;
@@ -597,7 +597,7 @@ namespace NoGit.ViewModels {
 
             if (rname == null || rbranch == null || rname == "" || rbranch == "") {
                 plan.kind = PullPlanKind.NO_UPSTREAM;
-                plan.message = "%s has no upstream branch.".printf (branch);
+                plan.message = _("%s has no upstream branch.").printf (branch);
                 return plan;
             }
 
@@ -652,7 +652,7 @@ namespace NoGit.ViewModels {
             GLib.Error err = outcome.error;
             string raw = err.message ?? "Operation failed";
             string lower = raw.ascii_down ();
-            string title = "%s Failed".printf (outcome.title);
+            string title = _("%s Failed").printf (outcome.title);
             string remote = resolve_remote_name (outcome, session);
 
             if (err is GitError.AUTH_FAILED) {

@@ -6,6 +6,67 @@ namespace NoGit.Git {
         public abstract void commits (Gee.List<Commit> batch);
     }
 
+    /** Optional fast-path sink that consumes raw NUL-delimited fields without building Commit objects. */
+    public interface RawCommitSink : CommitSink {
+        public abstract void raw_commit_records (string[] records, int start, int count, int stride) throws GitError;
+    }
+
+    /** Backpressure handle for `GitBackend.log_stream`: pausing stops reading stdout so git blocks. */
+    public class LogStream : GLib.Object {
+        public bool paused { get; private set; default = false; }
+        private GLib.SourceFunc? waiter_cb = null;
+        private GLib.Cancellable? waiter_cancel = null;
+        private ulong cancel_id = 0;
+
+        public void pause () {
+            paused = true;
+        }
+
+        public void resume () {
+            if (!paused) {
+                return;
+            }
+            paused = false;
+            wake ();
+        }
+
+        private void wake () {
+            if (waiter_cancel != null && cancel_id != 0) {
+                waiter_cancel.disconnect (cancel_id);
+                cancel_id = 0;
+            }
+            waiter_cancel = null;
+            if (waiter_cb != null) {
+                var fn = (owned) waiter_cb;
+                waiter_cb = null;
+                fn ();
+            }
+        }
+
+        public async void wait_resumed (GLib.Cancellable? cancellable) throws GLib.Error {
+            if (!paused) {
+                return;
+            }
+            if (cancellable != null && cancellable.is_cancelled ()) {
+                throw new GLib.IOError.CANCELLED ("Stream cancelled while paused");
+            }
+            waiter_cancel = cancellable;
+            if (cancellable != null) {
+                cancel_id = cancellable.cancelled.connect (() => {
+                    GLib.Idle.add (() => {
+                        wake ();
+                        return GLib.Source.REMOVE;
+                    });
+                });
+            }
+            waiter_cb = wait_resumed.callback;
+            yield;
+            if (cancellable != null && cancellable.is_cancelled ()) {
+                throw new GLib.IOError.CANCELLED ("Stream cancelled while paused");
+            }
+        }
+    }
+
     public interface GitBackend : GLib.Object {
         public abstract async RepoInfo open (GLib.File path, GLib.Cancellable? c = null) throws Error;
         public abstract async HeadInfo head (RepoInfo r, GLib.Cancellable? c = null) throws Error;
@@ -14,10 +75,22 @@ namespace NoGit.Git {
         public abstract async StatusSnapshot status (RepoInfo r, StatusOptions o, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<Ref> refs (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async void log (RepoInfo r, LogQuery q, CommitSink sink, GLib.Cancellable? c = null) throws Error;
+        public virtual async void log_stream (RepoInfo r, LogQuery q, CommitSink sink, LogStream? stream_ctl, GLib.Cancellable? c = null) throws Error {
+            yield log (r, q, sink, c);
+        }
+        public virtual async bool is_ancestor_of_any (RepoInfo r, Oid commit, string[] tips, GLib.Cancellable? c = null) throws Error {
+            return true;
+        }
         public abstract async CommitDetails commit_details (RepoInfo r, Oid id, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, GLib.Cancellable? c = null) throws Error;
         public abstract async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error;
         public abstract async GLib.Bytes read_blob (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws Error;
+        public virtual async int64 object_size (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws Error {
+            return -1;
+        }
+        public virtual async Gee.List<SubmoduleInfo> submodules (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            return new Gee.ArrayList<SubmoduleInfo> ().read_only_view;
+        }
         public abstract async string? index_entry_oid (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<ReflogEntry> reflog (RepoInfo r, string refname, int max, GLib.Cancellable? c = null) throws Error;
@@ -102,5 +175,15 @@ namespace NoGit.Git {
         public abstract async void worktree_remove (RepoInfo r, GLib.File path, bool force = false, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void worktree_prune (RepoInfo r, GLib.File? only_under_prefix = null, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void set_global_config (string key, string? value, GLib.Cancellable? c = null) throws GLib.Error;
+        public virtual async void write_commit_graph (RepoInfo r, ProgressSink? progress = null, GLib.Cancellable? c = null) throws GLib.Error {}
+        public virtual async void start_maintenance (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {}
+        public virtual async bool test_untracked_cache (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            return true;
+        }
+        public virtual async void rebuild_index (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {}
+        public virtual async void submodule_update (RepoInfo r, string? path = null, bool init = true, bool recursive = true, GLib.Cancellable? c = null) throws GLib.Error {}
+        public virtual async void submodule_sync (RepoInfo r, string? path = null, bool recursive = true, GLib.Cancellable? c = null) throws GLib.Error {}
+        public virtual async void submodule_absorbgitdirs (RepoInfo r, string? path = null, GLib.Cancellable? c = null) throws GLib.Error {}
+        public virtual async void submodule_set_url (RepoInfo r, string path, string url, GLib.Cancellable? c = null) throws GLib.Error {}
     }
 }

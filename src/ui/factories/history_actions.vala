@@ -553,6 +553,7 @@ namespace NoGit.UI {
                 act.activate.connect ((param) => {
                     var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
                     var stk = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
+                    var w = win_ref.get_window ();
                     if (param == null) {
                         return;
                     }
@@ -565,12 +566,74 @@ namespace NoGit.UI {
                     }
                     if (g != null) {
                         if (!g.select_oid (oid)) {
-                            // Recyclable or orphaned commit not yet in graph walk: turn on recyclable walk.
-                            g.show_recyclable = true;
+                            go_to_commit_flow.begin (w, g, oid, true);
                         }
                     }
                 });
                 repo_group.add_action (act);
+            }
+
+            if (repo_group.lookup_action ("goto_commit") == null) {
+                var act = new GLib.SimpleAction ("goto_commit", null);
+                act.activate.connect (() => {
+                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                    var w = win_ref.get_window ();
+                    if (g != null && w != null) {
+                        prompt_goto_commit.begin (w, g, stack_ref);
+                    }
+                });
+                repo_group.add_action (act);
+            }
+        }
+
+        private static async void prompt_goto_commit (
+            Gtk.Window w,
+            GraphPanelViewModel g,
+            WeakObjectRef? stack_ref
+        ) {
+            var vm = new InputDialogViewModel (
+                _("Go to Commit"),
+                _("Commit ID (full SHA):"),
+                "",
+                _("Go")
+            );
+            if (!(yield InputDialogView.ask (w, vm))) {
+                return;
+            }
+            string input = vm.value.strip ();
+            if (input == "") {
+                return;
+            }
+            Oid? oid = Oid.parse (input);
+            if (oid == null) {
+                yield Confirm.inform (w, _("Go to Commit"), _("Enter a valid full commit ID."));
+                return;
+            }
+            var stk = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
+            if (stk != null) {
+                stk.set_visible_child_name ("history");
+            }
+            yield go_to_commit_flow (w, g, oid, false);
+        }
+
+        private static async void go_to_commit_flow (
+            Gtk.Window? w,
+            GraphPanelViewModel g,
+            Oid oid,
+            bool fallback_recyclable
+        ) {
+            var outcome = yield g.go_to_commit_async (oid);
+            if (outcome == GoToCommitOutcome.NOT_IN_HISTORY) {
+                if (fallback_recyclable && !g.show_recyclable) {
+                    g.show_recyclable = true;
+                } else if (w != null) {
+                    yield Confirm.inform (
+                        w,
+                        _("Commit not found"),
+                        /* TRANSLATORS: %s is a truncated commit SHA. */
+                        _("Commit %s is not in this history.").printf (oid.short_hex (8))
+                    );
+                }
             }
         }
 
@@ -612,7 +675,7 @@ namespace NoGit.UI {
             if (plan.blocked) {
                 var w_blk = win_ref.get_window ();
                 if (w_blk != null) {
-                    yield Confirm.inform (w_blk, "Operation in Progress", plan.blocked_body ?? "");
+                    yield Confirm.inform (w_blk, _("Operation in Progress"), plan.blocked_body ?? "");
                 }
                 return;
             }
@@ -623,10 +686,10 @@ namespace NoGit.UI {
                 }
                 bool ok = yield Confirm.ask (
                     w,
-                    plan.confirm_title ?? "Hard Reset?",
+                    plan.confirm_title ?? _("Hard Reset?"),
                     plan.confirm_body ?? "",
-                    "Hard Reset",
-                    "Cancel"
+                    _("Hard Reset"),
+                    _("Cancel")
                 );
                 if (!ok) {
                     return;
@@ -656,7 +719,7 @@ namespace NoGit.UI {
             if (!plan.allowed) {
                 var w_err = win_ref.get_window ();
                 if (w_err != null) {
-                    yield Confirm.inform (w_err, plan.refuse_title ?? "Cannot Undo Commit", plan.refuse_body ?? "");
+                    yield Confirm.inform (w_err, plan.refuse_title ?? _("Cannot Undo Commit"), plan.refuse_body ?? "");
                 }
                 return;
             }
@@ -722,7 +785,7 @@ namespace NoGit.UI {
                 plan.confirm_title,
                 plan.confirm_body,
                 plan.confirm_label,
-                "Cancel"
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -733,10 +796,10 @@ namespace NoGit.UI {
             if (paused_gf != null && w2 != null) {
                 bool cancel_gf = yield Confirm.ask (
                     w2,
-                    "Cancel Git-Flow Finish?",
-                    "The merge has been aborted. Also cancel the paused git-flow finish for '%s'?".printf (paused_gf.branch),
-                    "Cancel Git-Flow Finish",
-                    "Keep Paused State"
+                    _("Cancel Git-Flow Finish?"),
+                    _("The merge has been aborted. Also cancel the paused git-flow finish for '%s'?").printf (paused_gf.branch),
+                    _("Cancel Git-Flow Finish"),
+                    _("Keep Paused State")
                 );
                 if (cancel_gf) {
                     yield GitFlowCommands.cancel_finish (session);
@@ -768,7 +831,7 @@ namespace NoGit.UI {
                 "Create %s".printf (kind_word),
                 (raw) => GitFlowCommands.validate_start_name (session, cfg, kind, raw)
             ) {
-                banner_subtitle = "Creates '%s<name>' from '%s' and checks it out.".printf (prefix, base_br),
+                banner_subtitle = _("Creates '%s<name>' from '%s' and checks it out.").printf (prefix, base_br),
                 entry_placeholder = kind == GitFlowKind.FEATURE ? "new-login" : "1.2.0"
             };
             bool ok = yield InputDialogView.ask (win, vm);
@@ -791,7 +854,7 @@ namespace NoGit.UI {
             }
             string? cur = (session.head != null && !session.head.detached) ? session.head.branch : null;
             if (cur == null || cur == "") {
-                yield Confirm.inform (win, "Cannot Finish Branch", "No local branch is checked out.");
+                yield Confirm.inform (win, _("Cannot Finish Branch"), _("No local branch is checked out."));
                 return;
             }
             string short_name;
@@ -799,8 +862,8 @@ namespace NoGit.UI {
             if (kind == GitFlowKind.NONE) {
                 yield Confirm.inform (
                     win,
-                    "Not a Git-Flow Branch",
-                    "Current branch '%s' does not match any Git-Flow prefix (%s, %s, %s).".printf (
+                    _("Not a Git-Flow Branch"),
+                    _("Current branch '%s' does not match any Git-Flow prefix (%s, %s, %s).").printf (
                         cur, cfg.prefix_feature, cfg.prefix_release, cfg.prefix_hotfix
                     )
                 );
@@ -826,12 +889,12 @@ namespace NoGit.UI {
                 banner_subtitle = steps_desc,
                 show_entry = false,
                 show_message = (kind != GitFlowKind.FEATURE),
-                message_label = "Tag Message:",
+                message_label = _("Tag Message:"),
                 message = "%s %s%s".printf (kind_word, cfg.prefix_versiontag, short_name),
                 show_check1 = true,
-                check1_label = "Keep branch after finish",
+                check1_label = _("Keep branch after finish"),
                 show_check2 = true,
-                check2_label = "Push changes afterwards"
+                check2_label = _("Push changes afterwards")
             };
             bool ok = yield InputDialogView.ask (win, vm);
             var w = win_ref.get_window ();
@@ -846,7 +909,7 @@ namespace NoGit.UI {
             var res = yield GitFlowCommands.finish_branch (session, state);
             var w2 = win_ref.get_window ();
             if (res.status == GitFlowFinishStatus.FAILED && w2 != null) {
-                yield Confirm.inform (w2, "Git-Flow Finish Failed", res.message);
+                yield Confirm.inform (w2, _("Git-Flow Finish Failed"), res.message);
             }
         }
 
@@ -855,7 +918,7 @@ namespace NoGit.UI {
             var res = yield GitFlowCommands.resume_finish (session);
             var w = win_ref.get_window ();
             if (res.status == GitFlowFinishStatus.FAILED && w != null) {
-                yield Confirm.inform (w, "Git-Flow Finish Failed", res.message);
+                yield Confirm.inform (w, _("Git-Flow Finish Failed"), res.message);
             }
         }
 
@@ -869,7 +932,7 @@ namespace NoGit.UI {
                 plan.confirm_title,
                 plan.confirm_body,
                 plan.confirm_label,
-                "Cancel"
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -883,10 +946,10 @@ namespace NoGit.UI {
             }
             bool ok = yield Confirm.ask (
                 win,
-                "Restart Merge of %s?".printf (GLib.Path.get_basename (path)),
-                "Discard any manual edits in '%s' and recreate conflict markers from the conflicted index stages?".printf (path),
-                "Restart Merge",
-                "Cancel"
+                _("Restart Merge of %s?").printf (GLib.Path.get_basename (path)),
+                _("Discard any manual edits in '%s' and recreate conflict markers from the conflicted index stages?").printf (path),
+                _("Restart Merge"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -911,26 +974,26 @@ namespace NoGit.UI {
             switch (mode) {
                 case "use_current":
                     res = ConflictResolution.use_current ();
-                    title = "Use Current Version of %s?".printf (base_name);
+                    title = _("Use Current Version of %s?").printf (base_name);
                     body = "Overwrite '%s' with the Current version and stage it as resolved? Any manual edits will be discarded.".printf (path);
                     confirm_lbl = "Use Current";
                     break;
                 case "use_incoming":
                     res = ConflictResolution.use_incoming ();
-                    title = "Use Incoming Version of %s?".printf (base_name);
+                    title = _("Use Incoming Version of %s?").printf (base_name);
                     body = "Overwrite '%s' with the Incoming version and stage it as resolved? Any manual edits will be discarded.".printf (path);
                     confirm_lbl = "Use Incoming";
                     break;
                 case "delete":
                     res = ConflictResolution.delete_file ();
-                    title = "Delete Conflicted File %s?".printf (base_name);
+                    title = _("Delete Conflicted File %s?").printf (base_name);
                     body = "Remove '%s' from the working tree and index as the conflict resolution?".printf (path);
                     confirm_lbl = "Delete File";
                     break;
                 default:
                     return;
             }
-            bool ok = yield Confirm.ask (win, title, body, confirm_lbl, "Cancel");
+            bool ok = yield Confirm.ask (win, title, body, confirm_lbl, _("Cancel"));
             if (!ok) {
                 return;
             }
@@ -978,15 +1041,15 @@ namespace NoGit.UI {
                 return;
             }
             if (!plan.allowed) {
-                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Merge", plan.refuse_body ?? "");
+                yield Confirm.inform (w, plan.refuse_title ?? _("Cannot Merge"), plan.refuse_body ?? "");
                 return;
             }
             bool ok = yield Confirm.ask (
                 w,
-                "Merge Branch?",
-                "Merge '%s' into '%s'?".printf (plan.source, plan.target_branch),
-                "Merge",
-                "Cancel"
+                _("Merge Branch?"),
+                _("Merge '%s' into '%s'?").printf (plan.source, plan.target_branch),
+                _("Merge"),
+                _("Cancel")
             );
             w = win_ref.get_window ();
             if (!ok || w == null) {
@@ -1008,15 +1071,15 @@ namespace NoGit.UI {
                 return;
             }
             if (!plan.allowed) {
-                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Rebase", plan.refuse_body ?? "");
+                yield Confirm.inform (w, plan.refuse_title ?? _("Cannot Rebase"), plan.refuse_body ?? "");
                 return;
             }
             bool ok = yield Confirm.ask (
                 w,
-                "Rebase Branch?",
-                "Rebase '%s' onto '%s'?".printf (plan.current_branch, plan.source),
-                "Rebase",
-                "Cancel"
+                _("Rebase Branch?"),
+                _("Rebase '%s' onto '%s'?").printf (plan.current_branch, plan.source),
+                _("Rebase"),
+                _("Cancel")
             );
             w = win_ref.get_window ();
             if (!ok || w == null) {
@@ -1043,18 +1106,18 @@ namespace NoGit.UI {
                 return false;
             }
             if (!plan.allowed) {
-                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Merge", plan.refuse_body ?? "");
+                yield Confirm.inform (w, plan.refuse_title ?? _("Cannot Merge"), plan.refuse_body ?? "");
                 return false;
             }
             if (plan.dirty_count > 0 && !req.autostash) {
                 bool stash_ok = yield Confirm.ask (
                     w,
-                    "Uncommitted Changes Present",
-                    "You have %d uncommitted %s. Temporarily stash them before merging and restore afterwards?".printf (
+                    _("Uncommitted Changes Present"),
+                    _("You have %d uncommitted %s. Temporarily stash them before merging and restore afterwards?").printf (
                         plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
                     ),
-                    "Stash and Merge",
-                    "Cancel"
+                    _("Stash and Merge"),
+                    _("Cancel")
                 );
                 if (!stash_ok) {
                     return false;
@@ -1083,15 +1146,15 @@ namespace NoGit.UI {
                 return false;
             }
             if (!plan.allowed) {
-                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Rebase", plan.refuse_body ?? "");
+                yield Confirm.inform (w, plan.refuse_title ?? _("Cannot Rebase"), plan.refuse_body ?? "");
                 return false;
             }
             if (plan.dirty_count > 0 && !req.autostash) {
                 if (req.interactive_dir != null && req.interactive_dir != "") {
                     yield Confirm.inform (
                         w,
-                        "Working Tree Has Uncommitted Changes",
-                        "Commit or stash your %d uncommitted %s before starting an interactive rebase.".printf (
+                        _("Working Tree Has Uncommitted Changes"),
+                        _("Commit or stash your %d uncommitted %s before starting an interactive rebase.").printf (
                             plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
                         )
                     );
@@ -1099,12 +1162,12 @@ namespace NoGit.UI {
                 }
                 bool stash_ok = yield Confirm.ask (
                     w,
-                    "Uncommitted Changes Present",
-                    "You have %d uncommitted %s. Temporarily stash them before rebasing and restore afterwards?".printf (
+                    _("Uncommitted Changes Present"),
+                    _("You have %d uncommitted %s. Temporarily stash them before rebasing and restore afterwards?").printf (
                         plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
                     ),
-                    "Stash and Rebase",
-                    "Cancel"
+                    _("Stash and Rebase"),
+                    _("Cancel")
                 );
                 if (!stash_ok) {
                     return false;
@@ -1127,7 +1190,7 @@ namespace NoGit.UI {
                 return false;
             }
             if (!plan.allowed) {
-                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Cherry-Pick", plan.refuse_body ?? "");
+                yield Confirm.inform (w, plan.refuse_title ?? _("Cannot Cherry-Pick"), plan.refuse_body ?? "");
                 return false;
             }
             int mainline = 0;
@@ -1145,7 +1208,7 @@ namespace NoGit.UI {
                 }
                 int choice = yield Confirm.choose (
                     w,
-                    "Cherry-Pick Merge Commit",
+                    _("Cherry-Pick Merge Commit"),
                     body.str,
                     buttons.to_array (),
                     1,
@@ -1164,12 +1227,12 @@ namespace NoGit.UI {
             if (plan.dirty_count > 0) {
                 bool stash_ok = yield Confirm.ask (
                     w,
-                    "Uncommitted Changes Present",
-                    "You have %d uncommitted %s. Temporarily stash them before cherry-picking and restore when finished?".printf (
+                    _("Uncommitted Changes Present"),
+                    _("You have %d uncommitted %s. Temporarily stash them before cherry-picking and restore when finished?").printf (
                         plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
                     ),
-                    "Stash and Cherry-Pick",
-                    "Cancel"
+                    _("Stash and Cherry-Pick"),
+                    _("Cancel")
                 );
                 if (!stash_ok) {
                     return false;
@@ -1197,19 +1260,19 @@ namespace NoGit.UI {
                 return false;
             }
             if (!plan.allowed) {
-                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Revert", plan.refuse_body ?? "");
+                yield Confirm.inform (w, plan.refuse_title ?? _("Cannot Revert"), plan.refuse_body ?? "");
                 return false;
             }
             bool do_autostash = false;
             if (plan.dirty_count > 0) {
                 bool stash_ok = yield Confirm.ask (
                     w,
-                    "Uncommitted Changes Present",
-                    "You have %d uncommitted %s. Temporarily stash them before reverting and restore when finished?".printf (
+                    _("Uncommitted Changes Present"),
+                    _("You have %d uncommitted %s. Temporarily stash them before reverting and restore when finished?").printf (
                         plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
                     ),
-                    "Stash and Revert",
-                    "Cancel"
+                    _("Stash and Revert"),
+                    _("Cancel")
                 );
                 if (!stash_ok) {
                     return false;

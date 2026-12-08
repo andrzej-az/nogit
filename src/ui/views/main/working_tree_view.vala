@@ -27,20 +27,20 @@ namespace NoGit.UI {
             changes_vm = new ChangesPanelViewModel (session, context.services.settings);
             journal_vm = new JournalPanelViewModel (session);
             commit_box_vm = new CommitBoxViewModel (session, context.services.settings);
+            status_vm = new RepositoryStatusViewModel (session);
+            banner_vm = new OperationBannerViewModel (session);
 
             PanelRows.bind_repositories (builder.get_object ("wt_repos_list") as Gtk.ListBox,
                                          repositories_vm, window, screen_id, false);
-            PanelRows.bind_branches_with_groups (builder.get_object ("wt_branches_list") as Gtk.ListBox, branches_vm);
-            StatusLists.bind (builder.get_object ("wt_unstaged_list") as Gtk.ListBox,
-                              builder.get_object ("wt_staged_list") as Gtk.ListBox,
+            PanelRows.bind_branches_with_groups (builder.get_object ("wt_branches_list") as Gtk.ListView, branches_vm);
+            StatusLists.bind (builder.get_object ("wt_unstaged_list") as Gtk.ListView,
+                              builder.get_object ("wt_staged_list") as Gtk.ListView,
                               builder.get_object ("wt_file_filter_entry") as Gtk.SearchEntry,
                               working_tree_vm, changes_vm,
                               builder.get_object ("wt_files_context_menu") as GLib.MenuModel);
-            bind_status_bar (builder, working_tree_vm, session);
+            bind_status_bar (builder, working_tree_vm, status_vm, session);
             install_tools (window, repo_actions, working_tree_vm);
             WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations);
-            status_vm = new RepositoryStatusViewModel (session);
-            banner_vm = new OperationBannerViewModel (session);
             BranchActions.install (window, repo_actions, session, branches_vm);
             TagAndStashActions.install (window, repo_actions, session, branches_vm);
             HistoryActions.install (window, repo_actions, view_actions, session, context.services.settings, status_vm, null, null, commit_box_vm);
@@ -55,7 +55,7 @@ namespace NoGit.UI {
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
-            window.set_title (status_vm.title_for ("Working Tree"));
+            window.set_title (status_vm.title_for (_("Working Tree")));
             var activity = builder.get_object ("wt_status_activity_label") as Gtk.Label;
             if (activity != null) {
                 status_vm.bind_property ("activity-text", activity, "label", GLib.BindingFlags.SYNC_CREATE);
@@ -142,7 +142,7 @@ namespace NoGit.UI {
 
         // ---- status bar --------------------------------------------------------------------------
 
-        private static void bind_status_bar (Gtk.Builder builder, WorkingTreeViewModel vm, NoGit.Services.RepositorySession session) {
+        private static void bind_status_bar (Gtk.Builder builder, WorkingTreeViewModel vm, RepositoryStatusViewModel status_vm, NoGit.Services.RepositorySession session) {
             var counts = builder.get_object ("wt_status_counts_label") as Gtk.Label;
             if (counts != null) {
                 vm.bind_property ("summary-text", counts, "label", GLib.BindingFlags.SYNC_CREATE);
@@ -156,8 +156,32 @@ namespace NoGit.UI {
             var right = builder.get_object ("wt_status_right_label") as Gtk.Label;
             if (right != null) {
                 var dir = session.info.work_tree ?? session.info.git_dir;
-                right.set_label ("%s · Index vs. Working Tree".printf (dir.get_basename () ?? ""));
+                string base_name = dir.get_basename () ?? "";
+                var r_ref = new WeakObjectRef (right);
+                var s_ref = new WeakObjectRef (status_vm);
+                status_vm.notify["is-sparse-checkout"].connect (() => {
+                    var l = r_ref.get_obj () as Gtk.Label;
+                    var sv = s_ref.get_obj () as RepositoryStatusViewModel;
+                    if (l != null && sv != null) {
+                        l.set_label (format_right_status (base_name, sv));
+                    }
+                });
+                status_vm.notify["is-network-polling"].connect (() => {
+                    var l = r_ref.get_obj () as Gtk.Label;
+                    var sv = s_ref.get_obj () as RepositoryStatusViewModel;
+                    if (l != null && sv != null) {
+                        l.set_label (format_right_status (base_name, sv));
+                    }
+                });
+                right.set_label (format_right_status (base_name, status_vm));
             }
+        }
+
+        private static string format_right_status (string base_name, RepositoryStatusViewModel sv) {
+            string sparse = sv.is_sparse_checkout ? _(" · Sparse checkout") : "";
+            string net = sv.is_network_polling ? _(" · Polling (network folder)") : "";
+            /* TRANSLATORS: %s is the repository folder basename followed by mode/sparse/polling suffixes. */
+            return _("%s · Index vs. Working Tree%s%s").printf (base_name, sparse, net);
         }
 
         private static bool not_empty (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {

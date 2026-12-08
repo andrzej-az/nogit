@@ -21,7 +21,7 @@ namespace NoGit.ViewModels {
 
         public bool uncommitted { get { return commit.oid.hex.has_prefix ("0000000000"); } }
         public string short_id { owned get { return uncommitted ? "" : commit.oid.short_hex (); } }
-        public string author { owned get { return uncommitted ? "Not committed" : commit.author.name; } }
+        public string author { owned get { return uncommitted ? _("Not committed") : commit.author.name; } }
         public string date_text { owned get { return Format.relative_date (commit.author.when); } }
         /** "M" not committed yet, "^" boundary commit, else "". */
         public string status { owned get { return uncommitted ? "M" : (commit.boundary ? "^" : ""); } }
@@ -38,9 +38,9 @@ namespace NoGit.ViewModels {
         public string path { get; construct; }
 
         public bool uncommitted { get { return commit.oid.hex.has_prefix ("0000000000"); } }
-        public string short_id { owned get { return uncommitted ? "Working Tree" : commit.oid.short_hex (); } }
+        public string short_id { owned get { return uncommitted ? _("Working Tree") : commit.oid.short_hex (); } }
         public string date_text { owned get { return Format.relative_date (commit.author.when); } }
-        public string author { owned get { return uncommitted ? "Not committed" : commit.author.name; } }
+        public string author { owned get { return uncommitted ? _("Not committed") : commit.author.name; } }
         public string summary { owned get { return uncommitted ? "" : commit.summary; } }
 
         public LineRevision (BlameCommit commit, string text, string path) {
@@ -67,7 +67,7 @@ namespace NoGit.ViewModels {
         /** Path and revision being blamed (change with blame_parent). Null revision = working tree. */
         public string path { get; private set; default = ""; }
         public string? revision { get; private set; default = null; }
-        public string window_title { get; private set; default = "Blame"; }
+        public string window_title { get; private set; default = ""; }
         /** "4e1167f1" or "Working Tree". */
         public string revision_label { get; private set; default = ""; }
         /** "16 lines · 6 authors". */
@@ -81,7 +81,14 @@ namespace NoGit.ViewModels {
         /** Short id of the selected line's commit ("" when not committed). */
         public string selected_commit_id { get; private set; default = ""; }
         public bool loading { get; private set; default = false; }
+        public uint64 soft_limit_bytes { get; set; default = LargeFileGuard.DEFAULT_SOFT_LIMIT_BYTES; }
+        public bool large_file_blocked { get; private set; default = false; }
+        public bool large_file_over_limit { get; private set; default = false; }
+        public bool large_file_can_show_anyway { get; private set; default = false; }
+        public bool large_file_can_open_compare { get; private set; default = false; }
+        public string? large_file_notice { get; private set; default = null; }
 
+        private bool allow_large_for_current = false;
         private GLib.Cancellable? load_cancel = null;
         private GLib.Cancellable? history_cancel = null;
 
@@ -90,6 +97,7 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            window_title = _("Blame");
             lines = new GLib.ListStore (typeof (BlameLineRow));
             line_history = new GLib.ListStore (typeof (LineRevision));
             if (target != null) {
@@ -160,12 +168,32 @@ namespace NoGit.ViewModels {
             }
             path = row.commit.previous_path ?? row.orig_path;
             revision = row.commit.previous_oid.hex;
+            allow_large_for_current = false;
             int keep = row.orig_line;
             reload.begin ((o, r) => {
                 reload.end (r);
                 selected_line = int.min (keep, (int) lines.get_n_items ());
             });
             return true;
+        }
+
+        public void show_anyway () {
+            if (large_file_over_limit) {
+                return;
+            }
+            allow_large_for_current = true;
+            reload.begin ();
+        }
+
+        public void cancel_load () {
+            if (load_cancel != null) {
+                load_cancel.cancel ();
+            }
+            loading = false;
+            large_file_blocked = true;
+            large_file_can_show_anyway = !large_file_over_limit;
+            large_file_notice = _("Cancelled loading large blame.");
+            status_text = large_file_notice;
         }
 
         protected override void on_head_changed () {
@@ -184,18 +212,48 @@ namespace NoGit.ViewModels {
             if (load_cancel != null) {
                 load_cancel.cancel ();
             }
-            window_title = target != null ? "Blame — " + GLib.Path.get_basename (path) : "Blame";
-            revision_label = revision != null ? revision.substring (0, int.min (8, revision.length)) : "Working Tree";
+            large_file_blocked = false;
+            large_file_over_limit = false;
+            large_file_can_show_anyway = false;
+            large_file_can_open_compare = false;
+            large_file_notice = null;
+            window_title = target != null ? _("Blame — %s").printf (GLib.Path.get_basename (path)) : _("Blame");
+            revision_label = revision != null ? revision.substring (0, int.min (8, revision.length)) : _("Working Tree");
             if (target == null) {
                 lines.remove_all ();
                 summary_text = "";
-                status_text = "No file selected";
+                status_text = _("No file selected");
                 return;
             }
             var cancel = new GLib.Cancellable ();
             load_cancel = cancel;
             loading = true;
             try {
+                BlobSpec bspec = (revision != null && revision != "")
+                    ? new BlobSpec (BlobKind.REVISION, path, revision)
+                    : new BlobSpec (BlobKind.WORKTREE, path);
+                int64 sz = yield session.backend.object_size (session.info, bspec, cancel);
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+                if (sz > 0) {
+                    var dec = LargeFileGuard.evaluate_file (
+                        (uint64) sz, soft_limit_bytes, false, allow_large_for_current, "file", true
+                    );
+                    if (dec.blocked) {
+                        lines.remove_all ();
+                        line_history.remove_all ();
+                        large_file_blocked = true;
+                        large_file_over_limit = dec.over_hard_limit;
+                        large_file_can_show_anyway = dec.can_show_anyway;
+                        large_file_can_open_compare = dec.can_open_in_compare;
+                        large_file_notice = dec.notice_text;
+                        summary_text = dec.notice_text ?? "";
+                        status_text = dec.notice_text ?? "";
+                        loading = false;
+                        return;
+                    }
+                }
                 var q = new BlameQuery (path);
                 q.revision = revision;
                 var result = yield session.backend.blame (session.info, q, cancel);
@@ -289,14 +347,14 @@ namespace NoGit.ViewModels {
 
         private void update_status () {
             var row = selected_row ();
-            string mode = highlight == BlameHighlight.AGE ? "Age" : "Author";
+            string mode = highlight == BlameHighlight.AGE ? _("Age") : _("Author");
             if (row == null) {
-                status_text = "Highlight: " + mode;
+                status_text = _("Highlight: %s").printf (mode);
                 return;
             }
-            status_text = "Line %d of %u · %s · Highlight: %s".printf (
+            status_text = _("Line %d of %u · %s · Highlight: %s").printf (
                 row.line_no, lines.get_n_items (),
-                row.uncommitted ? "Not committed" : "Commit " + row.short_id, mode);
+                row.uncommitted ? _("Not committed") : _("Commit %s").printf (row.short_id), mode);
         }
 
         private async void load_history (BlameLineRow? row) {
@@ -354,10 +412,10 @@ namespace NoGit.ViewModels {
             line_history.splice (0, 0, (GLib.Object[]) revisions.to_array ());
             int n = revisions.size;
             if (n == 1) {
-                history_summary = "1 revision";
+                history_summary = _("1 revision");
             } else if (n > 1) {
                 string span = Format.relative_date (revisions.get (n - 1).commit.author.when);
-                history_summary = "%d revisions since %s".printf (n, span);
+                history_summary = _("%d revisions since %s").printf (n, span);
             }
         }
     }

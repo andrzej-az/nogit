@@ -136,10 +136,20 @@ namespace NoGit.App {
                                                  Gtk.Application? app,
                                                  GLib.Cancellable? cancellable = null) throws GLib.Error {
             var svc = current_services ();
+            var profiler = NoGit.Core.StartupProfiler.get_default ();
+            int64 open_t0 = profiler.is_enabled () ? GLib.get_monotonic_time () : 0;
             var session = yield svc.open_repository (repository, cancellable);
+            if (open_t0 != 0) {
+                profiler.add_phase_us ("open_repo", GLib.get_monotonic_time () - open_t0);
+            }
             var context = new ViewContext (svc, session, demo_mode, true);
+            string effective_screen = screen_id;
+            if ((session.info.is_bare || session.info.work_tree == null)
+                && (screen_id == "working_tree_window" || screen_id.has_prefix ("standard_"))) {
+                effective_screen = "log_window";
+            }
             try {
-                return build_window_for (screen_id, app, context);
+                return build_window_for (effective_screen, app, context);
             } catch (GLib.Error e) {
                 context.release ();
                 throw e;

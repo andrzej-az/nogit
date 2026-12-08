@@ -68,5 +68,39 @@ namespace NoGit.Core {
             }
             return a.hex == b.hex;
         }
+
+        private static inline int hex_nibble (char c) {
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+            if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+            return -1;
+        }
+
+        public static bool hex_to_bytes (string hex, uint8[] dst, int dst_offset, int expected_bytes) {
+            if (hex.length != expected_bytes * 2) {
+                return false;
+            }
+            for (int i = 0; i < expected_bytes; i++) {
+                int hi = hex_nibble (hex[i * 2]);
+                int lo = hex_nibble (hex[i * 2 + 1]);
+                if (hi < 0 || lo < 0) {
+                    return false;
+                }
+                dst[dst_offset + i] = (uint8) ((hi << 4) | lo);
+            }
+            return true;
+        }
+
+        public static string bytes_to_hex (uint8[] src, int src_offset, int byte_len) {
+            const string HEX = "0123456789abcdef";
+            var buf = new uint8[byte_len * 2 + 1];
+            for (int i = 0; i < byte_len; i++) {
+                uint8 b = src[src_offset + i];
+                buf[i * 2] = (uint8) HEX[b >> 4];
+                buf[i * 2 + 1] = (uint8) HEX[b & 0x0f];
+            }
+            buf[byte_len * 2] = 0;
+            return ((string) buf).dup ();
+        }
     }
 }

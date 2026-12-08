@@ -65,7 +65,7 @@ namespace NoGit.ViewModels {
         public string title_text { get; set; default = ""; }
         public string subtitle_text { get; private set; default = ""; }
         public string branch_text { get; private set; default = ""; }
-        public string status_badge_text { get; private set; default = "Draft"; }
+        public string status_badge_text { get; private set; default = ""; }
         public string status_style_class { get; private set; default = "sg-pill-remote"; }
         public string dirty_summary { get; private set; default = ""; }
         public string worktree_label { get; private set; default = ""; }
@@ -105,6 +105,7 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            status_badge_text = _("Draft");
             rows = new GLib.ListStore (typeof (AgentRow));
             sync_from_session ();
             rebuild_rows ();
@@ -208,7 +209,7 @@ namespace NoGit.ViewModels {
             branch_text = (session.branch_name != null && session.branch_name != "")
                 ? session.branch_name
                 : (session.base_branch ?? "HEAD");
-            worktree_label = started ? session.worktree_path : "(No worktree yet — draft)";
+            worktree_label = started ? session.worktree_path : _("(No worktree yet — draft)");
 
             string prov_name = session.provider == AgentProviderId.CODEX ? "Codex" : "Claude";
             string model_lbl = session.model ?? (session.provider == AgentProviderId.CODEX ? "o4-mini" : "sonnet");
@@ -216,30 +217,30 @@ namespace NoGit.ViewModels {
 
             switch (session.status) {
                 case AgentSessionStatus.RUNNING:
-                    status_badge_text = "Running";
+                    status_badge_text = _("Running");
                     status_style_class = "sg-badge-pass";
                     break;
                 case AgentSessionStatus.ERROR:
-                    status_badge_text = "Failed";
+                    status_badge_text = _("Failed");
                     status_style_class = "sg-danger-btn";
                     break;
                 case AgentSessionStatus.STOPPED:
-                    status_badge_text = "Stopped";
+                    status_badge_text = _("Stopped");
                     status_style_class = "sg-pill-remote";
                     break;
                 case AgentSessionStatus.WORKTREE_MISSING:
-                    status_badge_text = "Worktree missing";
+                    status_badge_text = _("Worktree missing");
                     status_style_class = "sg-danger-btn";
                     break;
                 default:
                     if (is_draft) {
-                        status_badge_text = "Draft";
+                        status_badge_text = _("Draft");
                         status_style_class = "sg-pill-remote";
                     } else if (session.unread) {
-                        status_badge_text = "Unread";
+                        status_badge_text = _("Unread");
                         status_style_class = "sg-badge-ahead";
                     } else {
-                        status_badge_text = "Done";
+                        status_badge_text = _("Done");
                         status_style_class = "sg-pill-local";
                     }
                     break;
@@ -253,11 +254,11 @@ namespace NoGit.ViewModels {
             }
 
             if (session.changed_files_count > 0 || session.ahead_count > 0) {
-                dirty_summary = "%d changed · %d ahead".printf (
+                dirty_summary = _("%d changed · %d ahead").printf (
                     session.changed_files_count, session.ahead_count
                 );
             } else {
-                dirty_summary = started ? "Clean worktree" : "Draft";
+                dirty_summary = started ? _("Clean worktree") : _("Draft");
             }
 
             can_steer = is_running;
@@ -361,13 +362,13 @@ namespace NoGit.ViewModels {
 
         private void append_launch_params_row () {
             string prov = session.provider == AgentProviderId.CODEX ? "Codex" : "Claude Code";
-            string mod = session.model ?? "default";
-            string wt = session.worktree_path ?? "(pending on start)";
+            string mod = session.model ?? _("default");
+            string wt = session.worktree_path ?? _("(pending on start)");
             string br = session.branch_name ?? session.base_branch ?? "HEAD";
-            string text = "Provider: %s | Model: %s | Effort: %s | Sandbox: %s | Branch: %s | Worktree: %s".printf (
+            string text = _("Provider: %s | Model: %s | Effort: %s | Sandbox: %s | Branch: %s | Worktree: %s").printf (
                 prov, mod, session.effort.to_id (), sandbox_label (session.sandbox), br, wt
             );
-            var row = new AgentRow (AgentRowKind.LAUNCH_PARAMS, "Launch Parameters", text);
+            var row = new AgentRow (AgentRowKind.LAUNCH_PARAMS, _("Launch Parameters"), text);
             row.expanded = true;
             push_row (row);
         }
@@ -423,7 +424,7 @@ namespace NoGit.ViewModels {
                     l_bash = null;
                     l_tool = null;
                     if (s_text == null) {
-                        s_text = new AgentRow (AgentRowKind.ASSISTANT_MESSAGE, "Response", ev.text ?? "");
+                        s_text = new AgentRow (AgentRowKind.ASSISTANT_MESSAGE, _("Response"), ev.text ?? "");
                         target.add (s_text);
                     } else if (ev.text != null) {
                         s_text.body += ev.text;
@@ -436,7 +437,7 @@ namespace NoGit.ViewModels {
                         s_text.body = ev.text ?? s_text.body;
                         s_text = null;
                     } else {
-                        target.add (new AgentRow (AgentRowKind.ASSISTANT_MESSAGE, "Response", ev.text ?? ""));
+                        target.add (new AgentRow (AgentRowKind.ASSISTANT_MESSAGE, _("Response"), ev.text ?? ""));
                     }
                     break;
                 case AgentEventKind.TOOL_USE:
@@ -460,7 +461,7 @@ namespace NoGit.ViewModels {
                         l_bash = null;
                         string call = "%s(%s)".printf (ev.tool_name ?? "tool", ev.tool_input ?? "");
                         if (l_tool == null) {
-                            l_tool = new AgentRow (AgentRowKind.TOOL_GROUP, "Tool Uses", "");
+                            l_tool = new AgentRow (AgentRowKind.TOOL_GROUP, _("Tool Uses"), "");
                             l_tool.expanded = expand_tools;
                             l_tool.items.add (call);
                             l_tool.count = 1;
@@ -500,7 +501,7 @@ namespace NoGit.ViewModels {
                     rrow.cost_usd = ev.cost_usd;
                     rrow.input_tokens = ev.input_tokens;
                     rrow.output_tokens = ev.output_tokens;
-                    rrow.tokens_summary = "Tokens: %lld in / %lld out · \$%.4f".printf (
+                    rrow.tokens_summary = _("Tokens: %lld in / %lld out · \$%.4f").printf (
                         ev.input_tokens, ev.output_tokens, ev.cost_usd
                     );
                     target.add (rrow);
@@ -598,9 +599,9 @@ namespace NoGit.ViewModels {
 
         public static string sandbox_label (AgentSandboxMode m) {
             switch (m) {
-                case AgentSandboxMode.READ_ONLY:       return "Read Only";
-                case AgentSandboxMode.FULL_ACCESS:     return "Full Access";
-                default:                               return "Workspace Write";
+                case AgentSandboxMode.READ_ONLY:       return _("Read Only");
+                case AgentSandboxMode.FULL_ACCESS:     return _("Full Access");
+                default:                               return _("Workspace Write");
             }
         }
 
@@ -655,16 +656,16 @@ namespace NoGit.ViewModels {
         public string repo_name { get; private set; default = ""; }
         public string tab_title { get; private set; default = ""; }
         public string header_title { get; private set; default = ""; }
-        public string active_badge_text { get; private set; default = "0 active"; }
+        public string active_badge_text { get; private set; default = ""; }
         public string status_bar_text { get; private set; default = ""; }
-        public string status_activity_text { get; private set; default = "Ready"; }
+        public string status_activity_text { get; private set; default = ""; }
         public int active_count { get; private set; default = 0; }
         public int draft_count { get; private set; default = 0; }
 
         public bool claude_enabled { get; private set; default = false; }
         public bool codex_enabled { get; private set; default = false; }
-        public string new_claude_tooltip { get; private set; default = "Start a Claude Code agent session"; }
-        public string new_codex_tooltip { get; private set; default = "Start an experimental Codex agent session"; }
+        public string new_claude_tooltip { get; private set; default = ""; }
+        public string new_codex_tooltip { get; private set; default = ""; }
 
         private ulong add_sig = 0;
         private ulong rem_sig = 0;
@@ -680,6 +681,10 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            active_badge_text = _("0 active");
+            status_activity_text = _("Ready");
+            new_claude_tooltip = _("Start a Claude Code agent session");
+            new_codex_tooltip = _("Start an experimental Codex agent session");
             sessions = new GLib.ListStore (typeof (AgentSessionViewModel));
             var root = repo.info.work_tree ?? repo.info.git_dir;
             repo_name = GLib.Path.get_basename (root.get_path () ?? "Repository");
@@ -737,11 +742,11 @@ namespace NoGit.ViewModels {
             claude_enabled = settings.is_provider_enabled ("claude");
             codex_enabled = settings.is_provider_enabled ("codex");
             new_claude_tooltip = claude_enabled
-                ? "Start a Claude Code agent session in an isolated worktree"
-                : "Enable Claude Code in Preferences → AI Integration";
+                ? _("Start a Claude Code agent session in an isolated worktree")
+                : _("Enable Claude Code in Preferences → AI Integration");
             new_codex_tooltip = codex_enabled
-                ? "Start a Codex agent session in an isolated worktree (experimental)"
-                : "Enable Codex in Preferences → AI Integration";
+                ? _("Start a Codex agent session in an isolated worktree (experimental)")
+                : _("Enable Codex in Preferences → AI Integration");
         }
 
         public AgentSessionViewModel create_draft (AgentProviderId provider) {
@@ -876,12 +881,14 @@ namespace NoGit.ViewModels {
             draft_count = drafts;
             int badge_num = active > 0 ? active : (int) store.get_n_items ();
             tab_title = "%s (%d)".printf (repo_name, badge_num);
-            header_title = "Sessions & Drafts — %s".printf (repo_name);
-            active_badge_text = "%d active".printf (active);
-            status_bar_text = "%s · %d active session%s · %d draft%s".printf (
-                repo_name, active, active == 1 ? "" : "s", drafts, drafts == 1 ? "" : "s"
+            header_title = _("Sessions & Drafts — %s").printf (repo_name);
+            active_badge_text = _("%d active").printf (active);
+            status_bar_text = "%s · %s · %s".printf (
+                repo_name,
+                ngettext ("%d active session", "%d active sessions", (ulong) active).printf (active),
+                ngettext ("%d draft", "%d drafts", (ulong) drafts).printf (drafts)
             );
-            status_activity_text = active > 0 ? "Running" : "Ready";
+            status_activity_text = active > 0 ? _("Running") : _("Ready");
         }
     }
 

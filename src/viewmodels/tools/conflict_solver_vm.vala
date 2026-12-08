@@ -22,12 +22,12 @@ namespace NoGit.ViewModels {
         public Gee.ArrayList<string> conflicted_files { get; private set; default = new Gee.ArrayList<string> (); }
         public Gee.ArrayList<string> file_switcher_items { get; private set; default = new Gee.ArrayList<string> (); }
 
-        public string window_title { get; private set; default = "Conflict Solver"; }
-        public string ours_title { get; private set; default = "Current"; }
-        public string theirs_title { get; private set; default = "Incoming"; }
-        public string status_text { get; private set; default = "Ready"; }
+        public string window_title { get; private set; default = ""; }
+        public string ours_title { get; private set; default = ""; }
+        public string theirs_title { get; private set; default = ""; }
+        public string status_text { get; private set; default = ""; }
         public string summary_text { get; private set; default = ""; }
-        public string conflict_badge_text { get; private set; default = "0 Conflicts"; }
+        public string conflict_badge_text { get; private set; default = ""; }
 
         public bool loading { get; private set; default = false; }
         public bool dirty { get; private set; default = false; }
@@ -37,7 +37,7 @@ namespace NoGit.ViewModels {
         public bool file_level_only { get; private set; default = false; }
         public bool show_base_changes { get; set; default = false; }
         public bool base_available { get; private set; default = false; }
-        public string base_tooltip { get; private set; default = "Show or hide changes from common base"; }
+        public string base_tooltip { get; private set; default = ""; }
         public bool ignore_whitespace { get; set; default = false; }
         public bool all_conflicts_resolved { get; private set; default = false; }
         public string all_resolved_prompt { get; private set; default = ""; }
@@ -80,6 +80,12 @@ namespace NoGit.ViewModels {
             FileTarget? target = null
         ) {
             Object (session: session, settings: settings);
+            window_title = _("Conflict Solver");
+            ours_title = _("Current");
+            theirs_title = _("Incoming");
+            status_text = _("Ready");
+            conflict_badge_text = _("0 Conflicts");
+            base_tooltip = _("Show or hide changes from common base");
             writer = session.worktree_writer ?? new GioWorktreeWriter ();
             requested_path = (target != null && target.path != "") ? target.path : null;
             rebuild_conflicted_list ();
@@ -179,7 +185,8 @@ namespace NoGit.ViewModels {
                 if (p == current_path) {
                     idx = i;
                 }
-                items.add ("%s (%d of %d)".printf (GLib.Path.get_basename (p), i + 1, paths.size));
+                /* TRANSLATORS: conflicted file picker item: file name, position, total. */
+                items.add (_("%s (%d of %d)").printf (GLib.Path.get_basename (p), i + 1, paths.size));
             }
             if (items.size == 0) {
                 items.add ("No conflicted files");
@@ -358,47 +365,79 @@ namespace NoGit.ViewModels {
             var working_bytes = new GLib.Bytes ({});
             loaded_snapshot = null;
 
-            try {
-                if (entry == null || entry.ours != null) {
-                    ours_bytes = yield session.backend.read_blob (
-                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 2), cancel
-                    );
-                }
-            } catch (GLib.Error e) {}
-            try {
-                if (entry != null && entry.base_entry != null) {
-                    base_bytes = yield session.backend.read_blob (
-                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 1), cancel
-                    );
-                }
-            } catch (GLib.Error e) {}
-            try {
-                if (entry == null || entry.theirs != null) {
-                    theirs_bytes = yield session.backend.read_blob (
-                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 3), cancel
-                    );
-                }
-            } catch (GLib.Error e) {}
-            try {
-                loaded_snapshot = yield writer.read (session.info, path, -1, cancel);
-                working_bytes = loaded_snapshot.bytes;
-            } catch (GLib.Error e) {
+            // Fetch all 3 index stages and working tree snapshot concurrently.
+            int remaining = 0;
+            bool yielded = false;
+            GLib.SourceFunc resume = load_file.callback;
+
+            if (entry == null || entry.ours != null) {
+                remaining++;
+                session.backend.read_blob.begin (
+                    session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 2), cancel,
+                    (o, r) => {
+                        try {
+                            ours_bytes = session.backend.read_blob.end (r);
+                        } catch (GLib.Error e) {}
+                        if (--remaining == 0 && yielded) resume ();
+                    }
+                );
+            }
+            if (entry != null && entry.base_entry != null) {
+                remaining++;
+                session.backend.read_blob.begin (
+                    session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 1), cancel,
+                    (o, r) => {
+                        try {
+                            base_bytes = session.backend.read_blob.end (r);
+                        } catch (GLib.Error e) {}
+                        if (--remaining == 0 && yielded) resume ();
+                    }
+                );
+            }
+            if (entry == null || entry.theirs != null) {
+                remaining++;
+                session.backend.read_blob.begin (
+                    session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 3), cancel,
+                    (o, r) => {
+                        try {
+                            theirs_bytes = session.backend.read_blob.end (r);
+                        } catch (GLib.Error e) {}
+                        if (--remaining == 0 && yielded) resume ();
+                    }
+                );
+            }
+            remaining++;
+            writer.read.begin (session.info, path, -1, cancel, (o, r) => {
                 try {
-                    working_bytes = yield session.backend.read_blob (
-                        session.info, new BlobSpec (BlobKind.WORKTREE, path), cancel
+                    loaded_snapshot = writer.read.end (r);
+                    working_bytes = loaded_snapshot.bytes;
+                    if (--remaining == 0 && yielded) resume ();
+                } catch (GLib.Error e) {
+                    session.backend.read_blob.begin (
+                        session.info, new BlobSpec (BlobKind.WORKTREE, path), cancel,
+                        (o2, r2) => {
+                            try {
+                                working_bytes = session.backend.read_blob.end (r2);
+                            } catch (GLib.Error e2) {
+                                working_bytes = new GLib.Bytes ({});
+                            }
+                            if (--remaining == 0 && yielded) resume ();
+                        }
                     );
-                } catch (GLib.Error e2) {
-                    working_bytes = new GLib.Bytes ({});
                 }
+            });
+            if (remaining > 0) {
+                yielded = true;
+                yield;
             }
 
             if (cancel.is_cancelled () || seq != load_seq) {
                 return;
             }
 
-            ours_desc = format_side_desc (entry != null ? entry.ours : null, ours_bytes, "Current");
-            base_desc = format_side_desc (entry != null ? entry.base_entry : null, base_bytes, "Base");
-            theirs_desc = format_side_desc (entry != null ? entry.theirs : null, theirs_bytes, "Incoming");
+            ours_desc = format_side_desc (entry != null ? entry.ours : null, ours_bytes, _("Current"));
+            base_desc = format_side_desc (entry != null ? entry.base_entry : null, base_bytes, _("Base"));
+            theirs_desc = format_side_desc (entry != null ? entry.theirs : null, theirs_bytes, _("Incoming"));
 
             var input = new ThreadLoadInput (
                 ours_bytes, base_bytes, theirs_bytes, working_bytes, marker_sz, entry, status_kind
@@ -700,12 +739,12 @@ namespace NoGit.ViewModels {
         private void update_base_state () {
             if (document == null || file_level_only) {
                 base_available = false;
-                base_tooltip = "Base changes unavailable for file-level conflicts";
+                base_tooltip = _("Base changes unavailable for file-level conflicts");
                 return;
             }
             base_available = document.base_available;
             base_tooltip = base_available
-                ? "Show or hide changes from common base"
+                ? _("Show or hide changes from common base")
                 : (document.base_unavailable_reason ?? "Base text is unavailable for this file");
         }
 
@@ -723,33 +762,33 @@ namespace NoGit.ViewModels {
             if (is_rebase) {
                 string onto_lbl = (op.onto_oid != null)
                     ? ((op.head_name != null && op.head_name != "")
-                        ? "onto %s @ %s".printf (head_name, op.onto_oid.short_hex ())
-                        : "onto %s".printf (op.onto_oid.short_hex ()))
-                    : "onto %s".printf (head_name);
-                ours_title = "Current (%s)".printf (onto_lbl);
+                        ? _("onto %s @ %s").printf (head_name, op.onto_oid.short_hex ())
+                        : _("onto %s").printf (op.onto_oid.short_hex ()))
+                    : _("onto %s").printf (head_name);
+                ours_title = _("Current (%s)").printf (onto_lbl);
                 theirs_title = op.stopped_oid != null
-                    ? "Incoming (commit %s)".printf (op.stopped_oid.short_hex ())
-                    : "Incoming (rebased commit)";
+                    ? _("Incoming (commit %s)").printf (op.stopped_oid.short_hex ())
+                    : _("Incoming (rebased commit)");
             } else if (is_cherry) {
-                ours_title = "Current (HEAD)";
+                ours_title = _("Current (HEAD)");
                 theirs_title = op.stopped_oid != null
-                    ? "Incoming (%s)".printf (op.stopped_oid.short_hex ())
-                    : "Incoming";
+                    ? _("Incoming (%s)").printf (op.stopped_oid.short_hex ())
+                    : _("Incoming");
             } else if (is_revert) {
-                ours_title = "Current (HEAD)";
+                ours_title = _("Current (HEAD)");
                 theirs_title = op.stopped_oid != null
-                    ? "Reverting (%s)".printf (op.stopped_oid.short_hex ())
-                    : "Reverting";
+                    ? _("Reverting (%s)").printf (op.stopped_oid.short_hex ())
+                    : _("Reverting");
             } else {
-                ours_title = "Current (%s)".printf (head_name);
+                ours_title = _("Current (%s)").printf (head_name);
                 theirs_title = (op.merge_source != null && op.merge_source != "")
-                    ? "Incoming (%s)".printf (op.merge_source)
-                    : "Incoming";
+                    ? _("Incoming (%s)").printf (op.merge_source)
+                    : _("Incoming");
             }
 
             string base_title = current_path != ""
-                ? "[%s] - Conflict Solver".printf (current_path)
-                : "Conflict Solver";
+                ? _("[%s] - Conflict Solver").printf (current_path)
+                : _("Conflict Solver");
             window_title = EditBufferState.format_title (base_title, dirty);
 
             if (document != null && !file_level_only) {
@@ -760,23 +799,23 @@ namespace NoGit.ViewModels {
                 if (document.has_mixed_line_endings) {
                     eol_desc += " (mixed EOL)";
                 }
-                summary_text = "%s · %d %s · %d %s · %s".printf (
+                summary_text = "%s · %s · %s · %s".printf (
                     current_path,
-                    unres, unres == 1 ? "conflict" : "conflicts",
-                    total, total == 1 ? "change" : "changes",
+                    ngettext ("%d conflict", "%d conflicts", (ulong) unres).printf (unres),
+                    ngettext ("%d change", "%d changes", (ulong) total).printf (total),
                     eol_desc
                 );
             } else if (file_level_only && current_path != "") {
-                conflict_badge_text = "File Conflict";
-                summary_text = "%s · File-level conflict".printf (current_path);
+                conflict_badge_text = _("File Conflict");
+                summary_text = _("%s · File-level conflict").printf (current_path);
             } else {
-                conflict_badge_text = "0 Conflicts";
-                summary_text = all_conflicts_resolved ? "All conflicts resolved" : "No conflict loaded";
+                conflict_badge_text = _("0 Conflicts");
+                summary_text = all_conflicts_resolved ? _("All conflicts resolved") : _("No conflict loaded");
             }
             can_undo = document != null && document.can_undo;
             can_redo = document != null && document.can_redo;
             can_save = !file_level_only && current_path != "" && !loading;
-            status_text = loading ? "Loading…" : (dirty ? "Modified" : "Ready");
+            status_text = loading ? _("Loading…") : (dirty ? _("Modified") : _("Ready"));
         }
 
         private static string format_side_desc (IndexStageEntry? stage, GLib.Bytes? bytes, string side) {

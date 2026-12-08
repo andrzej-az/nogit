@@ -18,7 +18,7 @@ namespace NoGit.Core {
         public Oid oid { get; private set; }
         public int parent_count { get { return _parent_arr.length; } }
         public Gee.List<Oid?> parents {
-            get {
+            owned get {
                 if (_parents_ro == null) {
                     var list = new Gee.ArrayList<Oid?> ((Gee.EqualDataFunc<Oid?>) Oid.equal);
                     for (int i = 0; i < _parent_arr.length; i++) {

@@ -26,15 +26,15 @@ namespace NoGit.ViewModels {
         public string state_text {
             owned get {
                 if (is_conflict) {
-                    return "Conflict";
+                    return _("Conflict");
                 }
                 switch (entry.worktree_status) {
-                    case FileStatus.UNTRACKED: return "Untracked";
-                    case FileStatus.DELETED: return "Deleted";
-                    case FileStatus.ADDED: return "Added";
-                    case FileStatus.RENAMED: return "Renamed";
-                    case FileStatus.TYPE_CHANGED: return "Type changed";
-                    default: return "Modified";
+                    case FileStatus.UNTRACKED: return _("Untracked");
+                    case FileStatus.DELETED: return _("Deleted");
+                    case FileStatus.ADDED: return _("Added");
+                    case FileStatus.RENAMED: return _("Renamed");
+                    case FileStatus.TYPE_CHANGED: return _("Type changed");
+                    default: return _("Modified");
                 }
             }
         }
@@ -54,7 +54,7 @@ namespace NoGit.ViewModels {
         public StageFileRow? selected { get; set; }
         public uint total_count { get; private set; default = 0; }
         public uint checked_count { get; private set; default = 0; }
-        public string count_text { get; private set; default = "0 of 0 files selected"; }
+        public string count_text { get; private set; default = ""; }
         /** Unstaged files left out of the list (same limit as the Working Tree lists). */
         public uint hidden_count { get; private set; default = 0; }
         public bool all_checked { get; private set; default = false; }
@@ -170,7 +170,6 @@ namespace NoGit.ViewModels {
 
             var items = new Gee.ArrayList<GLib.Object> ();
             StageFileRow? reselect = null;
-            uint hidden = 0;
             if (session.status != null) {
                 foreach (var e in session.status.entries) {
                     if (e.worktree_status == FileStatus.IGNORED) {
@@ -178,10 +177,6 @@ namespace NoGit.ViewModels {
                     }
                     bool in_worktree = e.worktree_status != FileStatus.UNMODIFIED || e.conflict != ConflictKind.NONE;
                     if (!in_worktree) {
-                        continue;
-                    }
-                    if (items.size >= WorkingTreeViewModel.MAX_LIST_ROWS) {
-                        hidden++;
                         continue;
                     }
                     bool chk = checked_by_path.has_key (e.path)
@@ -196,7 +191,7 @@ namespace NoGit.ViewModels {
                 }
             }
             files.splice (0, files.get_n_items (), items.to_array ());
-            hidden_count = hidden;
+            hidden_count = 0;
             if (reselect == null && items.size > 0) {
                 reselect = (StageFileRow) items.get (0);
             }
@@ -216,11 +211,11 @@ namespace NoGit.ViewModels {
             checked_count = chk;
             all_checked = total > 0 && chk == total;
             can_stage = !busy && chk > 0;
-            count_text = "%u of %u %s selected".printf (
-                chk, total, total == 1 ? "file" : "files"
-            );
+            /* TRANSLATORS: First %u is checked file count, second %u is total file count. */
+            count_text = ngettext ("%u of %u file selected", "%u of %u files selected", total).printf (chk, total);
             if (hidden_count > 0) {
-                count_text += " (%u more not listed)".printf (hidden_count);
+                /* TRANSLATORS: Appended to file selection summary; %u is hidden count. */
+                count_text += " " + _("(%u more not listed)").printf (hidden_count);
             }
         }
 
@@ -245,11 +240,11 @@ namespace NoGit.ViewModels {
             uint gen = preview_generation;
             var row = selected;
             if (row == null) {
-                preview_title = "Inline Diff Preview";
+                preview_title = _("Inline Diff Preview");
                 preview_diff = "";
                 return;
             }
-            preview_title = "Inline Diff Preview — %s".printf (row.path);
+            preview_title = _("Inline Diff Preview — %s").printf (row.path);
             preview_cancel = new GLib.Cancellable ();
             load_preview.begin (row, gen, preview_cancel);
         }

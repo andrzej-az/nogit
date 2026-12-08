@@ -39,19 +39,19 @@ namespace NoGit.UI {
 
         protected override void configure () {
             view_model = new InputDialogViewModel (
-                "Add Tag",
-                "Tag:",
+                _("Add Tag"),
+                _("Tag:"),
                 "",
-                "Add Tag"
+                _("Add Tag")
             ) {
-                banner_subtitle = "Create a tag or save local changes using the shared input dialog.",
+                banner_subtitle = _("Create a tag or save local changes using the shared input dialog."),
                 entry_placeholder = "v1.0.0",
                 show_message = true,
-                message_label = "Message (optional):",
+                message_label = _("Message (optional):"),
                 show_check1 = true,
-                check1_label = "Include untracked files",
+                check1_label = _("Include untracked files"),
                 show_check2 = true,
-                check2_label = "Keep staged changes"
+                check2_label = _("Keep staged changes")
             };
             configure_input_dialog (builder, window, view_model, () => {
                 // Preview screen: closing mirrors OK when valid.

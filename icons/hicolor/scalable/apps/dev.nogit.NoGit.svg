@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b2230"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="accentBlue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6cb6ff"/>
+      <stop offset="100%" stop-color="#3182ce"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)" stroke="#303c4d" stroke-width="2.5"/>
+  <!-- Commit graph rails -->
+  <path d="M 42 30 L 42 98" fill="none" stroke="url(#accentBlue)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M 42 84 C 42 64, 86 68, 86 44" fill="none" stroke="#e3b341" stroke-width="7" stroke-linecap="round"/>
+  <!-- Commit nodes -->
+  <circle cx="42" cy="34" r="11" fill="#0d1117" stroke="#58a6ff" stroke-width="5.5"/>
+  <circle cx="42" cy="64" r="9.5" fill="#0d1117" stroke="#3fb950" stroke-width="5"/>
+  <circle cx="42" cy="94" r="11" fill="#0d1117" stroke="#58a6ff" stroke-width="5.5"/>
+  <circle cx="86" cy="44" r="11" fill="#0d1117" stroke="#e3b341" stroke-width="5.5"/>
+</svg>

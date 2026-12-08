@@ -185,8 +185,8 @@ namespace NoGit.UI {
             if (target == null) {
                 yield Confirm.inform (
                     win,
-                    "Cannot Create Tag",
-                    "No commits yet — create a commit before adding a tag."
+                    _("Cannot Create Tag"),
+                    _("No commits yet — create a commit before adding a tag.")
                 );
                 return;
             }
@@ -205,10 +205,10 @@ namespace NoGit.UI {
             }
             bool ok = yield Confirm.ask (
                 win,
-                "Delete Tag '%s'?".printf (name),
-                "Delete local tag '%s'?".printf (name),
-                "Delete",
-                "Cancel"
+                _("Delete Tag '%s'?").printf (name),
+                _("Delete local tag '%s'?").printf (name),
+                _("Delete"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -239,8 +239,8 @@ namespace NoGit.UI {
             }
             int choice = yield Confirm.choose (
                 win,
-                "Apply Latest Stash",
-                "Apply %s (%s)?\n\nChoose \"Apply and Drop\" to pop it from the stash list, or \"Apply\" to keep it.".printf (
+                _("Apply Latest Stash"),
+                _("Apply %s (%s)?\n\nChoose \"Apply and Drop\" to pop it from the stash list, or \"Apply\" to keep it.").printf (
                     "stash@{%d}".printf (entry.index), entry.message
                 ),
                 { "Cancel", "Apply", "Apply and Drop" },
@@ -267,10 +267,10 @@ namespace NoGit.UI {
             string detail = TagStashCommands.format_stash_detail (branches, index, expected_oid);
             bool ok = yield Confirm.ask (
                 win,
-                "Drop Stash?",
-                "Drop %s?\n\nThis permanently removes the stashed changes.".printf (detail),
-                "Drop",
-                "Cancel"
+                _("Drop Stash?"),
+                _("Drop %s?\n\nThis permanently removes the stashed changes.").printf (detail),
+                _("Drop"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -288,7 +288,7 @@ namespace NoGit.UI {
             if (res.commit == null) {
                 var w_err = win_ref.get_window ();
                 if (w_err != null) {
-                    yield Confirm.inform (w_err, "Cannot Open Stash Changes", res.error_message ?? "Failed to inspect stash.");
+                    yield Confirm.inform (w_err, _("Cannot Open Stash Changes"), res.error_message ?? _("Failed to inspect stash."));
                 }
                 return;
             }

@@ -3,7 +3,7 @@
   <requires lib="gtk" version="4.0"/>
 
   <object class="GtkApplicationWindow" id="launcher_window">
-    <property name="title">NoGit GTK 4 UI Suite — Launcher</property>
+    <property name="title" translatable="yes">NoGit GTK 4 UI Suite — Launcher</property>
     <property name="default-width">1120</property>
     <property name="default-height">760</property>
     <style>
@@ -25,7 +25,7 @@
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">NoGit GTK 4 UI Suite — Launcher</property>
+                <property name="label" translatable="yes">NoGit GTK 4 UI Suite — Launcher</property>
                 <style>
                   <class name="title"/>
                 </style>
@@ -56,7 +56,7 @@
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">Odyssey Flight Console Demo · Click any card below to launch its Dark Theme GTK 4 window</property>
+                <property name="label" translatable="yes">Odyssey Flight Console Demo · Click any card below to launch its Dark Theme GTK 4 window</property>
                 <property name="xalign">0</property>
                 <property name="hexpand">true</property>
                 <property name="ellipsize">end</property>
@@ -69,7 +69,7 @@
               <object class="GtkBox">
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">21 Screens</property>
+                    <property name="label" translatable="yes">21 Screens</property>
                     <property name="valign">center</property>
                     <style>
                       <class name="sg-badge-pass"/>
@@ -82,7 +82,7 @@
               <object class="GtkBox">
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">Dark Theme</property>
+                    <property name="label" translatable="yes">Dark Theme</property>
                     <property name="valign">center</property>
                     <style>
                       <class name="sg-pill-local"/>
@@ -124,14 +124,14 @@
                         </style>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Main Windows</property>
+                            <property name="label" translatable="yes">Main Windows</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">5 screens</property>
+                            <property name="label" translatable="yes">5 screens</property>
                             <style>
                               <class name="sg-muted"/>
                             </style>
@@ -155,8 +155,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Standard — History</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Branch tree, 16-lane graph, commit &amp; diff</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Standard — History</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Branch tree, 16-lane graph, commit &amp; diff</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -175,8 +175,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Standard — Local Files</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Directories, Working Tree, Index &amp; Commit</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Standard — Local Files</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Directories, Working Tree, Index &amp; Commit</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -195,8 +195,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Standard — Agents</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Codex &amp; Claude sessions, logs &amp; composer</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Standard — Agents</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Codex &amp; Claude sessions, logs &amp; composer</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -215,8 +215,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Log Window</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Repos, color-swatched branches &amp; Graph</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Log Window</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Repos, color-swatched branches &amp; Graph</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -235,8 +235,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Working Tree Window</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Unstaged/Staged split, Commit &amp; Journal</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Working Tree Window</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Unstaged/Staged split, Commit &amp; Journal</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -264,14 +264,14 @@
                         </style>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Tool Windows</property>
+                            <property name="label" translatable="yes">Tool Windows</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">7 screens</property>
+                            <property name="label" translatable="yes">7 screens</property>
                             <style>
                               <class name="sg-muted"/>
                             </style>
@@ -295,8 +295,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Conflict Solver</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">3-way merge, ribbons &amp; overview stripe</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Conflict Solver</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">3-way merge, ribbons &amp; overview stripe</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -315,8 +315,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Compare Editor</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">2-way diff, Find &amp; Replace &amp; outer stripes</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Compare Editor</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">2-way diff, Find &amp; Replace &amp; outer stripes</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -335,8 +335,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Index Editor</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">3-pane HEAD, Staged &amp; Working Tree</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Index Editor</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">3-pane HEAD, Staged &amp; Working Tree</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -355,8 +355,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Blame Window</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">SHA/Author gutter, age tint &amp; line history</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Blame Window</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">SHA/Author gutter, age tint &amp; line history</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -375,8 +375,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Investigate</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Navigation tree, origin candidates &amp; diff</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Investigate</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Navigation tree, origin candidates &amp; diff</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -395,8 +395,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">AI Agent Window</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Multi-repo tabs, sessions &amp; Steer/Resume</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">AI Agent Window</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Multi-repo tabs, sessions &amp; Steer/Resume</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -415,8 +415,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Scoped Git Log</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">File-scoped graph, ~ mapped &amp; state tags</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Scoped Git Log</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">File-scoped graph, ~ mapped &amp; state tags</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -444,14 +444,14 @@
                         </style>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Preferences &amp; Startup</property>
+                            <property name="label" translatable="yes">Preferences &amp; Startup</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">3 screens</property>
+                            <property name="label" translatable="yes">3 screens</property>
                             <style>
                               <class name="sg-muted"/>
                             </style>
@@ -475,8 +475,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Preferences</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">16 categories, UI theme, radios &amp; formats</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Preferences</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">16 categories, UI theme, radios &amp; formats</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -495,8 +495,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Repository Selection</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Groups, favorites (*), Open/Clone/Init</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Repository Selection</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Groups, favorites (*), Open/Clone/Init</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -515,8 +515,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Welcome / Setup Wizard</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Initial layout cards &amp; Dark Theme picker</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Welcome / Setup Wizard</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Initial layout cards &amp; Dark Theme picker</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -544,14 +544,14 @@
                         </style>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Workflow Dialogs</property>
+                            <property name="label" translatable="yes">Workflow Dialogs</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                           </object>
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">8 dialogs</property>
+                            <property name="label" translatable="yes">8 dialogs</property>
                             <style>
                               <class name="sg-muted"/>
                             </style>
@@ -575,8 +575,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Clone Wizard</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">URL, GitHub/GitLab providers &amp; options</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Clone Wizard</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">URL, GitHub/GitLab providers &amp; options</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -595,8 +595,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Repository Settings</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Tag-Grouping patterns &amp; Credential Helper</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Repository Settings</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Tag-Grouping patterns &amp; Credential Helper</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -615,8 +615,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Stage View Dialog</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">File checkboxes &amp; compact inline diff</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Stage View Dialog</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">File checkboxes &amp; compact inline diff</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -635,8 +635,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Interactive Rebase</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Pick / Squash / Reword / Edit / Drop</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Interactive Rebase</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Pick / Squash / Reword / Edit / Drop</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -655,8 +655,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Merge / Rebase / Cherry-Pick</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Branch options &amp; active conflict banner</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Merge / Rebase / Cherry-Pick</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Branch options &amp; active conflict banner</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -675,8 +675,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Credential Helper</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Remote URL, provider &amp; Master Password</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Credential Helper</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Remote URL, provider &amp; Master Password</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -695,8 +695,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Commit Dialog</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Staged/local toggle, checklist, Amend &amp; More Options</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Commit Dialog</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Staged/local toggle, checklist, Amend &amp; More Options</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -715,8 +715,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Add Branch Dialog</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Create branch at HEAD &amp; optional checkout</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Add Branch Dialog</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Create branch at HEAD &amp; optional checkout</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -735,8 +735,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Input Dialog</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Add Tag, Save Stash &amp; Rename Branch</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Input Dialog</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Add Tag, Save Stash &amp; Rename Branch</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -755,8 +755,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Push Dialog</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Select remote, branch, tags &amp; force-with-lease</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Push Dialog</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Select remote, branch, tags &amp; force-with-lease</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -775,8 +775,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Pull Dialog</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Choose remote, branch, merge/rebase &amp; autostash</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Pull Dialog</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Choose remote, branch, merge/rebase &amp; autostash</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -795,8 +795,8 @@
                                 <child>
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
-                                    <child><object class="GtkLabel"><property name="label">Git-Flow Setup</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">Configure master/develop branches &amp; prefixes</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Git-Flow Setup</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Configure master/develop branches &amp; prefixes</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
                                   </object>
                                 </child>
                               </object>
@@ -823,7 +823,7 @@
             </style>
             <child>
               <object class="GtkLabel" id="launcher_status_label">
-                <property name="label">Ready — 23 NoGit screens registered</property>
+                <property name="label" translatable="yes">Ready — 23 NoGit screens registered</property>
               </object>
             </child>
             <child>
@@ -833,7 +833,7 @@
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">nogit · Vala GTK 4 Dark Theme</property>
+                <property name="label" translatable="yes">nogit · Vala GTK 4 Dark Theme</property>
                 <style>
                   <class name="sg-muted"/>
                 </style>

@@ -5,43 +5,43 @@
   <!-- Top Menubar Model -->
   <menu id="conflict_menu_model">
     <submenu>
-      <attribute name="label">File</attribute>
-      <item><attribute name="label">Save</attribute><attribute name="action">view.save</attribute></item>
-      <item><attribute name="label">Save and Close</attribute><attribute name="action">view.save_close</attribute></item>
-      <item><attribute name="label">Reload</attribute><attribute name="action">view.reload</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
+      <attribute name="label" translatable="yes">File</attribute>
+      <item><attribute name="label" translatable="yes">Save</attribute><attribute name="action">view.save</attribute></item>
+      <item><attribute name="label" translatable="yes">Save and Close</attribute><attribute name="action">view.save_close</attribute></item>
+      <item><attribute name="label" translatable="yes">Reload</attribute><attribute name="action">view.reload</attribute></item>
+      <item><attribute name="label" translatable="yes">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Undo</attribute><attribute name="action">view.undo</attribute></item>
-      <item><attribute name="label">Redo</attribute><attribute name="action">view.redo</attribute></item>
-      <item><attribute name="label">Cut</attribute><attribute name="action">view.cut</attribute></item>
-      <item><attribute name="label">Copy</attribute><attribute name="action">view.copy</attribute></item>
-      <item><attribute name="label">Paste</attribute><attribute name="action">view.paste</attribute></item>
-      <item><attribute name="label">Find &amp; Replace...</attribute><attribute name="action">view.find_replace</attribute></item>
+      <attribute name="label" translatable="yes">Edit</attribute>
+      <item><attribute name="label" translatable="yes">Undo</attribute><attribute name="action">view.undo</attribute></item>
+      <item><attribute name="label" translatable="yes">Redo</attribute><attribute name="action">view.redo</attribute></item>
+      <item><attribute name="label" translatable="yes">Cut</attribute><attribute name="action">view.cut</attribute></item>
+      <item><attribute name="label" translatable="yes">Copy</attribute><attribute name="action">view.copy</attribute></item>
+      <item><attribute name="label" translatable="yes">Paste</attribute><attribute name="action">view.paste</attribute></item>
+      <item><attribute name="label" translatable="yes">Find &amp; Replace...</attribute><attribute name="action">view.find_replace</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">View</attribute>
-      <item><attribute name="label">Base Changes</attribute><attribute name="action">view.base_changes</attribute></item>
-      <item><attribute name="label">Left + Merge</attribute><attribute name="action">view.view_left_merge</attribute></item>
-      <item><attribute name="label">All</attribute><attribute name="action">view.view_all</attribute></item>
-      <item><attribute name="label">Merge + Right</attribute><attribute name="action">view.view_merge_right</attribute></item>
-      <item><attribute name="label">Merge Below</attribute><attribute name="action">view.view_merge_below</attribute></item>
-      <item><attribute name="label">Word-Wrap</attribute><attribute name="action">view.word_wrap</attribute></item>
-      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
+      <attribute name="label" translatable="yes">View</attribute>
+      <item><attribute name="label" translatable="yes">Base Changes</attribute><attribute name="action">view.base_changes</attribute></item>
+      <item><attribute name="label" translatable="yes">Left + Merge</attribute><attribute name="action">view.view_left_merge</attribute></item>
+      <item><attribute name="label" translatable="yes">All</attribute><attribute name="action">view.view_all</attribute></item>
+      <item><attribute name="label" translatable="yes">Merge + Right</attribute><attribute name="action">view.view_merge_right</attribute></item>
+      <item><attribute name="label" translatable="yes">Merge Below</attribute><attribute name="action">view.view_merge_below</attribute></item>
+      <item><attribute name="label" translatable="yes">Word-Wrap</attribute><attribute name="action">view.word_wrap</attribute></item>
+      <item><attribute name="label" translatable="yes">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Go To</attribute>
-      <item><attribute name="label">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
-      <item><attribute name="label">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
-      <item><attribute name="label">Prev. Conflict</attribute><attribute name="action">view.prev_conflict</attribute></item>
-      <item><attribute name="label">Next Conflict</attribute><attribute name="action">view.next_conflict</attribute></item>
+      <attribute name="label" translatable="yes">Go To</attribute>
+      <item><attribute name="label" translatable="yes">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
+      <item><attribute name="label" translatable="yes">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
+      <item><attribute name="label" translatable="yes">Prev. Conflict</attribute><attribute name="action">view.prev_conflict</attribute></item>
+      <item><attribute name="label" translatable="yes">Next Conflict</attribute><attribute name="action">view.next_conflict</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Window</attribute>
-      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
-      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+      <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
     </submenu>
   </menu>
 
@@ -67,7 +67,7 @@
   </object>
 
   <object class="GtkApplicationWindow" id="conflict_solver_window">
-    <property name="title">[README.md] - Conflict Solver</property>
+    <property name="title" translatable="yes">[README.md] - Conflict Solver</property>
     <property name="default-width">1520</property>
     <property name="default-height">780</property>
     <style>
@@ -79,7 +79,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel" id="conflict_header_title_label">
-            <property name="label">[README.md] - Conflict Solver</property>
+            <property name="label" translatable="yes">[README.md] - Conflict Solver</property>
             <style><class name="title"/></style>
           </object>
         </property>
@@ -107,24 +107,24 @@
 
             <child>
               <object class="GtkToggleButton" id="conflict_base_changes_btn">
-                <property name="tooltip-text">Show or hide changes from common base</property>
+                <property name="tooltip-text" translatable="yes">Show or hide changes from common base</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-investigate-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Base Changes</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Base Changes</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="conflict_save_btn">
-                <property name="tooltip-text">Save merged Working Tree file</property>
+                <property name="tooltip-text" translatable="yes">Save merged Working Tree file</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-save-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Save</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Save</property></object></child>
                   </object>
                 </property>
               </object>
@@ -133,24 +133,24 @@
 
             <child>
               <object class="GtkButton" id="conflict_prev_change_btn">
-                <property name="tooltip-text">Go to previous change</property>
+                <property name="tooltip-text" translatable="yes">Go to previous change</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Prev. Change</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Prev. Change</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="conflict_next_change_btn">
-                <property name="tooltip-text">Go to next change</property>
+                <property name="tooltip-text" translatable="yes">Go to next change</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Next Change</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Next Change</property></object></child>
                   </object>
                 </property>
               </object>
@@ -159,48 +159,48 @@
 
             <child>
               <object class="GtkButton" id="conflict_take_left_right_btn">
-                <property name="tooltip-text">Take Left, then Right</property>
+                <property name="tooltip-text" translatable="yes">Take Left, then Right</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">go-next-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Take Left, Right</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Take Left, Right</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="conflict_take_left_btn">
-                <property name="tooltip-text">Take Current (Left)</property>
+                <property name="tooltip-text" translatable="yes">Take Current (Left)</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">pan-end-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Take Left</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Take Left</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="conflict_take_right_btn">
-                <property name="tooltip-text">Take Incoming (Right)</property>
+                <property name="tooltip-text" translatable="yes">Take Incoming (Right)</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">pan-start-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Take Right</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Take Right</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="conflict_take_right_left_btn">
-                <property name="tooltip-text">Take Right, then Left</property>
+                <property name="tooltip-text" translatable="yes">Take Right, then Left</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">go-previous-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Take Right, Left</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Take Right, Left</property></object></child>
                   </object>
                 </property>
               </object>
@@ -209,12 +209,12 @@
 
             <child>
               <object class="GtkToggleButton" id="conflict_view_left_merge">
-                <property name="tooltip-text">Show Left and Merge panes</property>
+                <property name="tooltip-text" translatable="yes">Show Left and Merge panes</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-dual-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Left + Merge</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Left + Merge</property></object></child>
                   </object>
                 </property>
               </object>
@@ -223,12 +223,12 @@
               <object class="GtkToggleButton" id="conflict_view_all">
                 <property name="group">conflict_view_left_merge</property>
                 <property name="active">true</property>
-                <property name="tooltip-text">Show all 3 panes side by side</property>
+                <property name="tooltip-text" translatable="yes">Show all 3 panes side by side</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-grid-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">All</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">All</property></object></child>
                   </object>
                 </property>
               </object>
@@ -236,12 +236,12 @@
             <child>
               <object class="GtkToggleButton" id="conflict_view_merge_right">
                 <property name="group">conflict_view_left_merge</property>
-                <property name="tooltip-text">Show Merge and Right panes</property>
+                <property name="tooltip-text" translatable="yes">Show Merge and Right panes</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-dual-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Merge + Right</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Merge + Right</property></object></child>
                   </object>
                 </property>
               </object>
@@ -249,12 +249,12 @@
             <child>
               <object class="GtkToggleButton" id="conflict_view_merge_below">
                 <property name="group">conflict_view_left_merge</property>
-                <property name="tooltip-text">Show Merge pane below Left and Right</property>
+                <property name="tooltip-text" translatable="yes">Show Merge pane below Left and Right</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-paged-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Merge Below</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Merge Below</property></object></child>
                   </object>
                 </property>
               </object>
@@ -263,24 +263,24 @@
 
             <child>
               <object class="GtkButton" id="conflict_prev_conflict_btn">
-                <property name="tooltip-text">Go to previous unresolved conflict</property>
+                <property name="tooltip-text" translatable="yes">Go to previous unresolved conflict</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-file-conflict-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Prev. Conflict</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Prev. Conflict</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="conflict_next_conflict_btn">
-                <property name="tooltip-text">Go to next unresolved conflict</property>
+                <property name="tooltip-text" translatable="yes">Go to next unresolved conflict</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-merge-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Next Conflict</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Next Conflict</property></object></child>
                   </object>
                 </property>
               </object>
@@ -289,7 +289,7 @@
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
               <object class="GtkLabel" id="conflict_badge_label">
-                <property name="label">1 Conflict</property>
+                <property name="label" translatable="yes">1 Conflict</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-conflict"/></style>
               </object>
@@ -318,14 +318,14 @@
                     <style><class name="sg-panel-header"/></style>
                     <child>
                       <object class="GtkLabel" id="conflict_ours_title_label">
-                        <property name="label">Current (main)</property>
+                        <property name="label" translatable="yes">Current (main)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Read-Only</property>
+                        <property name="label" translatable="yes">Read-Only</property>
                         <style><class name="sg-muted"/></style>
                       </object>
                     </child>
@@ -378,6 +378,7 @@
                 </child>
                 <child>
                   <object class="GtkDrawingArea" id="conflict_ribbon_left">
+                    <property name="accessible-role">presentation</property>
                     <property name="width-request">28</property>
                     <property name="content-width">28</property>
                     <property name="content-height">140</property>
@@ -401,14 +402,14 @@
                     <style><class name="sg-panel-header"/><class name="active"/></style>
                     <child>
                       <object class="GtkLabel" id="conflict_working_title_label">
-                        <property name="label">Working Tree</property>
+                        <property name="label" translatable="yes">Working Tree</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Editable</property>
+                        <property name="label" translatable="yes">Editable</property>
                         <style><class name="sg-muted"/></style>
                       </object>
                     </child>
@@ -467,6 +468,7 @@
                 </child>
                 <child>
                   <object class="GtkDrawingArea" id="conflict_ribbon_right">
+                    <property name="accessible-role">presentation</property>
                     <property name="width-request">28</property>
                     <property name="content-width">28</property>
                     <property name="content-height">140</property>
@@ -490,14 +492,14 @@
                     <style><class name="sg-panel-header"/></style>
                     <child>
                       <object class="GtkLabel" id="conflict_theirs_title_label">
-                        <property name="label">Incoming (topic)</property>
+                        <property name="label" translatable="yes">Incoming (topic)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Read-Only</property>
+                        <property name="label" translatable="yes">Read-Only</property>
                         <style><class name="sg-muted"/></style>
                       </object>
                     </child>
@@ -550,6 +552,7 @@
                 </child>
                 <child>
                   <object class="GtkDrawingArea" id="conflict_overview_stripe">
+                    <property name="accessible-role">presentation</property>
                     <property name="width-request">12</property>
                     <property name="content-width">12</property>
                     <property name="content-height">140</property>
@@ -567,11 +570,11 @@
             <property name="orientation">horizontal</property>
             <property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel" id="conflict_status_state_label"><property name="label">Ready</property></object></child>
+            <child><object class="GtkLabel" id="conflict_status_state_label"><property name="label" translatable="yes">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child><object class="GtkLabel" id="conflict_status_pos_label"><property name="label">4:14</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel" id="conflict_status_summary_label"><property name="label">README.md · 1 conflict · 1 change · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="conflict_status_summary_label"><property name="label" translatable="yes">README.md · 1 conflict · 1 change · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

@@ -134,6 +134,96 @@ namespace NoGit.UI {
             if (vc_label != null) {
                 vm.bind_property ("selected-commit-id", vc_label, "label", GLib.BindingFlags.SYNC_CREATE, view_commit_text);
             }
+            attach_large_file_bar (builder, window, vm);
+        }
+
+        private static void attach_large_file_bar (Gtk.Builder builder, Gtk.Window window, BlameViewModel vm) {
+            var paned = builder.get_object ("blame_doc_paned") as Gtk.Widget;
+            var parent_box = paned != null ? (paned.get_parent () as Gtk.Box) : null;
+            if (parent_box == null || paned == null) {
+                return;
+            }
+            var bar = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            bar.add_css_class ("sg-banner");
+            bar.add_css_class ("sg-banner-warning");
+            bar.set_margin_start (8);
+            bar.set_margin_end (8);
+            bar.set_margin_top (4);
+            bar.set_margin_bottom (4);
+            bar.set_visible (false);
+
+            var lbl = Widgets.make_label ("", "sg-secondary", 0.0f, true, Pango.EllipsizeMode.END);
+            bar.append (lbl);
+
+            var show_btn = new Gtk.Button.with_label (_("Show Anyway"));
+            var cmp_btn = new Gtk.Button.with_label (_("Open in Compare…"));
+            var cancel_btn = new Gtk.Button.with_label (_("Cancel"));
+            bar.append (show_btn);
+            bar.append (cmp_btn);
+            bar.append (cancel_btn);
+            parent_box.insert_child_after (bar, paned.get_prev_sibling ());
+
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+            show_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as BlameViewModel;
+                if (v != null) v.show_anyway ();
+            });
+            cmp_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as BlameViewModel;
+                var w = win_ref.get_window ();
+                if (v != null && w != null && v.target != null) {
+                    ToolActions.open (w, "compare", v.target);
+                }
+            });
+            cancel_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as BlameViewModel;
+                if (v != null) v.cancel_load ();
+            });
+
+            var bar_ref = new WeakObjectRef (bar);
+            var lbl_ref = new WeakObjectRef (lbl);
+            var sb_ref = new WeakObjectRef (show_btn);
+            var cb_ref = new WeakObjectRef (cmp_btn);
+            var xb_ref = new WeakObjectRef (cancel_btn);
+            vm.notify["large-file-blocked"].connect (() => {
+                sync_blame_bar (vm_ref, bar_ref, lbl_ref, sb_ref, cb_ref, xb_ref);
+            });
+            vm.notify["loading"].connect (() => {
+                sync_blame_bar (vm_ref, bar_ref, lbl_ref, sb_ref, cb_ref, xb_ref);
+            });
+            vm.notify["large-file-notice"].connect (() => {
+                sync_blame_bar (vm_ref, bar_ref, lbl_ref, sb_ref, cb_ref, xb_ref);
+            });
+            sync_blame_bar (vm_ref, bar_ref, lbl_ref, sb_ref, cb_ref, xb_ref);
+        }
+
+        private static void sync_blame_bar (
+            WeakObjectRef vm_ref,
+            WeakObjectRef bar_ref,
+            WeakObjectRef lbl_ref,
+            WeakObjectRef sb_ref,
+            WeakObjectRef cb_ref,
+            WeakObjectRef xb_ref
+        ) {
+            var v = vm_ref.get_obj () as BlameViewModel;
+            var bar = bar_ref.get_obj () as Gtk.Box;
+            var lbl = lbl_ref.get_obj () as Gtk.Label;
+            var sb = sb_ref.get_obj () as Gtk.Button;
+            var cb = cb_ref.get_obj () as Gtk.Button;
+            var xb = xb_ref.get_obj () as Gtk.Button;
+            if (v == null || bar == null) {
+                return;
+            }
+            if (lbl != null) {
+                lbl.set_label (v.large_file_notice ?? (v.loading ? _("Running blame…") : ""));
+            }
+            bool show_wait = v.large_file_blocked;
+            bool show_cancel = v.loading && !v.large_file_blocked;
+            if (sb != null) sb.set_visible (show_wait && v.large_file_can_show_anyway);
+            if (cb != null) cb.set_visible (show_wait && v.large_file_can_open_compare);
+            if (xb != null) xb.set_visible (show_cancel);
+            bar.set_visible (show_wait);
         }
 
         private static void connect_button (Gtk.Builder builder, string id, WeakObjectRef vm_ref, int what) {
@@ -161,13 +251,13 @@ namespace NoGit.UI {
 
         private static bool line_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
             int n = src.get_int ();
-            dst.set_string (n > 0 ? "Line %d".printf (n) : "");
+            dst.set_string (n > 0 ? _("Line %d").printf (n) : "");
             return true;
         }
 
         private static bool view_commit_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
             string id = src.get_string () ?? "";
-            dst.set_string (id != "" ? "View Commit: " + id : "View Commit");
+            dst.set_string (id != "" ? _("View Commit: %s").printf (id) : _("View Commit"));
             return true;
         }
 

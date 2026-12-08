@@ -1,0 +1,85 @@
+{
+  "id": "dev.nogit.NoGit",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "51",
+  "sdk": "org.gnome.Sdk",
+  "command": "nogit",
+  "finish-args": [
+    "--share=ipc",
+    "--share=network",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=dri",
+    "--filesystem=home",
+    "--socket=ssh-auth",
+    "--filesystem=xdg-run/gnupg:ro",
+    "--talk-name=org.freedesktop.secrets"
+  ],
+  "cleanup": [
+    "/include",
+    "/lib/pkgconfig",
+    "/share/vala",
+    "/share/gir-1.0",
+    "*.la",
+    "*.a"
+  ],
+  "modules": [
+    {
+      "name": "libgee",
+      "buildsystem": "autotools",
+      "config-opts": [
+        "--disable-introspection"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://download.gnome.org/sources/libgee/0.20/libgee-0.20.8.tar.xz",
+          "sha256": "189815ac143d89867193b0c52b7dc31f3aa108a15f04d6b5dca2b6adfad0b0ee"
+        }
+      ]
+    },
+    {
+      "name": "git",
+      "buildsystem": "autotools",
+      "make-args": [
+        "NO_TCLTK=1",
+        "NO_PERL=1",
+        "NO_PYTHON=1",
+        "NO_GETTEXT=1",
+        "INSTALL_SYMLINKS=1"
+      ],
+      "make-install-args": [
+        "NO_TCLTK=1",
+        "NO_PERL=1",
+        "NO_PYTHON=1",
+        "NO_GETTEXT=1",
+        "INSTALL_SYMLINKS=1"
+      ],
+      "cleanup": [
+        "/share/gitweb",
+        "/share/git-gui",
+        "/share/gitk"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://www.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz",
+          "sha256": "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f"
+        }
+      ]
+    },
+    {
+      "name": "nogit",
+      "buildsystem": "meson",
+      "config-opts": [
+        "-Ddemo=false"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../.."
+        }
+      ]
+    }
+  ]
+}

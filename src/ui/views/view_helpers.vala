@@ -55,6 +55,8 @@ namespace NoGit.UI {
             bool install_actions = true,
             bool attach_close_flush = true
         ) {
+            var profiler = NoGit.Core.StartupProfiler.get_default ();
+            int64 t0 = profiler.is_enabled () ? GLib.get_monotonic_time () : 0;
             var workspace_paned = builder.get_object (workspace_paned_id) as Gtk.Paned;
             if (workspace_paned == null) {
                 return null;
@@ -103,6 +105,9 @@ namespace NoGit.UI {
             if (attach_close_flush && window != null) {
                 workspace.connect_close_flush (window);
                 View.set_workspace_for (window, workspace);
+            }
+            if (t0 != 0) {
+                profiler.add_phase_us ("docking", GLib.get_monotonic_time () - t0);
             }
             return new DockMountResult (workspace, panel_widgets);
         }

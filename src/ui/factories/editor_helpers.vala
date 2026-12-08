@@ -244,10 +244,10 @@ namespace NoGit.UI {
         ) {
             bool ok = yield Confirm.ask (
                 win,
-                "Discard Unsaved Changes?",
-                "Discard unsaved changes to %s?".printf (dc.dirty_target_name ()),
-                "Discard",
-                "Keep Editing"
+                _("Discard Unsaved Changes?"),
+                _("Discard unsaved changes to %s?").printf (dc.dirty_target_name ()),
+                _("Discard"),
+                _("Keep Editing")
             );
             if (ok) {
                 stop_box.on_stop (vm);
@@ -273,10 +273,10 @@ namespace NoGit.UI {
         private static async void confirm_close_dirty (Gtk.Window win, DirtyClosable vm) {
             bool ok = yield Confirm.ask (
                 win,
-                "Unsaved Changes",
-                "Discard unsaved changes to %s before closing?".printf (vm.dirty_target_name ()),
-                "Discard",
-                "Cancel"
+                _("Unsaved Changes"),
+                _("Discard unsaved changes to %s before closing?").printf (vm.dirty_target_name ()),
+                _("Discard"),
+                _("Cancel")
             );
             if (ok) {
                 vm.discard_edits ();

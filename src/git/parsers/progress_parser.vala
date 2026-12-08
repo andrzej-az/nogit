@@ -4,7 +4,8 @@ namespace NoGit.Git {
         FETCH,
         CLONE,
         PUSH,
-        REBASE
+        REBASE,
+        MAINTENANCE
     }
 
     public class ProgressUpdate : GLib.Object {
@@ -121,7 +122,11 @@ namespace NoGit.Git {
                 "Unpacking objects",
                 "Resolving deltas",
                 "Updating files",
-                "Writing objects"
+                "Writing objects",
+                "Expanding reachable commits in commit graph",
+                "Finding extra edges in commit graph",
+                "Computing commit graph generation numbers",
+                "Writing out commit graph"
             };
             foreach (unowned string p in phases) {
                 if (text.has_prefix (p + ":")) {

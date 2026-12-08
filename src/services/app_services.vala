@@ -21,6 +21,7 @@ namespace NoGit.Services {
         public AgentService agents { get; private set; }
         public SessionManager sessions { get; private set; }
         public RepositoryRegistry registry { get; private set; }
+        public string? cached_git_version { get; private set; default = null; }
 
         private ulong git_path_sig = 0;
 
@@ -98,6 +99,12 @@ namespace NoGit.Services {
         public async RepositorySession open_repository (GLib.File directory,
                                                          GLib.Cancellable? cancellable = null) throws GLib.Error {
             var session = yield sessions.acquire (directory, cancellable);
+            if (raw_backend is CliBackend) {
+                var cv = ((CliBackend) raw_backend).runner.cached_version;
+                if (cv != null) {
+                    cached_git_version = cv.to_string ();
+                }
+            }
             var root = session.info.work_tree ?? session.info.git_dir;
             string? path = root.get_path ();
             if (path != null && GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
@@ -129,7 +136,19 @@ namespace NoGit.Services {
             }
         }
 
+        public async GitVersion? check_git_supported (GLib.Cancellable? c = null) throws GLib.Error {
+            if (raw_backend is CliBackend) {
+                var cli = (CliBackend) raw_backend;
+                var ver = yield cli.runner.version (c);
+                cached_git_version = ver.to_string ();
+                yield cli.runner.ensure_supported (c);
+                return ver;
+            }
+            return GitVersion.parse ("2.56.1");
+        }
+
         private void apply_git_path (CliBackend cli) {
+            cached_git_version = null;
             string p = settings.git_path.strip ();
             cli.set_git_path (p != "" ? p : null);
         }

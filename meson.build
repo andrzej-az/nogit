@@ -1,11 +1,13 @@
 project('nogit', 'vala', 'c',
-  version: '0.1.0',
+  version: '0.9.0',
   meson_version: '>= 0.62',
   default_options: ['warning_level=1']
 )
 
 gnome = import('gnome')
+i18n = import('i18n')
 cc = meson.get_compiler('c')
+add_project_arguments('-DGETTEXT_PACKAGE="nogit"', language: 'c')
 
 gtk4_dep = dependency('gtk4', version: '>= 4.12')
 gio_dep = dependency('gio-2.0')
@@ -22,20 +24,14 @@ nogit_base_deps = [glib_dep, gobject_dep, gio_dep, gee_dep, json_glib_dep]
 nogit_gtk_deps = [gtk4_dep, cairo_dep, pangocairo_dep, m_dep]
 nogit_vala_args = ['--target-glib=2.76']
 
-# Dependencies planned for later stages of git-backend.md. Checked now so a missing
-# package fails at configure time; they are linked once code starts using them.
-gtksourceview_dep = dependency('gtksourceview-5', version: '>= 5.0')   # Stage 4: diff/blame views
+# Runtime dependencies: git CLI and libsecret.
 libsecret_dep = dependency('libsecret-1', version: '>= 0.20')          # Stage 6: credentials
-libgit2_dep = dependency('libgit2', version: '>= 1.5', required: get_option('libgit2'))  # Stage 9 (optional)
 
 # Runtime: the git backend drives the git CLI (porcelain v2, NUL-separated formats).
 git_prog = find_program('git', version: '>= 2.38')
 
 if get_option('demo')
   add_project_arguments('--define=NOGIT_DEMO', language: 'vala')
-endif
-if libgit2_dep.found()
-  add_project_arguments('--define=NOGIT_LIBGIT2', language: 'vala')
 endif
 if get_option('fatal_vala_warnings')
   add_project_arguments('--fatal-warnings', language: 'vala')
@@ -49,7 +45,6 @@ nogit_resources = gnome.compile_resources(
 
 subdir('data')
 nogit_schema_dir = meson.project_build_root() / 'data'
-gnome.post_install(glib_compile_schemas: true)
 
 # Layer libraries, each linking only the layers below it (see git-backend.md §1.1):
 #   core <- git <- services <- viewmodels <- ui <- app;  fixtures (sample data) <- viewmodels
@@ -61,6 +56,7 @@ subdir('src/fixtures')
 subdir('src/viewmodels')
 subdir('src/ui')
 subdir('src/app')
+subdir('po')
 
 xmllint = find_program('xmllint', required: true)
 gtk4_builder_tool = find_program('gtk4-builder-tool', required: true)

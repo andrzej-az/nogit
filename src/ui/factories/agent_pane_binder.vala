@@ -107,19 +107,19 @@ namespace NoGit.UI {
             var btn_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
             btn_box.set_margin_top (8); btn_box.set_margin_bottom (8);
             btn_box.set_margin_start (8); btn_box.set_margin_end (8);
-            w.new_codex_btn = new Gtk.Button.with_label ("New Codex Conversation");
+            w.new_codex_btn = new Gtk.Button.with_label (_("New Codex Conversation"));
             w.new_codex_btn.add_css_class ("sg-primary-btn");
-            w.new_claude_btn = new Gtk.Button.with_label ("New Claude Conversation");
+            w.new_claude_btn = new Gtk.Button.with_label (_("New Claude Conversation"));
             btn_box.append (w.new_codex_btn);
             btn_box.append (w.new_claude_btn);
             side.append (btn_box);
 
             var hdr = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
             hdr.add_css_class ("sg-panel-header");
-            w.sessions_header_label = new Gtk.Label ("Sessions");
+            w.sessions_header_label = new Gtk.Label (_("Sessions"));
             w.sessions_header_label.set_xalign (0);
             w.sessions_header_label.set_hexpand (true);
-            w.active_badge_label = new Gtk.Label ("0 active");
+            w.active_badge_label = new Gtk.Label (_("0 active"));
             w.active_badge_label.add_css_class ("sg-badge-pass");
             hdr.append (w.sessions_header_label);
             hdr.append (w.active_badge_label);
@@ -138,18 +138,18 @@ namespace NoGit.UI {
             var conv_hdr = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
             conv_hdr.add_css_class ("sg-panel-header");
             conv_hdr.add_css_class ("active");
-            w.title_label = new Gtk.Label ("No session selected");
+            w.title_label = new Gtk.Label (_("No session selected"));
             w.title_label.set_ellipsize (Pango.EllipsizeMode.END);
             w.branch_label = new Gtk.Label ("");
             w.branch_label.add_css_class ("sg-pill-local");
-            w.status_badge = new Gtk.Label ("Draft");
+            w.status_badge = new Gtk.Label (_("Draft"));
             w.status_badge.add_css_class ("sg-pill-remote");
             var sp = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
             sp.set_hexpand (true);
-            w.compare_btn = new Gtk.Button.with_label ("Compare");
-            w.merge_btn = new Gtk.Button.with_label ("Merge Back…");
-            w.open_wt_btn = new Gtk.Button.with_label ("Open Worktree");
-            w.header_stop_btn = new Gtk.Button.with_label ("Stop");
+            w.compare_btn = new Gtk.Button.with_label (_("Compare"));
+            w.merge_btn = new Gtk.Button.with_label (_("Merge Back…"));
+            w.open_wt_btn = new Gtk.Button.with_label (_("Open Worktree"));
+            w.header_stop_btn = new Gtk.Button.with_label (_("Stop"));
             w.header_stop_btn.add_css_class ("sg-danger-btn");
             conv_hdr.append (w.title_label);
             conv_hdr.append (w.branch_label);
@@ -179,12 +179,12 @@ namespace NoGit.UI {
             var top_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
             w.model_drop = new Gtk.DropDown (new Gtk.StringList ({ "sonnet", "opus", "haiku" }), null);
             w.effort_drop = new Gtk.DropDown (new Gtk.StringList ({ "low", "medium", "high" }), null);
-            w.sandbox_drop = new Gtk.DropDown (new Gtk.StringList ({ "Workspace Write", "Read Only", "Full Access" }), null);
-            top_row.append (new Gtk.Label ("Model:"));
+            w.sandbox_drop = new Gtk.DropDown (new Gtk.StringList ({ _("Workspace Write"), _("Read Only"), _("Full Access") }), null);
+            top_row.append (new Gtk.Label (_("Model:")));
             top_row.append (w.model_drop);
-            top_row.append (new Gtk.Label ("Effort:"));
+            top_row.append (new Gtk.Label (_("Effort:")));
             top_row.append (w.effort_drop);
-            top_row.append (new Gtk.Label ("Sandboxing:"));
+            top_row.append (new Gtk.Label (_("Sandboxing:")));
             top_row.append (w.sandbox_drop);
             inner.append (top_row);
 
@@ -200,13 +200,13 @@ namespace NoGit.UI {
             w.prompt_view.set_top_margin (6);
             pscr.set_child (w.prompt_view);
             fr.set_child (pscr);
-            w.steer_btn = new Gtk.Button.with_label ("Steer");
+            w.steer_btn = new Gtk.Button.with_label (_("Steer"));
             w.steer_btn.add_css_class ("sg-primary-btn");
             w.steer_btn.set_valign (Gtk.Align.END);
-            w.composer_stop_btn = new Gtk.Button.with_label ("Stop");
+            w.composer_stop_btn = new Gtk.Button.with_label (_("Stop"));
             w.composer_stop_btn.add_css_class ("sg-danger-btn");
             w.composer_stop_btn.set_valign (Gtk.Align.END);
-            w.resume_btn = new Gtk.Button.with_label ("Resume");
+            w.resume_btn = new Gtk.Button.with_label (_("Resume"));
             w.resume_btn.set_valign (Gtk.Align.END);
             bot_row.append (fr);
             bot_row.append (w.steer_btn);
@@ -489,8 +489,8 @@ namespace NoGit.UI {
             if (prov == null) {
                 yield Confirm.inform (
                     parent,
-                    "AI Provider Disabled",
-                    "Enable an AI provider in Preferences → AI Integration before running prompt presets."
+                    _("AI Provider Disabled"),
+                    _("Enable an AI provider in Preferences → AI Integration before running prompt presets.")
                 );
                 return;
             }
@@ -539,7 +539,7 @@ namespace NoGit.UI {
                     yield tab.send_or_steer_async (vm, preview.prompt);
                 }
             } catch (GLib.Error e) {
-                yield Confirm.inform (parent, preset.label () + " Failed", e.message);
+                yield Confirm.inform (parent, preset.label () + _(" Failed"), e.message);
             }
         }
 
@@ -560,7 +560,7 @@ namespace NoGit.UI {
                 w.effort_drop.set_model (new Gtk.StringList (efforts));
             }
             if (w.sandbox_drop != null && w.sandbox_drop.get_model () == null) {
-                w.sandbox_drop.set_model (new Gtk.StringList ({ "Workspace Write", "Read Only", "Full Access" }));
+                w.sandbox_drop.set_model (new Gtk.StringList ({ _("Workspace Write"), _("Read Only"), _("Full Access") }));
             }
         }
 
@@ -660,9 +660,9 @@ namespace NoGit.UI {
             state.vm = svm;
 
             if (svm == null) {
-                if (w.title_label != null) w.title_label.set_label ("No conversation selected");
+                if (w.title_label != null) w.title_label.set_label (_("No conversation selected"));
                 if (w.branch_label != null) w.branch_label.set_visible (false);
-                if (w.status_badge != null) w.status_badge.set_label ("Idle");
+                if (w.status_badge != null) w.status_badge.set_label (_("Idle"));
                 if (w.open_wt_btn != null) w.open_wt_btn.set_sensitive (false);
                 if (w.compare_btn != null) w.compare_btn.set_visible (false);
                 if (w.merge_btn != null) w.merge_btn.set_visible (false);
@@ -740,7 +740,7 @@ namespace NoGit.UI {
             if (w.header_stop_btn != null) w.header_stop_btn.set_sensitive (svm.can_stop);
             if (w.steer_btn != null) {
                 w.steer_btn.set_sensitive (!svm.worktree_missing);
-                w.steer_btn.set_label (svm.is_running ? "Steer" : "Send");
+                w.steer_btn.set_label (svm.is_running ? _("Steer") : _("Send"));
             }
             if (w.composer_stop_btn != null) w.composer_stop_btn.set_sensitive (svm.can_stop);
             if (w.resume_btn != null) w.resume_btn.set_sensitive (svm.can_resume);
@@ -799,8 +799,8 @@ namespace NoGit.UI {
             if (!tab.agent_service.is_provider_allowed (svm.session.provider)) {
                 yield Confirm.inform (
                     window,
-                    "AI Provider Disabled",
-                    "Enable this provider in Preferences → AI Integration before starting a session."
+                    _("AI Provider Disabled"),
+                    _("Enable this provider in Preferences → AI Integration before starting a session.")
                 );
                 return false;
             }
@@ -808,10 +808,10 @@ namespace NoGit.UI {
             if (sb == AgentSandboxMode.FULL_ACCESS) {
                 bool ok = yield Confirm.ask (
                     window,
-                    "Allow Full Access Sandbox?",
-                    "Full Access grants the agent unrestricted filesystem and shell execution in this worktree without tool prompts.",
-                    "Run with Full Access",
-                    "Cancel"
+                    _("Allow Full Access Sandbox?"),
+                    _("Full Access grants the agent unrestricted filesystem and shell execution in this worktree without tool prompts."),
+                    _("Run with Full Access"),
+                    _("Cancel")
                 );
                 if (!ok) {
                     return false;
@@ -852,7 +852,7 @@ namespace NoGit.UI {
             try {
                 yield tab.send_or_steer_async (svm, prompt);
             } catch (GLib.Error e) {
-                yield Confirm.inform (window, "Agent Error", e.message);
+                yield Confirm.inform (window, _("Agent Error"), e.message);
             }
         }
 
@@ -997,7 +997,7 @@ namespace NoGit.UI {
 
             int choice = yield Confirm.choose (
                 window,
-                "Delete session '%s'?".printf (svm.title_text),
+                _("Delete session '%s'?").printf (svm.title_text),
                 details.str,
                 { "Cancel", "Delete Session, Keep Branch", "Delete Everything…" },
                 1,
@@ -1011,8 +1011,8 @@ namespace NoGit.UI {
             if (keep_branch && safety.dirty_files.size > 0) {
                 yield Confirm.inform (
                     window,
-                    "Worktree Has Uncommitted Changes",
-                    "Commit or stash the uncommitted changes in this worktree before deleting the session with Keep Branch, or choose Delete Everything to discard them."
+                    _("Worktree Has Uncommitted Changes"),
+                    _("Commit or stash the uncommitted changes in this worktree before deleting the session with Keep Branch, or choose Delete Everything to discard them.")
                 );
                 return;
             }
@@ -1028,10 +1028,10 @@ namespace NoGit.UI {
                 }
                 bool confirmed_force = yield Confirm.ask (
                     window,
-                    "Force Delete Worktree and Unmerged Branch?",
+                    _("Force Delete Worktree and Unmerged Branch?"),
                     second.str,
-                    "Delete Everything",
-                    "Cancel"
+                    _("Delete Everything"),
+                    _("Cancel")
                 );
                 if (!confirmed_force) {
                     return;
@@ -1041,7 +1041,7 @@ namespace NoGit.UI {
             try {
                 yield tab.agent_service.delete_session_async (tab.repo, svm.session, true, delete_everything, force);
             } catch (GLib.Error e) {
-                yield Confirm.inform (window, "Delete Session Failed", e.message);
+                yield Confirm.inform (window, _("Delete Session Failed"), e.message);
             }
         }
 

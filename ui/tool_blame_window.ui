@@ -5,36 +5,36 @@
   <!-- Top Menubar Model -->
   <menu id="blame_menu_model">
     <submenu>
-      <attribute name="label">File</attribute>
-      <item><attribute name="label">Open File...</attribute><attribute name="action">view.open</attribute></item>
-      <item><attribute name="label">Reload</attribute><attribute name="action">view.reload</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
+      <attribute name="label" translatable="yes">File</attribute>
+      <item><attribute name="label" translatable="yes">Open File...</attribute><attribute name="action">view.open</attribute></item>
+      <item><attribute name="label" translatable="yes">Reload</attribute><attribute name="action">view.reload</attribute></item>
+      <item><attribute name="label" translatable="yes">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
-      <item><attribute name="label">Copy Line Annotation</attribute><attribute name="action">view.copy_line</attribute></item>
-      <item><attribute name="label">Find...</attribute><attribute name="action">view.find</attribute></item>
+      <attribute name="label" translatable="yes">Edit</attribute>
+      <item><attribute name="label" translatable="yes">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
+      <item><attribute name="label" translatable="yes">Copy Line Annotation</attribute><attribute name="action">view.copy_line</attribute></item>
+      <item><attribute name="label" translatable="yes">Find...</attribute><attribute name="action">view.find</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">View</attribute>
-      <item><attribute name="label">Highlight: Age (Time)</attribute><attribute name="action">view.hl_age</attribute></item>
-      <item><attribute name="label">Highlight: Author</attribute><attribute name="action">view.hl_author</attribute></item>
-      <item><attribute name="label">Highlight: Changes Since</attribute><attribute name="action">view.hl_changes</attribute></item>
-      <item><attribute name="label">Show Line History</attribute><attribute name="action">view.toggle_line_history</attribute></item>
+      <attribute name="label" translatable="yes">View</attribute>
+      <item><attribute name="label" translatable="yes">Highlight: Age (Time)</attribute><attribute name="action">view.hl_age</attribute></item>
+      <item><attribute name="label" translatable="yes">Highlight: Author</attribute><attribute name="action">view.hl_author</attribute></item>
+      <item><attribute name="label" translatable="yes">Highlight: Changes Since</attribute><attribute name="action">view.hl_changes</attribute></item>
+      <item><attribute name="label" translatable="yes">Show Line History</attribute><attribute name="action">view.toggle_line_history</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Go To</attribute>
-      <item><attribute name="label">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
-      <item><attribute name="label">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
-      <item><attribute name="label">Blame Parent Commit</attribute><attribute name="action">view.blame_parent</attribute></item>
-      <item><attribute name="label">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
+      <attribute name="label" translatable="yes">Go To</attribute>
+      <item><attribute name="label" translatable="yes">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
+      <item><attribute name="label" translatable="yes">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
+      <item><attribute name="label" translatable="yes">Blame Parent Commit</attribute><attribute name="action">view.blame_parent</attribute></item>
+      <item><attribute name="label" translatable="yes">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Window</attribute>
-      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
-      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+      <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
     </submenu>
   </menu>
 
@@ -88,13 +88,13 @@
             <child>
               <object class="GtkMenuButton" id="blame_view_commit_btn">
                 <property name="menu-model">blame_commit_menu</property>
-                <property name="tooltip-text">Select commit revision to blame</property>
+                <property name="tooltip-text" translatable="yes">Select commit revision to blame</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property>
                     <property name="spacing">6</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-history-symbolic</property><property name="pixel-size">15</property></object></child>
-                    <child><object class="GtkLabel" id="blame_view_commit_label"><property name="label">View Commit: 4e1167f1</property></object></child>
+                    <child><object class="GtkLabel" id="blame_view_commit_label"><property name="label" translatable="yes">View Commit: 4e1167f1</property></object></child>
                     <child><object class="GtkLabel"><property name="label">▾</property><style><class name="sg-muted"/></style></object></child>
                   </object>
                 </property>
@@ -103,13 +103,13 @@
 
             <child>
               <object class="GtkButton" id="blame_parent_btn">
-                <property name="tooltip-text">Blame parent commit before selected revision</property>
+                <property name="tooltip-text" translatable="yes">Blame parent commit before selected revision</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property>
                     <property name="spacing">5</property>
                     <child><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Blame Parent</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Blame Parent</property></object></child>
                   </object>
                 </property>
               </object>
@@ -119,32 +119,32 @@
 
             <child>
               <object class="GtkLabel">
-                <property name="label">Highlight:</property>
+                <property name="label" translatable="yes">Highlight:</property>
                 <property name="valign">center</property>
                 <style><class name="sg-secondary"/></style>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="blame_highlight_age_btn">
-                <property name="label">Age (Time)</property>
+                <property name="label" translatable="yes">Age (Time)</property>
                 <property name="active">true</property>
-                <property name="tooltip-text">Tint blame rows by commit age</property>
+                <property name="tooltip-text" translatable="yes">Tint blame rows by commit age</property>
                 <style><class name="sg-mode-tab"/></style>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="blame_highlight_author_btn">
-                <property name="label">Author</property>
+                <property name="label" translatable="yes">Author</property>
                 <property name="group">blame_highlight_age_btn</property>
-                <property name="tooltip-text">Tint blame rows by commit author</property>
+                <property name="tooltip-text" translatable="yes">Tint blame rows by commit author</property>
                 <style><class name="sg-mode-tab"/></style>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="blame_highlight_changes_btn">
-                <property name="label">Changes Since</property>
+                <property name="label" translatable="yes">Changes Since</property>
                 <property name="group">blame_highlight_age_btn</property>
-                <property name="tooltip-text">Highlight lines modified since baseline commit</property>
+                <property name="tooltip-text" translatable="yes">Highlight lines modified since baseline commit</property>
                 <style><class name="sg-mode-tab"/></style>
               </object>
             </child>
@@ -153,24 +153,24 @@
 
             <child>
               <object class="GtkButton" id="blame_prev_change_btn">
-                <property name="tooltip-text">Jump to previous changed hunk</property>
+                <property name="tooltip-text" translatable="yes">Jump to previous changed hunk</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property><property name="spacing">4</property>
                     <child><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Prev. Change</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Prev. Change</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="blame_next_change_btn">
-                <property name="tooltip-text">Jump to next changed hunk</property>
+                <property name="tooltip-text" translatable="yes">Jump to next changed hunk</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property><property name="spacing">4</property>
                     <child><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">14</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Next Change</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Next Change</property></object></child>
                   </object>
                 </property>
               </object>
@@ -180,19 +180,19 @@
 
             <child>
               <object class="GtkButton" id="blame_investigate_btn">
-                <property name="tooltip-text">Open current line in Investigate</property>
+                <property name="tooltip-text" translatable="yes">Open current line in Investigate</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property><property name="spacing">5</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-investigate-symbolic</property><property name="pixel-size">15</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Investigate</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Investigate</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkLabel" id="blame_summary_label">
-                <property name="label">16 lines · 6 authors</property>
+                <property name="label" translatable="yes">16 lines · 6 authors</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-pass"/></style>
               </object>
@@ -224,7 +224,7 @@
                     <child><object class="GtkLabel" id="blame_document_label"><property name="label">Document — console/web/templates/propulsion.html</property></object></child>
                     <child><object class="GtkLabel" id="blame_document_commit_label"><property name="label">4e1167f1</property><style><class name="sg-pill-head"/></style></object></child>
                     <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                    <child><object class="GtkLabel" id="blame_current_line_label"><property name="label">Line 4 · Stuart Corrans (2h)</property><style><class name="sg-muted"/></style></object></child>
+                    <child><object class="GtkLabel" id="blame_current_line_label"><property name="label" translatable="yes">Line 4 · Stuart Corrans (2h)</property><style><class name="sg-muted"/></style></object></child>
                   </object>
                 </child>
 
@@ -248,11 +248,11 @@
                           <object class="GtkBox">
                             <property name="orientation">horizontal</property><property name="spacing">6</property>
                             <style><class name="sg-panel-header"/></style>
-                            <child><object class="GtkLabel"><property name="label">SHA</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                            <child><object class="GtkLabel"><property name="label">Status</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                            <child><object class="GtkLabel"><property name="label">Author</property><property name="hexpand">true</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                            <child><object class="GtkLabel"><property name="label">Date</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
-                            <child><object class="GtkLabel"><property name="label">Line</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">SHA</property><property name="width-request">74</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">Status</property><property name="width-request">44</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">Author</property><property name="hexpand">true</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">Date</property><property name="width-request">40</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">Line</property><property name="width-request">36</property><property name="xalign">1</property><style><class name="sg-muted"/></style></object></child>
                           </object>
                         </child>
                         <child>
@@ -278,8 +278,8 @@
                           <object class="GtkBox">
                             <property name="orientation">horizontal</property><property name="spacing">6</property>
                             <style><class name="sg-panel-header"/></style>
-                            <child><object class="GtkLabel"><property name="label">Code (Read-Only · Age-Tinted)</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                            <child><object class="GtkLabel"><property name="label">EOL: Unix</property><style><class name="sg-muted"/></style></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">Code (Read-Only · Age-Tinted)</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+                            <child><object class="GtkLabel"><property name="label" translatable="yes">EOL: Unix</property><style><class name="sg-muted"/></style></object></child>
                           </object>
                         </child>
                         <child>
@@ -336,20 +336,20 @@
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property><property name="spacing">8</property>
                     <style><class name="sg-panel-header"/></style>
-                    <child><object class="GtkLabel"><property name="label">History of current line</property></object></child>
-                    <child><object class="GtkLabel" id="blame_history_line_label"><property name="label">Line 4</property><style><class name="sg-pill-local"/></style></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">History of current line</property></object></child>
+                    <child><object class="GtkLabel" id="blame_history_line_label"><property name="label" translatable="yes">Line 4</property><style><class name="sg-pill-local"/></style></object></child>
                     <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                    <child><object class="GtkLabel" id="blame_history_summary_label"><property name="label">3 revisions across 21d</property><style><class name="sg-muted"/></style></object></child>
+                    <child><object class="GtkLabel" id="blame_history_summary_label"><property name="label" translatable="yes">3 revisions across 21d</property><style><class name="sg-muted"/></style></object></child>
                   </object>
                 </child>
                 <child>
                   <object class="GtkBox">
                     <property name="orientation">horizontal</property><property name="spacing">8</property>
                     <style><class name="sg-panel-header"/></style>
-                    <child><object class="GtkLabel"><property name="label">Commit</property><property name="width-request">88</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                    <child><object class="GtkLabel"><property name="label">Date</property><property name="width-request">100</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                    <child><object class="GtkLabel"><property name="label">Author</property><property name="width-request">130</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                    <child><object class="GtkLabel"><property name="label">Subject / Line Revision</property><property name="hexpand">true</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Commit</property><property name="width-request">88</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Date</property><property name="width-request">100</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Author</property><property name="width-request">130</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Subject / Line Revision</property><property name="hexpand">true</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
                   </object>
                 </child>
                 <child>
@@ -371,8 +371,8 @@
                                     <child><object class="GtkLabel"><property name="label">4e1167f1</property><property name="valign">center</property><property name="halign">start</property><style><class name="sg-pill-head"/></style></object></child>
                                   </object>
                                 </child>
-                                <child><object class="GtkLabel"><property name="label">Today 14:22</property><property name="width-request">100</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                <child><object class="GtkLabel"><property name="label">Stuart Corrans</property><property name="width-request">130</property><property name="xalign">0</property></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Today 14:22</property><property name="width-request">100</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Stuart Corrans</property><property name="width-request">130</property><property name="xalign">0</property></object></child>
                                 <child><object class="GtkLabel"><property name="label">+ &lt;span class="badge shortcut" data-shortcut="Ctrl+Shift+P"&gt;Preset Mode&lt;/span&gt;  — Bind Ctrl+Shift+P to propulsion preset</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
                               </object>
                             </property>
@@ -391,8 +391,8 @@
                                     <child><object class="GtkLabel"><property name="label">21d0c4a7</property><property name="valign">center</property><property name="halign">start</property><style><class name="sg-pill-local"/></style></object></child>
                                   </object>
                                 </child>
-                                <child><object class="GtkLabel"><property name="label">11d ago</property><property name="width-request">100</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                <child><object class="GtkLabel"><property name="label">Daria Novak</property><property name="width-request">130</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">11d ago</property><property name="width-request">100</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Daria Novak</property><property name="width-request">130</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
                                 <child><object class="GtkLabel"><property name="label">~ &lt;span class="badge"&gt;Manual Mode&lt;/span&gt;  — Archive legacy controls.html markup into propulsion template</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
                               </object>
                             </property>
@@ -410,8 +410,8 @@
                                     <child><object class="GtkLabel"><property name="label">01c9d311</property><property name="valign">center</property><property name="halign">start</property><style><class name="sg-pill-remote"/></style></object></child>
                                   </object>
                                 </child>
-                                <child><object class="GtkLabel"><property name="label">21d ago</property><property name="width-request">100</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                <child><object class="GtkLabel"><property name="label">Stuart Corrans</property><property name="width-request">130</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">21d ago</property><property name="width-request">100</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
+                                <child><object class="GtkLabel"><property name="label" translatable="yes">Stuart Corrans</property><property name="width-request">130</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
                                 <child><object class="GtkLabel"><property name="label">+ &lt;span class="mode-pill"&gt;Manual&lt;/span&gt;  — Initialize Odyssey flight console propulsion module (controls.html)</property><property name="hexpand">true</property><property name="xalign">0</property><property name="ellipsize">end</property></object></child>
                               </object>
                             </property>
@@ -431,11 +431,11 @@
           <object class="GtkBox">
             <property name="orientation">horizontal</property><property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkLabel"><property name="label" translatable="yes">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child><object class="GtkLabel" id="blame_status_path_label"><property name="label">console/web/templates/propulsion.html</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel" id="blame_status_right_label"><property name="label">Line 4 of 16 · Commit 4e1167f1 · Highlight: Age (Time)</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="blame_status_right_label"><property name="label" translatable="yes">Line 4 of 16 · Commit 4e1167f1 · Highlight: Age (Time)</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

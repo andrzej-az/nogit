@@ -15,6 +15,8 @@ namespace NoGit.Services {
         public int budget_override { get; construct; }
 
         public DirectoryTreeMonitor? tree_monitor { get; private set; default = null; }
+        public bool is_network_polling { get; private set; default = false; }
+        public string? network_fs_type { get; private set; default = null; }
 
         private Debouncer debouncer;
         private RefreshScope pending_scope = RefreshScope.NONE;
@@ -62,26 +64,34 @@ namespace NoGit.Services {
             }
             started = true;
 
-            watch_single_git_dir (info.git_dir);
-
-            string git_path = info.git_dir.get_path ();
-            string common_path = info.common_dir.get_path ();
-            if (common_path != git_path) {
-                watch_single_git_dir (info.common_dir);
+            string? fs = DirectoryTreeMonitor.detect_fs_type (info.work_tree ?? info.git_dir);
+            if (DirectoryTreeMonitor.is_network_fs_type (fs)) {
+                network_fs_type = fs;
+                is_network_polling = true;
             }
 
-            var refs_dir = info.common_dir.get_child ("refs");
-            if (refs_dir.query_exists (null)) {
-                watch_refs_tree (refs_dir);
-            }
+            if (!is_network_polling) {
+                watch_single_git_dir (info.git_dir);
 
-            var logs_dir = info.common_dir.get_child ("logs");
-            if (logs_dir.query_exists (null)) {
-                watch_single_git_dir (logs_dir);
-            }
-            var logs_refs_dir = logs_dir.get_child ("refs");
-            if (logs_refs_dir.query_exists (null)) {
-                watch_single_git_dir (logs_refs_dir);
+                string git_path = info.git_dir.get_path ();
+                string common_path = info.common_dir.get_path ();
+                if (common_path != git_path) {
+                    watch_single_git_dir (info.common_dir);
+                }
+
+                var refs_dir = info.common_dir.get_child ("refs");
+                if (refs_dir.query_exists (null)) {
+                    watch_refs_tree (refs_dir);
+                }
+
+                var logs_dir = info.common_dir.get_child ("logs");
+                if (logs_dir.query_exists (null)) {
+                    watch_single_git_dir (logs_dir);
+                }
+                var logs_refs_dir = logs_dir.get_child ("refs");
+                if (logs_refs_dir.query_exists (null)) {
+                    watch_single_git_dir (logs_refs_dir);
+                }
             }
 
             if (!info.is_bare && info.work_tree != null && info.work_tree.query_exists (null)) {
@@ -93,7 +103,9 @@ namespace NoGit.Services {
                     budget_override
                 );
                 tree_monitor.worktree_changed.connect (() => {
-                    accumulate_scope (RefreshScope.STATUS);
+                    accumulate_scope (is_network_polling
+                        ? (RefreshScope.STATUS | RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATE)
+                        : RefreshScope.STATUS);
                 });
                 tree_monitor.start ();
             }

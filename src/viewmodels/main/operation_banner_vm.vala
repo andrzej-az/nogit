@@ -12,14 +12,14 @@ namespace NoGit.ViewModels {
         public string kind_label {
             owned get {
                 switch (kind) {
-                    case ConflictKind.BOTH_MODIFIED: return "Both modified";
-                    case ConflictKind.BOTH_ADDED: return "Both added";
-                    case ConflictKind.DELETED_BY_US: return "Deleted by current";
-                    case ConflictKind.DELETED_BY_THEM: return "Deleted by incoming";
-                    case ConflictKind.ADDED_BY_US: return "Added by current";
-                    case ConflictKind.ADDED_BY_THEM: return "Added by incoming";
-                    case ConflictKind.BOTH_DELETED: return "Both deleted";
-                    default: return "Conflict";
+                    case ConflictKind.BOTH_MODIFIED: return _("Both modified");
+                    case ConflictKind.BOTH_ADDED: return _("Both added");
+                    case ConflictKind.DELETED_BY_US: return _("Deleted by current");
+                    case ConflictKind.DELETED_BY_THEM: return _("Deleted by incoming");
+                    case ConflictKind.ADDED_BY_US: return _("Added by current");
+                    case ConflictKind.ADDED_BY_THEM: return _("Added by incoming");
+                    case ConflictKind.BOTH_DELETED: return _("Both deleted");
+                    default: return _("Conflict");
                 }
             }
         }
@@ -52,11 +52,13 @@ namespace NoGit.ViewModels {
         public bool can_amend { get; private set; default = false; }
         public bool can_open_solver { get; private set; default = false; }
         public string continue_tooltip { get; private set; default = ""; }
-        public string abort_label { get; private set; default = "Abort"; }
-        public string commit_label { get; private set; default = "Commit…"; }
+        public string abort_label { get; private set; default = ""; }
+        public string commit_label { get; private set; default = ""; }
         public string? git_flow_note { get; private set; default = null; }
         public bool show_git_flow_finish { get; private set; default = false; }
         public bool show_restore_autostash { get; private set; default = false; }
+        public bool show_rebuild_index { get; private set; default = false; }
+        public bool show_absorb_gitdirs { get; private set; default = false; }
 
         private RepositoryOperations? ops = null;
         private Oid? subject_oid = null;
@@ -72,12 +74,15 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            abort_label = _("Abort");
+            commit_label = _("Commit…");
             conflicted = new GLib.ListStore (typeof (ConflictedFileRow));
             ops = session.operations;
             if (ops != null) {
                 ops.notify["busy"].connect (on_busy_changed);
             }
             refreshed_sig = session.refreshed.connect (on_session_refreshed);
+            session.submodules_changed.connect (on_submodules_changed);
             sync_from_session ();
             rebuild ();
         }
@@ -95,6 +100,7 @@ namespace NoGit.ViewModels {
                 session.disconnect (refreshed_sig);
                 refreshed_sig = 0;
             }
+            session.submodules_changed.disconnect (on_submodules_changed);
             if (ops != null) {
                 ops.notify["busy"].disconnect (on_busy_changed);
                 ops = null;
@@ -106,8 +112,13 @@ namespace NoGit.ViewModels {
             rebuild ();
         }
 
+        private void on_submodules_changed () {
+            rebuild ();
+        }
+
         private void on_session_refreshed (RefreshScope scope) {
-            if ((scope & (RefreshScope.STATE | RefreshScope.REFS | RefreshScope.HEAD | RefreshScope.STASHES)) != 0) {
+            if ((scope & (RefreshScope.STATE | RefreshScope.REFS | RefreshScope.HEAD | RefreshScope.STASHES)) != 0
+                || session.last_error != null || show_rebuild_index) {
                 gf_checked_key = null;
                 rebuild ();
             }
@@ -169,19 +180,23 @@ namespace NoGit.ViewModels {
                     int rem = pending_merge && merge_done
                         ? int.max (1, paused_gf.steps.size - 1)
                         : paused_gf.steps.size;
-                    string note = "Git-flow finish paused: %d %s left".printf (
-                        rem, rem == 1 ? "step" : "steps"
-                    );
+                    string note = ngettext (
+                        "Git-flow finish paused: %d step left",
+                        "Git-flow finish paused: %d steps left",
+                        (ulong) rem
+                    ).printf (rem);
                     visible = true;
                     is_warning = !merge_done;
-                    title = "Git-flow finish paused (%s)".printf (paused_gf.branch);
+                    title = _("Git-flow finish paused (%s)").printf (paused_gf.branch);
                     if (pending_merge && !merge_done) {
                         string target = (step0 == "merge_master") ? paused_gf.master : paused_gf.develop;
-                        detail = "Merge into %s was aborted — click Finish Remaining Steps to retry the merge, or Cancel Finish".printf (target);
+                        detail = _("Merge into %s was aborted — click Finish Remaining Steps to retry the merge, or Cancel Finish").printf (target);
                     } else {
-                        detail = "Merge concluded — %d %s left to complete finish".printf (
-                            rem, rem == 1 ? "step" : "steps"
-                        );
+                        detail = ngettext (
+                            "Merge concluded — %d step left to complete finish",
+                            "Merge concluded — %d steps left to complete finish",
+                            (ulong) rem
+                        ).printf (rem);
                     }
                     stash_note = "";
                     conflict_count = 0;
@@ -196,7 +211,7 @@ namespace NoGit.ViewModels {
                     can_amend = false;
                     can_open_solver = false;
                     continue_tooltip = "";
-                    abort_label = "Abort";
+                    abort_label = _("Abort");
                     git_flow_note = note;
                     show_git_flow_finish = true;
                     show_restore_autostash = false;
@@ -216,11 +231,11 @@ namespace NoGit.ViewModels {
                         }
                     }
                     if (stash_idx >= 0) {
-                        string op_word = (op.autostash_op == "revert") ? "revert" : "cherry-pick";
+                        string op_word = (op.autostash_op == "revert") ? _("revert") : _("cherry-pick");
                         visible = true;
                         is_warning = false;
-                        title = "Restorable Stashed Changes";
-                        detail = "Your stashed changes from the %s are still in stash@{%d}: Restore".printf (
+                        title = _("Restorable Stashed Changes");
+                        detail = _("Your stashed changes from the %s are still in stash@{%d}: Restore").printf (
                             op_word, stash_idx
                         );
                         stash_note = "";
@@ -236,7 +251,7 @@ namespace NoGit.ViewModels {
                         can_amend = false;
                         can_open_solver = false;
                         continue_tooltip = "";
-                        abort_label = "Abort";
+                        abort_label = _("Abort");
                         git_flow_note = null;
                         show_git_flow_finish = false;
                         show_restore_autostash = true;
@@ -244,6 +259,62 @@ namespace NoGit.ViewModels {
                             conflicted.remove_all ();
                         }
                         return;
+                    }
+                }
+                show_git_flow_finish = false;
+                show_restore_autostash = false;
+                show_rebuild_index = false;
+                show_absorb_gitdirs = false;
+                can_continue = false;
+                show_continue = false;
+                can_skip = false;
+                can_abort = false;
+                show_commit = false;
+                can_commit = false;
+                can_amend = false;
+                can_open_solver = false;
+                conflict_count = 0;
+                has_conflicts = false;
+                conflicts_expander_label = "";
+                stash_note = "";
+                git_flow_note = null;
+                if (session.last_error is GitError.CORRUPT) {
+                    string err_low = (session.last_error.message ?? "").ascii_down ();
+                    if ("index file" in err_low || "bad index" in err_low || "smaller than expected" in err_low) {
+                        visible = true;
+                        is_warning = true;
+                        title = _("The index is damaged");
+                        detail = _("Rebuild index (`git read-tree HEAD`)… after confirmation; working-tree files are preserved.");
+                        show_rebuild_index = true;
+                        if (conflicted.get_n_items () > 0) {
+                            conflicted.remove_all ();
+                        }
+                        return;
+                    }
+                }
+                if (session.last_error is GitError.PERMISSION) {
+                    visible = true;
+                    is_warning = true;
+                    title = _("The repository is read-only (permission denied)");
+                    detail = _("Reads work, but changes cannot be written without write permission to .git.");
+                    if (conflicted.get_n_items () > 0) {
+                        conflicted.remove_all ();
+                    }
+                    return;
+                }
+                if (session.submodules != null) {
+                    foreach (var sm in session.submodules) {
+                        if (sm.has_embedded_git_dir) {
+                            visible = true;
+                            is_warning = false;
+                            title = _("Embedded submodule .git directory detected");
+                            detail = _("Submodule %s uses an old-style .git directory. Run `git submodule absorbgitdirs`?").printf (sm.path);
+                            show_absorb_gitdirs = true;
+                            if (conflicted.get_n_items () > 0) {
+                                conflicted.remove_all ();
+                            }
+                            return;
+                        }
                     }
                 }
                 visible = false;
@@ -263,16 +334,19 @@ namespace NoGit.ViewModels {
                 can_amend = false;
                 can_open_solver = false;
                 continue_tooltip = "";
-                abort_label = "Abort";
+                abort_label = _("Abort");
                 git_flow_note = null;
                 show_git_flow_finish = false;
                 show_restore_autostash = false;
+                show_rebuild_index = false;
+                show_absorb_gitdirs = false;
                 if (conflicted.get_n_items () > 0) {
                     conflicted.remove_all ();
                 }
                 return;
             }
             show_restore_autostash = false;
+            show_rebuild_index = false;
 
             if (op.stopped_oid != null) {
                 if (subject_oid == null || !Oid.equal (subject_oid, op.stopped_oid)) {
@@ -294,12 +368,16 @@ namespace NoGit.ViewModels {
                 || op.stop_reason == OperationStopReason.EXEC_FAILED
                 || op.stop_reason == OperationStopReason.EMPTY;
 
-            string conf_summary = n_conf == 1
-                ? "Conflict in 1 file"
-                : "Conflict in %u files".printf (n_conf);
-            conflicts_expander_label = n_conf == 1
-                ? "1 conflicted file"
-                : "%u conflicted files".printf (n_conf);
+            string conf_summary = ngettext (
+                "Conflict in 1 file",
+                "Conflict in %u files",
+                n_conf
+            ).printf (n_conf);
+            conflicts_expander_label = ngettext (
+                "1 conflicted file",
+                "%u conflicted files",
+                n_conf
+            ).printf (n_conf);
 
             rebuild_conflicted_list (op);
 
@@ -311,7 +389,7 @@ namespace NoGit.ViewModels {
             string new_title = "";
             string new_detail = "";
             string new_stash = "";
-            string new_abort_label = "Abort";
+            string new_abort_label = _("Abort");
             bool new_show_continue = false;
             bool new_show_commit = false;
             bool new_can_amend = false;
@@ -320,123 +398,129 @@ namespace NoGit.ViewModels {
                 case RepoState.MERGING:
                     new_title = (op.merge_source != null && op.merge_source != "")
                         ? op.merge_source
-                        : "Merge in progress";
-                    new_detail = has_conflicts ? conf_summary : "Conflicts resolved — ready to commit";
-                    new_abort_label = "Abort Merge";
+                        : _("Merge in progress");
+                    new_detail = has_conflicts ? conf_summary : _("Conflicts resolved — ready to commit");
+                    new_abort_label = _("Abort Merge");
                     new_show_commit = true;
                     break;
                 case RepoState.SQUASH_MERGING:
-                    new_title = "Squash merge in progress";
-                    new_detail = has_conflicts ? conf_summary : "Conflicts resolved — ready to commit";
-                    new_abort_label = "Abort Merge";
+                    new_title = _("Squash merge in progress");
+                    new_detail = has_conflicts ? conf_summary : _("Conflicts resolved — ready to commit");
+                    new_abort_label = _("Abort Merge");
                     new_show_commit = true;
                     break;
                 case RepoState.REBASING:
                 case RepoState.REBASE_INTERACTIVE:
-                    var tb = new GLib.StringBuilder ("Rebasing");
+                    var tb = new GLib.StringBuilder (_("Rebasing"));
                     if (op.head_name != null && op.head_name != "") {
                         tb.append_c (' ');
                         tb.append (op.head_name);
                     }
                     if (op.onto_oid != null) {
-                        tb.append (" onto ");
+                        tb.append (_(" onto "));
                         tb.append (op.onto_oid.short_hex ());
                     }
                     if (op.step > 0 && op.total > 0) {
-                        tb.append_printf (" — step %d of %d", op.step, op.total);
+                        tb.append (_(" — step %d of %d").printf (op.step, op.total));
                     }
                     new_title = tb.str;
                     if (has_conflicts) {
                         new_detail = conf_summary;
                     } else if (op.stop_reason == OperationStopReason.EDIT) {
                         new_detail = short_stopped != ""
-                            ? "Stopped for editing at %s%s".printf (short_stopped, subj_suffix)
-                            : "Stopped for editing";
+                            ? _("Stopped for editing at %s%s").printf (short_stopped, subj_suffix)
+                            : _("Stopped for editing");
                         new_can_amend = true;
                     } else if (op.stop_reason == OperationStopReason.EXEC_FAILED) {
-                        new_detail = "Execution failed — fix and click Continue or Skip";
+                        new_detail = _("Execution failed — fix and click Continue or Skip");
                     } else if (op.stop_reason == OperationStopReason.EMPTY) {
                         new_detail = short_stopped != ""
-                            ? "Commit %s is already applied or empty".printf (short_stopped)
-                            : "Commit is empty";
+                            ? _("Commit %s is already applied or empty").printf (short_stopped)
+                            : _("Commit is empty");
                     } else {
-                        new_detail = "Ready to continue";
+                        new_detail = _("Ready to continue");
                     }
-                    new_abort_label = "Abort Rebase";
+                    new_abort_label = _("Abort Rebase");
                     new_show_continue = true;
                     break;
                 case RepoState.CHERRY_PICKING:
                     new_title = (op.total > 1 && op.step > 0)
-                        ? "Cherry-picking — step %d of %d".printf (op.step, op.total)
-                        : "Cherry-pick in progress";
+                        ? _("Cherry-picking — step %d of %d").printf (op.step, op.total)
+                        : _("Cherry-pick in progress");
                     if (has_conflicts) {
                         new_detail = conf_summary;
                     } else if (op.stop_reason == OperationStopReason.COMMITTED_AWAITING_CONTINUE) {
                         if (op.total > 0) {
                             int left = int.max (1, op.total - op.step);
-                            new_detail = "Current pick committed — %d %s left; click Continue".printf (
-                                left, left == 1 ? "commit" : "commits");
+                            new_detail = ngettext (
+                                "Current pick committed — %d commit left; click Continue",
+                                "Current pick committed — %d commits left; click Continue",
+                                (ulong) left
+                            ).printf (left);
                         } else {
-                            new_detail = "Current pick committed — click Continue";
+                            new_detail = _("Current pick committed — click Continue");
                         }
                     } else if (op.stop_reason == OperationStopReason.EMPTY) {
                         new_detail = short_stopped != ""
-                            ? "Commit %s is already applied: Skip or Continue".printf (short_stopped)
-                            : "Commit is already applied: Skip or Continue";
+                            ? _("Commit %s is already applied: Skip or Continue").printf (short_stopped)
+                            : _("Commit is already applied: Skip or Continue");
                     } else if (op.needs_commit) {
-                        new_detail = "Conflicts resolved — click Continue or Commit";
+                        new_detail = _("Conflicts resolved — click Continue or Commit");
                     } else {
-                        new_detail = "Ready to continue";
+                        new_detail = _("Ready to continue");
                     }
                     if (op.autostash_ref != null && op.autostash_ref != "") {
-                        new_stash = "Your changes are in stash@{0}; they'll be restored when the cherry-pick finishes.";
+                        new_stash = _("Your changes are in stash@{0}; they'll be restored when the cherry-pick finishes.");
                     }
-                    new_abort_label = "Abort Cherry-Pick";
+                    new_abort_label = _("Abort Cherry-Pick");
                     new_show_continue = true;
                     break;
                 case RepoState.REVERTING:
                     new_title = (op.total > 1 && op.step > 0)
-                        ? "Reverting — step %d of %d".printf (op.step, op.total)
-                        : "Revert in progress";
+                        ? _("Reverting — step %d of %d").printf (op.step, op.total)
+                        : _("Revert in progress");
                     if (has_conflicts) {
                         new_detail = conf_summary;
                     } else if (op.stop_reason == OperationStopReason.COMMITTED_AWAITING_CONTINUE) {
                         if (op.total > 0) {
                             int left = int.max (1, op.total - op.step);
-                            new_detail = "Current revert committed — %d %s left; click Continue".printf (
-                                left, left == 1 ? "commit" : "commits");
+                            new_detail = ngettext (
+                                "Current revert committed — %d commit left; click Continue",
+                                "Current revert committed — %d commits left; click Continue",
+                                (ulong) left
+                            ).printf (left);
                         } else {
-                            new_detail = "Current revert committed — click Continue";
+                            new_detail = _("Current revert committed — click Continue");
                         }
                     } else if (op.stop_reason == OperationStopReason.EMPTY) {
                         new_detail = short_stopped != ""
-                            ? "Revert of %s is empty: Skip or Continue".printf (short_stopped)
-                            : "Revert is empty: Skip or Continue";
+                            ? _("Revert of %s is empty: Skip or Continue").printf (short_stopped)
+                            : _("Revert is empty: Skip or Continue");
                     } else if (op.needs_commit) {
-                        new_detail = "Conflicts resolved — click Continue or Commit";
+                        new_detail = _("Conflicts resolved — click Continue or Commit");
                     } else {
-                        new_detail = "Ready to continue";
+                        new_detail = _("Ready to continue");
                     }
                     if (op.autostash_ref != null && op.autostash_ref != "") {
-                        new_stash = "Your changes are in stash@{0}; they'll be restored when the revert finishes.";
+                        new_stash = _("Your changes are in stash@{0}; they'll be restored when the revert finishes.");
                     }
-                    new_abort_label = "Abort Revert";
+                    new_abort_label = _("Abort Revert");
                     new_show_continue = true;
                     break;
                 case RepoState.UNMERGED:
-                    new_title = "Unmerged files in working tree";
+                    new_title = _("Unmerged files in working tree");
                     new_detail = conf_summary;
-                    new_abort_label = "Reset Conflicted Files…";
+                    new_abort_label = _("Reset Conflicted Files…");
                     break;
                 case RepoState.APPLYING_MAILBOX:
-                    new_title = "Applying patches (git am)";
-                    new_detail = has_conflicts ? conf_summary : "Patch application in progress";
-                    new_abort_label = "Abort Apply";
+                    new_title = _("Applying patches (git am)");
+                    new_detail = has_conflicts ? conf_summary : _("Patch application in progress");
+                    new_abort_label = _("Abort Apply");
                     break;
                 case RepoState.BISECTING:
-                    new_title = "Bisect in progress";
-                    new_detail = "Use git bisect in a terminal to finish";
-                    new_abort_label = "Abort";
+                    new_title = _("Bisect in progress");
+                    new_detail = _("Use git bisect in a terminal to finish");
+                    new_abort_label = _("Abort");
                     break;
                 default:
                     break;
@@ -454,15 +538,21 @@ namespace NoGit.ViewModels {
             can_commit = new_show_commit && !has_conflicts && !is_busy;
             can_amend = new_can_amend && !is_busy;
             continue_tooltip = has_conflicts
-                ? (n_conf == 1 ? "Resolve 1 conflicted file first" : "Resolve %u conflicted files first".printf (n_conf))
+                ? ngettext (
+                    "Resolve 1 conflicted file first",
+                    "Resolve %u conflicted files first",
+                    n_conf
+                ).printf (n_conf)
                 : "";
             if (paused_gf != null && paused_gf.steps.size > 0) {
                 string step0 = paused_gf.steps.get (0);
                 bool active_merge = (step0 == "merge_master" || step0 == "merge_develop");
                 int rem = active_merge ? int.max (1, paused_gf.steps.size - 1) : paused_gf.steps.size;
-                git_flow_note = "Git-flow finish paused: %d %s left".printf (
-                    rem, rem == 1 ? "step" : "steps"
-                );
+                git_flow_note = ngettext (
+                    "Git-flow finish paused: %d step left",
+                    "Git-flow finish paused: %d steps left",
+                    (ulong) rem
+                ).printf (rem);
             } else {
                 git_flow_note = null;
             }

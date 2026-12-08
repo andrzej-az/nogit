@@ -82,14 +82,16 @@ namespace NoGit.UI {
             Gtk.Window? parent,
             string title,
             string body,
-            string destructive_label = "Delete",
-            string cancel_label = "Cancel"
+            string? destructive_label = null,
+            string? cancel_label = null
         ) {
+            string ok_lbl = destructive_label ?? _("Delete");
+            string cancel_lbl = cancel_label ?? _("Cancel");
             if (test_handler != null) {
                 bool opt = false;
-                return test_handler.handler (title, body, destructive_label, null, ref opt);
+                return test_handler.handler (title, body, ok_lbl, null, ref opt);
             }
-            int choice = yield run_alert_choose (parent, title, body, { cancel_label, destructive_label }, 0, 0);
+            int choice = yield run_alert_choose (parent, title, body, { cancel_lbl, ok_lbl }, 0, 0);
             return choice == 1;
         }
 
@@ -108,7 +110,7 @@ namespace NoGit.UI {
             if (test_handler != null) {
                 bool opt = false;
                 string def_lbl = (default_button >= 0 && default_button < buttons.length)
-                    ? buttons[default_button] : "OK";
+                    ? buttons[default_button] : _("OK");
                 return test_handler.handler (title, body, def_lbl, null, ref opt) ? default_button : cancel_button;
             }
             return yield run_alert_choose (parent, title, body, buttons, default_button, cancel_button);
@@ -116,12 +118,13 @@ namespace NoGit.UI {
 
         /** A message with one button (failures that no operation alert covers). */
         public static async void inform (Gtk.Window? parent, string title, string body) {
+            string ok_lbl = _("OK");
             if (test_handler != null) {
                 bool opt = false;
-                test_handler.handler (title, body, "OK", null, ref opt);
+                test_handler.handler (title, body, ok_lbl, null, ref opt);
                 return;
             }
-            yield run_alert_choose (parent, title, body, { "OK" }, 0, 0);
+            yield run_alert_choose (parent, title, body, { ok_lbl }, 0, 0);
         }
 
         private static async int run_alert_choose (
@@ -151,16 +154,18 @@ namespace NoGit.UI {
             string body,
             string option_label,
             bool option_default = false,
-            string destructive_label = "Delete",
-            string cancel_label = "Cancel"
+            string? destructive_label = null,
+            string? cancel_label = null
         ) {
+            string ok_lbl = destructive_label ?? _("Delete");
+            string cancel_lbl = cancel_label ?? _("Cancel");
             if (test_handler != null) {
                 bool opt = option_default;
-                bool ok = test_handler.handler (title, body, destructive_label, option_label, ref opt);
+                bool ok = test_handler.handler (title, body, ok_lbl, option_label, ref opt);
                 return new ConfirmResult (ok, opt);
             }
             var waiter = new OptionDialogWaiter (
-                parent, title, body, option_label, option_default, destructive_label, cancel_label
+                parent, title, body, option_label, option_default, ok_lbl, cancel_lbl
             );
             return yield waiter.run ();
         }

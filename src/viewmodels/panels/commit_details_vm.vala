@@ -134,8 +134,8 @@ namespace NoGit.ViewModels {
             author = "";
             date_text = "";
             parents_text = (head != null && head.branch != null)
-                ? "on branch " + head.branch
-                : ((head != null && head.oid != null && !head.unborn) ? "on " + head.oid.short_hex () : "unborn HEAD");
+                ? _("on branch %s").printf (head.branch)
+                : ((head != null && head.oid != null && !head.unborn) ? _("on %s").printf (head.oid.short_hex ()) : _("unborn HEAD"));
             uint unstaged_n = 0;
             uint staged_n = 0;
             uint changed_n = 0;
@@ -157,8 +157,8 @@ namespace NoGit.ViewModels {
                     }
                 }
             }
-            subject = "Working Tree / Index";
-            message = "%u changed (%u unstaged, %u staged)".printf (changed_n, unstaged_n, staged_n);
+            subject = _("Working Tree / Index");
+            message = _("%u changed (%u unstaged, %u staged)").printf (changed_n, unstaged_n, staged_n);
             header_changed ();
         }
 
@@ -181,9 +181,9 @@ namespace NoGit.ViewModels {
          */
         private static string parents_of (Commit c) {
             if (c.parents.size == 0) {
-                return "root commit";
+                return _("root commit");
             }
-            var sb = new GLib.StringBuilder (c.parents.size == 1 ? "parent " : "parents ");
+            var sb = new GLib.StringBuilder (c.parents.size == 1 ? _("parent ") : _("parents "));
             for (int i = 0; i < c.parents.size; i++) {
                 if (i > 0) {
                     sb.append (", ");

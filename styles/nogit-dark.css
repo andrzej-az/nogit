@@ -684,22 +684,13 @@ columnview {
     color: @sg_text_primary;
 }
 
-listbox > row,
-listview > row,
-columnview > listview > row {
-    padding: 3px 8px;
-    min-height: 22px;
-    border-bottom: 1px solid transparent;
-}
-
-listbox > row:hover,
-listview > row:hover,
+columnview > listview > row,
+listview.sg-blame-info > row:hover,
 columnview > listview > row:hover {
     background-color: @sg_hover_bg;
 }
 
-listbox > row:selected,
-listview > row:selected,
+listview.sg-blame-info > row:selected,
 columnview > listview > row:selected {
     background-color: @sg_bg_selection;
     color: #ffffff;
@@ -714,10 +705,35 @@ columnview > listview > row:selected {
 listview.sg-blame-info > row {
     padding: 0;
     min-height: 0;
+    border-bottom: 1px solid transparent;
 }
 
 listview.sg-blame-info > row > box {
     padding: 2px 6px;
+}
+
+listview:not(.sg-blame-info) > row {
+    padding: 2px;
+}
+
+listview:not(.sg-blame-info) > row:selected {
+    background-color: #15539e;
+    color: #ffffff;
+}
+
+listview.sg-striped > row {
+    padding: 0;
+    min-height: 0;
+}
+
+listview.sg-striped > row > box {
+    padding: 2px;
+    min-height: 0;
+}
+
+listview.sg-striped > row:hover > box.sg-row-alt,
+listview.sg-striped > row:selected > box.sg-row-alt {
+    background-color: transparent;
 }
 
 expander > title {

@@ -45,6 +45,8 @@ namespace NoGit.ViewModels {
         public string ahead_behind { get; set; default = ""; }
         public string summary { get; set; default = ""; }
         public bool missing { get; set; default = false; }
+        public bool has_error { get; set; default = false; }
+        public string error_tooltip { get; set; default = ""; }
         public bool summary_loaded { get; set; default = false; }
 
         public RepoRow (RepositoryEntry entry, string group_name) {
@@ -78,13 +80,17 @@ namespace NoGit.ViewModels {
         public bool can_open { get; private set; default = false; }
         public bool can_clone { get; private set; default = true; }
         public bool can_init { get; private set; default = true; }
+        public GLib.Error? environment_error { get; private set; default = null; }
 
         /** The view opens this repository's main window. */
         public signal void open_requested (string path);
+        /** Emitted when opening or adding a folder fails so the view can show actions (R1-R3, R6). */
+        public signal void open_failed (string path, GLib.Error error);
 
         private Gee.HashMap<string, RepoRow> rows_by_id = new Gee.HashMap<string, RepoRow> ();
         private Gee.ArrayList<RepoRow> summary_queue = new Gee.ArrayList<RepoRow> ();
         private int summaries_in_flight = 0;
+        private ulong git_path_sig = 0;
 
         public RepoSelectionViewModel (AppServices services) {
             Object (services: services);
@@ -103,14 +109,37 @@ namespace NoGit.ViewModels {
             notify["selected-group"].connect (on_filter_changed);
             notify["filter-text"].connect (on_filter_changed);
             notify["selected"].connect (on_selected_changed);
+            git_path_sig = services.settings.notify["git-path"].connect (() => {
+                check_environment_async.begin ();
+            });
             rebuild ();
+            check_environment_async.begin ();
         }
 
         public override void dispose_vm () {
+            if (git_path_sig != 0) {
+                services.settings.disconnect (git_path_sig);
+                git_path_sig = 0;
+            }
             services.registry.entries.items_changed.disconnect (on_registry_changed);
             services.registry.groups.items_changed.disconnect (on_registry_changed);
             summary_queue.clear ();
             base.dispose_vm ();
+        }
+
+        public async void check_environment_async () {
+            try {
+                yield services.check_git_supported (lifetime);
+                environment_error = null;
+                can_init = true;
+                can_clone = true;
+            } catch (GLib.IOError.CANCELLED e) {
+                // disposed
+            } catch (GLib.Error e) {
+                environment_error = e;
+                can_init = false;
+                can_clone = false;
+            }
         }
 
         public void open_selected () {
@@ -132,6 +161,7 @@ namespace NoGit.ViewModels {
                 return rows_by_id.get (entry.id);
             } catch (GLib.Error e) {
                 error_message = e.message;
+                open_failed (path, e);
                 return null;
             }
         }
@@ -239,8 +269,8 @@ namespace NoGit.ViewModels {
         private void rebuild () {
             var group_names = new Gee.HashMap<string, string> ();
             var group_rows = new Gee.ArrayList<GLib.Object> ();
-            group_rows.add (new RepoGroupRow (RepoGroupKind.ALL, null, "All Repositories"));
-            group_rows.add (new RepoGroupRow (RepoGroupKind.FAVORITES, null, "Favorites"));
+            group_rows.add (new RepoGroupRow (RepoGroupKind.ALL, null, _("All Repositories")));
+            group_rows.add (new RepoGroupRow (RepoGroupKind.FAVORITES, null, _("Favorites")));
             for (uint i = 0; i < services.registry.groups.get_n_items (); i++) {
                 var g = (RepositoryGroup) services.registry.groups.get_item (i);
                 group_names.set (g.id, g.name);
@@ -367,17 +397,32 @@ namespace NoGit.ViewModels {
                     }
                     row.summary = Format.change_summary (changes);
                 } else {
-                    row.summary = "Bare repository";
+                    row.summary = _("Bare repository");
                 }
                 row.missing = false;
+                row.has_error = false;
+                row.error_tooltip = "";
                 row.summary_loaded = true;
             } catch (GLib.IOError.CANCELLED e) {
                 // view closed
             } catch (GLib.Error e) {
                 if (e is GitError.NOT_A_REPOSITORY) {
-                    mark_missing (row);
+                    if (!GLib.FileUtils.test (row.path, GLib.FileTest.IS_DIR)) {
+                        mark_missing (row);
+                    } else {
+                        row.missing = false;
+                        row.has_error = true;
+                        row.error_tooltip = _("This folder isn't a git repository.");
+                        row.summary = _("Not a git repository");
+                        row.summary_loaded = true;
+                    }
                 } else {
-                    row.summary = e.message;
+                    row.missing = false;
+                    row.has_error = true;
+                    row.error_tooltip = e.message;
+                    row.summary = (e is GitError.CORRUPT && "broken head" in e.message.ascii_down ())
+                        ? _("Broken HEAD")
+                        : _("Cannot open");
                     row.summary_loaded = true;
                 }
             }
@@ -385,7 +430,9 @@ namespace NoGit.ViewModels {
 
         private void mark_missing (RepoRow row) {
             row.missing = true;
-            row.summary = "Missing";
+            row.has_error = true;
+            row.error_tooltip = _("Folder does not exist.");
+            row.summary = _("Missing");
             row.summary_loaded = true;
             if (row == selected) {
                 on_selected_changed ();

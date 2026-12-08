@@ -27,8 +27,8 @@ namespace NoGit.ViewModels {
 
         public bool cloning { get; private set; default = false; }
         public bool can_cancel { get; private set; default = false; }
-        public string clone_button_label { get; private set; default = "Clone"; }
-        public string progress_phase { get; private set; default = "Preparing clone…"; }
+        public string clone_button_label { get; private set; default = ""; }
+        public string progress_phase { get; private set; default = ""; }
         public string progress_detail { get; private set; default = ""; }
         public double progress_fraction { get; private set; default = -1.0; }
         public GLib.Error? last_error { get; private set; default = null; }
@@ -42,6 +42,8 @@ namespace NoGit.ViewModels {
 
         public CloneViewModel (AppServices services, string? default_dir = null) {
             Object (services: services);
+            clone_button_label = _("Clone");
+            progress_phase = _("Preparing clone…");
             default_clone_dir = (default_dir != null && default_dir.strip () != "")
                 ? default_dir.strip ()
                 : GLib.Path.build_filename (GLib.Environment.get_home_dir (), "Projects");
@@ -105,7 +107,7 @@ namespace NoGit.ViewModels {
 
         private void on_url_changed () {
             error_message = null;
-            clone_button_label = "Clone";
+            clone_button_label = _("Clone");
             if (!target_edited_manually) {
                 syncing_target = true;
                 target_dir = suggested_target_for (url);
@@ -116,7 +118,7 @@ namespace NoGit.ViewModels {
 
         private void on_target_changed () {
             error_message = null;
-            clone_button_label = "Clone";
+            clone_button_label = _("Clone");
             if (!syncing_target) {
                 string trimmed = target_dir.strip ();
                 target_edited_manually = (trimmed != "" && trimmed != suggested_target_for (url));
@@ -127,7 +129,7 @@ namespace NoGit.ViewModels {
         public void revalidate () {
             string trimmed_url = url.strip ();
             if (trimmed_url == "") {
-                url_error = "Enter a repository URL";
+                url_error = _("Enter a repository URL");
             } else {
                 url_error = RefNameRules.validate_remote_url (trimmed_url);
             }
@@ -155,7 +157,7 @@ namespace NoGit.ViewModels {
 
             cloning = true;
             can_cancel = true;
-            clone_button_label = "Clone";
+            clone_button_label = _("Clone");
             error_message = null;
             last_error = null;
             cloned_info = null;
@@ -255,9 +257,9 @@ namespace NoGit.ViewModels {
                     error_message = ErrorMapper.summary_of (err.message ?? "Clone failed");
                 }
             } else if (err is GLib.IOError.CANCELLED) {
-                error_message = "Clone cancelled.";
+                error_message = _("Clone cancelled.");
             } else {
-                error_message = "Clone failed.";
+                error_message = _("Clone failed.");
             }
             revalidate ();
             return null;

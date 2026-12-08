@@ -566,16 +566,16 @@ namespace NoGit.UI {
             Gtk.Button? fixup_btn = null;
             if (toolbar != null) {
                 var reword_btn = builder.get_object ("rebase_reword_btn") as Gtk.Button;
-                fixup_btn = new Gtk.Button.with_label ("Fixup");
+                fixup_btn = new Gtk.Button.with_label (_("Fixup"));
                 if (reword_btn != null) {
                     toolbar.insert_child_after (fixup_btn, reword_btn);
                 } else {
                     toolbar.append (fixup_btn);
                 }
                 up_btn = new Gtk.Button.from_icon_name ("go-up-symbolic");
-                up_btn.set_tooltip_text ("Move Up (Alt+Up)");
+                up_btn.set_tooltip_text (_("Move Up (Alt+Up)"));
                 down_btn = new Gtk.Button.from_icon_name ("go-down-symbolic");
-                down_btn.set_tooltip_text ("Move Down (Alt+Down)");
+                down_btn.set_tooltip_text (_("Move Down (Alt+Down)"));
                 toolbar.append (up_btn);
                 toolbar.append (down_btn);
             }
@@ -847,12 +847,12 @@ namespace NoGit.UI {
             if (vm.all_dropped) {
                 bool drop_ok = yield Confirm.ask (
                     dlg,
-                    "Drop All Commits?",
-                    "Every commit in this interactive rebase plan is marked Drop. All of them will be removed from '%s'.".printf (
+                    _("Drop All Commits?"),
+                    _("Every commit in this interactive rebase plan is marked Drop. All of them will be removed from '%s'.").printf (
                         vm.branch_name
                     ),
-                    "Drop All and Rebase",
-                    "Cancel"
+                    _("Drop All and Rebase"),
+                    _("Cancel")
                 );
                 var w_chk = dlg_ref.get_window ();
                 if (!drop_ok || w_chk == null) {
@@ -866,7 +866,7 @@ namespace NoGit.UI {
             } catch (GLib.Error e) {
                 var w_err = dlg_ref.get_window ();
                 if (w_err != null) {
-                    yield Confirm.inform (w_err, "Cannot Start Interactive Rebase", e.message);
+                    yield Confirm.inform (w_err, _("Cannot Start Interactive Rebase"), e.message);
                 }
                 return;
             }

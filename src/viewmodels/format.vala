@@ -19,8 +19,8 @@ namespace NoGit.ViewModels {
          */
         public static GLib.DateTime? fixed_now = null;
 
-        private const string[] MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+        private const string[] MONTHS = { N_("Jan"), N_("Feb"), N_("Mar"), N_("Apr"), N_("May"), N_("Jun"),
+                                           N_("Jul"), N_("Aug"), N_("Sep"), N_("Oct"), N_("Nov"), N_("Dec") };
 
         public static string relative_date (GLib.DateTime when, GLib.DateTime? now = null) {
             // Shown in local time, or in the fixed clock's time zone (demo: stable on every machine).
@@ -30,20 +30,19 @@ namespace NoGit.ViewModels {
             var w = when.to_timezone (zone);
             int day_diff = days_between (w, n, zone);
             if (day_diff <= 0) {
-                return "Today " + w.format ("%H:%M");
+                return _("Today %s").printf (w.format ("%H:%M"));
             }
             if (day_diff == 1) {
-                return "Yesterday " + w.format ("%H:%M");
+                return _("Yesterday %s").printf (w.format ("%H:%M"));
             }
             if (day_diff < 7) {
-                return "%dd ago".printf (day_diff);
+                return ngettext ("%dd ago", "%dd ago", (ulong) day_diff).printf (day_diff);
             }
-            // English month names to match the (English) UI rather than the locale.
-            string day_month = "%d %s".printf (w.get_day_of_month (), MONTHS[w.get_month () - 1]);
+            string day_month = _("%d %s").printf (w.get_day_of_month (), _(MONTHS[w.get_month () - 1]));
             if (w.get_year () == n.get_year ()) {
                 return day_month;
             }
-            return "%s %d".printf (day_month, w.get_year ());
+            return _("%s %d").printf (day_month, w.get_year ());
         }
 
         private static int days_between (GLib.DateTime earlier, GLib.DateTime later, GLib.TimeZone zone) {
@@ -121,9 +120,9 @@ namespace NoGit.ViewModels {
         /** "1 change" / "N changes" / "Clean". */
         public static string change_summary (int changes) {
             if (changes <= 0) {
-                return "Clean";
+                return _("Clean");
             }
-            return changes == 1 ? "1 uncommitted change" : "%d uncommitted changes".printf (changes);
+            return ngettext ("%d uncommitted change", "%d uncommitted changes", (ulong) changes).printf (changes);
         }
     }
 }

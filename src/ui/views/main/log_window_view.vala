@@ -25,7 +25,7 @@ namespace NoGit.UI {
             branches_vm = new BranchesPanelViewModel (context.session);
             PanelRows.bind_repositories (builder.get_object ("log_repos_list") as Gtk.ListBox,
                                          repositories_vm, window, screen_id);
-            PanelRows.bind_local_branches (builder.get_object ("log_branches_list") as Gtk.ListBox,
+            PanelRows.bind_local_branches (builder.get_object ("log_branches_list") as Gtk.ListView,
                                            branches_vm, true);
             graph_vm = new GraphPanelViewModel (context.session, context.services.settings);
             var canvas = builder.get_object ("log_graph_canvas") as Gtk.DrawingArea;
@@ -60,12 +60,21 @@ namespace NoGit.UI {
                 banner_vm,
                 builder.get_object ("log_abort_btn") as Gtk.Button
             );
+            CommitGraphOfferBanner.attach_before (
+                builder.get_object ("log_workspace_paned") as Gtk.Widget,
+                window,
+                context.session,
+                graph_vm
+            );
             NetworkStatusBar.attach_after (builder.get_object ("log_status_activity_label") as Gtk.Widget, status_vm);
             if (context.session.operations != null) {
                 OperationFeedback.attach (window, context.session.operations);
             }
             bind_status_bar (builder, window, status_vm, graph_vm, files_vm);
             configure_log_window (builder, window);
+            if (context.session.info.is_bare || context.session.info.work_tree == null) {
+                configure_bare_mode (builder, window, repo_actions);
+            }
             // After configure: the dock setup renames the changes toolbar title.
             DiffPanes.bind_toolbar (changes_vm,
                                     builder.get_object ("log_changes_title_label") as Gtk.Label,
@@ -82,7 +91,7 @@ namespace NoGit.UI {
                                                 NoGit.Core.Commit? initial_override = null) {
             CommitPanels.bind (graph, details, files, changes,
                                builder.get_object ("log_commit_header") as Gtk.Box,
-                               builder.get_object ("log_files_list") as Gtk.ListBox,
+                               builder.get_object ("log_files_list") as Gtk.ListView,
                                builder.get_object ("log_files_filter_entry") as Gtk.SearchEntry,
                                true, initial_override,
                                builder.get_object ("log_files_hidden_label") as Gtk.Label);
@@ -92,7 +101,7 @@ namespace NoGit.UI {
                 // Review comments need a hosting integration (not part of git); none yet.
                 Widgets.clear_listbox (comments);
                 var row = new Gtk.ListBoxRow ();
-                row.set_child (Widgets.make_label ("No review comments", "sg-muted"));
+                row.set_child (Widgets.make_label (_("No review comments"), "sg-muted"));
                 comments.append (row);
             }
 
@@ -106,7 +115,7 @@ namespace NoGit.UI {
         /* Title, activity, the selected commit's file count and how many commits the graph shows. */
         private static void bind_status_bar (Gtk.Builder builder, Gtk.Window window, RepositoryStatusViewModel status,
                                              GraphPanelViewModel graph, FilesPanelViewModel files) {
-            window.set_title (status.title_for ("Log"));
+            window.set_title (status.title_for (_("Log")));
             var activity = builder.get_object ("log_status_activity_label") as Gtk.Label;
             if (activity != null) {
                 status.bind_property ("activity-text", activity, "label", GLib.BindingFlags.SYNC_CREATE);
@@ -119,28 +128,106 @@ namespace NoGit.UI {
             if (right != null) {
                 var right_ref = new WeakObjectRef (right);
                 var g_ref = new WeakObjectRef (graph);
+                var s_ref = new WeakObjectRef (status);
                 string repo = status.repo_name;
                 graph.rows_changed.connect (() => {
-                    update_commit_count (right_ref.get_obj () as Gtk.Label, g_ref.get_obj () as GraphPanelViewModel, repo);
+                    update_commit_count (right_ref.get_obj () as Gtk.Label, g_ref.get_obj () as GraphPanelViewModel, s_ref.get_obj () as RepositoryStatusViewModel, repo);
                 });
-                update_commit_count (right, graph, repo);
+                status.notify["is-sparse-checkout"].connect (() => {
+                    update_commit_count (right_ref.get_obj () as Gtk.Label, g_ref.get_obj () as GraphPanelViewModel, s_ref.get_obj () as RepositoryStatusViewModel, repo);
+                });
+                update_commit_count (right, graph, status, repo);
             }
         }
 
-        private static void update_commit_count (Gtk.Label? label, GraphPanelViewModel? graph, string repo) {
+        private static void update_commit_count (Gtk.Label? label, GraphPanelViewModel? graph, RepositoryStatusViewModel? status, string repo) {
             if (label == null || graph == null) {
                 return;
             }
             int shown_commits = int.max (0, graph.row_count - (graph.has_working_tree_row ? 1 : 0));
-            string shown = graph.filter_active
-                ? "%d of %d commits shown".printf (shown_commits, graph.commit_count)
-                : (graph.commit_count == 1 ? "1 commit shown" : "%d commits shown".printf (graph.commit_count));
-            label.set_label ("%s · %s".printf (repo, shown));
+            string shown;
+            if (graph.filter_active) {
+                if (graph.stream_paused && !graph.stream_completed) {
+                    /* TRANSLATORS: First %d is filtered match count, second %d is loaded commit count before pause. */
+                    shown = ngettext ("%d match in the first %d commits", "%d matches in the first %d commits", (ulong) shown_commits).printf (shown_commits, graph.commit_count);
+                } else {
+                    /* TRANSLATORS: First %d is filtered visible commit count, second %d is total loaded commit count. */
+                    shown = ngettext ("%d of %d commit shown", "%d of %d commits shown", (ulong) graph.commit_count).printf (shown_commits, graph.commit_count);
+                }
+            } else if (graph.stream_paused) {
+                /* TRANSLATORS: Status bar count when paged log loading paused. */
+                shown = ngettext ("Loaded %d commit · scroll for more", "Loaded %d commits · scroll for more", (ulong) graph.commit_count).printf (graph.commit_count);
+            } else if (graph.had_backpressure && graph.stream_completed) {
+                shown = ngettext ("All %d commit", "All %d commits", (ulong) graph.commit_count).printf (graph.commit_count);
+            } else {
+                shown = ngettext ("%d commit shown", "%d commits shown", (ulong) graph.commit_count).printf (graph.commit_count);
+            }
+            string sparse_suffix = (status != null && status.is_sparse_checkout) ? _(" · Sparse checkout") : "";
+            string net_suffix = (status != null && status.is_network_polling) ? _(" · Polling (network folder)") : "";
+            string bare_suffix = (status != null && status.session.info.is_bare) ? _(" · Bare") : "";
+            label.set_label ("%s · %s%s%s%s".printf (repo, shown, bare_suffix, sparse_suffix, net_suffix));
+        }
+
+        /* R8: bare repositories disable working-tree actions and window switch items with a tooltip. */
+        private static void configure_bare_mode (
+            Gtk.Builder builder,
+            Gtk.Window window,
+            GLib.SimpleActionGroup repo_actions
+        ) {
+            foreach (unowned string name in new string[] {
+                "stage", "unstage", "discard", "index_editor", "conflict_solver",
+                "save_stash", "pull", "pull_dialog", "sync", "merge", "rebase",
+                "interactive_rebase", "git_flow", "switch", "checkout_commit",
+                "cherry_pick", "revert", "abort_operation"
+            }) {
+                var act = repo_actions.lookup_action (name) as GLib.SimpleAction;
+                if (act != null) {
+                    act.set_enabled (false);
+                }
+            }
+            foreach (unowned string bare_only in new string[] { "bare_open_standard", "bare_open_wt" }) {
+                var disabled = new GLib.SimpleAction (bare_only, null);
+                disabled.set_enabled (false);
+                repo_actions.add_action (disabled);
+            }
+            var menubar = builder.get_object ("log_menubar") as Gtk.PopoverMenuBar;
+            if (menubar != null) {
+                var root_menu = builder.get_object ("log_menu_model") as GLib.Menu;
+                if (root_menu != null) {
+                    string tip = "Not available for bare repositories (requires a working tree)";
+                    var win_sub = new GLib.Menu ();
+                    var std_item = new GLib.MenuItem ("Standard Window", "repo.bare_open_standard");
+                    std_item.set_attribute_value ("tooltip", new GLib.Variant.string (tip));
+                    win_sub.append_item (std_item);
+                    var wt_item = new GLib.MenuItem (_("Working Tree Window"), "repo.bare_open_wt");
+                    wt_item.set_attribute_value ("tooltip", new GLib.Variant.string (tip));
+                    win_sub.append_item (wt_item);
+                    for (int i = 0; i < root_menu.get_n_items (); i++) {
+                        string? lbl = null;
+                        root_menu.get_item_attribute (i, GLib.Menu.ATTRIBUTE_LABEL, "s", out lbl);
+                        if (lbl == "Window") {
+                            root_menu.remove (i);
+                            root_menu.insert_submenu (i, "Window", win_sub);
+                            break;
+                        }
+                    }
+                    menubar.set_tooltip_text (_("Bare repository mode: working-tree actions and Working Tree / Standard windows are disabled"));
+                }
+            }
+            var app = window.get_application ();
+            if (app != null) {
+                foreach (unowned string app_act in new string[] { "open_standard", "open_wt" }) {
+                    var a = app.lookup_action (app_act) as GLib.SimpleAction;
+                    if (a != null) {
+                        a.set_enabled (false);
+                    }
+                }
+            }
         }
 
         private static bool files_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
             uint n = src.get_uint ();
-            dst.set_string (n == 1 ? "1 file" : "%u files".printf (n));
+            dst.set_string (ngettext ("%u file", "%u files", n).printf (n));
             return true;
         }
 

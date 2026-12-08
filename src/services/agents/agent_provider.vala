@@ -54,6 +54,15 @@ namespace NoGit.Services {
         );
     }
 
+    public class AgentSandbox : GLib.Object {
+        public const string FLATPAK_INFO_PATH = "/.flatpak-info";
+
+        public static bool is_flatpak (string? probe_path = null) {
+            string p = probe_path ?? FLATPAK_INFO_PATH;
+            return GLib.FileUtils.test (p, GLib.FileTest.EXISTS);
+        }
+    }
+
     internal class AgentBinaryProbe : GLib.Object {
         public static async void probe_version (
             AgentProviderDescriptor desc,
@@ -79,7 +88,9 @@ namespace NoGit.Services {
                 desc.available = false;
                 desc.resolved_path = null;
                 desc.version = null;
-                desc.error_message = "Not installed";
+                desc.error_message = AgentSandbox.is_flatpak ()
+                    ? "Not available in the Flatpak build: agent CLIs are host programs the sandbox can't run"
+                    : "Not installed";
                 return;
             }
 

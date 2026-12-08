@@ -158,6 +158,150 @@ namespace NoGit.UI {
                     group.add_action (act);
                 }
             }
+
+            if (group.lookup_action ("open_worktree") == null) {
+                var act_owt = new GLib.SimpleAction ("open_worktree", GLib.VariantType.STRING);
+                act_owt.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    if (w != null && param != null) {
+                        run_open_worktree.begin (w, param.get_string ());
+                    }
+                });
+                group.add_action (act_owt);
+            }
+            if (group.lookup_action ("reveal_worktree") == null) {
+                var act_rwt = new GLib.SimpleAction ("reveal_worktree", GLib.VariantType.STRING);
+                act_rwt.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    if (w != null && param != null) {
+                        var launcher = new Gtk.FileLauncher (GLib.File.new_for_path (param.get_string ()));
+                        launcher.open_containing_folder.begin (w, null);
+                    }
+                });
+                group.add_action (act_rwt);
+            }
+            if (group.lookup_action ("remove_worktree") == null) {
+                var act_rmwt = new GLib.SimpleAction ("remove_worktree", GLib.VariantType.STRING);
+                act_rmwt.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    var b = br_ref.get_obj () as BranchesPanelViewModel;
+                    if (w != null && s != null && param != null) {
+                        run_remove_worktree.begin (w, s, b, param.get_string ());
+                    }
+                });
+                group.add_action (act_rmwt);
+                ActionState.bind_not_busy (act_rmwt, ops);
+            }
+            if (group.lookup_action ("prune_worktrees") == null) {
+                var act_pwt = new GLib.SimpleAction ("prune_worktrees", null);
+                act_pwt.activate.connect (() => {
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    var b = br_ref.get_obj () as BranchesPanelViewModel;
+                    if (s != null) {
+                        run_prune_worktrees.begin (s, b);
+                    }
+                });
+                group.add_action (act_pwt);
+                ActionState.bind_not_busy (act_pwt, ops);
+            }
+        }
+
+        private static async void run_open_worktree (Gtk.Window from, string path) {
+            var view = View.for_window (from);
+            ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : View.default_navigator;
+            string screen_id = (view != null && view.screen_id != "") ? view.screen_id : "log_window";
+            if (nav == null) {
+                return;
+            }
+            try {
+                var win = yield nav.open_repository_window (screen_id, GLib.File.new_for_path (path), from.get_application ());
+                win.present ();
+            } catch (GLib.Error e) {
+                ErrorPresenter.present_dialog (from, e, ErrorContext.REPO_OPEN);
+            }
+        }
+
+        private static async void run_remove_worktree (
+            Gtk.Window win,
+            RepositorySession session,
+            BranchesPanelViewModel? branches,
+            string wt_path
+        ) {
+            var ops = session.operations;
+            if (ops == null) {
+                return;
+            }
+            var win_ref = new WeakWindowRef (win);
+            bool dirty = false;
+            try {
+                var wt_dir = GLib.File.new_for_path (wt_path);
+                if (wt_dir.query_exists ()) {
+                    var info = yield session.backend.open (wt_dir, null);
+                    var st = yield session.backend.status (info, new StatusOptions (), null);
+                    dirty = (st.entries.size > 0);
+                }
+            } catch (GLib.Error e) {
+                // ignore status probe failure; git worktree remove will still refuse if dirty
+            }
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return;
+            }
+            if (dirty) {
+                bool force_ok = yield Confirm.ask (
+                    w,
+                    _("Remove Dirty Worktree?"),
+                    _("Worktree \"%s\" contains uncommitted or untracked changes.\n\nForce removal anyway? Local changes in that worktree will be permanently lost.").printf (wt_path),
+                    _("Force Remove"),
+                    _("Cancel")
+                );
+                if (!force_ok) {
+                    return;
+                }
+                yield ops.worktree_remove (wt_path, true);
+            } else {
+                bool ok = yield Confirm.ask (
+                    w,
+                    _("Remove Worktree?"),
+                    _("Remove linked worktree \"%s\"?").printf (wt_path),
+                    _("Remove Worktree"),
+                    _("Cancel")
+                );
+                if (!ok) {
+                    return;
+                }
+                var outcome = yield ops.worktree_remove (wt_path, false);
+                if (outcome.failed && outcome.error is GitError.WORKTREE_DIRTY) {
+                    var w2 = win_ref.get_window ();
+                    if (w2 != null) {
+                        bool force_ok = yield Confirm.ask (
+                            w2,
+                            _("Remove Dirty Worktree?"),
+                            _("Worktree \"%s\" has modified or untracked files.\n\nForce removal anyway?").printf (wt_path),
+                            _("Force Remove"),
+                            _("Cancel")
+                        );
+                        if (force_ok) {
+                            yield ops.worktree_remove (wt_path, true);
+                        }
+                    }
+                }
+            }
+            if (branches != null) {
+                yield branches.refresh_worktrees_async ();
+            }
+        }
+
+        private static async void run_prune_worktrees (RepositorySession session, BranchesPanelViewModel? branches) {
+            var ops = session.operations;
+            if (ops == null) {
+                return;
+            }
+            yield ops.worktree_prune ();
+            if (branches != null) {
+                yield branches.refresh_worktrees_async ();
+            }
         }
 
         public static void open_add_branch_at (Gtk.Window parent, Oid commit, string? label = null) {
@@ -202,18 +346,18 @@ namespace NoGit.UI {
             bool include_untracked = details.untracked.size > 0;
             string list = BranchCommands.format_bullet_paths (details.all);
             string untracked_note = include_untracked
-                ? "Untracked files %s will be stashed too.\n\n".printf (
+                ? _("Untracked files %s will be stashed too.\n\n").printf (
                     BranchCommands.format_inline_paths (details.untracked)
                 )
                 : "";
             bool stash_ok = yield Confirm.ask (
                 win,
-                "Local Changes Would Be Overwritten",
-                "Your local changes would be overwritten by switching:%s\n\n%sStash your changes and switch? (The stash remains saved for you to pop later.)".printf (
+                _("Local Changes Would Be Overwritten"),
+                _("Your local changes would be overwritten by switching:%s\n\n%sStash your changes and switch? (The stash remains saved for you to pop later.)").printf (
                     list, untracked_note
                 ),
-                "Stash and Switch",
-                "Cancel"
+                _("Stash and Switch"),
+                _("Cancel")
             );
             if (!stash_ok) {
                 return false;
@@ -277,8 +421,8 @@ namespace NoGit.UI {
                 if (plan.kind == RemoteSwitchKind.TRACKING_EXISTS) {
                     int choice = yield Confirm.choose (
                         win,
-                        "Branch '%s' Already Exists".printf (plan.default_local),
-                        "Local branch '%s' already tracks %s.".printf (plan.default_local, remote_short_name),
+                        _("Branch '%s' Already Exists").printf (plan.default_local),
+                        _("Local branch '%s' already tracks %s.").printf (plan.default_local, remote_short_name),
                         { "Cancel", "Create With Another Name…", "Switch to '%s'".printf (plan.default_local) },
                         2,
                         0
@@ -314,12 +458,12 @@ namespace NoGit.UI {
         private static async void run_checkout_detached (Gtk.Window win, RepositorySession session, Oid commit) {
             bool ok = yield Confirm.ask (
                 win,
-                "Check Out Detached HEAD?",
-                "Checking out %s will leave you in detached HEAD state.\n\nNew commits made here will not belong to any branch until you create one.".printf (
+                _("Check Out Detached HEAD?"),
+                _("Checking out %s will leave you in detached HEAD state.\n\nNew commits made here will not belong to any branch until you create one.").printf (
                     commit.short_hex ()
                 ),
-                "Check Out",
-                "Cancel"
+                _("Check Out"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -346,15 +490,15 @@ namespace NoGit.UI {
             var win_ref = new WeakWindowRef (win);
             var blocked = BranchCommands.precheck_delete_branch (session, name);
             if (blocked != null) {
-                yield Confirm.inform (win, blocked.prompt_title ?? "Cannot Delete Branch", blocked.prompt_body ?? "");
+                yield Confirm.inform (win, blocked.prompt_title ?? _("Cannot Delete Branch"), blocked.prompt_body ?? "");
                 return;
             }
             bool ok = yield Confirm.ask (
                 win,
-                "Delete Branch '%s'?".printf (name),
-                "Delete local branch '%s'?".printf (name),
-                "Delete",
-                "Cancel"
+                _("Delete Branch '%s'?").printf (name),
+                _("Delete local branch '%s'?").printf (name),
+                _("Delete"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -367,10 +511,10 @@ namespace NoGit.UI {
                 }
                 bool force_ok = yield Confirm.ask (
                     w,
-                    step.prompt_title ?? "Force Delete Unmerged Branch?",
+                    step.prompt_title ?? _("Force Delete Unmerged Branch?"),
                     step.prompt_body ?? "",
-                    "Force Delete",
-                    "Cancel"
+                    _("Force Delete"),
+                    _("Cancel")
                 );
                 if (force_ok) {
                     yield BranchCommands.try_delete_branch (session, name, true);

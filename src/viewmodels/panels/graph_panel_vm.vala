@@ -4,17 +4,26 @@ using NoGit.Services;
 
 namespace NoGit.ViewModels {
 
+    public enum GoToCommitOutcome {
+        FOUND,
+        NOT_IN_HISTORY,
+        CANCELLED
+    }
+
     /**
      * Commit graph of one repository. Streams `git log` (topological order) through GraphLayout
-     * into parallel arrays — no object per row, so very long histories stay cheap — and exposes
-     * rows by index for a virtualised canvas.
+     * into compact {@link CommitStore} and {@link GraphRowStore} column arrays with natural pipe
+     * backpressure, and exposes rows by index for a virtualised canvas.
      *
      * - Reloads when refs or HEAD change, keeping the selected commit if it still exists.
      * - Branch visibility: local branches hidden in the branches panel are left out of the walk.
-     * - Text filter: case-insensitive match on subject, author or commit id; while a filter is
-     *   active, `row_count` / `*_at` address the matching rows only and the graph lanes are hidden.
+     * - Text filter: case-insensitive match on subject, author or commit id; when no loaded row
+     *   matches while paused, resumes streaming with progress + Cancel until a match or the end.
      */
-    public class GraphPanelViewModel : RepositoryViewModel, CommitSink {
+    public class GraphPanelViewModel : RepositoryViewModel, CommitSink, RawCommitSink {
+        public const int READ_AHEAD = 20000;
+        private const int FILTER_SCROLL_AHEAD = 30;
+
         public SettingsService settings { get; construct; }
 
         /** Rows currently addressable (all commits, or the filter matches). */
@@ -24,6 +33,15 @@ namespace NoGit.ViewModels {
         /** Widest graph so far, in lanes (for the graph column width). */
         public int max_lanes { get; private set; default = 1; }
         public bool loading { get; private set; default = false; }
+        public bool stream_paused { get; private set; default = false; }
+        public bool stream_completed { get; private set; default = false; }
+        public bool had_backpressure { get; private set; default = false; }
+        public bool searching_unloaded { get; private set; default = false; }
+        public string search_status_text { get; private set; default = ""; }
+        public bool search_banner_visible { get; private set; default = false; }
+        public bool can_search_all { get; private set; default = false; }
+        public bool can_cancel_search { get; private set; default = false; }
+
         public int selected_index { get; set; default = -1; }
         public bool has_selection { get; private set; default = false; }
         public bool can_revert_selection { get; private set; default = false; }
@@ -53,22 +71,59 @@ namespace NoGit.ViewModels {
         /** Working tree / index status affecting the top row changed. */
         public signal void working_tree_changed ();
 
-        private Gee.ArrayList<Commit> all_commits = new Gee.ArrayList<Commit> ();
-        private Gee.ArrayList<GraphRow> graph_rows = new Gee.ArrayList<GraphRow> ();
-        private Gee.HashMap<string, int> index_by_oid = new Gee.HashMap<string, int> ();
+        private CommitStore store;
+        private GraphRowStore graph_rows;
         private Gee.ArrayList<int>? filtered = null;
         private GraphLayout layout = new GraphLayout ();
         private RefPills ref_pills = new RefPills ();
         private Gee.Set<string> hidden_branches = new Gee.HashSet<string> ();
         private Gee.Set<string> recyclable_oids = new Gee.HashSet<string> ();
         private GLib.Cancellable? load_cancel = null;
+        private LogStream? log_stream = null;
+        private int visible_end = 100;
+        private bool load_all_requested = false;
+        private string? target_oid_hex = null;
+        private bool search_cancelled_by_user = false;
+        private bool in_filter_change = false;
+        private int filter_scroll_target = -1;
+        private string[] tmp_parent_hexes = new string[16];
+
+        private Gee.ArrayList<AsyncWaiter> load_all_waiters = new Gee.ArrayList<AsyncWaiter> ();
+        private Gee.ArrayList<AsyncWaiter> search_waiters = new Gee.ArrayList<AsyncWaiter> ();
+
         private string? keep_selected_oid = null;
         private bool keep_selected_is_wt = false;
         private bool needs_selection_restore = false;
         private uint reload_source = 0;
+        private bool pending_capture_selection = true;
         private Gee.HashSet<int> selected_row_set = new Gee.HashSet<int> ();
         private int anchor_index = -1;
         private bool keep_multi_set = false;
+
+        private class AsyncWaiter : GLib.Object {
+            private GLib.SourceFunc? cb = null;
+            private bool done = false;
+
+            public async void wait_async () {
+                if (done) {
+                    return;
+                }
+                cb = wait_async.callback;
+                yield;
+            }
+
+            public void resolve () {
+                if (done) {
+                    return;
+                }
+                done = true;
+                if (cb != null) {
+                    var fn = (owned) cb;
+                    cb = null;
+                    fn ();
+                }
+            }
+        }
 
         public GraphPanelViewModel (
             RepositorySession session,
@@ -85,7 +140,11 @@ namespace NoGit.ViewModels {
         }
 
         construct {
-            working_tree_oid_hex = string.nfill (session.info.object_format == "sha256" ? 64 : 40, '0');
+            bool sha256 = (session.info.object_format == "sha256");
+            store = new CommitStore (sha256);
+            graph_rows = new GraphRowStore ();
+            clear_row_caches ();
+            working_tree_oid_hex = string.nfill (sha256 ? 64 : 40, '0');
             notify["filter-text"].connect (on_filter_changed);
             notify["follow"].connect (on_follow_changed);
             notify["show-recyclable"].connect (() => { reload (); });
@@ -114,8 +173,8 @@ namespace NoGit.ViewModels {
             }
             var next_oids = new Gee.ArrayList<Oid?> ();
             bool all_single_parent = true;
-            for (int r = 0; r < row_count; r++) {
-                if (!selected_row_set.contains (r)) {
+            foreach (int r in selected_row_set) {
+                if (r < 0 || r >= row_count) {
                     continue;
                 }
                 var row_cm = commit_at (r);
@@ -149,13 +208,18 @@ namespace NoGit.ViewModels {
         }
 
         public Gee.ArrayList<Commit> selected_commits_oldest_first () {
+            var rows_desc = new Gee.ArrayList<int> ();
+            foreach (int r in selected_row_set) {
+                if (r >= 0 && r < row_count) {
+                    rows_desc.add (r);
+                }
+            }
+            rows_desc.sort ((a, b) => b - a);
             var res = new Gee.ArrayList<Commit> ();
-            for (int r = row_count - 1; r >= 0; r--) {
-                if (selected_row_set.contains (r)) {
-                    var cm = commit_at (r);
-                    if (cm != null) {
-                        res.add (cm);
-                    }
+            foreach (int r in rows_desc) {
+                var cm = commit_at (r);
+                if (cm != null) {
+                    res.add (cm);
                 }
             }
             return res;
@@ -191,10 +255,9 @@ namespace NoGit.ViewModels {
             if (selected_row_set.contains (row)) {
                 selected_row_set.remove (row);
                 int fallback = -1;
-                for (int r = 0; r < row_count; r++) {
-                    if (selected_row_set.contains (r)) {
+                foreach (int r in selected_row_set) {
+                    if (r >= 0 && r < row_count && (fallback < 0 || r < fallback)) {
                         fallback = r;
-                        break;
                     }
                 }
                 if (fallback == selected_index) {
@@ -258,17 +321,259 @@ namespace NoGit.ViewModels {
                 GLib.Source.remove (reload_source);
                 reload_source = 0;
             }
+            resolve_waiters (load_all_waiters);
+            resolve_waiters (search_waiters);
             base.dispose_vm ();
+        }
+
+        // ---- backpressure & streaming ----------------------------------------------------------
+
+        public void set_visible_end (int end) {
+            if (end > visible_end) {
+                visible_end = end;
+            }
+            if (!in_filter_change && filter_active && stream_paused && !stream_completed
+                && end + FILTER_SCROLL_AHEAD >= row_count) {
+                searching_unloaded = true;
+                filter_scroll_target = (filtered != null) ? filtered.size : 0;
+                /* TRANSLATORS: %d is loaded commit count scanned so far while searching filtered history. */
+                search_status_text = _("Searching… (%d commits scanned)").printf (commit_count);
+                update_search_banner ();
+                resume_stream ();
+                return;
+            }
+            if (stream_paused && should_read_more ()) {
+                resume_stream ();
+            }
+        }
+
+        private bool should_read_more () {
+            if (load_all_requested || searching_unloaded || target_oid_hex != null) {
+                return true;
+            }
+            if (filter_active) {
+                return false;
+            }
+            return store.count < visible_end + READ_AHEAD;
+        }
+
+        private void resume_stream () {
+            if (log_stream != null && log_stream.paused) {
+                stream_paused = false;
+                log_stream.resume ();
+            }
+        }
+
+        private void pause_if_needed () {
+            if (log_stream == null || !loading) {
+                return;
+            }
+            if (!should_read_more () && !log_stream.paused) {
+                log_stream.pause ();
+                stream_paused = true;
+                had_backpressure = true;
+            }
+            update_search_banner ();
+        }
+
+        private void update_search_banner () {
+            if (searching_unloaded) {
+                search_banner_visible = true;
+                can_search_all = false;
+                can_cancel_search = true;
+            } else if (filter_active && stream_paused && !stream_completed) {
+                int matches = (filtered != null) ? int.max (0, filtered.size - wt_offset ()) : 0;
+                /* TRANSLATORS: First %d is matching commits found so far; second %d is loaded commits scanned before pausing. */
+                search_status_text = ngettext (
+                    "%d match in the first %d commits",
+                    "%d matches in the first %d commits",
+                    (ulong) matches
+                ).printf (matches, commit_count);
+                search_banner_visible = true;
+                can_search_all = true;
+                can_cancel_search = false;
+            } else {
+                search_banner_visible = false;
+                can_search_all = false;
+                can_cancel_search = false;
+                search_status_text = "";
+            }
+        }
+
+        public void search_all_filtered () {
+            if (!filter_active || stream_completed || !loading) {
+                return;
+            }
+            load_all_requested = true;
+            searching_unloaded = true;
+            filter_scroll_target = -1;
+            search_status_text = _("Searching… (%d commits scanned)").printf (commit_count);
+            update_search_banner ();
+            resume_stream ();
+            rows_changed ();
+        }
+
+        public void cancel_search () {
+            bool changed = searching_unloaded || target_oid_hex != null;
+            if (changed) {
+                search_cancelled_by_user = true;
+            }
+            searching_unloaded = false;
+            target_oid_hex = null;
+            filter_scroll_target = -1;
+            if (filter_active) {
+                load_all_requested = false;
+            }
+            if (changed) {
+                resolve_waiters (search_waiters);
+                pause_if_needed ();
+                update_search_banner ();
+                rows_changed ();
+            }
+        }
+
+        public async void load_all_async (GLib.Cancellable? c = null) {
+            load_all_requested = true;
+            resume_stream ();
+            if (!loading) {
+                return;
+            }
+            var w = new AsyncWaiter ();
+            load_all_waiters.add (w);
+            ulong cid = 0;
+            if (c != null) {
+                cid = c.cancelled.connect (() => {
+                    GLib.Idle.add (() => {
+                        w.resolve ();
+                        return GLib.Source.REMOVE;
+                    });
+                });
+                if (c.is_cancelled ()) {
+                    w.resolve ();
+                }
+            }
+            yield w.wait_async ();
+            if (c != null && cid != 0) {
+                c.disconnect (cid);
+            }
+            load_all_waiters.remove (w);
+        }
+
+        public async GoToCommitOutcome go_to_commit_async (Oid oid, GLib.Cancellable? c = null) {
+            if (filter_active) {
+                int loaded_idx = store.index_of_hex (oid.hex);
+                if (loaded_idx >= 0) {
+                    filter_text = "";
+                }
+            }
+            int existing = row_of_oid (oid.hex);
+            if (existing >= 0) {
+                select_single (existing);
+                return GoToCommitOutcome.FOUND;
+            }
+            if (!loading && stream_completed) {
+                return GoToCommitOutcome.NOT_IN_HISTORY;
+            }
+
+            try {
+                bool reachable = yield session.backend.is_ancestor_of_any (
+                    session.info, oid, active_walk_tips (), c
+                );
+                if (!reachable) {
+                    return GoToCommitOutcome.NOT_IN_HISTORY;
+                }
+            } catch (GLib.IOError.CANCELLED e) {
+                return GoToCommitOutcome.CANCELLED;
+            } catch (GLib.Error e) {
+                // Fall back to scanning if ancestor check errored.
+            }
+
+            if (c != null && c.is_cancelled ()) {
+                return GoToCommitOutcome.CANCELLED;
+            }
+
+            existing = row_of_oid (oid.hex);
+            if (existing >= 0) {
+                select_single (existing);
+                return GoToCommitOutcome.FOUND;
+            }
+            if (!loading) {
+                return GoToCommitOutcome.NOT_IN_HISTORY;
+            }
+
+            target_oid_hex = oid.hex;
+            search_cancelled_by_user = false;
+            searching_unloaded = true;
+            /* TRANSLATORS: %s is short commit OID, %d is loaded commit count while searching. */
+            search_status_text = _("Finding %s… (%d commits loaded)").printf (oid.short_hex (8), commit_count);
+            update_search_banner ();
+            resume_stream ();
+            rows_changed ();
+
+            var w = new AsyncWaiter ();
+            search_waiters.add (w);
+            ulong cid = 0;
+            if (c != null) {
+                cid = c.cancelled.connect (() => {
+                    GLib.Idle.add (() => {
+                        if (target_oid_hex == oid.hex) {
+                            cancel_search ();
+                        }
+                        w.resolve ();
+                        return GLib.Source.REMOVE;
+                    });
+                });
+                if (c.is_cancelled ()) {
+                    cancel_search ();
+                    w.resolve ();
+                }
+            }
+            yield w.wait_async ();
+            if (c != null && cid != 0) {
+                c.disconnect (cid);
+            }
+            search_waiters.remove (w);
+
+            if ((c != null && c.is_cancelled ()) || search_cancelled_by_user) {
+                return GoToCommitOutcome.CANCELLED;
+            }
+            int found = row_of_oid (oid.hex);
+            if (found >= 0) {
+                select_single (found);
+                return GoToCommitOutcome.FOUND;
+            }
+            return GoToCommitOutcome.NOT_IN_HISTORY;
+        }
+
+        private string[] active_walk_tips () {
+            if (hidden_branches.size == 0 || session.refs == null) {
+                return {};
+            }
+            var q = new LogQuery ();
+            build_revisions (q);
+            return q.revisions.to_array ();
+        }
+
+        private static void resolve_waiters (Gee.ArrayList<AsyncWaiter> list) {
+            if (list.size == 0) {
+                return;
+            }
+            var copy = new Gee.ArrayList<AsyncWaiter> ();
+            copy.add_all (list);
+            list.clear ();
+            foreach (var w in copy) {
+                w.resolve ();
+            }
         }
 
         // ---- rows ------------------------------------------------------------------------------
 
         private int wt_offset () {
-            return (has_working_tree_row && graph_rows.size > 0) ? 1 : 0;
+            return (has_working_tree_row && graph_rows.count > 0) ? 1 : 0;
         }
 
         public bool is_working_tree_at (int row) {
-            if (!has_working_tree_row || graph_rows.size == 0 || row < 0 || row >= row_count) {
+            if (!has_working_tree_row || graph_rows.count == 0 || row < 0 || row >= row_count) {
                 return false;
             }
             return model_index (row) == 0;
@@ -282,23 +587,66 @@ namespace NoGit.ViewModels {
             return row_of_oid (working_tree_parent_oid.hex);
         }
 
+        private Commit?[] commit_cache = new Commit?[64];
+        private int[] commit_cache_idx = new int[64];
+        private GraphRow?[] graph_cache = new GraphRow?[64];
+        private int[] graph_cache_idx = new int[64];
+
+        private void clear_row_caches () {
+            for (int i = 0; i < 64; i++) {
+                commit_cache[i] = null;
+                commit_cache_idx[i] = -1;
+                graph_cache[i] = null;
+                graph_cache_idx[i] = -1;
+            }
+        }
+
         public Commit? commit_at (int row) {
             if (is_working_tree_at (row)) {
                 return null;
             }
-            return all_commits.get (model_index (row) - wt_offset ());
+            int idx = model_index (row) - wt_offset ();
+            if (idx < 0 || idx >= store.count) {
+                return null;
+            }
+            int slot = idx & 63;
+            if (commit_cache_idx[slot] == idx && commit_cache[slot] != null) {
+                return commit_cache[slot];
+            }
+            var c = store.commit_at (idx);
+            commit_cache_idx[slot] = idx;
+            commit_cache[slot] = c;
+            return c;
         }
 
         public GraphRow graph_at (int row) {
-            return graph_rows.get (model_index (row));
+            int m = model_index (row);
+            int slot = m & 63;
+            if (graph_cache_idx[slot] == m && graph_cache[slot] != null) {
+                return graph_cache[slot];
+            }
+            int off = wt_offset ();
+            GraphRow g;
+            if (off > 0 && m == 0) {
+                g = graph_rows.row_at (0, Oid (working_tree_oid_hex));
+            } else {
+                int c_idx = m - off;
+                g = graph_rows.row_at (m, store.oid_at (c_idx));
+            }
+            graph_cache_idx[slot] = m;
+            graph_cache[slot] = g;
+            return g;
         }
 
         public bool is_recyclable_at (int row) {
             if (!show_recyclable || row < 0 || row >= row_count || is_working_tree_at (row)) {
                 return false;
             }
-            var c = commit_at (row);
-            return c != null && recyclable_oids.contains (c.oid.hex);
+            int c_idx = model_index (row) - wt_offset ();
+            if (c_idx < 0 || c_idx >= store.count) {
+                return false;
+            }
+            return recyclable_oids.contains (store.oid_hex_at (c_idx));
         }
 
         private int model_index (int row) {
@@ -320,31 +668,39 @@ namespace NoGit.ViewModels {
         }
 
         public int row_of_oid (string hex) {
-            if (!index_by_oid.has_key (hex)) {
+            int idx = store.index_of_hex (hex);
+            if (idx < 0) {
                 return -1;
             }
-            int idx = index_by_oid.get (hex) + wt_offset ();
+            int model_idx = idx + wt_offset ();
             if (filtered == null) {
-                return idx;
+                return model_idx;
             }
-            return filtered.index_of (idx);
+            return filtered.index_of (model_idx);
         }
 
         /** Ref pills of a row as (label, kind) pairs; see RefPills. */
         public void pills_at (int row, out string[] labels, out string[] kinds) {
-            var cm = commit_at (row);
-            if (cm == null) {
+            if (is_working_tree_at (row)) {
                 labels = {};
                 kinds = {};
                 return;
             }
+            int idx = model_index (row) - wt_offset ();
+            if (idx < 0 || idx >= store.count) {
+                labels = {};
+                kinds = {};
+                return;
+            }
+            Oid oid = store.oid_at (idx);
             string[] ref_labels;
             string[] ref_kinds;
-            ref_pills.pills_for (cm.oid, out ref_labels, out ref_kinds);
-            if (reflog_ref != null && reflog_ref != "" && cm.reflog_selector != null && cm.reflog_selector != "") {
+            ref_pills.pills_for (oid, out ref_labels, out ref_kinds);
+            string? sel = store.reflog_selector_at (idx);
+            if (reflog_ref != null && reflog_ref != "" && sel != null && sel != "") {
                 labels = new string[ref_labels.length + 1];
                 kinds = new string[ref_kinds.length + 1];
-                labels[0] = cm.reflog_selector;
+                labels[0] = sel;
                 kinds[0] = "remote";
                 for (int i = 0; i < ref_labels.length; i++) {
                     labels[i + 1] = ref_labels[i];
@@ -357,14 +713,18 @@ namespace NoGit.ViewModels {
         }
 
         public string row_display_subject (int row) {
-            var cm = commit_at (row);
-            if (cm == null) {
+            if (is_working_tree_at (row)) {
                 return "";
             }
-            if (reflog_ref != null && reflog_ref != "" && cm.reflog_message != null && cm.reflog_message != "") {
-                return cm.reflog_message;
+            int idx = model_index (row) - wt_offset ();
+            if (idx < 0 || idx >= store.count) {
+                return "";
             }
-            return cm.subject;
+            string? rmsg = store.reflog_message_at (idx);
+            if (reflog_ref != null && reflog_ref != "" && rmsg != null && rmsg != "") {
+                return rmsg;
+            }
+            return store.subject_at (idx);
         }
 
         public bool select_oid (Oid oid) {
@@ -418,7 +778,9 @@ namespace NoGit.ViewModels {
                 keep_selected_is_wt = false;
                 keep_selected_oid = prev_oid;
             }
-            reload_internal (false);
+            pending_capture_selection = false;
+            loading = true;
+            schedule_reload ();
             working_tree_changed ();
         }
 
@@ -452,7 +814,7 @@ namespace NoGit.ViewModels {
             working_tree_unstaged_count = unstaged;
             working_tree_staged_count = staged;
             has_working_tree_row = (reflog_ref == null || reflog_ref == "") && (changed > 0);
-            working_tree_label = changed > 0 ? "Working Tree/Index (%u changed)".printf (changed) : "";
+            working_tree_label = changed > 0 ? _("Working Tree/Index (%u changed)").printf (changed) : "";
         }
 
         private class FirstCommitSink : GLib.Object, CommitSink {
@@ -506,7 +868,7 @@ namespace NoGit.ViewModels {
             var wt_rows = layout.add (wt_batch);
             if (wt_rows.size > 0) {
                 var g = wt_rows.get (0);
-                graph_rows.add (g);
+                graph_rows.append_graph_row (g);
                 working_tree_lane = g.lane;
                 if (g.lane_count > max_lanes) {
                     max_lanes = g.lane_count;
@@ -530,7 +892,9 @@ namespace NoGit.ViewModels {
 
         private bool on_reload_idle () {
             reload_source = 0;
-            reload ();
+            bool capture = pending_capture_selection;
+            pending_capture_selection = true;
+            reload_internal (capture);
             return GLib.Source.REMOVE;
         }
 
@@ -543,6 +907,7 @@ namespace NoGit.ViewModels {
         }
 
         private void reload_internal (bool capture_selection) {
+            pending_capture_selection = true;
             if (reload_source != 0) {
                 GLib.Source.remove (reload_source);
                 reload_source = 0;
@@ -560,9 +925,21 @@ namespace NoGit.ViewModels {
                 }
             }
             load_cancel = new GLib.Cancellable ();
-            all_commits = new Gee.ArrayList<Commit> ();
-            graph_rows = new Gee.ArrayList<GraphRow> ();
-            index_by_oid = new Gee.HashMap<string, int> ();
+            log_stream = new LogStream ();
+            stream_paused = false;
+            stream_completed = false;
+            had_backpressure = false;
+            searching_unloaded = false;
+            search_status_text = "";
+            target_oid_hex = null;
+            load_all_requested = false;
+            resolve_waiters (load_all_waiters);
+            resolve_waiters (search_waiters);
+
+            bool sha256 = (session.info.object_format == "sha256");
+            store = new CommitStore (sha256);
+            graph_rows = new GraphRowStore ();
+            clear_row_caches ();
             recyclable_oids = new Gee.HashSet<string> ();
             layout = new GraphLayout ();
             max_lanes = 1;
@@ -580,10 +957,10 @@ namespace NoGit.ViewModels {
             }
             apply_filter ();
             needs_selection_restore = true;
-            run_log.begin (load_cancel);
+            run_log.begin (load_cancel, log_stream);
         }
 
-        private async void run_log (GLib.Cancellable cancel) {
+        private async void run_log (GLib.Cancellable cancel, LogStream stream_ctl) {
             loading = true;
             var q = new LogQuery ();
             q.order = settings.log_order;
@@ -612,7 +989,7 @@ namespace NoGit.ViewModels {
                         q.extra_revisions.add (hex);
                     }
                 }
-                yield session.backend.log (session.info, q, this, cancel);
+                yield session.backend.log_stream (session.info, q, this, stream_ctl, cancel);
                 error_message = null;
             } catch (GLib.IOError.CANCELLED e) {
                 return;
@@ -623,7 +1000,15 @@ namespace NoGit.ViewModels {
             }
             if (!cancel.is_cancelled ()) {
                 loading = false;
+                stream_paused = false;
+                stream_completed = true;
+                searching_unloaded = false;
+                filter_scroll_target = -1;
+                target_oid_hex = null;
+                update_search_banner ();
                 restore_selection ();
+                resolve_waiters (load_all_waiters);
+                resolve_waiters (search_waiters);
                 rows_changed ();
             }
         }
@@ -646,42 +1031,127 @@ namespace NoGit.ViewModels {
             }
         }
 
-        /** CommitSink: one streamed batch from `git log`. */
+        /** RawCommitSink fast path: consumes raw NUL fields straight into CommitStore + GraphRowStore. */
+        public void raw_commit_records (string[] records, int start, int count, int stride) throws GitError {
+            if (load_cancel == null || load_cancel.is_cancelled ()) {
+                return;
+            }
+            bool is_reflog = (reflog_ref != null && reflog_ref != "");
+            int prev_count = store.count;
+            for (int pos = start; pos < start + count; pos += stride) {
+                int c_idx = store.append_raw_fields (records, pos, stride);
+                if (is_reflog) {
+                    graph_rows.append_raw (0, 0, 1, false, true, {}, 0);
+                } else {
+                    int n_p = store.parent_count_at (c_idx);
+                    if (n_p > tmp_parent_hexes.length) {
+                        tmp_parent_hexes.resize (n_p);
+                    }
+                    for (int p = 0; p < n_p; p++) {
+                        tmp_parent_hexes[p] = store.parent_hex_at (c_idx, p);
+                    }
+                    int lane;
+                    int col;
+                    int lc;
+                    bool is_m;
+                    bool is_r;
+                    unowned GraphEdge[] edges;
+                    int n_e;
+                    layout.process_raw (
+                        store.oid_hex_at (c_idx), tmp_parent_hexes, n_p,
+                        out lane, out col, out lc, out is_m, out is_r, out edges, out n_e
+                    );
+                    graph_rows.append_raw (lane, col, lc, is_m, is_r, edges, n_e);
+                    if (lc > max_lanes) {
+                        max_lanes = lc;
+                    }
+                }
+            }
+            on_commits_appended (prev_count);
+        }
+
+        /** CommitSink: one streamed batch from FakeGitBackend / tests. */
         public void commits (Gee.List<Commit> batch) {
             if (load_cancel == null || load_cancel.is_cancelled ()) {
                 return;
             }
             bool is_reflog = (reflog_ref != null && reflog_ref != "");
             Gee.List<GraphRow>? rows = is_reflog ? null : layout.add (batch);
-            int start = all_commits.size;
+            int prev_count = store.count;
             for (int i = 0; i < batch.size; i++) {
                 var c = batch.get (i);
-                index_by_oid.set (c.oid.hex, start + i);
-                all_commits.add (c);
-                GraphRow g = (rows != null)
-                    ? rows.get (i)
-                    : new GraphRow (c.oid, 0, 0, {}, 1, false, true);
-                graph_rows.add (g);
-                if (g.lane_count > max_lanes) {
-                    max_lanes = g.lane_count;
+                store.append_commit (c);
+                if (rows != null) {
+                    var g = rows.get (i);
+                    graph_rows.append_graph_row (g);
+                    if (g.lane_count > max_lanes) {
+                        max_lanes = g.lane_count;
+                    }
+                } else {
+                    graph_rows.append_raw (0, 0, 1, false, true, {}, 0);
                 }
             }
-            commit_count = all_commits.size;
+            on_commits_appended (prev_count);
+        }
+
+        private int64 last_ui_notify_us = 0;
+        private int last_ui_notify_count = 0;
+
+        private void on_commits_appended (int prev_count) {
+            commit_count = store.count;
             int off = wt_offset ();
+            bool found_match_now = false;
             if (filtered != null) {
-                for (int i = start; i < all_commits.size; i++) {
-                    if (matches (all_commits.get (i))) {
+                int before_filtered = filtered.size;
+                for (int i = prev_count; i < store.count; i++) {
+                    if (store.matches_filter (i, needle, needle_is_ascii)) {
                         filtered.add (i + off);
                     }
                 }
                 row_count = filtered.size;
+                found_match_now = (filtered.size > before_filtered);
             } else {
-                row_count = off + all_commits.size;
+                row_count = off + store.count;
             }
+
+            int64 now = GLib.get_monotonic_time ();
+            bool throttle_tick = (now - last_ui_notify_us >= 50000) || (commit_count - last_ui_notify_count >= 5000);
+
+            if (target_oid_hex != null) {
+                int found_idx = store.index_of_hex (target_oid_hex);
+                if (found_idx >= 0) {
+                    target_oid_hex = null;
+                    searching_unloaded = false;
+                    resolve_waiters (search_waiters);
+                    update_search_banner ();
+                    found_match_now = true;
+                } else if (throttle_tick) {
+                    search_status_text = _("Finding commit… (%d commits scanned)").printf (commit_count);
+                    update_search_banner ();
+                }
+            } else if (searching_unloaded) {
+                int match_goal = (filter_scroll_target >= 0) ? filter_scroll_target : off;
+                if (!load_all_requested && filtered != null && filtered.size > match_goal) {
+                    searching_unloaded = false;
+                    filter_scroll_target = -1;
+                    found_match_now = true;
+                } else if (throttle_tick) {
+                    search_status_text = _("Searching… (%d commits scanned)").printf (commit_count);
+                }
+                update_search_banner ();
+            }
+
             if (needs_selection_restore || selected_index < 0) {
                 restore_selection ();
             }
-            rows_changed ();
+            pause_if_needed ();
+
+            bool scanning = searching_unloaded || load_all_requested;
+            if (!scanning || found_match_now || prev_count == 0 || throttle_tick || stream_paused) {
+                last_ui_notify_us = now;
+                last_ui_notify_count = commit_count;
+                rows_changed ();
+            }
         }
 
         private void restore_selection () {
@@ -720,6 +1190,16 @@ namespace NoGit.ViewModels {
         // ---- filter ----------------------------------------------------------------------------
 
         private string needle = "";
+        private bool needle_is_ascii = true;
+
+        private static bool is_ascii_str (string s) {
+            for (int i = 0; i < s.length; i++) {
+                if ((uint8) s[i] >= 0x80) {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         private void on_filter_changed () {
             bool keep_wt = selected_is_working_tree;
@@ -733,15 +1213,30 @@ namespace NoGit.ViewModels {
             if (selected_index < 0 && row_count > 0) {
                 selected_index = 0;
             }
+            filter_scroll_target = -1;
+            if (filter_active && filtered != null && filtered.size <= wt_offset () && stream_paused) {
+                searching_unloaded = true;
+                filter_scroll_target = filtered.size;
+                search_status_text = _("Searching… (%d commits scanned)").printf (commit_count);
+                resume_stream ();
+            } else if (!filter_active && searching_unloaded && target_oid_hex == null) {
+                searching_unloaded = false;
+                load_all_requested = false;
+                pause_if_needed ();
+            }
+            update_search_banner ();
+            in_filter_change = true;
             rows_changed ();
+            in_filter_change = false;
         }
 
         private void apply_filter () {
             needle = filter_text.strip ().casefold ();
+            needle_is_ascii = is_ascii_str (needle);
             filter_active = needle != "";
             if (!filter_active) {
                 filtered = null;
-                row_count = wt_offset () + all_commits.size;
+                row_count = wt_offset () + store.count;
                 return;
             }
             filtered = new Gee.ArrayList<int> ();
@@ -749,18 +1244,12 @@ namespace NoGit.ViewModels {
             if (off > 0) {
                 filtered.add (0);
             }
-            for (int i = 0; i < all_commits.size; i++) {
-                if (matches (all_commits.get (i))) {
+            for (int i = 0; i < store.count; i++) {
+                if (store.matches_filter (i, needle, needle_is_ascii)) {
                     filtered.add (i + off);
                 }
             }
             row_count = filtered.size;
-        }
-
-        private bool matches (Commit c) {
-            return needle in c.subject.casefold ()
-                || needle in c.author.name.casefold ()
-                || c.oid.hex.has_prefix (needle);
         }
     }
 }

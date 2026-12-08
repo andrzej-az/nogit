@@ -20,7 +20,7 @@ namespace NoGit.ViewModels {
         /** Folder name of the repository ("features-odyssey"). */
         public string repo_name { get; private set; default = ""; }
         /** "Ready", "Refreshing…", "Merge in progress — …", "Refresh failed: …". */
-        public string activity_text { get; private set; default = "Ready"; }
+        public string activity_text { get; private set; default = ""; }
         /** "▶ branch", or "HEAD 1a2b3c4d" when detached, "" when unborn. */
         public string head_pill_text { get; private set; default = ""; }
         /** "+5-1" against the upstream, "" when in sync or without one. */
@@ -35,6 +35,8 @@ namespace NoGit.ViewModels {
         public string abort_label { get; private set; default = ""; }
         public bool can_undo_commit { get; private set; default = false; }
         public bool can_reset { get; private set; default = true; }
+        public bool is_sparse_checkout { get; private set; default = false; }
+        public bool is_network_polling { get; private set; default = false; }
         public NetworkJobStatus? network_job { get; private set; default = null; }
         public string? background_note { get; set; default = null; }
         public string? server_messages_text { get; private set; default = null; }
@@ -61,15 +63,19 @@ namespace NoGit.ViewModels {
         private Oid? tracked_head_oid = null;
         private bool head_has_single_parent = false;
         private GLib.Cancellable? head_check_cancel = null;
+        private uint head_check_idle_id = 0;
 
         public RepositoryStatusViewModel (RepositorySession session) {
             Object (session: session);
         }
 
         construct {
+            activity_text = _("Ready");
             var dir = session.info.work_tree ?? session.info.git_dir;
             repo_name = dir.get_basename () ?? "";
             session.notify["is-refreshing"].connect (on_refreshing_changed);
+            session.notify["is-network-polling"].connect (on_network_polling_changed);
+            is_network_polling = session.is_network_polling;
             bg_note_sig = session.notify["background-note"].connect (on_session_bg_note_changed);
             background_note = session.background_note;
             notify["error-message"].connect (update_activity);
@@ -94,6 +100,14 @@ namespace NoGit.ViewModels {
         }
 
         public override void dispose_vm () {
+            if (head_check_idle_id != 0) {
+                GLib.Source.remove (head_check_idle_id);
+                head_check_idle_id = 0;
+            }
+            if (head_check_cancel != null) {
+                head_check_cancel.cancel ();
+                head_check_cancel = null;
+            }
             clear_flash_timer ();
             detach_network_job ();
             detach_write_job ();
@@ -113,6 +127,7 @@ namespace NoGit.ViewModels {
                 head_check_cancel = null;
             }
             session.notify["is-refreshing"].disconnect (on_refreshing_changed);
+            session.notify["is-network-polling"].disconnect (on_network_polling_changed);
             if (bg_note_sig != 0) {
                 session.disconnect (bg_note_sig);
                 bg_note_sig = 0;
@@ -351,7 +366,7 @@ namespace NoGit.ViewModels {
                 }
                 server_messages_text = sb.str;
                 string remote = extract_remote_for_messages (outcome.title);
-                server_messages_title = "Messages from %s".printf (remote);
+                server_messages_title = _("Messages from %s").printf (remote);
             } else if (outcome.push_result != null || outcome.pull_result != null ||
                        outcome.title.has_prefix ("Fetching")) {
                 clear_server_messages ();
@@ -410,7 +425,7 @@ namespace NoGit.ViewModels {
                 if (write_progress_text != "") {
                     text = write_progress_text;
                 } else {
-                    string op_title = ops.current_operation_title ?? "Working";
+                    string op_title = ops.current_operation_title ?? _("Working");
                     text = (op_title.has_suffix ("…") || op_title.has_suffix ("..."))
                         ? op_title
                         : op_title + "…";
@@ -423,18 +438,18 @@ namespace NoGit.ViewModels {
                     case RepoState.REBASE_INTERACTIVE: text = "Rebase in progress"; break;
                     case RepoState.APPLYING_MAILBOX: text = "Applying patches (git am)"; break;
                     case RepoState.CHERRY_PICKING: text = "Cherry-pick in progress"; break;
-                    case RepoState.REVERTING: text = "Revert in progress"; break;
-                    case RepoState.UNMERGED: text = "Unmerged files"; break;
-                    case RepoState.BISECTING: text = "Bisecting"; break;
+                    case RepoState.REVERTING: text = _("Revert in progress"); break;
+                    case RepoState.UNMERGED: text = _("Unmerged files"); break;
+                    case RepoState.BISECTING: text = _("Bisecting"); break;
                     default:
                         if (session.is_refreshing) {
-                            text = "Refreshing…";
+                            text = _("Refreshing…");
                         } else if (flash_text != null) {
                             text = flash_text;
                         } else if (background_note != null && background_note != "") {
                             text = background_note;
                         } else {
-                            text = "Ready";
+                            text = _("Ready");
                         }
                         break;
                 }
@@ -457,10 +472,30 @@ namespace NoGit.ViewModels {
             update_abort_and_undo ();
         }
 
+        protected override void on_config_changed () {
+            update ();
+        }
+
+        private void on_network_polling_changed () {
+            is_network_polling = session.is_network_polling;
+            update ();
+        }
+
         private void update () {
+            var cfg = session.config;
+            string? sc = cfg != null ? cfg.get_string ("core.sparsecheckout") : null;
+            is_sparse_checkout = (sc != null && (sc.ascii_down () == "true" || sc == "1"));
+            is_network_polling = session.is_network_polling;
             var head = session.head;
             string repo = repo_name;
+            string sparse_suffix = is_sparse_checkout ? " · Sparse checkout" : "";
+            string net_suffix = is_network_polling ? " · Polling (network folder)" : "";
+            string bare_suffix = session.info.is_bare ? " · Bare repository" : "";
             if (head == null || head.oid == null || head.unborn) {
+                if (head_check_idle_id != 0) {
+                    GLib.Source.remove (head_check_idle_id);
+                    head_check_idle_id = 0;
+                }
                 if (head_check_cancel != null) {
                     head_check_cancel.cancel ();
                     head_check_cancel = null;
@@ -471,14 +506,14 @@ namespace NoGit.ViewModels {
                 commit_branch = head != null && head.branch != null ? head.branch : "";
                 ahead_behind = "";
                 push_count_text = "";
-                status_text = repo;
+                status_text = "%s%s%s%s".printf (repo, bare_suffix, sparse_suffix, net_suffix);
                 update_abort_and_undo ();
                 return;
             }
             if (tracked_head_oid == null || !Oid.equal (tracked_head_oid, head.oid)) {
                 tracked_head_oid = head.oid;
                 head_has_single_parent = false;
-                check_head_parent.begin (head.oid);
+                schedule_check_head_parent (head.oid);
             }
             string short_id = head.oid.short_hex ();
             head_pill_text = head.branch != null ? "▶ " + head.branch : "HEAD " + short_id;
@@ -496,17 +531,31 @@ namespace NoGit.ViewModels {
             if (up != null && !up.gone) {
                 ahead_behind = Format.ahead_behind (up.ahead, up.behind);
                 push_count_text = up.ahead > 0 ? up.ahead.to_string () : "";
-                tracking = (up.ahead == 0 && up.behind == 0) ? " · up to date"
-                    : " · %d ahead, %d behind".printf (up.ahead, up.behind);
+                tracking = (up.ahead == 0 && up.behind == 0) ? _(" · up to date")
+                    : _(" · %d ahead, %d behind").printf (up.ahead, up.behind);
             } else {
                 ahead_behind = "";
                 push_count_text = "";
                 if (up != null) {
-                    tracking = " · upstream gone";
+                    tracking = _(" · upstream gone");
                 }
             }
-            status_text = "%s · HEAD %s%s".printf (repo, short_id, tracking);
+            /* TRANSLATORS: Status bar summary: repo name, short HEAD, tracking/bare/sparse/polling suffixes. */
+            status_text = _("%s · HEAD %s%s%s%s%s").printf (repo, short_id, tracking, bare_suffix, sparse_suffix, net_suffix);
             update_abort_and_undo ();
+        }
+
+        private void schedule_check_head_parent (Oid oid) {
+            if (head_check_idle_id != 0) {
+                GLib.Source.remove (head_check_idle_id);
+                head_check_idle_id = 0;
+            }
+            Oid copy = oid;
+            head_check_idle_id = GLib.Idle.add_full (GLib.Priority.DEFAULT_IDLE + 20, () => {
+                head_check_idle_id = 0;
+                check_head_parent.begin (copy);
+                return GLib.Source.REMOVE;
+            });
         }
 
         private async void check_head_parent (Oid oid) {

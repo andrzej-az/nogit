@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=NoGit
+GenericName=Git Client
+Comment=Fast native GTK 4 Git client with commit graph, conflict solver, and AI coding agents
+Exec=nogit %F
+Icon=dev.nogit.NoGit
+Terminal=false
+Categories=Development;RevisionControl;GTK;
+Keywords=git;version control;diff;merge;commit;branch;
+StartupNotify=true
+StartupWMClass=dev.nogit.NoGit
+MimeType=inode/directory;

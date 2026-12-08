@@ -167,10 +167,10 @@ namespace NoGit.UI {
                 if (n != "" || e != "") {
                     bool ok = yield Confirm.ask (
                         win,
-                        "Write Global Git Identity?",
+                        _("Write Global Git Identity?"),
                         vm.identity_confirm_message (),
-                        "Write Config",
-                        "Cancel"
+                        _("Write Config"),
+                        _("Cancel")
                     );
                     if (!ok) {
                         return;
@@ -179,8 +179,8 @@ namespace NoGit.UI {
                     if (!wrote) {
                         yield Confirm.inform (
                             win,
-                            "Unable to Save Git Identity",
-                            vm.git_error ?? "Failed to write global Git identity."
+                            _("Unable to Save Git Identity"),
+                            vm.git_error ?? _("Failed to write global Git identity.")
                         );
                         return;
                     }
@@ -205,9 +205,9 @@ namespace NoGit.UI {
                 stack.set_visible_child_name (page);
             }
             if (step_lbl != null) {
-                if (vm.step_index == 1) step_lbl.set_label ("Step 1 of 3 · Git Executable");
-                else if (vm.step_index == 2) step_lbl.set_label ("Step 2 of 3 · Window & Appearance");
-                else step_lbl.set_label ("Step 3 of 3 · Git Identity");
+                if (vm.step_index == 1) step_lbl.set_label (_("Step 1 of 3 · Git Executable"));
+                else if (vm.step_index == 2) step_lbl.set_label (_("Step 2 of 3 · Window & Appearance"));
+                else step_lbl.set_label (_("Step 3 of 3 · Git Identity"));
             }
             if (back_btn != null) back_btn.set_sensitive (vm.step_index > 1);
             if (next_btn != null) {
@@ -222,20 +222,20 @@ namespace NoGit.UI {
             var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
             box.set_margin_top (24); box.set_margin_bottom (24);
             box.set_margin_start (24); box.set_margin_end (24);
-            var h = new Gtk.Label ("Step 1 — Verify Git Executable (>= 2.38)");
+            var h = new Gtk.Label (_("Step 1 — Verify Git Executable (>= 2.38)"));
             h.set_xalign (0);
-            var desc = new Gtk.Label ("NoGit requires Git 2.38 or later. Choose an executable if git is not on PATH.");
+            var desc = new Gtk.Label (_("NoGit requires Git 2.38 or later. Choose an executable if git is not on PATH."));
             desc.set_xalign (0); desc.set_wrap (true); desc.add_css_class ("sg-secondary");
             box.append (h); box.append (desc);
 
             var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
             var entry = new Gtk.Entry ();
-            entry.set_placeholder_text ("Leave blank for 'git' from PATH");
+            entry.set_placeholder_text (_("Leave blank for 'git' from PATH"));
             entry.set_hexpand (true);
             vm.bind_property ("git-path", entry, "text",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var choose = new Gtk.Button.with_label ("Choose…");
-            var check = new Gtk.Button.with_label ("Check");
+            var choose = new Gtk.Button.with_label (_("Choose…"));
+            var check = new Gtk.Button.with_label (_("Check"));
             row.append (entry); row.append (choose); row.append (check);
             box.append (row);
 
@@ -273,29 +273,30 @@ namespace NoGit.UI {
             var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
             box.set_margin_top (24); box.set_margin_bottom (24);
             box.set_margin_start (24); box.set_margin_end (24);
-            var h = new Gtk.Label ("Step 3 — Git Identity");
+            var h = new Gtk.Label (_("Step 3 — Git Identity"));
             h.set_xalign (0);
-            var desc = new Gtk.Label ("Git records your name and email on commits. Global ~/.gitconfig is modified only if you opt in below.");
+            var desc = new Gtk.Label (_("Git records your name and email on commits. Global ~/.gitconfig is modified only if you opt in below."));
             desc.set_xalign (0); desc.set_wrap (true); desc.add_css_class ("sg-secondary");
             box.append (h); box.append (desc);
 
             var grid = new Gtk.Grid ();
             grid.set_row_spacing (10); grid.set_column_spacing (12);
             var name_e = new Gtk.Entry ();
-            name_e.set_placeholder_text ("Ada Lovelace"); name_e.set_hexpand (true);
+            /* TRANSLATORS: example full name shown as a placeholder for user.name. */
+            name_e.set_placeholder_text (_("Ada Lovelace")); name_e.set_hexpand (true);
             vm.bind_property ("global-user-name", name_e, "text",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             var email_e = new Gtk.Entry ();
             email_e.set_placeholder_text ("ada@example.com"); email_e.set_hexpand (true);
             vm.bind_property ("global-user-email", email_e, "text",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            grid.attach (new Gtk.Label ("Name:"), 0, 0, 1, 1);
+            grid.attach (new Gtk.Label (_("Name:")), 0, 0, 1, 1);
             grid.attach (name_e, 1, 0, 1, 1);
-            grid.attach (new Gtk.Label ("Email:"), 0, 1, 1, 1);
+            grid.attach (new Gtk.Label (_("Email:")), 0, 1, 1, 1);
             grid.attach (email_e, 1, 1, 1, 1);
             box.append (grid);
 
-            var save_chk = new Gtk.CheckButton.with_label ("Save to global git config (~/.gitconfig)");
+            var save_chk = new Gtk.CheckButton.with_label (_("Save to global git config (~/.gitconfig)"));
             vm.bind_property ("save-global-identity", save_chk, "active",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             box.append (save_chk);

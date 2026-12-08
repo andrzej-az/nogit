@@ -56,7 +56,7 @@ namespace NoGit.UI {
                                   GraphPanelViewModel graph, BranchesPanelViewModel branches,
                                   CommitDetailsViewModel details, FilesPanelViewModel files,
                                   ChangesPanelViewModel changes) {
-            PanelRows.bind_local_branches (builder.get_object ("scoped_log_branches_list") as Gtk.ListBox, branches, true);
+            PanelRows.bind_local_branches (builder.get_object ("scoped_log_branches_list") as Gtk.ListView, branches, true);
             LogWindowView.link_branch_visibility (branches, graph);
             var canvas = builder.get_object ("scoped_log_graph_canvas") as Gtk.DrawingArea;
             if (canvas != null) {
@@ -65,7 +65,7 @@ namespace NoGit.UI {
             GraphCanvas.bind_toolbar (builder.get_object ("scoped_log_filter_entry") as Gtk.SearchEntry, null, graph);
             CommitPanels.bind (graph, details, files, changes,
                                builder.get_object ("scoped_log_commit_header") as Gtk.Box,
-                               builder.get_object ("scoped_log_files_list") as Gtk.ListBox, null, true, null,
+                               builder.get_object ("scoped_log_files_list") as Gtk.ListView, null, true, null,
                                builder.get_object ("scoped_log_files_hidden_label") as Gtk.Label);
             var left = builder.get_object ("scoped_log_diff_left") as Gtk.TextView;
             var right = builder.get_object ("scoped_log_diff_right") as Gtk.TextView;
@@ -87,11 +87,14 @@ namespace NoGit.UI {
                 string short_ref = reflog_ref.has_prefix ("refs/heads/")
                     ? reflog_ref.substring ("refs/heads/".length)
                     : reflog_ref;
-                window.set_title ("Reflog — " + short_ref);
+                /* TRANSLATORS: %s is a branch or ref name. */
+                window.set_title (_("Reflog — %s").printf (short_ref));
                 CompareEditorView.set_text (builder, "scoped_log_title_label", window.get_title ());
-                CompareEditorView.set_text (builder, "scoped_log_scope_label", "Reflog: " + reflog_ref);
+                /* TRANSLATORS: %s is a full ref path. */
+                CompareEditorView.set_text (builder, "scoped_log_scope_label", _("Reflog: %s").printf (reflog_ref));
                 CompareEditorView.set_text (builder, "scoped_log_graph_file_label", short_ref);
-                CompareEditorView.set_text (builder, "scoped_log_status_path_label", "Reflog: " + reflog_ref);
+                /* TRANSLATORS: %s is a full ref path. */
+                CompareEditorView.set_text (builder, "scoped_log_status_path_label", _("Reflog: %s").printf (reflog_ref));
                 if (follow != null) follow.set_visible (false);
                 var bl = builder.get_object ("scoped_log_blame_btn") as Gtk.Widget;
                 if (bl != null) bl.set_visible (false);
@@ -99,11 +102,14 @@ namespace NoGit.UI {
                 if (inv != null) inv.set_visible (false);
             } else {
                 string name = scope != null ? GLib.Path.get_basename (scope) : "";
-                window.set_title (scope != null ? "Log — " + name : "Log");
+                /* TRANSLATORS: %s is a file or folder basename. */
+                window.set_title (scope != null ? _("Log — %s").printf (name) : _("Log"));
                 CompareEditorView.set_text (builder, "scoped_log_title_label", window.get_title ());
-                CompareEditorView.set_text (builder, "scoped_log_scope_label", scope != null ? "Scope: " + scope : "No file selected");
+                /* TRANSLATORS: %s is the scoped file or directory path. */
+                CompareEditorView.set_text (builder, "scoped_log_scope_label", scope != null ? _("Scope: %s").printf (scope) : _("No file selected"));
                 CompareEditorView.set_text (builder, "scoped_log_graph_file_label", name);
-                CompareEditorView.set_text (builder, "scoped_log_status_path_label", scope != null ? "Scoped File Log: " + scope : "");
+                /* TRANSLATORS: %s is the scoped file or directory path. */
+                CompareEditorView.set_text (builder, "scoped_log_status_path_label", scope != null ? _("Scoped File Log: %s").printf (scope) : "");
             }
             CompareEditorView.hide (builder, "scoped_log_graph_mapped_label");
             CompareEditorView.hide (builder, "scoped_log_changes_selected_label");
@@ -183,13 +189,13 @@ namespace NoGit.UI {
 
         private static bool commits_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
             int n = src.get_int ();
-            dst.set_string (n == 1 ? "1 commit" : "%d commits".printf (n));
+            dst.set_string (ngettext ("%d commit", "%d commits", (ulong) n).printf (n));
             return true;
         }
 
         private static bool entries_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
             uint n = src.get_uint ();
-            dst.set_string (n == 1 ? "1 entry" : "%u entries".printf (n));
+            dst.set_string (ngettext ("%u entry", "%u entries", (ulong) n).printf (n));
             return true;
         }
     }

@@ -369,7 +369,7 @@ namespace NoGitTests {
     private static void test_status_limits_and_activity () {
         var rb = new RepoBuilder ();
         string repo = rb.build_linear ();
-        for (int i = 0; i < WorkingTreeViewModel.MAX_LIST_ROWS + 100; i++) {
+        for (int i = 0; i < 300; i++) {
             rb.write_text (repo, "new/n%04d.txt".printf (i), "x\n");
         }
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
@@ -382,9 +382,9 @@ namespace NoGitTests {
         });
         assert (WatchHelpers.wait_until (() => session.status != null && session.refs != null, 3000));
         var wt = new WorkingTreeViewModel (session);
-        assert (wt.unstaged.get_n_items () == WorkingTreeViewModel.MAX_LIST_ROWS);
-        assert (wt.unstaged_hidden == 100 && wt.changed_count == WorkingTreeViewModel.MAX_LIST_ROWS + 100);
-        assert (wt.hidden_text == "100 files not listed (use the filter)");
+        assert (wt.unstaged.get_n_items () == 300);
+        assert (wt.unstaged_hidden == 0 && wt.changed_count == 300);
+        assert (wt.hidden_text == "");
         wt.filter_text = "n000";
         assert (wt.unstaged.get_n_items () == 10 && wt.unstaged_hidden == 0 && wt.hidden_text == "");
         wt.filter_text = "";
@@ -430,7 +430,7 @@ namespace NoGitTests {
     private static void test_stage_dialog_cap_and_trash_symlinks () {
         var rb = new RepoBuilder ();
         string repo = rb.build_linear ();
-        for (int i = 0; i < WorkingTreeViewModel.MAX_LIST_ROWS + 50; i++) {
+        for (int i = 0; i < 250; i++) {
             rb.write_text (repo, "many/f%04d.txt".printf (i), "x\n");
         }
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
@@ -443,8 +443,8 @@ namespace NoGitTests {
         });
         assert (WatchHelpers.wait_until (() => session.status != null, 3000));
         var dlg = new StageDialogViewModel (session);
-        assert (dlg.files.get_n_items () == WorkingTreeViewModel.MAX_LIST_ROWS);
-        assert (dlg.hidden_count == 50 && "(50 more not listed)" in dlg.count_text);
+        assert (dlg.files.get_n_items () == 250);
+        assert (dlg.hidden_count == 0 && !("not listed" in dlg.count_text));
         var first = dlg.files.get_item (0);
         bool refreshed = false;
         session.refreshed.connect (() => { refreshed = true; });
@@ -522,6 +522,94 @@ namespace NoGitTests {
         rb.cleanup ();
     }
 
+    /* Lists over 500 rows replace their rows in chunks: a selection taken right after a refresh
+     * must point at the right file in the new list (review: selection after chunked replace). */
+    private static Gee.ArrayList<FileChange> big_change_list (int n, string? extra_front) {
+        var l = new Gee.ArrayList<FileChange> ();
+        if (extra_front != null) {
+            l.add (new FileChange (ChangeKind.ADDED, extra_front, null, 0, 1, 0, false, "", "100644"));
+        }
+        for (int i = 0; i < n; i++) {
+            l.add (new FileChange (ChangeKind.MODIFIED, "dir/file%04d.txt".printf (i), null, 0, 1, 1, false, "100644", "100644"));
+        }
+        return l;
+    }
+
+    private static bool files_selected_in_model (FilesPanelViewModel files) {
+        var sel = files.selected;
+        return sel != null && sel.position < files.files.get_n_items () && files.files.get_item (sel.position) == sel;
+    }
+
+    private static void test_files_reselect_across_chunked_replace () {
+        var files = new FilesPanelViewModel ();
+        files.show_changes (null, big_change_list (1000, null));
+        assert (WatchHelpers.wait_until (() => files.files.get_n_items () == 1000, 3000));
+        files.selected = files.files.get_item (300) as FileRow;
+
+        // Same list again (refresh): the kept file, as a row of the new list.
+        files.show_changes (null, big_change_list (1000, null));
+        assert (files.selected != null && files.selected.path == "dir/file0300.txt");
+        assert (WatchHelpers.wait_until (() => files.files.get_n_items () == 1000, 3000));
+        assert (files.selected.path == "dir/file0300.txt" && files_selected_in_model (files));
+
+        // One new file in front: still the same file, now at position 301.
+        files.show_changes (null, big_change_list (1000, "aaa-new.txt"));
+        assert (files.selected != null && files.selected.path == "dir/file0300.txt");
+        assert (WatchHelpers.wait_until (() => files.files.get_n_items () == 1001, 3000));
+        assert (files.selected.position == 301 && files_selected_in_model (files));
+    }
+
+    private static void test_working_tree_multiselect_across_chunked_replace () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        for (int i = 0; i < 600; i++) {
+            rb.write_text (repo, "big/f%03d.txt".printf (i), "x\n");
+        }
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.status != null && !session.is_refreshing, 5000));
+        var vm = new WorkingTreeViewModel (session);
+        assert (WatchHelpers.wait_until (() => vm.unstaged.get_n_items () == 600, 5000));
+
+        // Select f100..f199, focus f150.
+        var rows = new Gee.ArrayList<WorkingFileRow> ();
+        for (uint i = 100; i < 200; i++) {
+            rows.add ((WorkingFileRow) vm.unstaged.get_item (i));
+        }
+        var focus = (WorkingFileRow) vm.unstaged.get_item (150);
+        assert (focus.path == "big/f150.txt");
+        vm.select_rows (rows, focus);
+
+        // A new file sorting first arrives with the next refresh; the list streams in again.
+        rb.write_text (repo, "aaa-new.txt", "n\n");
+        bool refreshed = false;
+        session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); refreshed = true; });
+        assert (WatchHelpers.wait_until (() => refreshed && vm.unstaged.target_count () == 601, 5000));
+
+        // Straight after the replace (rows still streaming): focus and selection are the same files.
+        assert (vm.selected != null && vm.selected.path == "big/f150.txt");
+        var sel_now = vm.selected_rows ();
+        assert (sel_now.size == 100);
+        foreach (var r in sel_now) {
+            assert (r.path.has_prefix ("big/f1"));
+        }
+
+        // Once streamed: the focus row is the model's row at its new position.
+        assert (WatchHelpers.wait_until (() => vm.unstaged.get_n_items () == 601, 5000));
+        assert (vm.selected.position == 151 && vm.unstaged.get_item (151) == vm.selected);
+        assert (vm.selected_rows ().size == 100);
+
+        vm.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/integration/app_services_end_to_end", test_app_services_end_to_end);
@@ -533,6 +621,8 @@ namespace NoGitTests {
         Test.add_func ("/services/integration/status_limits_and_activity", test_status_limits_and_activity);
         Test.add_func ("/services/integration/stage_dialog_cap_and_trash_symlinks", test_stage_dialog_cap_and_trash_symlinks);
         Test.add_func ("/services/integration/truncated_diff_disables_hunks", test_truncated_diff_disables_hunks);
+        Test.add_func ("/services/integration/files_reselect_across_chunked_replace", test_files_reselect_across_chunked_replace);
+        Test.add_func ("/services/integration/wt_multiselect_across_chunked_replace", test_working_tree_multiselect_across_chunked_replace);
         return Test.run ();
     }
 }

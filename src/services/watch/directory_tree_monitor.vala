@@ -32,6 +32,8 @@ namespace NoGit.Services {
 
         public WatchMode mode { get; private set; default = WatchMode.INOTIFY; }
         public int budget { get; private set; }
+        public string? detected_fs_type { get; private set; default = null; }
+        public bool is_network_fs { get; private set; default = false; }
         public bool active {
             get { return _active; }
             set {
@@ -88,6 +90,63 @@ namespace NoGit.Services {
         construct {
             ignore_filter = new IgnoreFilter (runner, work_tree);
             budget = (budget_override >= 0) ? budget_override : compute_default_budget ();
+            detected_fs_type = detect_fs_type (work_tree);
+            is_network_fs = is_network_fs_type (detected_fs_type);
+            unowned string? poll_env = GLib.Environment.get_variable ("NOGIT_TEST_POLL_MS");
+            if (poll_env != null && poll_env != "") {
+                uint64 parsed_ms = 0;
+                if (uint64.try_parse (poll_env, out parsed_ms) && parsed_ms > 0) {
+                    poll_interval_override_ms = (uint) parsed_ms;
+                }
+            }
+        }
+
+        public static bool is_network_fs_type (string? fs_type) {
+            if (fs_type == null || fs_type == "") {
+                return false;
+            }
+            string low = fs_type.strip ().ascii_down ();
+            return low == "nfs" || low == "nfs4"
+                || low == "cifs" || low == "smb" || low == "smbfs" || low == "smb3"
+                || low == "sshfs" || low == "fuse.sshfs" || low == "fuse.rclone"
+                || low == "davfs" || low == "9p" || low == "afs"
+                || low == "glusterfs" || low == "ceph" || low == "lustre" || low == "gpfs";
+        }
+
+        public static string? detect_fs_type (GLib.File dir) {
+            unowned string? env_fs = GLib.Environment.get_variable ("NOGIT_TEST_FS_TYPE");
+            if (env_fs != null && env_fs.strip () != "") {
+                return env_fs.strip ();
+            }
+            string? path = dir.get_path ();
+            if (path == null || path == "") {
+                return null;
+            }
+            try {
+                string mounts_txt;
+                if (!GLib.FileUtils.get_contents ("/proc/self/mounts", out mounts_txt)) {
+                    return null;
+                }
+                string? best_fs = null;
+                int best_len = -1;
+                foreach (unowned string line in mounts_txt.split ("\n")) {
+                    string[] parts = line.split (" ");
+                    if (parts.length < 3) {
+                        continue;
+                    }
+                    string mnt = parts[1].replace ("\\040", " ");
+                    string fs = parts[2];
+                    if (mnt == "/" || path == mnt || path.has_prefix (mnt.has_suffix ("/") ? mnt : mnt + "/")) {
+                        if (mnt.length > best_len) {
+                            best_len = mnt.length;
+                            best_fs = fs;
+                        }
+                    }
+                }
+                return best_fs;
+            } catch (GLib.Error e) {
+                return null;
+            }
         }
 
         public static int compute_default_budget () {
@@ -115,6 +174,10 @@ namespace NoGit.Services {
                 return;
             }
             started = true;
+            if (is_network_fs) {
+                switch_to_polling ("network filesystem (%s)".printf (detected_fs_type ?? "remote"));
+                return;
+            }
             setup_exclude_monitors.begin ();
             rebuild_watches.begin ();
         }
@@ -184,6 +247,10 @@ namespace NoGit.Services {
             if (stopped) {
                 return;
             }
+            if (is_network_fs) {
+                switch_to_polling ("network filesystem (%s)".printf (detected_fs_type ?? "remote"));
+                return;
+            }
             if (rebuilding) {
                 pending_rebuild = true;
                 return;
@@ -206,9 +273,18 @@ namespace NoGit.Services {
                 cancel_poll_timer ();
                 update_mode (WatchMode.INOTIFY);
                 clear_dir_monitors ();
+                int attached = 0;
                 foreach (var dir_rel in dirs) {
                     if (!attach_dir_monitor (dir_rel)) {
                         return;
+                    }
+                    if ((++attached & 63) == 0) {
+                        SourceFunc resume_cb = rebuild_watches.callback;
+                        GLib.Idle.add ((owned) resume_cb);
+                        yield;
+                        if (stopped || mode == WatchMode.POLLING) {
+                            return;
+                        }
                     }
                 }
                 update_mode (WatchMode.INOTIFY);
@@ -242,26 +318,59 @@ namespace NoGit.Services {
                     opts,
                     loop_cancel
                 );
-                foreach (var p in PathUtil.split_nul (files.stdout_bytes)) {
-                    add_entry (p, dirs);
-                }
                 var roots = yield runner.run (
                     work_tree,
                     { "ls-files", "-z", "--others", "--exclude-standard", "--directory" },
                     opts,
                     loop_cancel
                 );
-                foreach (var p in PathUtil.split_nul (roots.stdout_bytes)) {
-                    add_entry (p, dirs);
-                }
+                string? wt_path = work_tree.get_path ();
+                var cancel = loop_cancel;
+                GLib.Bytes? f_bytes = files.stdout_bytes;
+                GLib.Bytes? r_bytes = roots.stdout_bytes;
+                SourceFunc resume_cb = collect_initial_directories.callback;
+                new GLib.Thread<bool> ("dir-scan", () => {
+                    collect_from_nul_bytes (f_bytes, wt_path, cancel, dirs);
+                    collect_from_nul_bytes (r_bytes, wt_path, cancel, dirs);
+                    GLib.Idle.add ((owned) resume_cb);
+                    return true;
+                });
+                yield;
             } catch (GLib.Error e) {
                 GLib.debug ("ls-files directory scan failed: %s", e.message);
             }
             return dirs;
         }
 
-        private void add_entry (string raw_rel, Gee.HashSet<string> dirs) {
-            string p = raw_rel.replace ("\\", "/");
+        private static void collect_from_nul_bytes (
+            GLib.Bytes? raw,
+            string? wt_path,
+            GLib.Cancellable cancel,
+            Gee.HashSet<string> dirs
+        ) {
+            if (raw == null || raw.get_size () == 0) {
+                return;
+            }
+            unowned uint8[] data = raw.get_data ();
+            int start = 0;
+            for (int i = 0; i < data.length; i++) {
+                if (data[i] != 0) {
+                    continue;
+                }
+                if (i > start) {
+                    if (cancel.is_cancelled ()) {
+                        return;
+                    }
+                    GLib.Bytes? ignored_raw;
+                    string item = PathUtil.decode_bytes (data[start:i], out ignored_raw);
+                    add_entry_fast (item, wt_path, dirs);
+                }
+                start = i + 1;
+            }
+        }
+
+        private static void add_entry_fast (string raw_rel, string? wt_path, Gee.HashSet<string> dirs) {
+            string p = ("\\" in raw_rel) ? raw_rel.replace ("\\", "/") : raw_rel;
             bool is_dir = p.has_suffix ("/");
             while (p.has_suffix ("/")) {
                 p = p.substring (0, p.length - 1);
@@ -269,8 +378,12 @@ namespace NoGit.Services {
             if (p == "" || p == ".git" || p.has_prefix (".git/")) {
                 return;
             }
-            if (is_dir && !dirs.contains (p) && !is_nested_git_repo (p)) {
-                dirs.add (p);
+            if (is_dir && !dirs.contains (p)) {
+                bool nested = (wt_path != null)
+                    && GLib.FileUtils.test (GLib.Path.build_filename (wt_path, p, ".git"), GLib.FileTest.EXISTS);
+                if (!nested) {
+                    dirs.add (p);
+                }
             }
             // Parents: once one is known, all of its ancestors are too.
             int idx = p.last_index_of_char ('/');
@@ -559,10 +672,12 @@ namespace NoGit.Services {
                     return GLib.Source.REMOVE;
                 }
                 worktree_changed ();
-                // Periodically check whether the tree fits the watch budget again.
-                poll_ticks++;
-                if (recovery_ticks > 0 && poll_ticks % recovery_ticks == 0) {
-                    rebuild_watches.begin ();
+                // Network filesystems stay on polling; local trees periodically retry watch budget.
+                if (!is_network_fs) {
+                    poll_ticks++;
+                    if (recovery_ticks > 0 && poll_ticks % recovery_ticks == 0) {
+                        rebuild_watches.begin ();
+                    }
                 }
                 return GLib.Source.CONTINUE;
             });

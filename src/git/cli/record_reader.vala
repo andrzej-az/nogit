@@ -11,7 +11,7 @@ namespace NoGit.Git {
      * and dispatches them to a RecordSink in batches of up to 512 records.
      */
     public class RecordReader : GLib.Object {
-        private const int BATCH_LIMIT = 512;
+        private const int BATCH_LIMIT = 2000;
         private const size_t CHUNK_SIZE = 65536;
 
         public static async void read_all (
@@ -19,7 +19,8 @@ namespace NoGit.Git {
             uint8 delimiter,
             RecordSink sink,
             uint64 max_output_bytes,
-            GLib.Cancellable? cancellable
+            GLib.Cancellable? cancellable,
+            LogStream? log_stream = null
         ) throws Error {
             var buf = new uint8[CHUNK_SIZE];
             var pending = new GLib.ByteArray ();
@@ -27,6 +28,9 @@ namespace NoGit.Git {
             uint64 total_bytes = 0;
 
             while (true) {
+                if (log_stream != null && log_stream.paused) {
+                    yield log_stream.wait_resumed (cancellable);
+                }
                 ssize_t n = yield stream.read_async (buf, GLib.Priority.DEFAULT, cancellable);
                 if (n <= 0) {
                     break;

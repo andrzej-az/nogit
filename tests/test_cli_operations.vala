@@ -3608,6 +3608,53 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_commit_graph_and_ancestor_cli () {
+        var builder = new RepoBuilder ();
+        try {
+            string repo = builder.build_branches_merge ();
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            var info = open_info (backend, repo);
+            assert (!info.has_commit_graph);
+
+            TestAsync.run ((done) => {
+                ops.write_commit_graph.begin (info, null, null, (o, r) => {
+                    try { ops.write_commit_graph.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (info.has_commit_graph);
+
+            var reopened = open_info (backend, repo);
+            assert (reopened.has_commit_graph);
+
+            string head_hex = builder.git (repo, { "rev-parse", "HEAD" }).strip ();
+            bool hit = false;
+            bool miss = true;
+            TestAsync.run ((done) => {
+                backend.is_ancestor_of_any.begin (reopened, Oid (head_hex), {}, null, (o, r) => {
+                    try { hit = backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                backend.is_ancestor_of_any.begin (reopened, Oid (string.nfill (40, 'a')), {}, null, (o, r) => {
+                    try { miss = backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (hit && !miss);
+
+            bool uc_tested = false;
+            bool uc_result = false;
+            TestAsync.run ((done) => {
+                ops.test_untracked_cache.begin (reopened, null, (o, r) => {
+                    try { uc_result = ops.test_untracked_cache.end (r); uc_tested = true; done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (uc_tested && uc_result);
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -3653,6 +3700,8 @@ namespace NoGitTests {
             test_stage7_review_cli_ops);
         Test.add_func ("/cli_ops/stage8_worktree_and_global_config_cli",
             test_stage8_worktree_and_global_config_cli);
+        Test.add_func ("/cli_ops/commit_graph_and_ancestor_cli",
+            test_commit_graph_and_ancestor_cli);
 
         return Test.run ();
     }

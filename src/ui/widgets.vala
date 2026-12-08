@@ -68,8 +68,20 @@ namespace NoGit.UI {
             }
         }
 
+        public static void select_listview_item (Gtk.ListView? list, int index = 0) {
+            if (list == null || index < 0) {
+                return;
+            }
+            var sel = list.get_model ();
+            if (sel == null || (uint) index >= sel.get_n_items ()) {
+                return;
+            }
+            sel.select_item ((uint) index, true);
+        }
+
         public static Gtk.DrawingArea make_lane_swatch (string color_hex, bool is_head = false) {
             var swatch = new Gtk.DrawingArea ();
+            AccessibilityHelper.mark_presentation (swatch);
             swatch.set_content_width (12);
             swatch.set_content_height (12);
             swatch.set_valign (Gtk.Align.CENTER);
@@ -246,6 +258,114 @@ namespace NoGit.UI {
 
             row.set_child (box);
             return row;
+        }
+
+        /**
+         * Recycled widget slots for virtualised file {@link Gtk.ListView}s (Status lists, Commit
+         * files, Stage View, Commit dialog). Shared so scrolling 50,000 rows allocates ~25 rows.
+         */
+        public class FileRowSlot : GLib.Object {
+            public Gtk.Box box { get; private set; }
+            public Gtk.CheckButton? check { get; private set; default = null; }
+            public Gtk.Image icon { get; private set; }
+            public Gtk.Label name_lbl { get; private set; }
+            public Gtk.Box? state_wrap { get; private set; default = null; }
+            public Gtk.Label? state_lbl { get; private set; default = null; }
+            public Gtk.Label dir_lbl { get; private set; }
+            public string? state_css { get; set; default = null; }
+            public GLib.Binding? check_binding { get; set; default = null; }
+            public ulong check_toggled_id { get; set; default = 0; }
+
+            public FileRowSlot (
+                int state_width = 74,
+                int dir_width_chars = 22,
+                int dir_width_request = -1,
+                bool show_state = true,
+                bool show_checkbox = false,
+                bool icon_commit_class = false,
+                float dir_xalign = -1.0f
+            ) {
+                box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                if (show_checkbox) {
+                    check = new Gtk.CheckButton ();
+                    box.append (check);
+                }
+                icon = new Gtk.Image ();
+                icon.set_pixel_size (14);
+                if (icon_commit_class) {
+                    icon.add_css_class ("sg-commit-file-icon");
+                }
+                box.append (icon);
+
+                name_lbl = make_label ("", null, 0.0f, true, Pango.EllipsizeMode.END);
+                box.append (name_lbl);
+
+                if (show_state) {
+                    state_wrap = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+                    state_wrap.set_valign (Gtk.Align.CENTER);
+                    if (state_width >= 0) {
+                        state_wrap.set_size_request (state_width, -1);
+                    }
+                    state_lbl = new Gtk.Label ("");
+                    state_lbl.set_valign (Gtk.Align.CENTER);
+                    state_lbl.set_halign (Gtk.Align.START);
+                    state_wrap.append (state_lbl);
+                    box.append (state_wrap);
+                }
+
+                float align = (dir_xalign >= 0.0f) ? dir_xalign : (show_state ? 0.0f : 1.0f);
+                dir_lbl = make_label (
+                    "",
+                    "sg-muted",
+                    align,
+                    false,
+                    Pango.EllipsizeMode.END,
+                    false,
+                    dir_width_request,
+                    dir_width_chars
+                );
+                box.append (dir_lbl);
+            }
+
+            public void bind_values (
+                string name,
+                string state,
+                string rel_dir,
+                string? custom_icon = null,
+                bool alt = false
+            ) {
+                if (alt) {
+                    box.add_css_class ("sg-row-alt");
+                } else {
+                    box.remove_css_class ("sg-row-alt");
+                }
+                string icon_name = (custom_icon != null && custom_icon != "") ? custom_icon : state_icon_name (state);
+                icon.set_from_icon_name (icon_name);
+                name_lbl.set_label (name);
+                if (state_lbl != null) {
+                    state_lbl.set_label (state);
+                    string next_css = state_css_class (state);
+                    if (state_css != null && state_css != next_css) {
+                        state_lbl.remove_css_class (state_css);
+                    }
+                    if (state_css != next_css) {
+                        state_lbl.add_css_class (next_css);
+                        state_css = next_css;
+                    }
+                }
+                dir_lbl.set_label (rel_dir);
+            }
+        }
+
+        public static void attach_file_row_slot (Gtk.ListItem item, FileRowSlot slot) {
+            slot.box.set_data<Gtk.ListItem> ("nogit-list-item", item);
+            slot.box.set_data<FileRowSlot> ("nogit-file-slot", slot);
+            item.set_child (slot.box);
+        }
+
+        public static FileRowSlot? file_row_slot_of (Gtk.ListItem item) {
+            var w = item.get_child ();
+            return w != null ? w.get_data<FileRowSlot> ("nogit-file-slot") : null;
         }
 
         public static Gtk.DrawingArea? bind_drawing_area (
@@ -679,10 +799,10 @@ namespace NoGit.UI {
             top_row.append (avatar);
 
             var meta_col = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
-            meta_col.append (make_label ("Commit %s".printf (commit.sha)));
-            meta_col.append (make_label ("by %s · %s".printf (commit.author, commit.timestamp), "sg-secondary"));
+            meta_col.append (make_label (_("Commit %s").printf (commit.sha)));
+            meta_col.append (make_label (_("by %s · %s").printf (commit.author, commit.timestamp), "sg-secondary"));
 
-            string parent_label = "root commit";
+            string parent_label = _("root commit");
             if (commit.parents.size > 0) {
                 var joined = new StringBuilder ();
                 for (int i = 0; i < commit.parents.size; i++) {
@@ -691,7 +811,7 @@ namespace NoGit.UI {
                     }
                     joined.append (commit.parents.get (i));
                 }
-                parent_label = "parent %s".printf (joined.str);
+                parent_label = _("parent %s").printf (joined.str);
             }
             meta_col.append (make_label (parent_label, "sg-muted"));
             top_row.append (meta_col);
@@ -773,7 +893,7 @@ namespace NoGit.UI {
             if (session.tool_uses.size > 0) {
                 var tool_exp = new Gtk.Expander (null);
                 var hdr = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-                hdr.append (make_label ("Tool Uses"));
+                hdr.append (make_label (_("Tool Uses")));
                 hdr.append (make_pill (session.tool_uses.size.to_string (), "sg-pill-remote"));
                 tool_exp.set_label_widget (hdr);
 
@@ -824,12 +944,23 @@ namespace NoGit.UI {
                     ? raw_status.substring (0, 1).ascii_up () + raw_status.substring (1).ascii_down ()
                     : "Read";
                 string status_css = "sg-pill-remote";
+                string status_label = status;
                 if (status == "Running") {
                     status_css = "sg-badge-pass";
+                    status_label = _("Running");
                 } else if (status == "Unread") {
                     status_css = "sg-badge-ahead";
+                    status_label = _("Unread");
+                } else if (status == "Read") {
+                    status_label = _("Read");
+                } else if (status == "Done") {
+                    status_label = _("Done");
+                } else if (status == "Draft") {
+                    status_label = _("Draft");
+                } else if (status == "Paused") {
+                    status_label = _("Paused");
                 }
-                top.append (make_pill (status, status_css));
+                top.append (make_pill (status_label, status_css));
                 col.append (top);
 
                 string sub = "%s · %s · %s".printf (session.provider, session.branch, session.model);

@@ -11,7 +11,7 @@ namespace NoGit.UI {
 
         public static void bind (GraphPanelViewModel graph, CommitDetailsViewModel details,
                                  FilesPanelViewModel files, ChangesPanelViewModel changes,
-                                 Gtk.Box? header, Gtk.ListBox? files_list, Gtk.SearchEntry? files_filter,
+                                 Gtk.Box? header, Gtk.ListView? files_list, Gtk.SearchEntry? files_filter,
                                  bool files_with_state = true, NoGit.Core.Commit? initial_override = null,
                                  Gtk.Label? files_hidden_label = null) {
             var g_ref = new WeakObjectRef (graph);
@@ -153,42 +153,46 @@ namespace NoGit.UI {
                 Widgets.clear_box (box);
                 return;
             }
-            Widgets.populate_commit_header_values (box, d.initials, "Commit %s".printf (d.short_id),
+            /* TRANSLATORS: %s is a short commit SHA. */
+            Widgets.populate_commit_header_values (box, d.initials, _("Commit %s").printf (d.short_id),
                                                    "by %s · %s".printf (d.author, d.date_text),
                                                    d.parents_text, d.message);
         }
 
-        private static void bind_files_list (Gtk.ListBox list, FilesPanelViewModel files, bool with_state) {
-            var f_ref = new WeakObjectRef (files);
-            var l_ref = new WeakObjectRef (list);
-            var mirror = new ChunkedListMirror (
-                files.files, list, typeof (FileRow),
-                ChunkedListMirror.DEFAULT_CHUNK_ROWS, ChunkedListMirror.DEFAULT_MAX_ROWS,
-                (start, end) => {
-                    var f = f_ref.get_obj () as FilesPanelViewModel;
-                    var l = l_ref.get_obj () as Gtk.ListBox;
-                    if (f == null || l == null || f.selected == null) {
-                        return;
-                    }
-                    var m = l.get_data<ChunkedListMirror> ("nogit-files-mirror");
-                    if (m == null) {
-                        return;
-                    }
-                    uint pos = 0;
-                    if (m.ui_model.find (f.selected, out pos) && pos >= start && pos < end) {
-                        Widgets.select_row (l, (int) pos);
-                    }
+        private static void bind_files_list (Gtk.ListView list, FilesPanelViewModel files, bool with_state) {
+            Widgets.disable_horizontal_scroll (list);
+            var sel = new Gtk.SingleSelection (files.files);
+            sel.autoselect = false;
+            sel.can_unselect = true;
+
+            var factory = new Gtk.SignalListItemFactory ();
+            factory.setup.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var slot = new Widgets.FileRowSlot (74, with_state ? 22 : -1, -1, with_state, false, false);
+                Widgets.attach_file_row_slot (item, slot);
+            });
+            factory.bind.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var slot = Widgets.file_row_slot_of (item);
+                var row = item.get_item () as FileRow;
+                if (slot != null && row != null) {
+                    slot.bind_values (row.name, row.state_text, row.relative_dir, null, row.position % 2 == 1);
                 }
-            );
-            list.set_data<ChunkedListMirror> ("nogit-files-mirror", mirror);
-            list.bind_model (mirror.ui_model, with_state ? (Gtk.ListBoxCreateWidgetFunc) create_file_row
-                                                          : (Gtk.ListBoxCreateWidgetFunc) create_compact_file_row);
-            var ui_ref = new WeakObjectRef (mirror.ui_model);
-            list.row_selected.connect ((row) => {
+            });
+            list.set_factory (factory);
+            list.set_model (sel);
+
+            var f_ref = new WeakObjectRef (files);
+            var sel_ref = new WeakObjectRef (sel);
+            sel.notify["selected"].connect (() => {
                 var f = f_ref.get_obj () as FilesPanelViewModel;
-                var m = ui_ref.get_obj () as GLib.ListStore;
-                if (f != null && m != null && row != null) {
-                    var item = m.get_item ((uint) row.get_index ()) as FileRow;
+                var s = sel_ref.get_obj () as Gtk.SingleSelection;
+                if (f == null || s == null) {
+                    return;
+                }
+                uint pos = s.get_selected ();
+                if (pos != Gtk.INVALID_LIST_POSITION && pos < f.files.get_n_items ()) {
+                    var item = f.files.get_item (pos) as FileRow;
                     if (item != null && item != f.selected) {
                         f.selected = item;
                     }
@@ -197,35 +201,51 @@ namespace NoGit.UI {
             // The view model picks the selection after replacing the rows: follow it.
             files.notify["selected"].connect (() => {
                 var f = f_ref.get_obj () as FilesPanelViewModel;
-                var l = l_ref.get_obj () as Gtk.ListBox;
-                var m = ui_ref.get_obj () as GLib.ListStore;
+                var s = sel_ref.get_obj () as Gtk.SingleSelection;
+                if (f == null || s == null) {
+                    return;
+                }
+                if (f.selected == null) {
+                    s.set_selected (Gtk.INVALID_LIST_POSITION);
+                    return;
+                }
                 uint pos = 0;
-                if (f != null && l != null && m != null && f.selected != null && m.find (f.selected, out pos)) {
-                    var current = l.get_selected_row ();
-                    if (current == null || current.get_index () != (int) pos) {
-                        Widgets.select_row (l, (int) pos);
+                if (f.selected.position < f.files.get_n_items ()
+                    && f.files.get_item (f.selected.position) == f.selected) {
+                    pos = f.selected.position;
+                    if (s.get_selected () != pos) {
+                        s.set_selected (pos);
                     }
+                } else if (f.files.find (f.selected, out pos) && s.get_selected () != pos) {
+                    s.set_selected (pos);
                 }
             });
+            // Large lists stream in after a replace: the view model may already have selected a
+            // row (FileRowStore.target_row) that only becomes visible a few idle ticks later.
+            files.files.items_changed.connect ((position, removed, added) => {
+                var f = f_ref.get_obj () as FilesPanelViewModel;
+                var s = sel_ref.get_obj () as Gtk.SingleSelection;
+                if (f == null || s == null || f.selected == null || added == 0) {
+                    return;
+                }
+                uint p = f.selected.position;
+                if (p >= position && p < position + added && p < f.files.get_n_items ()
+                    && f.files.get_item (p) == f.selected && s.get_selected () != p) {
+                    s.set_selected (p);
+                }
+            });
+            if (files.selected != null) {
+                uint pos = 0;
+                if (files.files.find (files.selected, out pos)) {
+                    sel.set_selected (pos);
+                }
+            }
         }
 
         private static bool not_empty (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
             unowned string? text = src.get_string ();
             dst.set_boolean (text != null && text != "");
             return true;
-        }
-
-        private static Gtk.Widget create_file_row (GLib.Object obj) {
-            var f = (FileRow) obj;
-            return Widgets.make_file_row (new NoGit.Fixtures.FileEntry (f.name, f.state_text, f.relative_dir, f.path),
-                                          74, 22, -1, true, false, false, f.position % 2 == 1);
-        }
-
-        /* Name and directory only (Standard window History mode). */
-        private static Gtk.Widget create_compact_file_row (GLib.Object obj) {
-            var f = (FileRow) obj;
-            return Widgets.make_file_row (new NoGit.Fixtures.FileEntry (f.name, f.state_text, f.relative_dir, f.path),
-                                          74, -1, -1, false, false, false, f.position % 2 == 1);
         }
     }
 }

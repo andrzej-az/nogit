@@ -190,11 +190,11 @@ namespace NoGit.UI {
             bool ok = yield Confirm.ask (
                 win,
                 preview.paths.size == 1
-                    ? "Move %s to the trash?".printf (GLib.Path.get_basename (preview.paths.get (0)))
-                    : "Move %d files to the trash?".printf (preview.paths.size),
-                preview.summary_body () + "\n\nTracked files then show as deleted; Discard brings them back.",
-                "Move to Trash",
-                "Cancel"
+                    ? _("Move %s to the trash?").printf (GLib.Path.get_basename (preview.paths.get (0)))
+                    : ngettext ("Move %d file to the trash?", "Move %d files to the trash?", (ulong) preview.paths.size).printf (preview.paths.size),
+                preview.summary_body () + _("\n\nTracked files then show as deleted; Discard brings them back."),
+                _("Move to Trash"),
+                _("Cancel")
             );
             if (!ok) {
                 return;
@@ -210,19 +210,20 @@ namespace NoGit.UI {
                 var refused = result.refused_paths;
                 bool perm = yield Confirm.ask (
                     win,
-                    refused.size == 1 ? "Delete %s permanently?".printf (GLib.Path.get_basename (refused[0]))
-                                      : "Delete %d files permanently?".printf (refused.size),
-                    "The trash is not available for:\n" + DiscardPreview.bullet_list (refused)
-                        + "\n\nThey cannot be recovered after deleting.",
-                    "Delete Permanently",
-                    "Keep Files"
+                    refused.size == 1
+                        ? _("Delete %s permanently?").printf (GLib.Path.get_basename (refused[0]))
+                        : ngettext ("Delete %d file permanently?", "Delete %d files permanently?", (ulong) refused.size).printf (refused.size),
+                    _("The trash is not available for:\n") + DiscardPreview.bullet_list (refused)
+                        + _("\n\nThey cannot be recovered after deleting."),
+                    _("Delete Permanently"),
+                    _("Keep Files")
                 );
                 if (perm) {
                     result = yield vm.delete_refused (refused);
                 }
             }
             if (result.outcome == DiscardOutcome.FAILED && !result.already_reported) {
-                yield Confirm.inform (win, "Discard Failed", result.message ?? "The files could not be discarded.");
+                yield Confirm.inform (win, _("Discard Failed"), result.message ?? _("The files could not be discarded."));
             }
         }
 
@@ -232,8 +233,8 @@ namespace NoGit.UI {
                 return;
             }
             string title = preview.paths.size == 1
-                ? "Discard changes to %s?".printf (GLib.Path.get_basename (preview.paths.get (0)))
-                : "Discard changes to %d files?".printf (preview.paths.size);
+                ? _("Discard changes to %s?").printf (GLib.Path.get_basename (preview.paths.get (0)))
+                : ngettext ("Discard changes to %d file?", "Discard changes to %d files?", (ulong) preview.paths.size).printf (preview.paths.size);
             string body = preview.summary_body ();
 
             bool include_staged = false;
@@ -242,7 +243,7 @@ namespace NoGit.UI {
                     win,
                     title,
                     body,
-                    "Also discard staged changes",
+                    _("Also discard staged changes"),
                     preview.has_staged,
                     "Discard",
                     "Cancel"
@@ -255,9 +256,9 @@ namespace NoGit.UI {
                 bool ok = yield Confirm.ask (
                     win,
                     title,
-                    body + "\n\nUntracked files will be moved to the trash.",
-                    "Move to Trash",
-                    "Cancel"
+                    body + _("\n\nUntracked files will be moved to the trash."),
+                    _("Move to Trash"),
+                    _("Cancel")
                 );
                 if (!ok) {
                     return;

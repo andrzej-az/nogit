@@ -24,6 +24,8 @@ namespace NoGit.Git {
         public Gee.HashMap<string, string>? extra_env { get; set; default = null; }
         /** Environment variables to explicitly unset before spawning. */
         public Gee.List<string>? unset_env { get; set; default = null; }
+        /** Optional backpressure controller for long-lived streams (git log). */
+        public LogStream? log_stream { get; set; default = null; }
         public int[] ok_exit_codes = {};
     }
 
@@ -71,7 +73,7 @@ namespace NoGit.Git {
         };
 
         public string git_path { get; construct; }
-        private GitVersion? cached_version = null;
+        public GitVersion? cached_version { get; private set; default = null; }
 
         public GitRunner (string? git_path = null) {
             string resolved = (git_path != null && git_path != "") ? git_path : "git";
@@ -532,6 +534,7 @@ namespace NoGit.Git {
                         sink,
                         opts.max_output_bytes,
                         io_cancel,
+                        opts.log_stream,
                         on_stream_done
                     );
                 } else {

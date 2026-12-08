@@ -252,10 +252,10 @@ namespace NoGit.ViewModels {
                     : "Operation failed";
                 string summary = ErrorMapper.summary_of (full_err);
                 string alert_title = stash_saved
-                    ? "Switch Failed After Stash"
+                    ? _("Switch Failed After Stash")
                     : (switch_target != null ? "Switching branch Failed" : "Creating branch Failed");
                 string alert_summary = stash_saved
-                    ? "Your changes were stashed as '%s' (stash@{0}); the switch failed: %s".printf (
+                    ? _("Your changes were stashed as '%s' (stash@{0}); the switch failed: %s").printf (
                         STASH_BEFORE_SWITCH_MESSAGE, summary
                     )
                     : summary;

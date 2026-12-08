@@ -42,6 +42,7 @@ namespace NoGit.Core {
         public bool is_bare { get; construct; }
         public string object_format { get; construct; }
         public bool is_worktree { get; construct; }
+        public bool has_commit_graph { get; set; default = false; }
 
         public RepoInfo (
             GLib.File? work_tree,
@@ -49,7 +50,8 @@ namespace NoGit.Core {
             GLib.File common_dir,
             bool is_bare,
             string object_format,
-            bool is_worktree
+            bool is_worktree,
+            bool has_commit_graph = false
         ) {
             Object (
                 work_tree: work_tree,
@@ -57,7 +59,8 @@ namespace NoGit.Core {
                 common_dir: common_dir,
                 is_bare: is_bare,
                 object_format: object_format,
-                is_worktree: is_worktree
+                is_worktree: is_worktree,
+                has_commit_graph: has_commit_graph
             );
         }
     }

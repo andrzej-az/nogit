@@ -11,8 +11,8 @@ namespace NoGit.ViewModels {
     public class AddBranchViewModel : RepositoryViewModel {
         public string branch_name { get; set; default = ""; }
         public string start_point { get; private set; default = "HEAD"; }
-        public string banner_title { get; private set; default = "Add branch at current HEAD commit"; }
-        public string banner_subtitle { get; private set; default = "Enter the name of the local branch to create."; }
+        public string banner_title { get; private set; default = ""; }
+        public string banner_subtitle { get; private set; default = ""; }
         public bool is_unborn { get; private set; default = false; }
         public bool has_error { get; private set; default = false; }
         public bool can_create { get; private set; default = false; }
@@ -31,15 +31,17 @@ namespace NoGit.ViewModels {
             string? start_label = null
         ) {
             Object (session: session);
+            banner_title = _("Add branch at current HEAD commit");
+            banner_subtitle = _("Enter the name of the local branch to create.");
             suggestions = new Gee.ArrayList<string> ();
             if (start_commit != null) {
                 explicit_start = true;
                 start_point = start_commit.hex;
                 string short_id = start_commit.short_hex ();
                 if (start_label != null && start_label.strip () != "" && start_label.strip () != short_id) {
-                    banner_title = "Add branch at %s (%s)".printf (start_label.strip (), short_id);
+                    banner_title = _("Add branch at %s (%s)").printf (start_label.strip (), short_id);
                 } else {
-                    banner_title = "Add branch at %s".printf (short_id);
+                    banner_title = _("Add branch at %s").printf (short_id);
                 }
             }
             ops = session.operations;
@@ -81,19 +83,19 @@ namespace NoGit.ViewModels {
                 is_unborn = true;
                 start_point = "";
                 string unborn_name = (h.branch != null && h.branch != "") ? h.branch : "HEAD";
-                banner_title = "Add branch at %s (no commits yet)".printf (unborn_name);
-                banner_subtitle = "No commits yet — only 'Create and switch' is possible.";
+                banner_title = _("Add branch at %s (no commits yet)").printf (unborn_name);
+                banner_subtitle = _("No commits yet — only 'Create and switch' is possible.");
                 return;
             }
             is_unborn = false;
             start_point = "HEAD";
-            banner_subtitle = "Enter the name of the local branch to create.";
+            banner_subtitle = _("Enter the name of the local branch to create.");
             if (h != null && !h.detached && h.branch != null && h.branch != "" && h.oid != null) {
-                banner_title = "Add branch at HEAD (%s, %s)".printf (h.branch, h.oid.short_hex ());
+                banner_title = _("Add branch at HEAD (%s, %s)").printf (h.branch, h.oid.short_hex ());
             } else if (h != null && h.oid != null) {
-                banner_title = "Add branch at HEAD (detached, %s)".printf (h.oid.short_hex ());
+                banner_title = _("Add branch at HEAD (detached, %s)").printf (h.oid.short_hex ());
             } else {
-                banner_title = "Add branch at current HEAD commit";
+                banner_title = _("Add branch at current HEAD commit");
             }
         }
 

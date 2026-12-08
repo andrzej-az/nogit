@@ -24,10 +24,19 @@ namespace NoGit.App {
         /** Non-zero when the start screen failed to build. */
         public int launch_rc { get; private set; default = 0; }
 
-        public Application (string? start_screen = null, bool demo_mode = false, string? repository_path = null) {
+        public Application (string? start_screen = null,
+                            bool demo_mode = false,
+                            string? repository_path = null,
+                            bool new_instance = false) {
+            var app_flags = GLib.ApplicationFlags.HANDLES_OPEN;
+            if (new_instance) {
+                app_flags |= GLib.ApplicationFlags.NON_UNIQUE;
+            }
+            unowned string? test_id = GLib.Environment.get_variable ("NOGIT_TEST_APP_ID");
+            string app_id = (test_id != null && test_id != "") ? test_id : NoGit.Core.APP_ID;
             Object (
-                application_id: NoGit.Core.APP_ID,
-                flags: GLib.ApplicationFlags.NON_UNIQUE,
+                application_id: app_id,
+                flags: app_flags,
                 start_screen: start_screen,
                 demo_mode: demo_mode,
                 repository_path: repository_path
@@ -35,6 +44,12 @@ namespace NoGit.App {
         }
 
         protected override void startup () {
+            Theme.ensure_resources ();
+            try {
+                Theme.ensure_applied ();
+            } catch (GLib.Error e) {
+                warning ("Theme setup failed: %s", e.message);
+            }
             base.startup ();
             var navigator = Navigator.get_default ();
             services = demo_mode ? navigator.demo_services () : new AppServices (new CliBackend ());
@@ -44,18 +59,41 @@ namespace NoGit.App {
                 perf = new PerfMonitor ();
                 perf.start ();
             }
-
-            Theme.ensure_resources ();
-            try {
-                Theme.ensure_applied ();
-            } catch (GLib.Error e) {
-                warning ("Theme setup failed: %s", e.message);
-            }
             var quit_action = new GLib.SimpleAction ("quit", null);
             quit_action.activate.connect (on_quit);
             add_action (quit_action);
-            set_accels_for_action ("app.quit", { "<Control>q" });
-            set_accels_for_action ("repo.investigate", { "<Control>i" });
+
+            var shortcuts_action = new GLib.SimpleAction ("shortcuts", null);
+            shortcuts_action.activate.connect (() => {
+                foreach (var w in get_windows ()) {
+                    var existing = w as NoGit.UI.ShortcutsWindow;
+                    if (existing != null) {
+                        existing.present ();
+                        return;
+                    }
+                }
+                var sw = new NoGit.UI.ShortcutsWindow (get_active_window ());
+                sw.set_application (this);
+                sw.present ();
+            });
+            add_action (shortcuts_action);
+
+            var about_action = new GLib.SimpleAction ("about", null);
+            about_action.activate.connect (() => {
+                var dlg = new Gtk.AboutDialog ();
+                dlg.set_transient_for (get_active_window ());
+                dlg.set_modal (true);
+                dlg.set_program_name (NoGit.Core.APP_NAME);
+                dlg.set_version (NoGit.Core.BuildConfig.version_display ());
+                dlg.set_logo_icon_name (NoGit.Core.APP_ID);
+                dlg.set_comments (_("Fast native GTK 4 Git client with commit graph, 3-way conflict solver, and AI coding agents."));
+                dlg.set_website ("https://github.com/nogit-dev/nogit");
+                dlg.set_license_type (Gtk.License.GPL_3_0);
+                dlg.present ();
+            });
+            add_action (about_action);
+
+            NoGit.UI.ShortcutRegistry.install_app_accels (this);
 
             var init_action = new GLib.SimpleAction ("repo_init", null);
             init_action.activate.connect (() => {
@@ -101,6 +139,16 @@ namespace NoGit.App {
             base.window_added (win);
             var app_ref = new WeakObjectRef (this);
             var win_ref = new WeakWindowRef (win);
+            win.notify["is-active"].connect (() => {
+                var self = app_ref.get_obj () as Application;
+                var w = win_ref.get_window ();
+                if (self != null && w != null && w.is_active) {
+                    self.sync_bare_window_actions (w);
+                }
+            });
+            if (win.is_active) {
+                sync_bare_window_actions (win);
+            }
             win.close_request.connect (() => {
                 var self = app_ref.get_obj () as Application;
                 var w = win_ref.get_window ();
@@ -115,7 +163,28 @@ namespace NoGit.App {
             });
         }
 
+        private void sync_bare_window_actions (Gtk.Window win) {
+            var v = NoGit.UI.View.for_window (win);
+            bool bare = (v != null && v.context != null && v.context.session != null
+                && (v.context.session.info.is_bare || v.context.session.info.work_tree == null));
+            var act_std = lookup_action ("open_standard") as GLib.SimpleAction;
+            if (act_std != null) {
+                act_std.set_enabled (!bare);
+            }
+            var act_wt = lookup_action ("open_wt") as GLib.SimpleAction;
+            if (act_wt != null) {
+                act_wt.set_enabled (!bare);
+            }
+        }
+
         private void open_or_focus_screen (string screen_id) {
+            var active = get_active_window ();
+            var active_view = (active != null) ? NoGit.UI.View.for_window (active) : null;
+            if (active_view != null && active_view.context != null && active_view.context.session != null
+                && (active_view.context.session.info.is_bare || active_view.context.session.info.work_tree == null)
+                && (screen_id == "working_tree_window" || screen_id.has_prefix ("standard_"))) {
+                return;
+            }
             foreach (var w in get_windows ()) {
                 var v = NoGit.UI.View.for_window (w);
                 if (v != null && v.screen_id == screen_id) {
@@ -123,7 +192,6 @@ namespace NoGit.App {
                     return;
                 }
             }
-            var active = get_active_window ();
             if (active != null && screen_id != "preferences_window") {
                 View.open_from (active, screen_id, false);
                 return;
@@ -152,33 +220,89 @@ namespace NoGit.App {
          * - otherwise: the welcome wizard on first run, else repository selection.
          */
         protected override void activate () {
+            var profiler = NoGit.Core.StartupProfiler.get_default ();
+            var timing = profiler.is_enabled () ? profiler.begin_window () : null;
             if (repository_path != null) {
                 hold ();
-                open_repository_at_start.begin ();
+                open_repository_file.begin (GLib.File.new_for_commandline_arg (repository_path), timing);
                 return;
+            }
+            if (start_screen == null && get_windows () != null) {
+                var existing = get_active_window () ?? get_windows ().data;
+                if (existing != null) {
+                    existing.present ();
+                    return;
+                }
             }
             string screen = start_screen ?? (services.settings.first_run_completed ? "repo_selection_view" : "welcome_wizard");
             try {
-                Navigator.build_window (screen, this).present ();
+                var win = Navigator.build_window (screen, this);
+                View.track_first_frame (win, timing);
+                win.present ();
             } catch (GLib.Error e) {
                 stderr.printf ("nogit: failed to build screen '%s': %s\n", screen, e.message);
                 launch_rc = 1;
-                quit ();
+                if (get_windows () == null) {
+                    quit ();
+                }
             }
         }
 
-        private async void open_repository_at_start () {
+        protected override void open (GLib.File[] files, string hint) {
+            var profiler = NoGit.Core.StartupProfiler.get_default ();
+            foreach (unowned GLib.File file in files) {
+                var timing = profiler.is_enabled () ? profiler.begin_window () : null;
+                hold ();
+                open_repository_file.begin (file, timing);
+            }
+        }
+
+        private async void open_repository_file (GLib.File file, NoGit.Core.StartupWindowTiming? timing = null) {
             string screen = services.settings.main_window_style.screen_id ();
             try {
                 var win = yield Navigator.get_default ().open_repository (
-                    screen, GLib.File.new_for_commandline_arg (repository_path), this
+                    screen, file, this
                 );
+                View.track_first_frame (win, timing);
                 win.present ();
             } catch (GLib.Error e) {
-                stderr.printf ("nogit: cannot open '%s': %s\n", repository_path, e.message);
-                launch_rc = 2;
+                string label = file.get_path () ?? file.get_uri ();
+                stderr.printf ("nogit: cannot open '%s': %s\n", label, e.message);
+                if (get_windows () == null) {
+                    launch_rc = 2;
+                }
+                show_open_failure (label, e);
             }
             release ();
+        }
+
+        /**
+         * A path from the command line or the file manager ("Open With", `nogit %F`) failed to
+         * open: show it in repository selection's error banner (R3: Initialize… / Choose
+         * Another), reusing an open repository-selection window when there is one.
+         */
+        private void show_open_failure (string path, GLib.Error err) {
+            Gtk.Window? win = null;
+            foreach (var w in get_windows ()) {
+                var v = NoGit.UI.View.for_window (w);
+                if (v != null && v.screen_id == "repo_selection_view") {
+                    win = w;
+                    break;
+                }
+            }
+            if (win == null) {
+                try {
+                    win = Navigator.build_window ("repo_selection_view", this);
+                } catch (GLib.Error build_err) {
+                    stderr.printf ("nogit: failed to build repository selection: %s\n", build_err.message);
+                    return;
+                }
+            }
+            win.present ();
+            var rsv = NoGit.UI.View.for_window (win) as NoGit.UI.RepoSelectionView;
+            if (rsv != null && rsv.view_model != null) {
+                rsv.view_model.open_failed (path, err);
+            }
         }
 
         private void on_quit () {
@@ -201,10 +325,10 @@ namespace NoGit.App {
             }
             bool ok = yield Confirm.ask (
                 parent,
-                "Stop %d running agent session%s?".printf (active, active == 1 ? "" : "s"),
-                "Active agent subprocesses cannot run after NoGit exits.",
-                "Stop all & Quit",
-                "Cancel"
+                _("Stop %d running agent session%s?").printf (active, active == 1 ? "" : "s"),
+                _("Active agent subprocesses cannot run after NoGit exits."),
+                _("Stop all & Quit"),
+                _("Cancel")
             );
             if (!ok) {
                 return;

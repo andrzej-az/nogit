@@ -2457,5 +2457,196 @@ namespace NoGit.Git {
             }
             yield f.replace_contents_bytes_async (bytes, null, false, GLib.FileCreateFlags.PRIVATE, c, null);
         }
+
+        public async void write_commit_graph (
+            RepoInfo r,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            var opts = new RunOptions ();
+            ThrottledProgressSink? sink = null;
+            if (progress != null) {
+                sink = new ThrottledProgressSink (ProgressOpKind.MAINTENANCE, progress);
+                opts.stderr_sink = sink;
+            }
+            string[] args = { "commit-graph", "write", "--reachable", "--progress" };
+            var res = yield run_write (r, args, null, { 0 }, c, opts);
+            if (sink != null) {
+                sink.flush ();
+            }
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, args);
+            }
+            r.has_commit_graph = true;
+        }
+
+        public async void start_maintenance (
+            RepoInfo r,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string[] args = { "maintenance", "start" };
+            var res = yield run_write (r, args, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, args);
+            }
+        }
+
+        public async bool test_untracked_cache (
+            RepoInfo r,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string[] args = { "update-index", "--test-untracked-cache" };
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1 };
+            var res = yield runner.run (repo_cwd (r), args, opts, c);
+            return res.exit_status == 0;
+        }
+
+        public async void rebuild_index (
+            RepoInfo r,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            var head_opts = new RunOptions ();
+            head_opts.ok_exit_codes = { 0, 1 };
+            var head_res = yield runner.run (repo_cwd (r), { "rev-parse", "-q", "--verify", "HEAD^{tree}" }, head_opts, c);
+            string[] args = (head_res.exit_status == 0)
+                ? new string[] { "read-tree", "HEAD" }
+                : new string[] { "read-tree", "--empty" };
+            var res = yield run_write (r, args, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, args);
+            }
+        }
+
+        public async void submodule_update (
+            RepoInfo r,
+            string? path = null,
+            bool init = true,
+            bool recursive = true,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            var args = new Gee.ArrayList<string> ();
+            args.add ("submodule");
+            args.add ("update");
+            if (init) {
+                args.add ("--init");
+            }
+            if (recursive) {
+                args.add ("--recursive");
+            }
+            if (path != null && path != "") {
+                args.add ("--");
+                args.add (path);
+            }
+            string[] argv = args.to_array ();
+            var res = yield run_write (r, argv, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                string err_text = res.stderr_text;
+                string? sub_url = yield find_submodule_url (r, path, c);
+                if (sub_url != null && sub_url != "" && !(sub_url in err_text)) {
+                    err_text = "%s\nSubmodule URL: %s".printf (err_text.chomp (), sub_url);
+                }
+                throw ErrorMapper.map (res.exit_status, err_text, argv);
+            }
+        }
+
+        private async string? find_submodule_url (RepoInfo r, string? path, GLib.Cancellable? c) {
+            if (r.work_tree == null) {
+                return null;
+            }
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1 };
+            try {
+                var res = yield runner.run (
+                    r.work_tree,
+                    { "config", "--file", ".gitmodules", "-z", "--list" },
+                    opts,
+                    c
+                );
+                if (res.exit_status != 0) {
+                    return null;
+                }
+                string? wanted_name = null;
+                var urls = new Gee.HashMap<string, string> ();
+                foreach (string rec in PathUtil.split_nul (res.stdout_bytes)) {
+                    int nl = rec.index_of_char ('\n');
+                    if (nl <= 0) {
+                        continue;
+                    }
+                    string k = rec.substring (0, nl);
+                    string v = rec.substring (nl + 1);
+                    if (k.has_prefix ("submodule.") && k.has_suffix (".path")) {
+                        string name = k.substring ("submodule.".length, k.length - "submodule..path".length);
+                        if (path == null || path == "" || v == path) {
+                            wanted_name = name;
+                        }
+                    } else if (k.has_prefix ("submodule.") && k.has_suffix (".url")) {
+                        string name = k.substring ("submodule.".length, k.length - "submodule..url".length);
+                        urls[name] = v;
+                    }
+                }
+                if (wanted_name != null && urls.has_key (wanted_name)) {
+                    return urls[wanted_name];
+                }
+            } catch (GLib.Error e) {
+                // best-effort enrichment
+            }
+            return null;
+        }
+
+        public async void submodule_sync (
+            RepoInfo r,
+            string? path = null,
+            bool recursive = true,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            var args = new Gee.ArrayList<string> ();
+            args.add ("submodule");
+            args.add ("sync");
+            if (recursive) {
+                args.add ("--recursive");
+            }
+            if (path != null && path != "") {
+                args.add ("--");
+                args.add (path);
+            }
+            string[] argv = args.to_array ();
+            var res = yield run_write (r, argv, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, argv);
+            }
+        }
+
+        public async void submodule_absorbgitdirs (
+            RepoInfo r,
+            string? path = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            var args = new Gee.ArrayList<string> ();
+            args.add ("submodule");
+            args.add ("absorbgitdirs");
+            if (path != null && path != "") {
+                args.add ("--");
+                args.add (path);
+            }
+            string[] argv = args.to_array ();
+            var res = yield run_write (r, argv, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, argv);
+            }
+        }
+
+        public async void submodule_set_url (
+            RepoInfo r,
+            string path,
+            string url,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string[] argv = { "submodule", "set-url", "--", path, url };
+            var res = yield run_write (r, argv, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, argv);
+            }
+        }
     }
 }

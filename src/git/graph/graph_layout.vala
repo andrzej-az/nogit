@@ -42,8 +42,19 @@ namespace NoGit.Git {
 
         private GraphEdge[] edge_buf = new GraphEdge[32];
 
-        private GraphRow process_commit (Commit c) {
-            unowned string hex = c.oid.hex;
+        public void process_raw (
+            string oid_hex,
+            string[] parent_hexes,
+            int n_parents,
+            out int out_lane,
+            out int out_color,
+            out int out_lane_count,
+            out bool out_is_merge,
+            out bool out_is_root,
+            out unowned GraphEdge[] out_edges,
+            out int out_n_edges
+        ) {
+            unowned string hex = oid_hex;
             int n_edges = 0;
             int pre_len = active_len;
 
@@ -88,12 +99,11 @@ namespace NoGit.Git {
             }
 
             // Step 2 & 3 & 6: parents.
-            int n_parents = c.parent_count;
             bool is_root = (n_parents == 0);
             bool is_merge = (n_parents > 1);
 
             if (n_parents >= 1) {
-                unowned string p0 = c.parent_hex (0);
+                unowned string p0 = parent_hexes[0];
                 int existing = find_waiting_lane (p0);
                 if (existing >= 0) {
                     append_edge (ref n_edges, GraphEdge (node_lane, existing, node_color, EdgeKind.FROM_NODE));
@@ -108,7 +118,7 @@ namespace NoGit.Git {
                 }
 
                 for (int p_idx = 1; p_idx < n_parents; p_idx++) {
-                    unowned string pi = c.parent_hex (p_idx);
+                    unowned string pi = parent_hexes[p_idx];
                     int ex = find_waiting_lane (pi);
                     if (ex >= 0) {
                         append_edge (ref n_edges, GraphEdge (node_lane, ex, lane_colors[ex], EdgeKind.FROM_NODE));
@@ -133,10 +143,39 @@ namespace NoGit.Git {
                 active_len--;
             }
 
-            int lane_count = int.max (active_len, max_lane_used + 1);
+            out_lane = node_lane;
+            out_color = node_color;
+            out_lane_count = int.max (active_len, max_lane_used + 1);
+            out_is_merge = is_merge;
+            out_is_root = is_root;
+            out_edges = edge_buf;
+            out_n_edges = n_edges;
+        }
+
+        private string[] tmp_parents = new string[16];
+
+        private GraphRow process_commit (Commit c) {
+            int n_parents = c.parent_count;
+            if (n_parents > tmp_parents.length) {
+                tmp_parents.resize (n_parents);
+            }
+            for (int i = 0; i < n_parents; i++) {
+                tmp_parents[i] = c.parent_hex (i);
+            }
+            int node_lane;
+            int node_color;
+            int lane_count;
+            bool is_merge;
+            bool is_root;
+            unowned GraphEdge[] buf;
+            int n_edges;
+            process_raw (
+                c.oid.hex, tmp_parents, n_parents,
+                out node_lane, out node_color, out lane_count, out is_merge, out is_root, out buf, out n_edges
+            );
             var out_edges = new GraphEdge[n_edges];
             for (int i = 0; i < n_edges; i++) {
-                out_edges[i] = edge_buf[i];
+                out_edges[i] = buf[i];
             }
             return new GraphRow (c.oid, node_lane, node_color, (owned) out_edges, lane_count, is_merge, is_root);
         }

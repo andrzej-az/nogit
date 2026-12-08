@@ -18,6 +18,12 @@ namespace NoGit.UI {
         private GLib.WeakRef right_ref;
         private GLib.WeakRef ribbon_ref;
         private GLib.WeakRef vm_ref;
+        private GLib.WeakRef rich_box_ref;
+        private GLib.WeakRef preview_pic_ref;
+        private GLib.WeakRef large_lbl_ref;
+        private GLib.WeakRef show_anyway_btn_ref;
+        private GLib.WeakRef open_compare_btn_ref;
+        private GLib.WeakRef cancel_btn_ref;
         private Gee.List<WeakObjectRef> stripe_refs = new Gee.ArrayList<WeakObjectRef> ();
         private bool syncing_scroll = false;
 
@@ -55,6 +61,7 @@ namespace NoGit.UI {
             left.set_data<WeakObjectRef> ("nogit-diff-panes-weak", dp_weak);
             right.set_data<WeakObjectRef> ("nogit-diff-panes-weak", dp_weak);
             prevalidate_on_frame (left, new Gtk.TextView[] { left, right });
+            dp.attach_rich_bar (left, vm);
 
             // Keep each ScrolledWindow's own vadjustment and mirror vertical scroll without clamping
             // left to a shorter editing right pane (proportional while editing, 1:1 while aligned).
@@ -85,6 +92,7 @@ namespace NoGit.UI {
                 });
             }
             if (ribbon != null) {
+                AccessibilityHelper.mark_presentation (ribbon, "Diff connector ribbon");
                 var dp_ref = new WeakObjectRef (dp);
                 ribbon.set_draw_func ((da, cr, w, h) => {
                     var d = dp_ref.get_obj () as DiffPanes;
@@ -270,7 +278,7 @@ namespace NoGit.UI {
             string body = "Discard %d changed %s in %s from the working tree?\n\nThis cannot be undone.".printf (
                 n, n == 1 ? "line" : "lines", name
             );
-            bool ok = yield Confirm.ask (win, "Discard Changes?", body, "Discard", "Cancel");
+            bool ok = yield Confirm.ask (win, _("Discard Changes?"), body, _("Discard"), _("Cancel"));
             if (ok) {
                 yield vm.revert_rows (first, last);
             }
@@ -388,6 +396,7 @@ namespace NoGit.UI {
          * whole diff) and a thumb for the part of `view` currently visible.
          */
         public static void attach_overview (Gtk.DrawingArea stripe, Gtk.TextView view, ChangesPanelViewModel vm) {
+            AccessibilityHelper.mark_presentation (stripe, "Diff overview stripe");
             var vm_ref = new WeakObjectRef (vm);
             var view_ref = new WeakObjectRef (view);
             var owner_weak = view.get_data<WeakObjectRef> ("nogit-diff-panes-weak");
@@ -495,6 +504,132 @@ namespace NoGit.UI {
                 }
             }
             redraw_ribbons ();
+            sync_rich_bar (vm);
+        }
+
+        private void attach_rich_bar (Gtk.TextView left, ChangesPanelViewModel vm) {
+            var left_sw = left.get_ancestor (typeof (Gtk.ScrolledWindow)) as Gtk.Widget;
+            var diff_row = left_sw != null ? left_sw.get_parent () : null;
+            var pane_vbox = (diff_row != null) ? (diff_row.get_parent () as Gtk.Box) : null;
+            if (pane_vbox == null || diff_row == null) {
+                return;
+            }
+            var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+            box.set_margin_start (8);
+            box.set_margin_end (8);
+            box.set_margin_top (6);
+            box.set_margin_bottom (6);
+            box.set_visible (false);
+
+            var pic = new Gtk.Picture ();
+            pic.set_can_shrink (true);
+            pic.set_content_fit (Gtk.ContentFit.CONTAIN);
+            pic.set_size_request (-1, 180);
+            pic.set_visible (false);
+            pic.update_property (Gtk.AccessibleProperty.LABEL, "Image preview");
+            box.append (pic);
+
+            var large_lbl = Widgets.make_label ("", "sg-secondary", 0.0f, true, Pango.EllipsizeMode.END);
+            large_lbl.set_visible (false);
+            box.append (large_lbl);
+
+            var btn_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            var show_btn = new Gtk.Button.with_label (_("Show Anyway"));
+            show_btn.set_tooltip_text (_("Load full diff off-thread for this file"));
+            show_btn.set_visible (false);
+            var vm_ref = new WeakObjectRef (vm);
+            show_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                if (v != null) {
+                    v.show_anyway ();
+                }
+            });
+            btn_row.append (show_btn);
+
+            var cmp_btn = new Gtk.Button.with_label (_("Open in Compare…"));
+            cmp_btn.set_tooltip_text (_("Open this file in the Compare editor"));
+            cmp_btn.set_visible (false);
+            var left_ref_btn = new WeakObjectRef (left);
+            cmp_btn.clicked.connect (() => {
+                var w_tv = left_ref_btn.get_obj () as Gtk.Widget;
+                var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                var win = w_tv != null ? (w_tv.get_root () as Gtk.Window) : null;
+                if (win != null && v != null) {
+                    var t = v.current_file_target ();
+                    if (t != null) {
+                        ToolActions.open (win, "compare", t);
+                    }
+                }
+            });
+            btn_row.append (cmp_btn);
+
+            var cancel_btn = new Gtk.Button.with_label (_("Cancel"));
+            cancel_btn.set_tooltip_text (_("Cancel loading this diff"));
+            cancel_btn.set_visible (false);
+            cancel_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                if (v != null) {
+                    v.cancel_load ();
+                }
+            });
+            btn_row.append (cancel_btn);
+            box.append (btn_row);
+
+            pane_vbox.insert_child_after (box, diff_row.get_prev_sibling ());
+            rich_box_ref = GLib.WeakRef (box);
+            preview_pic_ref = GLib.WeakRef (pic);
+            large_lbl_ref = GLib.WeakRef (large_lbl);
+            show_anyway_btn_ref = GLib.WeakRef (show_btn);
+            open_compare_btn_ref = GLib.WeakRef (cmp_btn);
+            cancel_btn_ref = GLib.WeakRef (cancel_btn);
+
+            var dp_ref = new WeakObjectRef (this);
+            vm.notify["busy"].connect (() => {
+                var d = dp_ref.get_obj () as DiffPanes;
+                var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                if (d != null && v != null) {
+                    d.sync_rich_bar (v);
+                }
+            });
+        }
+
+        private void sync_rich_bar (ChangesPanelViewModel vm) {
+            var box = rich_box_ref.get () as Gtk.Box;
+            var pic = preview_pic_ref.get () as Gtk.Picture;
+            var large_lbl = large_lbl_ref.get () as Gtk.Label;
+            var show_btn = show_anyway_btn_ref.get () as Gtk.Button;
+            var cmp_btn = open_compare_btn_ref.get () as Gtk.Button;
+            var cancel_btn = cancel_btn_ref.get () as Gtk.Button;
+            if (box == null) {
+                return;
+            }
+            bool has_img = false;
+            if (pic != null) {
+                if (vm.image_preview_bytes != null) {
+                    try {
+                        var tex = Gdk.Texture.from_bytes (vm.image_preview_bytes);
+                        pic.set_paintable (tex);
+                        has_img = true;
+                    } catch (GLib.Error e) {
+                        pic.set_paintable (null);
+                    }
+                } else {
+                    pic.set_paintable (null);
+                }
+                pic.set_visible (has_img);
+            }
+            bool show_act = vm.large_file_can_show_anyway && !vm.busy;
+            bool cmp_act = vm.large_file_can_open_compare && !vm.busy;
+            bool cancel_act = vm.busy;
+            bool has_notice = vm.large_file_notice != null && vm.large_file_notice != "";
+            if (large_lbl != null) {
+                large_lbl.set_label (vm.large_file_notice ?? "");
+                large_lbl.set_visible (has_notice);
+            }
+            if (show_btn != null) show_btn.set_visible (show_act);
+            if (cmp_btn != null) cmp_btn.set_visible (cmp_act);
+            if (cancel_btn != null) cancel_btn.set_visible (cancel_act);
+            box.set_visible (has_img || has_notice || show_act || cmp_act || cancel_act);
         }
 
         private void sync_vadj (Gtk.Adjustment src, Gtk.Adjustment dst, bool proportional) {

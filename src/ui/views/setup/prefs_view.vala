@@ -55,7 +55,7 @@ namespace NoGit.UI {
         ) {
             var footer = builder.get_object ("prefs_footer_label") as Gtk.Label;
             if (footer != null) {
-                footer.set_label ("Stored in GSettings (dev.nogit.NoGit)");
+                footer.set_label (_("Stored in GSettings (dev.nogit.NoGit)"));
             }
             if (vm == null) {
                 Widgets.select_row (builder.get_object ("prefs_category_list") as Gtk.ListBox, 5);
@@ -329,20 +329,20 @@ namespace NoGit.UI {
             var mib_spin = new Gtk.SpinButton.with_range (1, 256, 1);
             vm.bind_property ("max-diff-mib", mib_spin, "value",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var ws_drop = new Gtk.DropDown (new Gtk.StringList ({ "None", "Ignore All", "Ignore Change", "Ignore EOL" }), null);
+            var ws_drop = new Gtk.DropDown (new Gtk.StringList ({ _("None"), _("Ignore All"), _("Ignore Change"), _("Ignore EOL") }), null);
             vm.bind_property ("diff-whitespace-index", ws_drop, "selected",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var wrap_chk = new Gtk.CheckButton.with_label ("Wrap long lines in diff views");
+            var wrap_chk = new Gtk.CheckButton.with_label (_("Wrap long lines in diff views"));
             vm.bind_property ("diff-word-wrap", wrap_chk, "active",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
 
-            g.attach (field_lbl ("Tab Width:"), 0, 0, 1, 1);
+            g.attach (field_lbl (_("Tab Width:")), 0, 0, 1, 1);
             g.attach (tab_spin, 1, 0, 1, 1);
-            g.attach (field_lbl ("Diff Context Lines:"), 0, 1, 1, 1);
+            g.attach (field_lbl (_("Diff Context Lines:")), 0, 1, 1, 1);
             g.attach (ctx_spin, 1, 1, 1, 1);
-            g.attach (field_lbl ("Whitespace Mode:"), 0, 2, 1, 1);
+            g.attach (field_lbl (_("Whitespace Mode:")), 0, 2, 1, 1);
             g.attach (ws_drop, 1, 2, 1, 1);
-            g.attach (field_lbl ("Max Diff Size (MiB):"), 0, 3, 1, 1);
+            g.attach (field_lbl (_("Max Diff Size (MiB):")), 0, 3, 1, 1);
             g.attach (mib_spin, 1, 3, 1, 1);
             box.append (g);
             box.append (wrap_chk);
@@ -352,29 +352,29 @@ namespace NoGit.UI {
         private static Gtk.Widget build_commands_page (PrefsViewModel vm) {
             var box = page_vbox ();
             var g = page_grid ();
-            var pull_drop = new Gtk.DropDown (new Gtk.StringList ({ "Merge", "Rebase", "Fast-forward Only" }), null);
+            var pull_drop = new Gtk.DropDown (new Gtk.StringList ({ _("Merge"), _("Rebase"), _("Fast-forward Only") }), null);
             vm.bind_property ("pull-strategy-index", pull_drop, "selected",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             var fetch_spin = new Gtk.SpinButton.with_range (0, 1440, 1);
             vm.bind_property ("auto-fetch-minutes", fetch_spin, "value",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var ord_drop = new Gtk.DropDown (new Gtk.StringList ({ "Topological", "Date" }), null);
+            var ord_drop = new Gtk.DropDown (new Gtk.StringList ({ _("Topological"), _("Date") }), null);
             vm.bind_property ("log-order-index", ord_drop, "selected",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var unt_drop = new Gtk.DropDown (new Gtk.StringList ({ "All", "Normal", "No" }), null);
+            var unt_drop = new Gtk.DropDown (new Gtk.StringList ({ _("All"), _("Normal"), _("No") }), null);
             vm.bind_property ("untracked-mode-index", unt_drop, "selected",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var conf_chk = new Gtk.CheckButton.with_label ("Confirm destructive operations (discard, reset, force-delete)");
+            var conf_chk = new Gtk.CheckButton.with_label (_("Confirm destructive operations (discard, reset, force-delete)"));
             vm.bind_property ("confirm-destructive", conf_chk, "active",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
 
-            g.attach (field_lbl ("Pull Strategy:"), 0, 0, 1, 1);
+            g.attach (field_lbl (_("Pull Strategy:")), 0, 0, 1, 1);
             g.attach (pull_drop, 1, 0, 1, 1);
-            g.attach (field_lbl ("Auto-Fetch Minutes (0 = off):"), 0, 1, 1, 1);
+            g.attach (field_lbl (_("Auto-Fetch Minutes (0 = off):")), 0, 1, 1, 1);
             g.attach (fetch_spin, 1, 1, 1, 1);
-            g.attach (field_lbl ("Log Graph Order:"), 0, 2, 1, 1);
+            g.attach (field_lbl (_("Log Graph Order:")), 0, 2, 1, 1);
             g.attach (ord_drop, 1, 2, 1, 1);
-            g.attach (field_lbl ("Untracked Files:"), 0, 3, 1, 1);
+            g.attach (field_lbl (_("Untracked Files:")), 0, 3, 1, 1);
             g.attach (unt_drop, 1, 3, 1, 1);
             box.append (g);
             box.append (conf_chk);
@@ -385,13 +385,13 @@ namespace NoGit.UI {
             var box = page_vbox ();
             var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
             var entry = new Gtk.Entry ();
-            entry.set_placeholder_text ("Leave blank to resolve 'git' from PATH");
+            entry.set_placeholder_text (_("Leave blank to resolve 'git' from PATH"));
             entry.set_hexpand (true);
             vm.bind_property ("git-path", entry, "text",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var browse = new Gtk.Button.with_label ("Browse…");
-            var detect = new Gtk.Button.with_label ("Check");
-            row.append (field_lbl ("Git Binary:"));
+            var browse = new Gtk.Button.with_label (_("Browse…"));
+            var detect = new Gtk.Button.with_label (_("Check"));
+            row.append (field_lbl (_("Git Binary:")));
             row.append (entry);
             row.append (browse);
             row.append (detect);
@@ -465,10 +465,10 @@ namespace NoGit.UI {
             var ssh_lbl = new Gtk.Label (vm.ssh_agent_status);
             ssh_lbl.set_xalign (0); ssh_lbl.set_wrap (true);
             vm.bind_property ("ssh-agent-status", ssh_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
-            box.append (field_lbl ("SSH Agent Status:"));
+            box.append (field_lbl (_("SSH Agent Status:")));
             box.append (ssh_lbl);
 
-            box.append (field_lbl ("Saved HTTPS Credentials (OS Keyring):"));
+            box.append (field_lbl (_("Saved HTTPS Credentials (OS Keyring):")));
             var list = new Gtk.ListBox ();
             list.set_selection_mode (Gtk.SelectionMode.NONE);
             var vm_ref = new WeakObjectRef (vm);
@@ -478,10 +478,10 @@ namespace NoGit.UI {
                 if (cred == null) return row;
                 var h = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
                 var lbl = new Gtk.Label ("%s://%s (%s)".printf (
-                    cred.protocol, cred.host, cred.username != "" ? cred.username : "anonymous"
+                    cred.protocol, cred.host, cred.username != "" ? cred.username : _("anonymous")
                 ));
                 lbl.set_xalign (0); lbl.set_hexpand (true);
-                var rem = new Gtk.Button.with_label ("Remove");
+                var rem = new Gtk.Button.with_label (_("Remove"));
                 var c_ref = new WeakObjectRef (cred);
                 rem.clicked.connect (() => {
                     var v = vm_ref.get_obj () as PrefsViewModel;
@@ -502,19 +502,19 @@ namespace NoGit.UI {
             var win_ref = new WeakWindowRef (window);
 
             // Privacy info banner
-            var info = new Gtk.Label (PrefsViewModel.WHAT_IS_SENT_TEXT);
+            var info = new Gtk.Label (_ (PrefsViewModel.WHAT_IS_SENT_TEXT));
             info.set_wrap (true); info.set_xalign (0);
             info.add_css_class ("sg-secondary");
             box.append (info);
 
             // Claude row
-            var claude_chk = new Gtk.CheckButton.with_label ("Enable Claude Code provider");
+            var claude_chk = new Gtk.CheckButton.with_label (_("Enable Claude Code provider"));
             vm.bind_property ("claude-enabled", claude_chk, "active",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             var claude_status = new Gtk.Label (vm.claude_version_status);
             claude_status.set_xalign (0); claude_status.add_css_class ("sg-muted");
             vm.bind_property ("claude-version-status", claude_status, "label", GLib.BindingFlags.SYNC_CREATE);
-            var claude_detect = new Gtk.Button.with_label ("Detect");
+            var claude_detect = new Gtk.Button.with_label (_("Detect"));
             claude_detect.clicked.connect (() => {
                 var v = vm_ref.get_obj () as PrefsViewModel;
                 if (v != null) v.detect_provider_async.begin (AgentProviderId.CLAUDE_CODE);
@@ -524,13 +524,13 @@ namespace NoGit.UI {
             box.append (c_row);
 
             // Codex row
-            var codex_chk = new Gtk.CheckButton.with_label ("Enable Codex provider (experimental)");
+            var codex_chk = new Gtk.CheckButton.with_label (_("Enable Codex provider (experimental)"));
             vm.bind_property ("codex-enabled", codex_chk, "active",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             var codex_status = new Gtk.Label (vm.codex_version_status);
             codex_status.set_xalign (0); codex_status.add_css_class ("sg-muted");
             vm.bind_property ("codex-version-status", codex_status, "label", GLib.BindingFlags.SYNC_CREATE);
-            var codex_detect = new Gtk.Button.with_label ("Detect");
+            var codex_detect = new Gtk.Button.with_label (_("Detect"));
             codex_detect.clicked.connect (() => {
                 var v = vm_ref.get_obj () as PrefsViewModel;
                 if (v != null) v.detect_provider_async.begin (AgentProviderId.CODEX);
@@ -541,33 +541,33 @@ namespace NoGit.UI {
 
             var g = page_grid ();
             var cl_path = new Gtk.Entry ();
-            cl_path.set_placeholder_text ("Optional custom 'claude' path"); cl_path.set_hexpand (true);
+            cl_path.set_placeholder_text (_("Optional custom 'claude' path")); cl_path.set_hexpand (true);
             vm.bind_property ("claude-path", cl_path, "text", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             var cx_path = new Gtk.Entry ();
-            cx_path.set_placeholder_text ("Optional custom 'codex' path"); cx_path.set_hexpand (true);
+            cx_path.set_placeholder_text (_("Optional custom 'codex' path")); cx_path.set_hexpand (true);
             vm.bind_property ("codex-path", cx_path, "text", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var def_prov = new Gtk.DropDown (new Gtk.StringList ({ "Claude Code", "Codex (Experimental)" }), null);
+            var def_prov = new Gtk.DropDown (new Gtk.StringList ({ "Claude Code", _("Codex (Experimental)") }), null);
             vm.bind_property ("default-provider-index", def_prov, "selected", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             var eff = new Gtk.DropDown (new Gtk.StringList ({ "low", "medium", "high", "xhigh", "max" }), null);
             vm.bind_property ("default-effort-index", eff, "selected", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var sb = new Gtk.DropDown (new Gtk.StringList ({ "Workspace Write", "Read Only", "Full Access" }), null);
+            var sb = new Gtk.DropDown (new Gtk.StringList ({ _("Workspace Write"), _("Read Only"), _("Full Access") }), null);
             vm.bind_property ("default-sandbox-index", sb, "selected", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             var wt_entry = new Gtk.Entry ();
-            wt_entry.set_placeholder_text ("Default: $XDG_DATA_HOME/nogit/worktrees"); wt_entry.set_hexpand (true);
+            wt_entry.set_placeholder_text (_("Default: $XDG_DATA_HOME/nogit/worktrees")); wt_entry.set_hexpand (true);
             vm.bind_property ("ai-worktree-root", wt_entry, "text", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            var wt_browse = new Gtk.Button.with_label ("Choose…");
+            var wt_browse = new Gtk.Button.with_label (_("Choose…"));
             wt_browse.clicked.connect (() => {
                 pick_file_into_entry.begin (win_ref.get_window (), vm_ref.get_obj () as PrefsViewModel, "ai-worktree-root", true);
             });
             var wt_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
             wt_box.append (wt_entry); wt_box.append (wt_browse);
 
-            g.attach (field_lbl ("Claude Binary Path:"), 0, 0, 1, 1); g.attach (cl_path, 1, 0, 1, 1);
-            g.attach (field_lbl ("Codex Binary Path:"), 0, 1, 1, 1); g.attach (cx_path, 1, 1, 1, 1);
-            g.attach (field_lbl ("Default Provider:"), 0, 2, 1, 1); g.attach (def_prov, 1, 2, 1, 1);
-            g.attach (field_lbl ("Default Effort:"), 0, 3, 1, 1); g.attach (eff, 1, 3, 1, 1);
-            g.attach (field_lbl ("Default Sandbox:"), 0, 4, 1, 1); g.attach (sb, 1, 4, 1, 1);
-            g.attach (field_lbl ("Worktree Root:"), 0, 5, 1, 1); g.attach (wt_box, 1, 5, 1, 1);
+            g.attach (field_lbl (_("Claude Binary Path:")), 0, 0, 1, 1); g.attach (cl_path, 1, 0, 1, 1);
+            g.attach (field_lbl (_("Codex Binary Path:")), 0, 1, 1, 1); g.attach (cx_path, 1, 1, 1, 1);
+            g.attach (field_lbl (_("Default Provider:")), 0, 2, 1, 1); g.attach (def_prov, 1, 2, 1, 1);
+            g.attach (field_lbl (_("Default Effort:")), 0, 3, 1, 1); g.attach (eff, 1, 3, 1, 1);
+            g.attach (field_lbl (_("Default Sandbox:")), 0, 4, 1, 1); g.attach (sb, 1, 4, 1, 1);
+            g.attach (field_lbl (_("Worktree Root:")), 0, 5, 1, 1); g.attach (wt_box, 1, 5, 1, 1);
             box.append (g);
             return box;
         }
@@ -577,13 +577,13 @@ namespace NoGit.UI {
             var vm_ref = new WeakObjectRef (vm);
             var win_ref = new WeakWindowRef (window);
 
-            var af_chk = new Gtk.CheckButton.with_label ("Enable background remote auto-fetch");
+            var af_chk = new Gtk.CheckButton.with_label (_("Enable background remote auto-fetch"));
             vm.bind_property ("auto-fetch-enabled", af_chk, "active",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             box.append (af_chk);
 
             var preset_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-            var forget_btn = new Gtk.Button.with_label ("Forget confirmed AI presets");
+            var forget_btn = new Gtk.Button.with_label (_("Forget confirmed AI presets"));
             var p_lbl = new Gtk.Label (vm.confirmed_presets_summary);
             p_lbl.add_css_class ("sg-muted");
             vm.bind_property ("confirmed-presets-summary", p_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
@@ -594,7 +594,7 @@ namespace NoGit.UI {
             preset_row.append (forget_btn); preset_row.append (p_lbl);
             box.append (preset_row);
 
-            var clear_btn = new Gtk.Button.with_label ("Clear agent transcripts…");
+            var clear_btn = new Gtk.Button.with_label (_("Clear agent transcripts…"));
             clear_btn.add_css_class ("sg-danger-btn");
             clear_btn.clicked.connect (() => {
                 confirm_clear_transcripts.begin (win_ref.get_window (), vm_ref.get_obj () as PrefsViewModel);
@@ -607,10 +607,10 @@ namespace NoGit.UI {
             if (vm == null) return;
             bool ok = yield Confirm.ask (
                 parent,
-                "Clear Agent Transcripts?",
-                "Delete all saved events.jsonl agent transcript files from local storage?",
-                "Clear Transcripts",
-                "Cancel"
+                _("Clear Agent Transcripts?"),
+                _("Delete all saved events.jsonl agent transcript files from local storage?"),
+                _("Clear Transcripts"),
+                _("Cancel")
             );
             if (ok) {
                 vm.clear_agent_transcripts ();
@@ -633,7 +633,7 @@ namespace NoGit.UI {
                 vl.set_xalign (0); vl.set_hexpand (true);
                 vl.set_ellipsize (Pango.EllipsizeMode.END);
                 vl.add_css_class (row_vm.is_modified ? "sg-badge-ahead" : "sg-muted");
-                var reset = new Gtk.Button.with_label ("Reset");
+                var reset = new Gtk.Button.with_label (_("Reset"));
                 reset.set_sensitive (row_vm.is_modified);
                 string key_copy = row_vm.key;
                 reset.clicked.connect (() => {

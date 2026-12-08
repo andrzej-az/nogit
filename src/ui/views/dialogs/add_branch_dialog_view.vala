@@ -82,7 +82,7 @@ namespace NoGit.UI {
                     if (create_btn != null) {
                         vm.bind_property ("can-create-only", create_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
                         create_btn.set_tooltip_text (
-                            vm.is_unborn ? "No commits yet — only 'Create and switch' is possible" : null
+                            vm.is_unborn ? _("No commits yet — only 'Create and switch' is possible") : null
                         );
                         var create_ref = new WeakObjectRef (create_btn);
                         vm.notify["is-unborn"].connect (() => {
@@ -90,7 +90,7 @@ namespace NoGit.UI {
                             var v = vm_ref.get_obj () as AddBranchViewModel;
                             if (cb != null && v != null) {
                                 cb.set_tooltip_text (
-                                    v.is_unborn ? "No commits yet — only 'Create and switch' is possible" : null
+                                    v.is_unborn ? _("No commits yet — only 'Create and switch' is possible") : null
                                 );
                             }
                         });

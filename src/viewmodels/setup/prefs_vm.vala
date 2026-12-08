@@ -33,10 +33,11 @@ namespace NoGit.ViewModels {
      * `"__global__"` order on Apply/OK, and discards cleanly on Cancel.
      */
     public class PrefsViewModel : ViewModel {
-        public const string WHAT_IS_SENT_TEXT =
+        public const string WHAT_IS_SENT_TEXT = N_ (
             "All AI providers are disabled by default. When enabled and triggered manually, " +
             "NoGit sends only the current worktree directory (agent sessions) or staged/selected diff capped at 200 KiB (presets). " +
-            "API keys and credentials stay in your OS keyring or provider CLI config; NOGIT_* and askpass variables are scrubbed.";
+            "API keys and credentials stay in your OS keyring or provider CLI config; NOGIT_* and askpass variables are scrubbed."
+        );
 
         public AppServices services { get; construct; }
         public GLib.ListStore categories { get; private set; }
@@ -70,7 +71,7 @@ namespace NoGit.ViewModels {
 
         // Draft: Git Executable
         public string git_path { get; set; default = ""; }
-        public string git_version_status { get; private set; default = "Checking git..."; }
+        public string git_version_status { get; private set; default = ""; }
         public bool git_valid { get; private set; default = true; }
 
         // Draft: Git Config (global)
@@ -91,15 +92,15 @@ namespace NoGit.ViewModels {
 
         // Draft: Authentication
         public GLib.ListStore saved_credentials { get; private set; }
-        public string ssh_agent_status { get; private set; default = "Checking SSH agent..."; }
+        public string ssh_agent_status { get; private set; default = ""; }
 
         // Draft: AI Integration
         public bool claude_enabled { get; set; default = false; }
         public bool codex_enabled { get; set; default = false; }
         public string claude_path { get; set; default = ""; }
         public string codex_path { get; set; default = ""; }
-        public string claude_version_status { get; set; default = "Not checked"; }
-        public string codex_version_status { get; set; default = "Not checked (experimental)"; }
+        public string claude_version_status { get; set; default = ""; }
+        public string codex_version_status { get; set; default = ""; }
         public uint default_provider_index { get; set; default = 0; }
         public string default_claude_model { get; set; default = "sonnet"; }
         public string default_codex_model { get; set; default = "o4-mini"; }
@@ -109,7 +110,7 @@ namespace NoGit.ViewModels {
 
         // Privacy
         public bool auto_fetch_enabled { get; set; default = false; }
-        public string confirmed_presets_summary { get; private set; default = "0 confirmed presets"; }
+        public string confirmed_presets_summary { get; private set; default = ""; }
 
         // Low-level table
         public GLib.ListStore low_level_rows { get; private set; }
@@ -133,15 +134,20 @@ namespace NoGit.ViewModels {
             saved_credentials = new GLib.ListStore (typeof (StoredCredential));
             low_level_rows = new GLib.ListStore (typeof (LowLevelPrefRow));
 
-            all_categories.add (new PrefCategoryItem ("ui", "User Interface", "Appearance, localization & file interaction"));
-            all_categories.add (new PrefCategoryItem ("editors", "Built-In Text Editors", "Tab width, diff context & whitespace"));
-            all_categories.add (new PrefCategoryItem ("commands", "Commands", "Pull, fetch, commit safety & log order"));
-            all_categories.add (new PrefCategoryItem ("git_exe", "Git Executable", "Path & Git >= 2.38 check"));
-            all_categories.add (new PrefCategoryItem ("git_config", "Git Config", "Global ~/.gitconfig settings"));
-            all_categories.add (new PrefCategoryItem ("auth", "Authentication", "Saved credentials & SSH agent"));
-            all_categories.add (new PrefCategoryItem ("ai", "AI Integration", "Claude · Codex providers & worktrees", "Off by default"));
-            all_categories.add (new PrefCategoryItem ("privacy", "Privacy", "Network auto-fetch & AI consent/transcripts"));
-            all_categories.add (new PrefCategoryItem ("low_level", "Low-level Properties", "All GSettings keys & defaults"));
+            git_version_status = _("Checking git...");
+            ssh_agent_status = _("Checking SSH agent...");
+            claude_version_status = _("Not checked");
+            codex_version_status = _("Not checked (experimental)");
+
+            all_categories.add (new PrefCategoryItem ("ui", _("User Interface"), _("Appearance, localization & file interaction")));
+            all_categories.add (new PrefCategoryItem ("editors", _("Built-In Text Editors"), _("Tab width, diff context & whitespace")));
+            all_categories.add (new PrefCategoryItem ("commands", _("Commands"), _("Pull, fetch, commit safety & log order")));
+            all_categories.add (new PrefCategoryItem ("git_exe", _("Git Executable"), _("Path & Git >= 2.38 check")));
+            all_categories.add (new PrefCategoryItem ("git_config", _("Git Config"), _("Global ~/.gitconfig settings")));
+            all_categories.add (new PrefCategoryItem ("auth", _("Authentication"), _("Saved credentials & SSH agent")));
+            all_categories.add (new PrefCategoryItem ("ai", _("AI Integration"), _("Claude · Codex providers & worktrees"), _("Off by default")));
+            all_categories.add (new PrefCategoryItem ("privacy", _("Privacy"), _("Network auto-fetch & AI consent/transcripts")));
+            all_categories.add (new PrefCategoryItem ("low_level", _("Low-level Properties"), _("All GSettings keys & defaults")));
 
             load_draft_from_settings ();
             filter_categories ("");
@@ -221,10 +227,8 @@ namespace NoGit.ViewModels {
             default_effort_index = AgentSessionViewModel.index_for_effort (AgentEffort.from_id (s.ai_default_effort));
             default_sandbox_index = AgentSessionViewModel.index_for_sandbox (AgentSandboxMode.from_id (s.ai_default_sandbox));
             ai_worktree_root = s.ai_worktree_root;
-            confirmed_presets_summary = "%d confirmed preset%s".printf (
-                s.get_strv_setting ("ai-confirmed-presets").length,
-                s.get_strv_setting ("ai-confirmed-presets").length == 1 ? "" : "s"
-            );
+            var confirmed_n = s.get_strv_setting ("ai-confirmed-presets").length;
+            confirmed_presets_summary = ngettext ("%d confirmed preset", "%d confirmed presets", confirmed_n).printf (confirmed_n);
             pending_clear_confirmations = false;
         }
 
@@ -335,10 +339,10 @@ namespace NoGit.ViewModels {
                     }
                 }
                 global_config_origins = origins.size > 0
-                    ? "Origin: " + string.joinv (", ", origins.to_array ())
-                    : "Origin: ~/.gitconfig (not created yet)";
+                    ? _("Origin: %s").printf (string.joinv (", ", origins.to_array ()))
+                    : _("Origin: ~/.gitconfig (not created yet)");
             } catch (GLib.Error e) {
-                global_config_origins = "Unable to read global git config: %s".printf (e.message);
+                global_config_origins = _("Unable to read global git config: %s").printf (e.message);
             }
             validate ();
         }
@@ -368,13 +372,14 @@ namespace NoGit.ViewModels {
             var desc = yield services.agents.provider_for (prov_id).detect (custom, c);
             if (prov_id == AgentProviderId.CLAUDE_CODE) {
                 claude_version_status = desc.available
-                    ? "%s (%s)".printf (desc.version ?? "installed", desc.resolved_path ?? "PATH")
-                    : (desc.error_message ?? "Not installed");
+                    ? "%s (%s)".printf (desc.version ?? _("installed"), desc.resolved_path ?? "PATH")
+                    : (desc.error_message ?? _("Not installed"));
             } else {
                 string base_txt = desc.available
-                    ? "%s (%s)".printf (desc.version ?? "installed", desc.resolved_path ?? "PATH")
-                    : (desc.error_message ?? "Not installed");
-                codex_version_status = base_txt + " · Experimental";
+                    ? "%s (%s)".printf (desc.version ?? _("installed"), desc.resolved_path ?? "PATH")
+                    : (desc.error_message ?? _("Not installed"));
+                /* TRANSLATORS: %s is the Codex CLI status or version. */
+                codex_version_status = _("%s · Experimental").printf (base_txt);
             }
         }
 
@@ -385,7 +390,7 @@ namespace NoGit.ViewModels {
 
         public void forget_confirmed_presets () {
             services.settings.set_strv_setting ("ai-confirmed-presets", {});
-            confirmed_presets_summary = "0 confirmed presets";
+            confirmed_presets_summary = ngettext ("%d confirmed preset", "%d confirmed presets", 0).printf (0);
         }
 
         public int clear_agent_transcripts () {
@@ -608,9 +613,9 @@ namespace NoGit.ViewModels {
         private void update_datetime_preview () {
             string d = (date_format_index == 1) ? "12/08/2026"
                 : (date_format_index == 2 ? "08.12.2026"
-                : (date_format_index == 3 ? "2 hours ago" : "2026-12-08"));
+                : (date_format_index == 3 ? _("2 hours ago") : "2026-12-08"));
             string t = (time_format_index == 1) ? "02:35 PM" : "14:35";
-            live_datetime_preview = "Example: %s %s".printf (d, t);
+            live_datetime_preview = _("Example: %s %s").printf (d, t);
         }
 
         private static uint index_of_str (string[] arr, string val, uint fallback) {

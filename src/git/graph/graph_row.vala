@@ -40,7 +40,7 @@ namespace NoGit.Git {
         public bool is_root { get { return _is_root; } }
 
         public Gee.List<GraphEdge?> edges {
-            get {
+            owned get {
                 if (_edges_cache == null) {
                     var list = new Gee.ArrayList<GraphEdge?> ();
                     for (int i = 0; i < _raw_edges.length; i++) {

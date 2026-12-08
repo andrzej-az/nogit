@@ -3,7 +3,7 @@
   <requires lib="gtk" version="4.0"/>
 
   <object class="GtkWindow" id="welcome_wizard_window">
-    <property name="title">NoGit Setup</property>
+    <property name="title" translatable="yes">NoGit Setup</property>
     <property name="default-width">780</property>
     <property name="default-height">560</property>
     <style>
@@ -15,7 +15,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">NoGit Setup</property>
+            <property name="label" translatable="yes">NoGit Setup</property>
             <style>
               <class name="title"/>
             </style>
@@ -49,13 +49,13 @@
             <property name="margin-end">24</property>
             <child>
               <object class="GtkLabel">
-                <property name="label">NoGit Setup — Main Window Style</property>
+                <property name="label" translatable="yes">NoGit Setup — Main Window Style</property>
                 <property name="xalign">0</property>
               </object>
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">Select your preferred default Main Window style and color theme. You can switch window styles at any time via Window menu.</property>
+                <property name="label" translatable="yes">Select your preferred default Main Window style and color theme. You can switch window styles at any time via Window menu.</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style>
@@ -101,7 +101,7 @@
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Standard</property>
+                            <property name="label" translatable="yes">Standard</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                             <property name="ellipsize">end</property>
@@ -111,7 +111,7 @@
                           <object class="GtkBox">
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Default</property>
+                                <property name="label" translatable="yes">Default</property>
                                 <property name="valign">center</property>
                                 <style>
                                   <class name="sg-badge-pass"/>
@@ -124,7 +124,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">(workflow oriented)</property>
+                        <property name="label" translatable="yes">(workflow oriented)</property>
                         <property name="xalign">0</property>
                         <style>
                           <class name="sg-secondary"/>
@@ -147,7 +147,7 @@
                             </style>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Local Files  |  History  |  Agents</property>
+                                <property name="label" translatable="yes">Local Files  |  History  |  Agents</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                                 <style>
@@ -157,7 +157,7 @@
                             </child>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">• Mode-switched task views&#10;• Inline Commit + Side-by-Side Diff&#10;• Integrated Codex &amp; Claude sessions</property>
+                                <property name="label" translatable="yes">• Mode-switched task views&#10;• Inline Commit + Side-by-Side Diff&#10;• Integrated Codex &amp; Claude sessions</property>
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <style>
@@ -198,7 +198,7 @@
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Log Graph</property>
+                            <property name="label" translatable="yes">Log Graph</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                             <property name="ellipsize">end</property>
@@ -208,7 +208,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">(commit oriented)</property>
+                        <property name="label" translatable="yes">(commit oriented)</property>
                         <property name="xalign">0</property>
                         <style>
                           <class name="sg-secondary"/>
@@ -231,7 +231,7 @@
                             </style>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Branches  |  Graph  |  Files</property>
+                                <property name="label" translatable="yes">Branches  |  Graph  |  Files</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                                 <style>
@@ -241,7 +241,7 @@
                             </child>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">• Full multi-lane commit graph&#10;• Recyclable commits &amp; reflog&#10;• Power-user toolbar &amp; filters</property>
+                                <property name="label" translatable="yes">• Full multi-lane commit graph&#10;• Recyclable commits &amp; reflog&#10;• Power-user toolbar &amp; filters</property>
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <style>
@@ -282,7 +282,7 @@
                         </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Working Tree</property>
+                            <property name="label" translatable="yes">Working Tree</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
                             <property name="ellipsize">end</property>
@@ -292,7 +292,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">(file oriented)</property>
+                        <property name="label" translatable="yes">(file oriented)</property>
                         <property name="xalign">0</property>
                         <style>
                           <class name="sg-secondary"/>
@@ -315,7 +315,7 @@
                             </style>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">Files  |  Changes  |  Journal</property>
+                                <property name="label" translatable="yes">Files  |  Changes  |  Journal</property>
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                                 <style>
@@ -325,7 +325,7 @@
                             </child>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">• Split Working Tree &amp; Index tables&#10;• Inline hunk staging (&gt;&gt; / &lt;&lt;)&#10;• Linear branch Journal timeline</property>
+                                <property name="label" translatable="yes">• Split Working Tree &amp; Index tables&#10;• Inline hunk staging (&gt;&gt; / &lt;&lt;)&#10;• Linear branch Journal timeline</property>
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <style>
@@ -354,7 +354,7 @@
             <property name="margin-bottom">16</property>
             <child>
               <object class="GtkLabel">
-                <property name="label">Theme:</property>
+                <property name="label" translatable="yes">Theme:</property>
                 <property name="valign">center</property>
               </object>
             </child>
@@ -364,9 +364,9 @@
                 <property name="model">
                   <object class="GtkStringList">
                     <items>
-                      <item>Dark</item>
-                      <item>Light</item>
-                      <item>System</item>
+                      <item translatable="yes">Dark</item>
+                      <item translatable="yes">Light</item>
+                      <item translatable="yes">System</item>
                     </items>
                   </object>
                 </property>
@@ -379,7 +379,7 @@
             </child>
             <child>
               <object class="GtkCheckButton" id="welcome_dark_independent_check">
-                <property name="label">Use Dark theme independent of system setting</property>
+                <property name="label" translatable="yes">Use Dark theme independent of system setting</property>
                 <property name="active">true</property>
               </object>
             </child>
@@ -409,7 +409,7 @@
             </style>
             <child>
               <object class="GtkLabel" id="welcome_step_label">
-                <property name="label">Step 2 of 3 · Window &amp; Appearance</property>
+                <property name="label" translatable="yes">Step 2 of 3 · Window &amp; Appearance</property>
                 <property name="xalign">0</property>
                 <property name="hexpand">true</property>
                 <style>
@@ -419,23 +419,23 @@
             </child>
             <child>
               <object class="GtkButton" id="welcome_skip_btn">
-                <property name="label">Skip</property>
+                <property name="label" translatable="yes">Skip</property>
                 <property name="visible">false</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="welcome_back_btn">
-                <property name="label">Back</property>
+                <property name="label" translatable="yes">Back</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="welcome_next_btn">
-                <property name="label">Next</property>
+                <property name="label" translatable="yes">Next</property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="welcome_finish_btn">
-                <property name="label">Finish</property>
+                <property name="label" translatable="yes">Finish</property>
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>

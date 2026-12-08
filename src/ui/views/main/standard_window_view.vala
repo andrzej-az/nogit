@@ -60,6 +60,12 @@ namespace NoGit.UI {
                 banner_vm,
                 builder.get_object ("standard_abort_btn") as Gtk.Button
             );
+            CommitGraphOfferBanner.attach_before (
+                mode_stack,
+                window,
+                session,
+                graph_vm
+            );
             NetworkStatusBar.attach_after (builder.get_object ("standard_status_label") as Gtk.Widget, window_vm);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
@@ -187,11 +193,12 @@ namespace NoGit.UI {
             }
             string mode;
             switch (stack.get_visible_child_name () ?? "") {
-                case "page_local_files": mode = "Local Files"; break;
-                case "page_agents": mode = "Agents"; break;
-                default: mode = "History"; break;
+                case "page_local_files": mode = _("Local Files"); break;
+                case "page_agents": mode = _("Agents"); break;
+                default: mode = _("History"); break;
             }
-            label.set_text ("%s · %s mode".printf (vm.activity_text, mode));
+            /* TRANSLATORS: First %s is status activity (e.g. "Ready"), second %s is the active mode name. */
+            label.set_text (_("%s · %s mode").printf (vm.activity_text, mode));
         }
 
         /* Label text from a string property; `hide_empty` also hides the label while the text is "". */
@@ -228,12 +235,12 @@ namespace NoGit.UI {
                                           ReflogListViewModel reflog, GraphPanelViewModel graph,
                                           CommitDetailsViewModel details, FilesPanelViewModel files,
                                           ChangesPanelViewModel changes) {
-            PanelRows.bind_local_branches (builder.get_object ("standard_history_branches_list") as Gtk.ListBox,
+            PanelRows.bind_local_branches (builder.get_object ("standard_history_branches_list") as Gtk.ListView,
                                            branches, false);
-            PanelRows.bind_all_refs (builder.get_object ("standard_history_all_refs_list") as Gtk.ListBox, branches);
-            PanelRows.bind_stashes (builder.get_object ("standard_history_stashes_list") as Gtk.ListBox, branches);
-            PanelRows.bind_reflog (builder.get_object ("standard_history_reflog_list") as Gtk.ListBox, reflog);
-            PanelRows.bind_recyclable_tips (builder.get_object ("standard_history_recyclable_list") as Gtk.ListBox, reflog);
+            PanelRows.bind_all_refs (builder.get_object ("standard_history_all_refs_list") as Gtk.ListView, branches);
+            PanelRows.bind_stashes (builder.get_object ("standard_history_stashes_list") as Gtk.ListView, branches);
+            PanelRows.bind_reflog (builder.get_object ("standard_history_reflog_list") as Gtk.ListView, reflog);
+            PanelRows.bind_recyclable_tips (builder.get_object ("standard_history_recyclable_list") as Gtk.ListView, reflog);
             var reflog_all_btn = builder.get_object ("standard_reflog_show_all_btn") as Gtk.Button;
             if (reflog_all_btn != null) {
                 var btn_ref = new WeakObjectRef (reflog_all_btn);
@@ -253,7 +260,7 @@ namespace NoGit.UI {
 
             CommitPanels.bind (graph, details, files, changes,
                                builder.get_object ("standard_history_commit_header") as Gtk.Box,
-                               builder.get_object ("standard_history_files_list") as Gtk.ListBox,
+                               builder.get_object ("standard_history_files_list") as Gtk.ListView,
                                null, false, null,
                                builder.get_object ("standard_history_files_hidden_label") as Gtk.Label);
             var count = builder.get_object ("std_history_files_count_label") as Gtk.Label;
@@ -276,7 +283,7 @@ namespace NoGit.UI {
 
         private static bool files_count_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
             uint n = src.get_uint ();
-            dst.set_string (n == 1 ? "1 file" : "%u files".printf (n));
+            dst.set_string (ngettext ("%u file", "%u files", n).printf (n));
             return true;
         }
 
@@ -287,8 +294,8 @@ namespace NoGit.UI {
                                               WorkingTreeViewModel wt, ChangesPanelViewModel changes,
                                               JournalPanelViewModel journal, CommitBoxViewModel commit_box) {
             StatusLists.bind_directories (builder.get_object ("standard_local_dirs_list") as Gtk.ListBox, wt);
-            StatusLists.bind (builder.get_object ("standard_local_files_list") as Gtk.ListBox,
-                              builder.get_object ("standard_local_staged_list") as Gtk.ListBox,
+            StatusLists.bind (builder.get_object ("standard_local_files_list") as Gtk.ListView,
+                              builder.get_object ("standard_local_staged_list") as Gtk.ListView,
                               builder.get_object ("standard_local_file_filter") as Gtk.SearchEntry,
                               wt, changes,
                               builder.get_object ("standard_files_context_menu") as GLib.MenuModel);
@@ -350,7 +357,8 @@ namespace NoGit.UI {
             if (label != null && wt != null) {
                 uint unstaged = wt.unstaged.get_n_items () + wt.unstaged_hidden;
                 uint staged = wt.staged.get_n_items () + wt.staged_hidden;
-                string text = "%u Working Tree · %u Staged".printf (unstaged, staged);
+                /* TRANSLATORS: counts of unstaged and staged files in the status bar. */
+                string text = _("%u Working Tree · %u Staged").printf (unstaged, staged);
                 label.set_label (wt.hidden_text != "" ? "%s — %s".printf (text, wt.hidden_text) : text);
             }
         }
@@ -518,20 +526,23 @@ namespace NoGit.UI {
                 new ModePageMeta (
                     "page_local_files",
                     "standard_mode_local_files_btn",
-                    "Local Files",
-                    "%s - NoGit (Local Files)".printf (repo_name)
+                    _("Local Files"),
+                    /* TRANSLATORS: %s is the repository name. */
+                    _("%s - NoGit (Local Files)").printf (repo_name)
                 ),
                 new ModePageMeta (
                     "page_history",
                     "standard_mode_history_btn",
-                    "History",
-                    "%s - NoGit (History)".printf (repo_name)
+                    _("History"),
+                    /* TRANSLATORS: %s is the repository name. */
+                    _("%s - NoGit (History)").printf (repo_name)
                 ),
                 new ModePageMeta (
                     "page_agents",
                     "standard_mode_agents_btn",
-                    "Agents",
-                    "%s - NoGit (Agents)".printf (repo_name)
+                    _("Agents"),
+                    /* TRANSLATORS: %s is the repository name. */
+                    _("%s - NoGit (Agents)").printf (repo_name)
                 )
             };
 

@@ -382,7 +382,7 @@ namespace NoGit.UI {
             NoGit.Services.RepositorySession session
         ) {
             var dlg = new Gtk.FileDialog ();
-            dlg.title = "Investigate File";
+            dlg.title = _("Investigate File");
             if (session.info.work_tree != null) {
                 dlg.initial_folder = session.info.work_tree;
             }
@@ -400,7 +400,7 @@ namespace NoGit.UI {
                         if (rel != null && rel != "") {
                             v.open_target (new FileTarget (rel));
                         } else if (w != null) {
-                            Confirm.inform.begin (w, "Investigate", "Please pick a file inside the current repository.");
+                            Confirm.inform.begin (w, _("Investigate"), _("Please pick a file inside the current repository."));
                         }
                     }
                 } catch (GLib.Error e) {
@@ -416,7 +416,7 @@ namespace NoGit.UI {
             var buf = view.get_buffer ();
             var data = vm.current_blame;
             if (data == null || data.lines.length == 0) {
-                buf.set_text ("No file content available.", -1);
+                buf.set_text (_("No file content available."), -1);
                 return;
             }
 

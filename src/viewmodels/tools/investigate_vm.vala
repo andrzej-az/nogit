@@ -13,13 +13,13 @@ namespace NoGit.ViewModels {
 
         public string label () {
             switch (this) {
-                case BLAME:         return "Blame";
-                case BLAME_ORIGINS: return "Blame+Origins";
-                case ORIGINS:       return "Origins";
-                case DIFF:          return "Diff";
-                case LOG:           return "Log";
+                case BLAME:         return _("Blame");
+                case BLAME_ORIGINS: return _("Blame+Origins");
+                case ORIGINS:       return _("Origins");
+                case DIFF:          return _("Diff");
+                case LOG:           return _("Log");
             }
-            return "Blame+Origins";
+            return _("Blame+Origins");
         }
     }
 
@@ -34,7 +34,7 @@ namespace NoGit.ViewModels {
 
         public string revision_label {
             owned get {
-                return commit_oid != null ? commit_oid.short_hex (8) : "Worktree";
+                return commit_oid != null ? commit_oid.short_hex (8) : _("Worktree");
             }
         }
 
@@ -60,20 +60,21 @@ namespace NoGit.ViewModels {
 
         public string path { get; private set; default = ""; }
         public Oid? current_commit { get; private set; default = null; }
-        public string revision_label { get; private set; default = "Worktree"; }
+        public string revision_label { get; private set; default = ""; }
         public int selected_start_line { get; private set; default = 1; }
         public int selected_end_line { get; private set; default = 1; }
-        public string selection_badge_text { get; private set; default = "No lines selected"; }
-        public string window_title { get; private set; default = "Investigate"; }
-        public string blame_title { get; private set; default = "Blame"; }
+        public string selection_badge_text { get; private set; default = ""; }
+        public string window_title { get; private set; default = ""; }
+        public string blame_title { get; private set; default = ""; }
         public string breadcrumb_text { get; private set; default = ""; }
-        public string summary_badge_text { get; private set; default = "0 candidates"; }
-        public string matches_count_text { get; private set; default = "0 matches"; }
+        public string summary_badge_text { get; private set; default = ""; }
+        public string matches_count_text { get; private set; default = ""; }
         public string diff_text { get; private set; default = ""; }
         public string diff_subtitle { get; private set; default = ""; }
         public string diff_sim_badge { get; private set; default = ""; }
-        public string status_text { get; private set; default = "Ready"; }
-        public string status_detail_text { get; private set; default = "Investigate · Follow Renames: On"; }
+        public string status_text { get; private set; default = ""; }
+        public string status_detail_text { get; private set; default = ""; }
+
         public string status_origin_text { get; private set; default = ""; }
         public int selected_hit_index { get; set; default = -1; }
         public InvestigateHit? selected_hit { get; private set; default = null; }
@@ -107,6 +108,14 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            revision_label = _("Worktree");
+            selection_badge_text = _("No lines selected");
+            window_title = _("Investigate");
+            blame_title = _("Blame");
+            summary_badge_text = _("0 candidates");
+            matches_count_text = _("0 matches");
+            status_text = _("Ready");
+            status_detail_text = _("Investigate · Follow Renames: On");
             hits = new GLib.ListStore (typeof (InvestigateHit));
             service = new InvestigateService (session, settings);
 
@@ -308,7 +317,7 @@ namespace NoGit.ViewModels {
             if (frames.size == 0) {
                 path = "";
                 current_commit = null;
-                revision_label = "Worktree";
+                revision_label = _("Worktree");
                 can_go_back = false;
                 update_titles_and_status ();
                 return;
@@ -334,7 +343,7 @@ namespace NoGit.ViewModels {
             var cancel = new GLib.Cancellable ();
             load_cancel = cancel;
             loading = true;
-            status_text = "Loading blame…";
+            status_text = _("Loading blame…");
             update_titles_and_status ();
 
             try {
@@ -356,9 +365,9 @@ namespace NoGit.ViewModels {
                 yield investigate_current_range ();
             } catch (GLib.Error e) {
                 if (e is GLib.IOError.CANCELLED) {
-                    status_text = "Cancelled";
+                    status_text = _("Cancelled");
                 } else {
-                    status_text = "Failed: %s".printf (e.message);
+                    status_text = _("Failed: %s").printf (e.message);
                 }
                 loading = false;
             } finally {
@@ -383,7 +392,7 @@ namespace NoGit.ViewModels {
             search_cancel = cancel;
             uint my_seq = ++search_seq;
             loading = true;
-            status_text = "Investigating…";
+            status_text = _("Investigating…");
 
             try {
                 var found = yield service.investigate_range_with_blame (
@@ -405,12 +414,12 @@ namespace NoGit.ViewModels {
                 top.hits.add_all (found);
                 populate_hits (found);
                 update_nav_commits ();
-                status_text = "Ready";
+                status_text = _("Ready");
             } catch (GLib.Error e) {
                 if (e is GLib.IOError.CANCELLED) {
-                    status_text = "Cancelled";
+                    status_text = _("Cancelled");
                 } else {
-                    status_text = "Error: %s".printf (e.message);
+                    status_text = _("Error: %s").printf (e.message);
                 }
             } finally {
                 if (search_cancel == cancel) {
@@ -431,7 +440,7 @@ namespace NoGit.ViewModels {
                 selected_hit_index = 0;
             } else {
                 diff_text = "";
-                diff_subtitle = "No origin candidates matched";
+                diff_subtitle = _("No origin candidates matched");
                 diff_sim_badge = "";
                 status_origin_text = "";
             }
@@ -450,14 +459,14 @@ namespace NoGit.ViewModels {
             can_go_deeper = (hit != null);
             if (hit != null) {
                 int pct = ((int) (hit.similarity * 100.0 + 0.5)).clamp (0, 100);
-                diff_subtitle = "%s (%s) → %s (%s)".printf (
+                diff_subtitle = _("%s (%s) → %s (%s)").printf (
                     GLib.Path.get_basename (hit.path),
                     hit.commit.oid.short_hex (8),
                     GLib.Path.get_basename (path),
                     revision_label
                 );
                 diff_sim_badge = "%d%% similarity".printf (pct);
-                status_origin_text = "Origin: %s (%s, %d%% match)".printf (
+                status_origin_text = _("Origin: %s (%s, %d%% match)").printf (
                     hit.commit.oid.short_hex (8),
                     GLib.Path.get_basename (hit.path),
                     pct
@@ -491,7 +500,7 @@ namespace NoGit.ViewModels {
                 }
             } catch (GLib.Error e) {
                 if (!(e is GLib.IOError.CANCELLED)) {
-                    diff_text = "# Failed to load comparison: %s".printf (e.message);
+                    diff_text = _("# Failed to load comparison: %s").printf (e.message);
                 }
             } finally {
                 if (diff_cancel == cancel) {
@@ -521,18 +530,18 @@ namespace NoGit.ViewModels {
         }
 
         private void update_titles_and_status () {
-            string name = (path != "") ? GLib.Path.get_basename (path) : "No File";
-            window_title = "Investigate — %s (%s)".printf (name, perspective.label ());
-            blame_title = (path != "") ? "Blame — %s".printf (path) : "Blame";
+            string name = (path != "") ? GLib.Path.get_basename (path) : _("No File");
+            window_title = _("Investigate — %s (%s)").printf (name, perspective.label ());
+            blame_title = (path != "") ? _("Blame — %s").printf (path) : _("Blame");
 
             if (selected_start_line > 0 && selected_end_line >= selected_start_line) {
                 if (selected_start_line == selected_end_line) {
-                    selection_badge_text = "Selected block: line %d".printf (selected_start_line);
+                    selection_badge_text = _("Selected block: line %d").printf (selected_start_line);
                 } else {
-                    selection_badge_text = "Selected block: lines %d–%d".printf (selected_start_line, selected_end_line);
+                    selection_badge_text = _("Selected block: lines %d–%d").printf (selected_start_line, selected_end_line);
                 }
             } else {
-                selection_badge_text = "No lines selected";
+                selection_badge_text = _("No lines selected");
             }
 
             if (frames.size == 0) {
@@ -554,10 +563,12 @@ namespace NoGit.ViewModels {
                 }
             }
             summary_badge_text = (n > 0)
-                ? "%d candidates · %d%% top match".printf (n, top_pct)
-                : "0 candidates";
-            matches_count_text = (n == 1) ? "1 match" : "%d matches".printf (n);
-            status_detail_text = "Investigate · Follow Renames: %s".printf (follow_renames ? "On" : "Off");
+                ? ngettext ("%d candidate · %d%% top match", "%d candidates · %d%% top match", (ulong) n).printf (n, top_pct)
+                : _("0 candidates");
+            matches_count_text = ngettext ("%d match", "%d matches", (ulong) n).printf (n);
+            status_detail_text = follow_renames
+                ? _("Investigate · Follow Renames: On")
+                : _("Investigate · Follow Renames: Off");
         }
     }
 }

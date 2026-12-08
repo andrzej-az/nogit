@@ -746,7 +746,8 @@ namespace NoGit.UI {
             close_btn.add_css_class ("sg-dock-tab-close");
             close_btn.set_has_frame (false);
             close_btn.set_focusable (false);
-            close_btn.set_tooltip_text ("Hide %s".printf (spec.title));
+            /* TRANSLATORS: %s is the dock panel title. */
+            close_btn.set_tooltip_text (_("Hide %s").printf (spec.title));
             var close_img = new Gtk.Image.from_icon_name ("window-close-symbolic");
             close_img.set_pixel_size (12);
             close_btn.set_child (close_img);
@@ -1210,11 +1211,11 @@ namespace NoGit.UI {
             box.set_halign (Gtk.Align.CENTER);
             box.set_valign (Gtk.Align.CENTER);
 
-            var title = new Gtk.Label ("All panels are hidden");
+            var title = new Gtk.Label (_("All panels are hidden"));
             title.add_css_class ("sg-muted");
             box.append (title);
 
-            var btn = new Gtk.Button.with_label ("Restore Default Layout");
+            var btn = new Gtk.Button.with_label (_("Restore Default Layout"));
             btn.add_css_class ("sg-primary-btn");
             connect_reset_button (btn, new WeakWorkspaceRef (this));
             box.append (btn);
@@ -1539,13 +1540,13 @@ namespace NoGit.UI {
                         "changes"
                     };
                     var titles = new Gee.HashMap<string, string> ();
-                    titles.set ("repositories", "Repositories");
-                    titles.set ("branches", "Branches");
-                    titles.set ("graph", "Graph");
-                    titles.set ("commit", "Commit");
-                    titles.set ("files", "Files");
-                    titles.set ("comments", "Comments");
-                    titles.set ("changes", "Changes");
+                    titles.set ("repositories", _("Repositories"));
+                    titles.set ("branches", _("Branches"));
+                    titles.set ("graph", _("Graph"));
+                    titles.set ("commit", _("Commit"));
+                    titles.set ("files", _("Files"));
+                    titles.set ("comments", _("Comments"));
+                    titles.set ("changes", _("Changes"));
 
                     var sides = new Gee.HashMap<string, DropZone> ();
                     sides.set ("repositories", DropZone.LEFT);
@@ -1585,12 +1586,12 @@ namespace NoGit.UI {
                         "journal"
                     };
                     var titles = new Gee.HashMap<string, string> ();
-                    titles.set ("repositories", "Repositories");
-                    titles.set ("branches", "Branches");
-                    titles.set ("files", "Files");
-                    titles.set ("commit", "Commit");
-                    titles.set ("changes", "Changes");
-                    titles.set ("journal", "Journal");
+                    titles.set ("repositories", _("Repositories"));
+                    titles.set ("branches", _("Branches"));
+                    titles.set ("files", _("Files"));
+                    titles.set ("commit", _("Commit"));
+                    titles.set ("changes", _("Changes"));
+                    titles.set ("journal", _("Journal"));
 
                     var sides = new Gee.HashMap<string, DropZone> ();
                     sides.set ("repositories", DropZone.LEFT);
@@ -1621,11 +1622,11 @@ namespace NoGit.UI {
                 if (_standard_history_profile == null) {
                     string[] order = { "sidebar", "graph", "commit", "files", "changes" };
                     var titles = new Gee.HashMap<string, string> ();
-                    titles.set ("sidebar", "History");
-                    titles.set ("graph", "Graph");
-                    titles.set ("commit", "Commit");
-                    titles.set ("files", "Changed files");
-                    titles.set ("changes", "Changes");
+                    titles.set ("sidebar", _("History"));
+                    titles.set ("graph", _("Graph"));
+                    titles.set ("commit", _("Commit"));
+                    titles.set ("files", _("Changed files"));
+                    titles.set ("changes", _("Changes"));
 
                     var sides = new Gee.HashMap<string, DropZone> ();
                     sides.set ("sidebar", DropZone.LEFT);
@@ -1662,11 +1663,11 @@ namespace NoGit.UI {
                         "changes"
                     };
                     var titles = new Gee.HashMap<string, string> ();
-                    titles.set ("directories", "Directories");
-                    titles.set ("files", "Changed files");
-                    titles.set ("commit", "Commit");
-                    titles.set ("recent_commits", "Recent Commits");
-                    titles.set ("changes", "Changes");
+                    titles.set ("directories", _("Directories"));
+                    titles.set ("files", _("Changed files"));
+                    titles.set ("commit", _("Commit"));
+                    titles.set ("recent_commits", _("Recent Commits"));
+                    titles.set ("changes", _("Changes"));
 
                     var sides = new Gee.HashMap<string, DropZone> ();
                     sides.set ("directories", DropZone.LEFT);
@@ -1697,9 +1698,9 @@ namespace NoGit.UI {
                 if (_standard_agents_profile == null) {
                     string[] order = { "sessions", "conversation", "composer" };
                     var titles = new Gee.HashMap<string, string> ();
-                    titles.set ("sessions", "Sessions");
-                    titles.set ("conversation", "Conversation");
-                    titles.set ("composer", "Prompt Composer");
+                    titles.set ("sessions", _("Sessions"));
+                    titles.set ("conversation", _("Conversation"));
+                    titles.set ("composer", _("Prompt Composer"));
 
                     var sides = new Gee.HashMap<string, DropZone> ();
                     sides.set ("sessions", DropZone.LEFT);

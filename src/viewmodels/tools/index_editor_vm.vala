@@ -58,7 +58,7 @@ namespace NoGit.ViewModels {
         public Gee.List<DiffBlock> staged_blocks { get; private set; }
         /** Unstaged blocks over `rows` (right ribbons). */
         public Gee.List<DiffBlock> unstaged_blocks { get; private set; }
-        public string window_title { get; private set; default = "Index Editor"; }
+        public string window_title { get; private set; default = ""; }
         /** "2 staged · 1 unstaged hunk", "No changes". */
         public string summary_text { get; private set; default = ""; }
         public string head_id { get; private set; default = ""; }
@@ -85,7 +85,7 @@ namespace NoGit.ViewModels {
         public signal void refused (string title, string message);
         public signal void edit_content_loaded (string text);
 
-        private string base_title = "Index Editor";
+        private string base_title = "";
         private EditBufferState edit_state = new EditBufferState ();
         private EditTextProviderBox? text_provider_box = null;
         private string? loaded_oid = null;
@@ -107,7 +107,7 @@ namespace NoGit.ViewModels {
             rows = new Gee.ArrayList<IndexRow> ();
             staged_blocks = new Gee.ArrayList<DiffBlock> ();
             unstaged_blocks = new Gee.ArrayList<DiffBlock> ();
-            base_title = target != null ? "Index Editor — " + target.name : "Index Editor";
+            base_title = target != null ? _("Index Editor — %s").printf (target.name) : _("Index Editor");
             window_title = base_title;
             ignore_whitespace = settings.diff_whitespace != DiffWhitespace.NONE;
             ops = session.operations;
@@ -522,9 +522,10 @@ namespace NoGit.ViewModels {
             if (new_notice != null) {
                 summary_text = "";
             } else if (s == 0 && u == 0) {
-                summary_text = "No changes";
+                summary_text = _("No changes");
             } else {
-                summary_text = "%d staged · %d unstaged %s".printf (s, u, (s + u) == 1 ? "hunk" : "hunks");
+                /* TRANSLATORS: %d staged hunks, %d unstaged hunks in Index Editor summary. */
+                summary_text = ngettext ("%d staged · %d unstaged hunk", "%d staged · %d unstaged hunks", (ulong) (s + u)).printf (s, u);
             }
             update_capabilities ();
             rows_changed ();

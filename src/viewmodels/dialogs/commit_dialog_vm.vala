@@ -94,7 +94,11 @@ namespace NoGit.ViewModels {
         public bool pending_push_after_commit { get; private set; default = false; }
 
         public bool generating_message { get; private set; default = false; }
-        public string generate_button_label { get; private set; default = "Generate Message"; }
+        public string generate_button_label { get; private set; default = ""; }
+
+        construct {
+            generate_button_label = _("Generate Message");
+        }
         public string? generate_error { get; private set; default = null; }
         public string? pending_generated_message { get; private set; default = null; }
 
@@ -248,18 +252,21 @@ namespace NoGit.ViewModels {
             }
             conflict_count = conflicts;
             if (conflicts > 0) {
-                state_note = conflicts == 1 ? "Resolve the conflicted file before committing."
-                                            : "Resolve the %u conflicted files before committing.".printf (conflicts);
+                state_note = ngettext (
+                    "Resolve the conflicted file before committing.",
+                    "Resolve the %u conflicted files before committing.",
+                    conflicts
+                ).printf (conflicts);
             } else if (concluding_operation) {
-                string op_word = "merge";
+                string op_word = _("merge");
                 if (st == RepoState.SQUASH_MERGING) {
-                    op_word = "squash merge";
+                    op_word = _("squash merge");
                 } else if (st == RepoState.CHERRY_PICKING) {
-                    op_word = "cherry-pick";
+                    op_word = _("cherry-pick");
                 } else if (st == RepoState.REVERTING) {
-                    op_word = "revert";
+                    op_word = _("revert");
                 }
-                state_note = "Concluding the %s: all staged changes are committed.".printf (op_word);
+                state_note = _("Concluding the %s: all staged changes are committed.").printf (op_word);
             } else {
                 state_note = null;
             }
@@ -364,8 +371,8 @@ namespace NoGit.ViewModels {
             total_count = total;
             checked_count = checked;
             summary_text = (checked == total)
-                ? "%u files (~%u)".printf (total, total)
-                : "%u of %u files selected".printf (checked, total);
+                ? ngettext ("%u file (~%u)", "%u files (~%u)", total).printf (total, total)
+                : ngettext ("%u of %u file selected", "%u of %u files selected", total).printf (checked, total);
             bool has_files = concluding_operation ? (staged_files.size > 0 || amend) : (checked > 0 || amend);
             can_commit = !committing && !identity_missing && author_error == null && conflict_count == 0
                 && has_files && message.strip ().length > 0;
@@ -556,7 +563,7 @@ namespace NoGit.ViewModels {
                 gen_cancel = null;
             }
             generating_message = false;
-            generate_button_label = "Generate Message";
+            generate_button_label = _("Generate Message");
         }
 
         public void accept_pending_generated_message () {
@@ -579,7 +586,7 @@ namespace NoGit.ViewModels {
             var cancel = new GLib.Cancellable ();
             gen_cancel = cancel;
             generating_message = true;
-            generate_button_label = "Cancel";
+            generate_button_label = _("Cancel");
             generate_error = null;
             pending_generated_message = null;
             edited_since_gen = false;
@@ -605,7 +612,7 @@ namespace NoGit.ViewModels {
                     gen_cancel = null;
                 }
                 generating_message = false;
-                generate_button_label = "Generate Message";
+                generate_button_label = _("Generate Message");
             }
         }
 

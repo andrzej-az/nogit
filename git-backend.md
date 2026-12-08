@@ -141,7 +141,7 @@ smartgit/
 │   │   ├── auth/
 │   │   │   ├── askpass_main.vala       # tiny `nogit-askpass` binary (GIT_ASKPASS / SSH_ASKPASS)
 │   │   │   └── askpass_server.vala     # app-side D-Bus (or unix socket) endpoint answering prompts
-│   │   └── libgit2/ (optional, Stage 9) # hand-written minimal vapi + read adapter
+│   │   └── libgit2/ (optional, Stage 10) # hand-written minimal vapi + read adapter
 │   ├── services/
 │   │   ├── meson.build              # libnogit-services
 │   │   ├── repository_registry.vala # known repos, groups, favourites, recent (persisted JSON)
@@ -526,7 +526,7 @@ branches, diffs, blame; no main-loop stall > 50 ms (measure with `NOGIT_DEBUG=pe
   `./ci.sh` green desktop and headless.
 - Still open (moved on): syntax highlighting (needs real `GtkSourceView` widgets in the .ui files —
   a source buffer in the plain text views broke GTK layout), window-opening costs and virtualised
-  branch / status lists (Stage 9 performance list), repository tabs and graph scope dropdown
+  branch / status lists (Stage 10 performance list), repository tabs and graph scope dropdown
   (unscheduled), Conflict Solver / Investigate / agents / workflow dialogs on sample data
   (Stages 5–8), editing in Compare and Index Editor (Stage 5).
 
@@ -584,7 +584,7 @@ against a fixture repo; integration test per row in the table.
 - Still open (later stages): Commit & Push button disabled pending remotes/push (Stage 6),
   Cherry-Pick / Conflict Solver / merge & rebase flows (Stage 7), Credential Helper / Tag-Grouping /
   Git LFS placeholder tabs in Repository Settings (Stage 6/8), and `Gtk.ColumnView` / virtualized
-  file/branch lists if lifting the 200-row UI cap is needed (Stage 9).
+  file/branch lists if lifting the 200-row UI cap is needed (Stage 10).
 
 ### Stage 6 — Remotes, network & credentials (4–5 days) — ✅ DONE (2026-12-07)
 
@@ -668,7 +668,36 @@ Exit: each tool works on a real repo; agent sessions start/stop cleanly and remo
 - [x] **Preferences, Welcome Wizard & Repo Settings**: `PrefsViewModel` + `PrefsView` (draft buffer, 9 categories, search filter, Git ≥ 2.38 & binary probe, global git config ordered apply + validation, libsecret `CredentialService.list_saved` + SSH agent status, Privacy & Low-level reset), `WelcomeWizardViewModel`/`WelcomeWizardView` Steps 1 & 3 (Git check & opt-in confirmed global identity), and `RepoSettingsView` Credential Helper (`Inherit` / `NoGit` / `Store Disabled` + `--show-origin` chain), Tag-Grouping (`nogit.tagGroup.*` + `GLib.PatternSpec` in `BranchesPanelViewModel` / `PanelRows`), and read-only Git LFS inspection (`tests/test_viewmodels`, `/windows/prefs_welcome_and_repo_settings`).
 - [x] **E2E, performance, privacy & visual baselines**: `tests/test_advanced_workflow.vala` (`advanced_privacy_zero_provider_calls` verifying 0 provider spawns via `PATH` shims when disabled; `advanced_e2e_workflows` with Log + Standard open together covering Investigate, Reflog/Recyclable restore, Fake Agent start/steer/stop/resume/compare/merge/delete, Commit Generate, Preferences Cancel/OK, Welcome Wizard identity confirm; `advanced_perf_targets`: 20k-line Investigate blame `248 ms` < 500 ms, 5k reflog Recyclable Commits `102 ms` < 300 ms, 1,000 agent events max loop gap `0 us` < 50 ms) and inspected visual baselines (`investigate.png`, `agent_window.png`, `standard_agents.png`, `prefs_window.png`). Live external Claude/Codex manual checklist remains in [docs/plans/stage-8-advanced-tools.md](docs/plans/stage-8-advanced-tools.md) §7–§8.
 
-### Stage 9 — Integration hardening, performance, packaging (4–5 days)
+### Stage 9 — Submodules (8–9 days)
+
+Detailed implementation plan: [docs/plans/stage-9-submodules.md](docs/plans/stage-9-submodules.md)
+(steps 9.1–9.8). Split out of the hardening stage, which is now Stage 10, so that hardening,
+virtualised lists, accessibility and translation also cover it.
+
+1. **Model and reads:** `SubmoduleInfo` tree from `.gitmodules`, `submodule status --recursive`,
+   each submodule's `HEAD` file and porcelain v2 `S<c><m><u>` flags; labels (branch, tag, remote
+   branch, or detached oid + nearest ref).
+2. **Repositories panel as a tree:** nested groups → repositories → submodules (recursive);
+   **bold for uncommitted changes**; open or focus the submodule's window.
+3. **Pointer changes in the parent:** state text in the Working Tree, a submodule card with the
+   commits brought in or dropped, staging and committing pointers, safe discard.
+4. **Operations:** init / update (recorded or `--remote`), sync, add, deinit, remove, set URL /
+   branch, absorb git dirs; recursive fetch and pull; a detached-work guard before anything moves
+   a submodule's HEAD.
+5. **Staying in sync:** an "out of date" banner after switch, pull, merge, rebase or reset, with
+   `submodule.recurse` respected.
+6. **Conflicts:** pointer conflicts resolved by choosing a commit in the Conflict Solver.
+
+Exit: a BSP-style fixture (6 submodules, one nested) passes every workflow end to end; the tree for
+30 submodules shows within 300 ms; nothing moves a submodule's HEAD past uncommitted or
+detached-only work without asking.
+
+### Stage 10 — Integration hardening, performance, packaging (4–5 days)
+
+Detailed implementation plan: [docs/plans/stage-10-hardening-release.md](docs/plans/stage-10-hardening-release.md)
+(re-estimated at 12–13 days; steps 10.1–10.11; release candidate 0.9.0; libgit2 only if profiling
+shows the CLI is the bottleneck; robustness matrix R1–R20; planned as Stage 9 until submodules
+were split out).
 
 1. **Performance pass** on a large repo (e.g. Linux kernel, ~1.3 M commits):
    - log streaming + virtualised graph; `--max-count` paging + lazy loading on scroll;
@@ -797,8 +826,9 @@ Commit dialog button → action dialog.commit_push (enabled ⇐ vm.can_commit)
 | 6 | Remotes, network, credentials | 4–5 d |
 | 7 | Merge/rebase/cherry-pick, conflict solver, interactive rebase, git-flow | 5–6 d |
 | 8 | Investigate, reflog, agents, preferences | 5–7 d |
-| 9 | Hardening, performance, packaging | 4–5 d |
-| | **Total** | **≈ 40–50 working days** |
+| 9 | Submodules | 8–9 d |
+| 10 | Hardening, performance, packaging | 4–5 d (re-estimated 12–13 d) |
+| | **Total** | **≈ 48–59 working days** (roadmap estimates; the detailed plans re-estimated most stages higher) |
 
 Milestones: **M1** after Stage 4 — usable read-only git browser. **M2** after Stage 5 — daily local
-workflow. **M3** after Stage 7 — full git client. **M4** after Stage 9 — release candidate.
+workflow. **M3** after Stage 7 — full git client. **M4** after Stage 10 — release candidate.

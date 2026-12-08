@@ -96,7 +96,7 @@ namespace NoGit.UI {
             bind_text (builder, "compare_stats_label", changes, "stats-text");
             bind_text (builder, "compare_status_changes_label", vm, "summary-text");
             bind_text (builder, "compare_status_right_label", vm, "status-text");
-            set_text (builder, "compare_left_note_label", "Read-Only");
+            set_text (builder, "compare_left_note_label", _("Read-Only"));
             bind_text (builder, "compare_right_note_label", vm, "right-note");
             hide (builder, "compare_status_pos_label");
 

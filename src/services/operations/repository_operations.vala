@@ -119,7 +119,16 @@ namespace NoGit.Services {
             FETCH,
             PUSH,
             PUSH_DELETE,
-            PULL_INTEGRATE
+            PULL_INTEGRATE,
+            WRITE_COMMIT_GRAPH,
+            START_MAINTENANCE,
+            REBUILD_INDEX,
+            WORKTREE_REMOVE,
+            WORKTREE_PRUNE,
+            SUBMODULE_UPDATE,
+            SUBMODULE_SYNC,
+            SUBMODULE_ABSORB,
+            SUBMODULE_SET_URL
         }
 
         private class JobProgressSink : GLib.Object, ProgressSink {
@@ -336,6 +345,39 @@ namespace NoGit.Services {
                                 status = OpStatus.NOTHING_TO_DO;
                             }
                         }
+                        break;
+                    case OpKind.WRITE_COMMIT_GRAPH:
+                        var cg_sink = new JobProgressSink (ctx);
+                        yield b.write_commit_graph (s.info, cg_sink, ctx.cancellable);
+                        break;
+                    case OpKind.START_MAINTENANCE:
+                        yield b.start_maintenance (s.info, ctx.cancellable);
+                        break;
+                    case OpKind.REBUILD_INDEX:
+                        yield b.rebuild_index (s.info, ctx.cancellable);
+                        break;
+                    case OpKind.WORKTREE_REMOVE:
+                        yield b.worktree_remove (
+                            s.info,
+                            GLib.File.new_for_path (params.str_a),
+                            params.flag_a,
+                            ctx.cancellable
+                        );
+                        break;
+                    case OpKind.WORKTREE_PRUNE:
+                        yield b.worktree_prune (s.info, null, ctx.cancellable);
+                        break;
+                    case OpKind.SUBMODULE_UPDATE:
+                        yield b.submodule_update (s.info, params.str_a, params.flag_a, params.flag_b, ctx.cancellable);
+                        break;
+                    case OpKind.SUBMODULE_SYNC:
+                        yield b.submodule_sync (s.info, params.str_a, params.flag_a, ctx.cancellable);
+                        break;
+                    case OpKind.SUBMODULE_ABSORB:
+                        yield b.submodule_absorbgitdirs (s.info, params.str_a, ctx.cancellable);
+                        break;
+                    case OpKind.SUBMODULE_SET_URL:
+                        yield b.submodule_set_url (s.info, params.str_a, params.str_b, ctx.cancellable);
                         break;
                 }
             }
@@ -891,6 +933,124 @@ namespace NoGit.Services {
                 OpKind.SET_CONFIG,
                 p,
                 "Saved settings"
+            );
+        }
+
+        public async OpOutcome write_commit_graph () {
+            var p = new OpParams ();
+            return yield run_op (
+                "Writing commit-graph",
+                RefreshScope.NONE,
+                OpKind.WRITE_COMMIT_GRAPH,
+                p,
+                "Commit-graph written"
+            );
+        }
+
+        public async OpOutcome start_maintenance () {
+            var p = new OpParams ();
+            return yield run_op (
+                "Starting git maintenance",
+                RefreshScope.CONFIG,
+                OpKind.START_MAINTENANCE,
+                p,
+                "Background git maintenance enabled"
+            );
+        }
+
+        public async bool test_untracked_cache () {
+            try {
+                return yield backend.test_untracked_cache (session.info, null);
+            } catch (GLib.Error e) {
+                return false;
+            }
+        }
+
+        public async OpOutcome rebuild_index () {
+            return yield run_op (
+                "Rebuilding index",
+                RefreshScope.STATUS,
+                OpKind.REBUILD_INDEX,
+                new OpParams (),
+                "Index rebuilt from HEAD"
+            );
+        }
+
+        public async OpOutcome worktree_remove (string path, bool force = false) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.flag_a = force;
+            return yield run_op (
+                "Removing worktree",
+                RefreshScope.REFS,
+                OpKind.WORKTREE_REMOVE,
+                p,
+                "Removed worktree"
+            );
+        }
+
+        public async OpOutcome worktree_prune () {
+            return yield run_op (
+                "Pruning worktrees",
+                RefreshScope.REFS,
+                OpKind.WORKTREE_PRUNE,
+                new OpParams (),
+                "Pruned stale worktrees"
+            );
+        }
+
+        public async OpOutcome submodule_update (string? path = null, bool init = true, bool recursive = true) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.flag_a = init;
+            p.flag_b = recursive;
+            string label = (path != null && path != "")
+                ? "Updating submodule %s".printf (path)
+                : "Updating submodules";
+            return yield run_op (
+                label,
+                RefreshScope.ALL,
+                OpKind.SUBMODULE_UPDATE,
+                p,
+                "Updated submodules"
+            );
+        }
+
+        public async OpOutcome submodule_sync (string? path = null, bool recursive = true) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.flag_a = recursive;
+            return yield run_op (
+                "Syncing submodule URLs",
+                RefreshScope.CONFIG,
+                OpKind.SUBMODULE_SYNC,
+                p,
+                "Synced submodule URLs"
+            );
+        }
+
+        public async OpOutcome submodule_absorbgitdirs (string? path = null) {
+            var p = new OpParams ();
+            p.str_a = path;
+            return yield run_op (
+                "Absorbing embedded submodule .git directories",
+                RefreshScope.ALL,
+                OpKind.SUBMODULE_ABSORB,
+                p,
+                "Absorbed submodule .git directories"
+            );
+        }
+
+        public async OpOutcome submodule_set_url (string path, string url) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.str_b = url;
+            return yield run_op (
+                "Updating submodule URL",
+                RefreshScope.ALL,
+                OpKind.SUBMODULE_SET_URL,
+                p,
+                "Updated submodule URL"
             );
         }
 

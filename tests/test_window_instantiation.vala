@@ -348,13 +348,13 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_history_panel_changes", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_changes_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_changes_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("standard_history_branches_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("standard_history_stashes_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("standard_history_reflog_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_history_branches_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("standard_history_stashes_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("standard_history_reflog_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_agents_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("standard_graph_canvas", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("standard_history_commit_header", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("standard_history_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_history_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_diff_left", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("standard_diff_right", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("standard_diff_ribbon", typeof (Gtk.DrawingArea)),
@@ -371,8 +371,8 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_local_changes_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_changes_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("standard_local_dirs_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("standard_local_files_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("standard_local_staged_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("standard_local_files_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("standard_local_staged_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_local_commit_text", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("standard_mini_graph", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("standard_local_diff_left", typeof (Gtk.TextView)),
@@ -407,12 +407,12 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_changes_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("log_repos_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("log_branches_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("log_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("log_graph_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("log_graph_canvas", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("log_commit_header", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook)),
-            ExpectedWidgetSpec ("log_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("log_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("log_comments_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("log_diff_left", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("log_diff_right", typeof (Gtk.TextView)),
@@ -438,10 +438,10 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("wt_journal_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("wt_repos_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("wt_branches_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("wt_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_file_filter_entry", typeof (Gtk.SearchEntry)),
-            ExpectedWidgetSpec ("wt_unstaged_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("wt_staged_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("wt_unstaged_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("wt_staged_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_commit_text", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("wt_diff_left", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("wt_diff_right", typeof (Gtk.TextView)),
@@ -509,10 +509,10 @@ namespace NoGitTests {
         check_ui_specs ("tool_scoped_git_log.ui", {
             ExpectedWidgetSpec ("scoped_log_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("scoped_log_menubar", typeof (Gtk.PopoverMenuBar)),
-            ExpectedWidgetSpec ("scoped_log_branches_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("scoped_log_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("scoped_log_graph_canvas", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("scoped_log_commit_header", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("scoped_log_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("scoped_log_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("scoped_log_diff_left", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("scoped_log_diff_right", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("scoped_log_diff_ribbon", typeof (Gtk.DrawingArea))
@@ -573,7 +573,7 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("repo_settings_tag_release_pattern", typeof (Gtk.Entry)),
             ExpectedWidgetSpec ("repo_settings_cred_helper_toggle", typeof (Gtk.CheckButton)),
             ExpectedWidgetSpec ("dialog_stage_view", typeof (Gtk.Window)),
-            ExpectedWidgetSpec ("stage_view_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("stage_view_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("stage_view_diff_preview", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("dialog_interactive_rebase", typeof (Gtk.Window)),
             ExpectedWidgetSpec ("rebase_commits_list", typeof (Gtk.ListBox)),
@@ -601,7 +601,7 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("commit_radio_local", typeof (Gtk.CheckButton)),
             ExpectedWidgetSpec ("commit_count_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("commit_info_btn", typeof (Gtk.MenuButton)),
-            ExpectedWidgetSpec ("commit_files_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("commit_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("commit_select_btn", typeof (Gtk.MenuButton)),
             ExpectedWidgetSpec ("commit_message_view", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("commit_amend_check", typeof (Gtk.CheckButton)),
@@ -884,9 +884,10 @@ namespace NoGitTests {
             drain_pending ();
 
             var log_win = Navigator.build_window ("log_window", make_test_app ());
+            drain_window (log_win);
             var log_b = View.builder_of (log_win);
             assert (log_b != null);
-            var branches_list = log_b.get_object ("log_branches_list") as Gtk.ListBox;
+            var branches_list = log_b.get_object ("log_branches_list") as Gtk.ListView;
             assert (branches_list != null);
             int swatches = count_drawing_areas_in_widget (branches_list);
             assert (swatches >= 4);
@@ -1106,29 +1107,51 @@ namespace NoGitTests {
         return count;
     }
 
-    private static Gee.ArrayList<Gtk.Widget> collect_row_widgets (Gtk.ListBox listbox) {
+    private static int count_listview_items (Gtk.ListView lv) {
+        var m = lv.get_model ();
+        return m != null ? (int) m.get_n_items () : 0;
+    }
+
+    private static int selected_listview_index (Gtk.ListView lv) {
+        var sel = lv.get_model () as Gtk.SingleSelection;
+        if (sel != null) {
+            uint pos = sel.get_selected ();
+            return pos == Gtk.INVALID_LIST_POSITION ? -1 : (int) pos;
+        }
+        var m = lv.get_model ();
+        if (m == null) {
+            return -1;
+        }
+        var bs = m.get_selection ();
+        if (bs.is_empty ()) {
+            return -1;
+        }
+        return (int) bs.get_minimum ();
+    }
+
+    private static Gee.ArrayList<Gtk.Widget> collect_row_widgets (Gtk.Widget root) {
         var widgets = new Gee.ArrayList<Gtk.Widget> ();
-        var row = listbox.get_first_child ();
-        while (row != null) {
-            var stack = new Gee.ArrayList<Gtk.Widget> ();
-            stack.add (row);
-            while (stack.size > 0) {
-                var w = stack.remove_at (stack.size - 1);
-                widgets.add (w);
-                var ch = w.get_first_child ();
-                while (ch != null) {
-                    stack.add (ch);
-                    ch = ch.get_next_sibling ();
-                }
+        var stack = new Gee.ArrayList<Gtk.Widget> ();
+        var ch = root.get_first_child ();
+        while (ch != null) {
+            stack.add (ch);
+            ch = ch.get_next_sibling ();
+        }
+        while (stack.size > 0) {
+            var w = stack.remove_at (stack.size - 1);
+            widgets.add (w);
+            var sub = w.get_first_child ();
+            while (sub != null) {
+                stack.add (sub);
+                sub = sub.get_next_sibling ();
             }
-            row = row.get_next_sibling ();
         }
         return widgets;
     }
 
-    private static Gee.ArrayList<Gtk.CheckButton> collect_row_checkbuttons (Gtk.ListBox listbox) {
+    private static Gee.ArrayList<Gtk.CheckButton> collect_row_checkbuttons (Gtk.Widget list) {
         var checks = new Gee.ArrayList<Gtk.CheckButton> ();
-        foreach (var w in collect_row_widgets (listbox)) {
+        foreach (var w in collect_row_widgets (list)) {
             var chk = w as Gtk.CheckButton;
             if (chk != null) {
                 checks.add (chk);
@@ -1137,9 +1160,9 @@ namespace NoGitTests {
         return checks;
     }
 
-    private static int count_commit_file_icons (Gtk.ListBox listbox) {
+    private static int count_commit_file_icons (Gtk.Widget list) {
         int icons = 0;
-        foreach (var w in collect_row_widgets (listbox)) {
+        foreach (var w in collect_row_widgets (list)) {
             var img = w as Gtk.Image;
             if (img != null && img.has_css_class ("sg-commit-file-icon")) {
                 icons++;
@@ -1152,13 +1175,14 @@ namespace NoGitTests {
         var sandbox = new WindowTestSandbox ();
         try {
             var win = Navigator.build_window ("commit_dialog", make_test_app ());
+            drain_window (win);
             var builder = View.builder_of (win);
             assert (builder != null);
 
             var radio_local = builder.get_object ("commit_radio_local") as Gtk.CheckButton;
             var radio_staged = builder.get_object ("commit_radio_staged") as Gtk.CheckButton;
             var count_lbl = builder.get_object ("commit_count_label") as Gtk.Label;
-            var files_list = builder.get_object ("commit_files_list") as Gtk.ListBox;
+            var files_list = builder.get_object ("commit_files_list") as Gtk.ListView;
             var msg_view = builder.get_object ("commit_message_view") as Gtk.TextView;
             var ok_btn = builder.get_object ("commit_ok_btn") as Gtk.Button;
             var push_btn = builder.get_object ("commit_push_btn") as Gtk.Button;
@@ -1195,7 +1219,8 @@ namespace NoGitTests {
             // Initially Local Changes: 10 files, all checked, message empty -> buttons disabled
             assert (radio_local.get_active ());
             assert (count_lbl.get_text () == "10 files (~10)");
-            assert (count_listbox_rows (files_list) == 10);
+            drain_pending ();
+            assert (count_listview_items (files_list) == 10);
             assert (count_commit_file_icons (files_list) == 10);
             var checks = collect_row_checkbuttons (files_list);
             assert (checks.size == 10);
@@ -1207,14 +1232,16 @@ namespace NoGitTests {
 
             // Toggle to Staged Changes -> 4 files
             radio_staged.set_active (true);
-            int staged_n = count_listbox_rows (files_list);
+            drain_pending ();
+            int staged_n = count_listview_items (files_list);
             assert (staged_n > 0 && staged_n < 10);
             assert (count_commit_file_icons (files_list) == staged_n);
             assert (count_lbl.get_text () == "%d files (~%d)".printf (staged_n, staged_n));
 
             // Toggle back to Local Changes -> 10 files
             radio_local.set_active (true);
-            assert (count_listbox_rows (files_list) == 10);
+            drain_pending ();
+            assert (count_listview_items (files_list) == 10);
             assert (count_lbl.get_text () == "10 files (~10)");
 
             // Select menu actions: Deselect All -> 0 selected, buttons insensitive
@@ -1673,22 +1700,22 @@ namespace NoGitTests {
             var view = View.for_window (win) as WorkingTreeView;
             assert (view != null && view.working_tree_vm != null && view.journal_vm != null);
             var b = View.builder_of (win);
-            var unstaged = b.get_object ("wt_unstaged_list") as Gtk.ListBox;
-            var staged = b.get_object ("wt_staged_list") as Gtk.ListBox;
-            assert (count_listbox_rows (unstaged) == 6 && count_listbox_rows (staged) == 4);
-            assert (unstaged.get_selected_row () != null && unstaged.get_selected_row ().get_index () == 0);
-            assert (staged.get_selected_row () == null);
+            var unstaged = b.get_object ("wt_unstaged_list") as Gtk.ListView;
+            var staged = b.get_object ("wt_staged_list") as Gtk.ListView;
+            assert (count_listview_items (unstaged) == 6 && count_listview_items (staged) == 4);
+            assert (selected_listview_index (unstaged) == 0);
+            assert (selected_listview_index (staged) == -1);
             assert (((Gtk.Label) b.get_object ("wt_status_counts_label")).get_label () == "10 changed files");
             assert (((Gtk.Label) b.get_object ("wt_journal_tracking_label")).get_label () == "+5 ahead · 1 incoming");
             assert (((Gtk.Label) b.get_object ("wt_changes_title_label")).get_label ()
                     == "Index vs. Working Tree — console/web/templates/propulsion.html");
             // Branches: 4 local branches, then "origin (5)" and "Tags (5)".
-            assert (count_listbox_rows (b.get_object ("wt_branches_list") as Gtk.ListBox) == 6);
+            assert (count_listview_items (b.get_object ("wt_branches_list") as Gtk.ListView) == 6);
 
             // Selecting a staged file moves the single selection and the diff.
-            Widgets.select_row (staged, 0);
+            Widgets.select_listview_item (staged, 0);
             assert (view.working_tree_vm.selected != null && view.working_tree_vm.selected.staged);
-            assert (unstaged.get_selected_row () == null);
+            assert (selected_listview_index (unstaged) == -1);
             assert (view.changes_vm.title.has_prefix ("HEAD vs. Index — "));
 
             var canvas = b.get_object ("wt_journal_canvas") as Gtk.DrawingArea;
@@ -1720,18 +1747,18 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("standard_status_right_label")).get_label ()
                     .has_suffix ("HEAD 4e1167f1 · 5 ahead, 1 behind"));
             // History: branches, all refs (4 local + 5 remote + 5 tags), stashes, reflog, graph, files.
-            assert (count_listbox_rows (b.get_object ("standard_history_branches_list") as Gtk.ListBox) == 4);
-            assert (count_listbox_rows (b.get_object ("standard_history_all_refs_list") as Gtk.ListBox) == 14);
-            assert (count_listbox_rows (b.get_object ("standard_history_stashes_list") as Gtk.ListBox) == 2);
-            assert (count_listbox_rows (b.get_object ("standard_history_reflog_list") as Gtk.ListBox) == 3);
+            assert (count_listview_items (b.get_object ("standard_history_branches_list") as Gtk.ListView) == 4);
+            assert (count_listview_items (b.get_object ("standard_history_all_refs_list") as Gtk.ListView) == 14);
+            assert (count_listview_items (b.get_object ("standard_history_stashes_list") as Gtk.ListView) == 2);
+            assert (count_listview_items (b.get_object ("standard_history_reflog_list") as Gtk.ListView) == 3);
             assert (view.graph_vm.row_count > 0 && view.details_vm.has_commit);
-            var files = b.get_object ("standard_history_files_list") as Gtk.ListBox;
-            assert (count_listbox_rows (files) == (int) view.files_vm.total_count && view.files_vm.total_count > 0);
+            var files = b.get_object ("standard_history_files_list") as Gtk.ListView;
+            assert (count_listview_items (files) == (int) view.files_vm.total_count && view.files_vm.total_count > 0);
             assert (((Gtk.Label) b.get_object ("std_history_changes_title_label")).get_label ().has_suffix ("(Modified)"));
             // Local Files: directories, lists, counts, commit branch.
             assert (count_listbox_rows (b.get_object ("standard_local_dirs_list") as Gtk.ListBox) == 5);
-            assert (count_listbox_rows (b.get_object ("standard_local_files_list") as Gtk.ListBox) == 6);
-            assert (count_listbox_rows (b.get_object ("standard_local_staged_list") as Gtk.ListBox) == 4);
+            assert (count_listview_items (b.get_object ("standard_local_files_list") as Gtk.ListView) == 6);
+            assert (count_listview_items (b.get_object ("standard_local_staged_list") as Gtk.ListView) == 4);
             assert (((Gtk.Label) b.get_object ("std_local_files_count_label")).get_label () == "6 Working Tree · 4 Staged");
             assert (((Gtk.Label) b.get_object ("std_local_commit_branch_label")).get_label ()
                     == "feature/2284-keyboard-command-shortcuts");
@@ -1915,8 +1942,8 @@ namespace NoGitTests {
         }
         var vm = new NoGit.ViewModels.WorkingTreeViewModel (s);
         var changes = new NoGit.ViewModels.ChangesPanelViewModel (s, settings);
-        var unstaged = new Gtk.ListBox ();
-        var staged = new Gtk.ListBox ();
+        var unstaged = new Gtk.ListView (null, null);
+        var staged = new Gtk.ListView (null, null);
         StatusLists.bind (unstaged, staged, null, vm, changes);
         var target = (NoGit.ViewModels.WorkingFileRow) vm.unstaged.get_item (2);
         var sel = new Gee.ArrayList<NoGit.ViewModels.WorkingFileRow> ();
@@ -1940,7 +1967,7 @@ namespace NoGitTests {
         drain_pending ();
         assert (empty_selections == 0);
         assert (vm.selected != null && vm.selected.path == kept);
-        assert (unstaged.get_selected_rows ().length () == 1);
+        assert (unstaged.get_model ().get_selection ().get_size () == 1);
         assert (changes.file_path == kept);
         vm.dispose_vm ();
         changes.dispose_vm ();
@@ -2266,10 +2293,10 @@ namespace NoGitTests {
 
         var wt_view = View.for_window (wt_win) as WorkingTreeView;
         var wt_b = View.builder_of (wt_win);
-        var unstaged = wt_b.get_object ("wt_unstaged_list") as Gtk.ListBox;
-        var staged = wt_b.get_object ("wt_staged_list") as Gtk.ListBox;
-        assert (unstaged.get_selection_mode () == Gtk.SelectionMode.MULTIPLE);
-        assert (staged.get_selection_mode () == Gtk.SelectionMode.MULTIPLE);
+        var unstaged = wt_b.get_object ("wt_unstaged_list") as Gtk.ListView;
+        var staged = wt_b.get_object ("wt_staged_list") as Gtk.ListView;
+        assert (unstaged.get_model () is Gtk.MultiSelection);
+        assert (staged.get_model () is Gtk.MultiSelection);
 
         // Context menu actions exist in .ui
         var wt_menu = wt_b.get_object ("wt_files_context_menu") as GLib.MenuModel;
@@ -2296,14 +2323,13 @@ namespace NoGitTests {
         std_stack.set_visible_child_name ("page_local_files");
         assert (((GLib.SimpleAction) std_actions.lookup_action ("stage")).get_enabled ());
 
-        // Double-click (row_activated) on unstaged row 0 stages propulsion.html
-        assert (count_listbox_rows (unstaged) == 6 && count_listbox_rows (staged) == 4);
-        var first_row = unstaged.get_row_at_index (0);
-        unstaged.row_activated (first_row);
+        // Double-click (activate) on unstaged row 0 stages propulsion.html
+        assert (count_listview_items (unstaged) == 6 && count_listview_items (staged) == 4);
+        unstaged.activate (0);
         while (session.operations.busy || wt_view.working_tree_vm.staged_count == 4) {
             ctx.iteration (true);
         }
-        assert (count_listbox_rows (unstaged) == 5 && count_listbox_rows (staged) == 5);
+        assert (count_listview_items (unstaged) == 5 && count_listview_items (staged) == 5);
 
         // StageDialogView binds to StageDialogViewModel and stages checked files
         Gtk.Window stage_win;
@@ -2316,8 +2342,8 @@ namespace NoGitTests {
         var stage_view = View.for_window (stage_win) as StageDialogView;
         var sb = View.builder_of (stage_win);
         assert (stage_view != null && stage_view.view_model != null);
-        var stage_list = sb.get_object ("stage_view_files_list") as Gtk.ListBox;
-        assert (count_listbox_rows (stage_list) == 5);
+        var stage_list = sb.get_object ("stage_view_files_list") as Gtk.ListView;
+        assert (count_listview_items (stage_list) == 5);
         var count_lbl = sb.get_object ("stage_view_count_label") as Gtk.Label;
         assert ("of 5 files selected" in count_lbl.get_label ());
         var stage_btn = sb.get_object ("stage_view_stage_btn") as Gtk.Button;
@@ -2426,7 +2452,7 @@ namespace NoGitTests {
         drain_pending ();
 
         // Without selection, next_change sets current_block -> << Unstage after selecting staged propulsion.html
-        var staged_list = wt_b.get_object ("wt_staged_list") as Gtk.ListBox;
+        var staged_list = wt_b.get_object ("wt_staged_list") as Gtk.ListView;
         int prop_idx = -1;
         for (int i = 0; i < (int) wt_view.working_tree_vm.staged.get_n_items (); i++) {
             var r = (NoGit.ViewModels.WorkingFileRow) wt_view.working_tree_vm.staged.get_item ((uint) i);
@@ -2436,7 +2462,7 @@ namespace NoGitTests {
             }
         }
         assert (prop_idx >= 0);
-        staged_list.select_row (staged_list.get_row_at_index (prop_idx));
+        Widgets.select_listview_item (staged_list, prop_idx);
         while (wt_view.changes_vm.busy || !h_unstage.get_sensitive ()) {
             ctx.iteration (true);
         }
@@ -3038,7 +3064,7 @@ namespace NoGitTests {
             View.set_open_window_hook (win, null);
 
             // 2. Double-click branch row in Branches list to switch
-            var br_list = b.get_object ("standard_history_branches_list") as Gtk.ListBox;
+            var br_list = b.get_object ("standard_history_branches_list") as Gtk.ListView;
             assert (br_list != null);
             int target_pos = -1;
             for (uint i = 0; i < std_view.branches_vm.local_branches.get_n_items (); i++) {
@@ -3049,9 +3075,7 @@ namespace NoGitTests {
                 }
             }
             assert (target_pos >= 0);
-            var target_row = br_list.get_row_at_index (target_pos);
-            assert (target_row != null);
-            GLib.Signal.emit_by_name (br_list, "row_activated", target_row);
+            br_list.activate ((uint) target_pos);
             wait_window_cond ("switched via double-click", () => session.head != null && session.head.branch == "created/at-c1");
 
             // Current branch delete disabled action check + unmerged branch delete with confirmation
@@ -3092,7 +3116,7 @@ namespace NoGitTests {
                 exp_all.set_expanded (true);
                 drain_window (win);
             }
-            var all_refs = b.get_object ("standard_history_all_refs_list") as Gtk.ListBox;
+            var all_refs = b.get_object ("standard_history_all_refs_list") as Gtk.ListView;
             assert (all_refs != null);
             uint n_local = std_view.branches_vm.local_branches.get_n_items ();
             int rem_pos = -1;
@@ -3104,9 +3128,7 @@ namespace NoGitTests {
                 }
             }
             assert (rem_pos >= 0);
-            var rem_row = all_refs.get_row_at_index (rem_pos);
-            assert (rem_row != null);
-            GLib.Signal.emit_by_name (all_refs, "row_activated", rem_row);
+            all_refs.activate ((uint) rem_pos);
             wait_window_cond ("remote tracking branch created & switched",
                 () => session.head.branch == "srv-fix" && !session.operations.busy);
 
@@ -3540,13 +3562,13 @@ namespace NoGitTests {
                 exp_st.set_expanded (true);
                 drain_window (win);
             }
-            var stash_list = b.get_object ("standard_history_stashes_list") as Gtk.ListBox;
-            assert (stash_list != null && stash_list.get_row_at_index (0) != null);
+            var stash_list = b.get_object ("standard_history_stashes_list") as Gtk.ListView;
+            assert (stash_list != null && count_listview_items (stash_list) >= 1);
             Gtk.Window? opened_log = null;
             View.set_open_window_hook (win, (child) => {
                 opened_log = child;
             });
-            GLib.Signal.emit_by_name (stash_list, "row_activated", stash_list.get_row_at_index (0));
+            stash_list.activate (0);
             wait_window_cond ("log window opened for stash changes", () => opened_log != null);
             var log_v = View.for_window (opened_log) as LogWindowView;
             assert (log_v != null && log_v.details_vm != null && log_v.files_vm != null);
@@ -4220,38 +4242,32 @@ namespace NoGitTests {
             var log_b = View.builder_of (log_win);
             var log_view = View.for_window (log_win) as LogWindowView;
             assert (log_view != null && log_view.files_vm != null);
-            var files_list = log_b.get_object ("log_files_list") as Gtk.ListBox;
+            var files_list = log_b.get_object ("log_files_list") as Gtk.ListView;
             var hidden_lbl = log_b.get_object ("log_files_hidden_label") as Gtk.Label;
             var filter_entry = log_b.get_object ("log_files_filter_entry") as Gtk.SearchEntry;
             assert (files_list != null && hidden_lbl != null && filter_entry != null);
 
-            wait_window_cond ("log files loaded 200 rows + hint", () => {
-                int rows = 0;
-                while (files_list.get_row_at_index (rows) != null) { rows++; }
-                return log_view.files_vm.total_count == 250 && rows == 200;
-            });
-            assert (log_view.files_vm.hidden_count == 50);
-            assert (hidden_lbl.get_visible ());
-            assert (hidden_lbl.get_label () == "50 more files — use the filter");
+            wait_window_cond ("log files loaded all 250 virtualised rows without overflow hint",
+                () => log_view.files_vm.total_count == 250 && count_listview_items (files_list) == 250);
+            assert (log_view.files_vm.hidden_count == 0);
+            assert (!hidden_lbl.get_visible ());
 
             filter_entry.set_text ("file_250");
-            wait_window_cond ("filter shows file_250 and hides hint", () => {
-                int rows = 0;
-                while (files_list.get_row_at_index (rows) != null) { rows++; }
-                return rows == 1 && !hidden_lbl.get_visible ();
-            });
+            wait_window_cond ("filter narrows virtualised list to file_250",
+                () => count_listview_items (files_list) == 1 && !hidden_lbl.get_visible ());
             assert (log_view.files_vm.selected != null && log_view.files_vm.selected.path == "file_250.txt");
             log_win.close ();
 
-            // Also verify Standard History binds its overflow hint label.
+            // Also verify Standard History renders all 250 files without overflow hint.
             var std_win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var std_b = View.builder_of (std_win);
             var std_view = View.for_window (std_win) as StandardWindowView;
+            var std_files = std_b.get_object ("standard_history_files_list") as Gtk.ListView;
             var std_hidden = std_b.get_object ("standard_history_files_hidden_label") as Gtk.Label;
-            assert (std_view != null && std_hidden != null);
-            wait_window_cond ("standard history files loaded with overflow hint",
-                () => std_view.files_vm != null && std_view.files_vm.total_count == 250 && std_hidden.get_visible ());
-            assert (std_hidden.get_label () == "50 more files — use the filter");
+            assert (std_view != null && std_files != null && std_hidden != null);
+            wait_window_cond ("standard history files loaded all 250 rows",
+                () => std_view.files_vm != null && std_view.files_vm.total_count == 250 && count_listview_items (std_files) == 250);
+            assert (!std_hidden.get_visible ());
             std_win.close ();
 
             drain_pending ();
@@ -4737,13 +4753,13 @@ namespace NoGitTests {
         std_win.present ();
         drain_pending ();
 
-        var unstaged_list = std_b.get_object ("standard_local_files_list") as Gtk.ListBox;
+        var unstaged_list = std_b.get_object ("standard_local_files_list") as Gtk.ListView;
         assert (unstaged_list != null);
         wait_window_cond ("unstaged file listed", () =>
             std_view.working_tree_vm.unstaged.get_n_items () == 1
-            && unstaged_list.get_row_at_index (0) != null
+            && count_listview_items (unstaged_list) == 1
         );
-        Widgets.select_row (unstaged_list, 0);
+        Widgets.select_listview_item (unstaged_list, 0);
         wait_window_cond ("diff block loaded", () =>
             !std_view.local_changes_vm.busy
             && std_view.local_changes_vm.blocks.size == 1

@@ -180,21 +180,24 @@ namespace NoGit.UI {
             }
             outcome.set_data<bool> ("nogit-alert-shown", true);
 
-            string full_err = outcome.error.message ?? "Operation failed";
+            string full_err = outcome.error.message ?? _("Operation failed");
+            string redacted_full = ErrorMapper.redact_text (full_err);
             string title;
             string summary;
+            string details = redacted_full;
+            PresentedError? pres = null;
             RemoteFailureExplanation? expl = null;
             if (outcome.error is GitError.STASH_CONFLICT) {
                 if (outcome.pull_result != null && outcome.pull_result.status == PullStatus.AUTOSTASH_CONFLICT) {
-                    title = "Pulled With Conflicts";
+                    title = _("Pulled With Conflicts");
                     summary = outcome.pull_result.summary;
                 } else {
-                    title = "Stash Applied With Conflicts";
-                    summary = "Conflicts remain in the working tree (the stash was kept). Resolve them in Conflict Solver.";
+                    title = _("Stash Applied With Conflicts");
+                    summary = _("Conflicts remain in the working tree (the stash was kept). Resolve them in Conflict Solver.");
                 }
             } else if (outcome.error is GitError.STASH_UNTRACKED_EXISTS) {
-                title = "Untracked Files Not Restored";
-                summary = full_err;
+                title = _("Untracked Files Not Restored");
+                summary = redacted_full;
             } else {
                 expl = RemoteCommands.explain_failure (outcome, operations.session);
                 if (expl != null) {
@@ -204,8 +207,10 @@ namespace NoGit.UI {
                         summary = "%s\n\n%s".printf (summary, expl.details_note);
                     }
                 } else {
-                    title = "%s Failed".printf (outcome.title);
-                    summary = ErrorMapper.summary_of (full_err);
+                    pres = ErrorPresenter.describe (outcome.error, ErrorContext.USER_WRITE, null, outcome.title);
+                    title = pres.title;
+                    summary = pres.message;
+                    details = pres.copy_text;
                 }
             }
             if (outcome.context_note != null && outcome.context_note != "") {
@@ -213,14 +218,15 @@ namespace NoGit.UI {
             }
 
             if (test_hook != null) {
-                test_hook.hook (outcome, title, summary, full_err);
+                test_hook.hook (outcome, title, summary, details);
                 return;
             }
 
             bool offer_no_verify = (outcome.error is GitError.HOOK_FAILED)
                 && operations.can_retry_commit_without_hooks;
             bool offer_conflict_solver = (outcome.error is GitError.STASH_CONFLICT);
-            show_error_dialog (win, title, summary, full_err, offer_no_verify, offer_conflict_solver, expl, outcome);
+            bool offer_rebuild_index = (pres != null && pres.action_kind == PresentedActionKind.REBUILD_INDEX);
+            show_error_dialog (win, title, summary, details, offer_no_verify, offer_conflict_solver, expl, outcome, offer_rebuild_index);
         }
 
         public static Gtk.Window? active_error_dialog_of (Gtk.Window win) {
@@ -236,7 +242,8 @@ namespace NoGit.UI {
             bool offer_no_verify = false,
             bool offer_conflict_solver = false,
             RemoteFailureExplanation? remote_expl = null,
-            OpOutcome? outcome = null
+            OpOutcome? outcome = null,
+            bool offer_rebuild_index = false
         ) {
             var prev = (active_dialog_ref != null) ? active_dialog_ref.get_window () : null;
             active_dialog_ref = null;
@@ -244,7 +251,7 @@ namespace NoGit.UI {
                 prev.destroy ();
             }
             var dlg = present_error_dialog (
-                parent, operations, title, summary, details, offer_no_verify, offer_conflict_solver, this, remote_expl, outcome
+                parent, operations, title, summary, details, offer_no_verify, offer_conflict_solver, this, remote_expl, outcome, offer_rebuild_index
             );
             active_dialog_ref = new WeakWindowRef (dlg);
         }
@@ -286,7 +293,8 @@ namespace NoGit.UI {
             bool offer_conflict_solver,
             OperationFeedback? owner,
             RemoteFailureExplanation? remote_expl = null,
-            OpOutcome? outcome = null
+            OpOutcome? outcome = null,
+            bool offer_rebuild_index = false
         ) {
             var dlg = new Gtk.Window ();
             dlg.set_title (title);
@@ -315,7 +323,7 @@ namespace NoGit.UI {
             msg_lbl.set_max_width_chars (65);
             root.append (msg_lbl);
 
-            var expander = new Gtk.Expander ("Details");
+            var expander = new Gtk.Expander (_("Details"));
             var scrolled = new Gtk.ScrolledWindow ();
             scrolled.set_min_content_height (120);
             scrolled.set_max_content_height (260);
@@ -336,7 +344,7 @@ namespace NoGit.UI {
             var self_ref = (owner != null) ? new WeakObjectRef (owner) : null;
             var ops_ref = new WeakObjectRef (operations);
             if (offer_no_verify) {
-                var retry_btn = new Gtk.Button.with_label ("Commit Without Hooks");
+                var retry_btn = new Gtk.Button.with_label (_("Commit Without Hooks"));
                 retry_btn.set_name ("op_feedback_no_verify_btn");
                 retry_btn.clicked.connect (() => {
                     dismiss_dialog (dlg_ref, self_ref);
@@ -348,7 +356,7 @@ namespace NoGit.UI {
                 btn_row.append (retry_btn);
             }
             if (offer_conflict_solver) {
-                var cs_btn = new Gtk.Button.with_label ("Open Conflict Solver");
+                var cs_btn = new Gtk.Button.with_label (_("Open Conflict Solver"));
                 cs_btn.set_name ("op_feedback_conflict_solver_btn");
                 var parent_ref = new WeakWindowRef (parent);
                 cs_btn.clicked.connect (() => {
@@ -387,7 +395,29 @@ namespace NoGit.UI {
                     btn_row.append (btn);
                 }
             }
-            var close_btn = new Gtk.Button.with_label ("Close");
+            var copy_btn = new Gtk.Button.with_label (_("Copy Details"));
+            copy_btn.set_name ("op_feedback_copy_btn");
+            string copy_payload = details;
+            copy_btn.clicked.connect (() => {
+                ErrorPresenter.copy_to_clipboard (copy_payload);
+            });
+            btn_row.append (copy_btn);
+            if (offer_rebuild_index) {
+                var rebuild_btn = new Gtk.Button.with_label (_("Rebuild Index…"));
+                rebuild_btn.set_name ("op_feedback_rebuild_index_btn");
+                rebuild_btn.add_css_class ("destructive-action");
+                var parent_ref = new WeakWindowRef (parent);
+                rebuild_btn.clicked.connect (() => {
+                    dismiss_dialog (dlg_ref, self_ref);
+                    var p = parent_ref.get_window ();
+                    var o = ops_ref.get_obj () as RepositoryOperations;
+                    if (o != null) {
+                        ErrorPresenter.confirm_rebuild_index.begin (p, o);
+                    }
+                });
+                btn_row.append (rebuild_btn);
+            }
+            var close_btn = new Gtk.Button.with_label (_("Close"));
             close_btn.add_css_class ("suggested-action");
             close_btn.clicked.connect (() => {
                 dismiss_dialog (dlg_ref, self_ref);
@@ -437,14 +467,14 @@ namespace NoGit.UI {
             progress.set_size_request (120, -1);
             progress.set_visible (false);
 
-            var cancel_btn = new Gtk.Button.with_label ("Cancel");
+            var cancel_btn = new Gtk.Button.with_label (_("Cancel"));
             cancel_btn.set_name ("status_cancel_btn");
             cancel_btn.add_css_class ("sg-compact-btn");
             cancel_btn.set_visible (false);
 
             var msg_btn = new Gtk.MenuButton ();
             msg_btn.add_css_class ("sg-compact-btn");
-            msg_btn.set_label ("Messages from remote");
+            msg_btn.set_label (_("Messages from remote"));
             msg_btn.set_visible (false);
             var pop = new Gtk.Popover ();
             var pop_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
@@ -458,7 +488,7 @@ namespace NoGit.UI {
             pop_lbl.set_selectable (true);
             pop_lbl.set_max_width_chars (65);
             pop_box.append (pop_lbl);
-            var dismiss_btn = new Gtk.Button.with_label ("Dismiss");
+            var dismiss_btn = new Gtk.Button.with_label (_("Dismiss"));
             dismiss_btn.set_halign (Gtk.Align.END);
             dismiss_btn.add_css_class ("sg-compact-btn");
             pop_box.append (dismiss_btn);
@@ -565,7 +595,7 @@ namespace NoGit.UI {
             bool show = (txt != null && txt != "");
             btn.set_visible (show);
             if (show) {
-                btn.set_label (vm.server_messages_title != "" ? vm.server_messages_title : "Messages from remote");
+                btn.set_label (vm.server_messages_title != "" ? vm.server_messages_title : _("Messages from remote"));
                 lbl.set_label (txt);
             } else {
                 lbl.set_label ("");
@@ -578,13 +608,15 @@ namespace NoGit.UI {
         ) {
             var win_ref = new WeakWindowRef (win);
             var vm_ref = new WeakObjectRef (vm);
-            string noun = vm.active_write_cancel_noun ?? "operation";
+            string noun = vm.active_write_cancel_noun ?? _("operation");
             bool abort = yield Confirm.ask (
                 win,
-                "Abort the %s?".printf (noun),
-                "Stop the in-progress %s and restore the previous repository state?".printf (noun),
-                "Abort",
-                "Keep Running"
+                /* TRANSLATORS: %s is the active operation noun (e.g. "fetch", "push"). */
+                _("Abort the %s?").printf (noun),
+                /* TRANSLATORS: %s is the active operation noun. */
+                _("Stop the in-progress %s and restore the previous repository state?").printf (noun),
+                _("Abort"),
+                _("Keep Running")
             );
             if (!abort) {
                 return;

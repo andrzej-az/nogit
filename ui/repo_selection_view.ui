@@ -5,35 +5,37 @@
   <!-- Top Menubar Model -->
   <menu id="repo_selection_menu_model">
     <submenu>
-      <attribute name="label">Repository</attribute>
-      <item><attribute name="label">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
-      <item><attribute name="label">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
-      <item><attribute name="label">Init...</attribute><attribute name="action">app.repo_init</attribute></item>
-      <item><attribute name="label">Add Group...</attribute><attribute name="action">view.add_group</attribute></item>
+      <attribute name="label" translatable="yes">Repository</attribute>
+      <item><attribute name="label" translatable="yes">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
+      <item><attribute name="label" translatable="yes">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
+      <item><attribute name="label" translatable="yes">Init...</attribute><attribute name="action">app.repo_init</attribute></item>
+      <item><attribute name="label" translatable="yes">Add Group...</attribute><attribute name="action">view.add_group</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Preferences...</attribute><attribute name="action">app.preferences</attribute></item>
+      <attribute name="label" translatable="yes">Edit</attribute>
+      <item><attribute name="label" translatable="yes">Preferences...</attribute><attribute name="action">app.preferences</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">View</attribute>
-      <item><attribute name="label">Favorites Only</attribute><attribute name="action">view.filter_favorites</attribute></item>
-      <item><attribute name="label">Group by Project</attribute><attribute name="action">view.group_project</attribute></item>
+      <attribute name="label" translatable="yes">View</attribute>
+      <item><attribute name="label" translatable="yes">Favorites Only</attribute><attribute name="action">view.filter_favorites</attribute></item>
+      <item><attribute name="label" translatable="yes">Group by Project</attribute><attribute name="action">view.group_project</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Window</attribute>
-      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
-      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+      <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Help</attribute>
-      <item><attribute name="label">NoGit Manual</attribute><attribute name="action">app.manual</attribute></item>
+      <attribute name="label" translatable="yes">Help</attribute>
+      <item><attribute name="label" translatable="yes">Keyboard Shortcuts</attribute><attribute name="action">app.shortcuts</attribute></item>
+      <item><attribute name="label" translatable="yes">NoGit Manual</attribute><attribute name="action">app.manual</attribute></item>
+      <item><attribute name="label" translatable="yes">About NoGit</attribute><attribute name="action">app.about</attribute></item>
     </submenu>
   </menu>
 
   <object class="GtkApplicationWindow" id="repo_selection_window">
-    <property name="title">Select Repository - NoGit</property>
+    <property name="title" translatable="yes">Select Repository - NoGit</property>
     <property name="default-width">1200</property>
     <property name="default-height">760</property>
     <style>
@@ -45,7 +47,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">Select Repository - NoGit</property>
+            <property name="label" translatable="yes">Select Repository - NoGit</property>
             <style>
               <class name="title"/>
             </style>
@@ -138,7 +140,7 @@
               <object class="GtkToggleButton" id="repo_sel_tab_add">
                 <property name="group">repo_sel_tab_odyssey</property>
                 <property name="active">true</property>
-                <property name="tooltip-text">Select or add repository</property>
+                <property name="tooltip-text" translatable="yes">Select or add repository</property>
                 <style>
                   <class name="sg-repo-tab"/>
                 </style>
@@ -163,7 +165,7 @@
 
             <child>
               <object class="GtkSearchEntry" id="repo_selection_search">
-                <property name="placeholder-text">Filter repositories by name, group, branch, or path...</property>
+                <property name="placeholder-text" translatable="yes">Filter repositories by name, group, branch, or path...</property>
                 <property name="hexpand">true</property>
               </object>
             </child>
@@ -182,7 +184,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Open Repository…</property>
+                        <property name="label" translatable="yes">Open Repository…</property>
                       </object>
                     </child>
                   </object>
@@ -207,7 +209,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Clone…</property>
+                        <property name="label" translatable="yes">Clone…</property>
                       </object>
                     </child>
                   </object>
@@ -229,7 +231,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Init…</property>
+                        <property name="label" translatable="yes">Init…</property>
                       </object>
                     </child>
                   </object>
@@ -267,7 +269,7 @@
                     </style>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Repository Groups</property>
+                        <property name="label" translatable="yes">Repository Groups</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                         <property name="ellipsize">end</property>
@@ -300,7 +302,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">All Repositories</property>
+                                    <property name="label" translatable="yes">All Repositories</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -334,7 +336,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Favorites</property>
+                                    <property name="label" translatable="yes">Favorites</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -366,7 +368,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Orbital Systems</property>
+                                    <property name="label" translatable="yes">Orbital Systems</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -398,7 +400,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Ground Systems</property>
+                                    <property name="label" translatable="yes">Ground Systems</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -430,7 +432,7 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel">
-                                    <property name="label">Sandbox</property>
+                                    <property name="label" translatable="yes">Sandbox</property>
                                     <property name="xalign">0</property>
                                     <property name="hexpand">true</property>
                                     <property name="ellipsize">end</property>
@@ -473,7 +475,7 @@
                     </style>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Favorite (*) &amp; Grouped Repositories</property>
+                        <property name="label" translatable="yes">Favorite (*) &amp; Grouped Repositories</property>
                         <property name="xalign">0</property>
                         <property name="hexpand">true</property>
                         <property name="ellipsize">end</property>
@@ -481,7 +483,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Click a repository to open in Standard Window</property>
+                        <property name="label" translatable="yes">Click a repository to open in Standard Window</property>
                         <style>
                           <class name="sg-muted"/>
                         </style>
@@ -543,7 +545,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Orbital Systems</property>
+                                                <property name="label" translatable="yes">Orbital Systems</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-remote"/>
@@ -556,7 +558,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">feature/2284-keyboard-command-shortcuts</property>
+                                                <property name="label" translatable="yes">feature/2284-keyboard-command-shortcuts</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-head"/>
@@ -641,7 +643,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Orbital Systems</property>
+                                                <property name="label" translatable="yes">Orbital Systems</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-remote"/>
@@ -654,7 +656,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">develop</property>
+                                                <property name="label" translatable="yes">develop</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-local"/>
@@ -667,7 +669,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Clean</property>
+                                                <property name="label" translatable="yes">Clean</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-badge-pass"/>
@@ -736,7 +738,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Orbital Systems</property>
+                                                <property name="label" translatable="yes">Orbital Systems</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-remote"/>
@@ -749,7 +751,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">release/4.2.0</property>
+                                                <property name="label" translatable="yes">release/4.2.0</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-local"/>
@@ -762,7 +764,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Clean</property>
+                                                <property name="label" translatable="yes">Clean</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-badge-pass"/>
@@ -834,7 +836,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Orbital Systems</property>
+                                                <property name="label" translatable="yes">Orbital Systems</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-remote"/>
@@ -847,7 +849,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">feature/2284-keyboard-command-shortcuts</property>
+                                                <property name="label" translatable="yes">feature/2284-keyboard-command-shortcuts</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-local"/>
@@ -921,7 +923,7 @@
                                         <property name="spacing">8</property>
                                         <child>
                                           <object class="GtkLabel">
-                                            <property name="label">ground-control-ui</property>
+                                            <property name="label" translatable="yes">ground-control-ui</property>
                                             <property name="xalign">0</property>
                                           </object>
                                         </child>
@@ -929,7 +931,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Ground Systems</property>
+                                                <property name="label" translatable="yes">Ground Systems</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-remote"/>
@@ -942,7 +944,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">main</property>
+                                                <property name="label" translatable="yes">main</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-local"/>
@@ -955,7 +957,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">2 incoming</property>
+                                                <property name="label" translatable="yes">2 incoming</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-badge-pass"/>
@@ -1019,7 +1021,7 @@
                                         <property name="spacing">8</property>
                                         <child>
                                           <object class="GtkLabel">
-                                            <property name="label">conflict-example</property>
+                                            <property name="label" translatable="yes">conflict-example</property>
                                             <property name="xalign">0</property>
                                           </object>
                                         </child>
@@ -1027,7 +1029,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Sandbox</property>
+                                                <property name="label" translatable="yes">Sandbox</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-remote"/>
@@ -1040,7 +1042,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">main</property>
+                                                <property name="label" translatable="yes">main</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-pill-local"/>
@@ -1053,7 +1055,7 @@
                                           <object class="GtkBox">
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label">Conflict</property>
+                                                <property name="label" translatable="yes">Conflict</property>
                                                 <property name="valign">center</property>
                                                 <style>
                                                   <class name="sg-badge-conflict"/>
@@ -1100,14 +1102,14 @@
             </style>
             <child>
               <object class="GtkLabel">
-                <property name="label">6 repositories · 3 favorites (*) · 3 groups</property>
+                <property name="label" translatable="yes">6 repositories · 3 favorites (*) · 3 groups</property>
                 <property name="xalign">0</property>
                 <property name="hexpand">true</property>
               </object>
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label">Ready</property>
+                <property name="label" translatable="yes">Ready</property>
                 <style>
                   <class name="sg-muted"/>
                 </style>

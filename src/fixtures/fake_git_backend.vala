@@ -4854,6 +4854,65 @@ namespace NoGit.Fixtures {
             }
         }
 
+        // ---- Stage 10 maintenance / recovery / submodule operations ---------------------------
+        // Modelled as recorded calls (in order, with their main argument) so demo mode and tests
+        // exercise the real job path instead of the interface's silent no-op defaults.
+
+        /** Calls to the Stage 10 operations below, e.g. "write_commit_graph", "submodule_sync:libB". */
+        public Gee.ArrayList<string> maintenance_calls { get; private set; default = new Gee.ArrayList<string> (); }
+        /** What `test_untracked_cache` reports (git's `update-index --test-untracked-cache`). */
+        public bool untracked_cache_supported { get; set; default = true; }
+
+        public async void write_commit_graph (RepoInfo r, ProgressSink? progress = null, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("write_commit_graph", c);
+            maintenance_calls.add ("write_commit_graph");
+        }
+
+        public async void start_maintenance (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("start_maintenance", c);
+            maintenance_calls.add ("start_maintenance");
+        }
+
+        public async bool test_untracked_cache (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("test_untracked_cache", c);
+            maintenance_calls.add ("test_untracked_cache");
+            return untracked_cache_supported;
+        }
+
+        public async void rebuild_index (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("rebuild_index", c);
+            maintenance_calls.add ("rebuild_index");
+        }
+
+        public async void submodule_update (
+            RepoInfo r,
+            string? path = null,
+            bool init = true,
+            bool recursive = true,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("submodule_update", c);
+            maintenance_calls.add ("submodule_update:%s".printf (path ?? "*"));
+        }
+
+        public async void submodule_sync (RepoInfo r, string? path = null, bool recursive = true, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("submodule_sync", c);
+            maintenance_calls.add ("submodule_sync:%s".printf (path ?? "*"));
+        }
+
+        public async void submodule_absorbgitdirs (RepoInfo r, string? path = null, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("submodule_absorbgitdirs", c);
+            maintenance_calls.add ("submodule_absorbgitdirs:%s".printf (path ?? "*"));
+        }
+
+        public async void submodule_set_url (RepoInfo r, string path, string url, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("submodule_set_url", c);
+            if (path.strip () == "" || url.strip () == "") {
+                throw new GitError.FAILED ("Submodule path and URL are required.");
+            }
+            maintenance_calls.add ("submodule_set_url:%s".printf (path));
+        }
+
         public async void worktree_add (
             RepoInfo r,
             GLib.File path,

@@ -776,6 +776,10 @@ namespace NoGitTests {
             wt_win = nav.build_window_for ("working_tree_window", make_hw_app (),
                 new ViewContext (services, lsess, false, false));
             wt_win.present ();
+            var wt_view = View.for_window (wt_win) as WorkingTreeView;
+            assert (wt_view != null && wt_view.changes_vm != null);
+            wait_hw ("wt window settled before conflict solver timing",
+                () => !lsess.is_refreshing && !wt_view.changes_vm.busy);
             drain_hw (10);
 
             int64 t0 = GLib.get_monotonic_time ();

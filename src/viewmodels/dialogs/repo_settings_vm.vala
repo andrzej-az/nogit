@@ -23,6 +23,22 @@ namespace NoGit.ViewModels {
         }
     }
 
+    public class SubmoduleConfigRow : GLib.Object {
+        public string path { get; construct; }
+        public string url { get; set; }
+        public string state_label { get; set; }
+        public bool has_embedded_git_dir { get; construct; default = false; }
+
+        public SubmoduleConfigRow (string path, string url, string state_label, bool has_embedded_git_dir) {
+            Object (
+                path: path,
+                url: url,
+                state_label: state_label,
+                has_embedded_git_dir: has_embedded_git_dir
+            );
+        }
+    }
+
     /**
      * ViewModel for Repository Settings: manages local `user.name` / `user.email` overrides,
      * credential.helper, `nogit.tagGroup.*` tag grouping, read-only Git LFS inspection,
@@ -31,7 +47,7 @@ namespace NoGit.ViewModels {
     public class RepoSettingsViewModel : RepositoryViewModel {
         public string repo_name { get; private set; default = ""; }
         public string repo_path { get; private set; default = ""; }
-        public string dialog_title { get; private set; default = "Repository Settings"; }
+        public string dialog_title { get; private set; default = ""; }
 
         public string user_name { get; set; default = ""; }
         public string user_email { get; set; default = ""; }
@@ -64,8 +80,21 @@ namespace NoGit.ViewModels {
         private bool syncing_tags = false;
 
         // Git LFS (read-only)
-        public string lfs_status_text { get; private set; default = "Checking git-lfs..."; }
+        public string lfs_status_text { get; private set; default = ""; }
         public GLib.ListStore lfs_patterns { get; private set; }
+
+        // Submodules
+        public GLib.ListStore submodules { get; private set; }
+        public string? submodule_message { get; private set; default = null; }
+
+        // Performance (commit-graph, maintenance, untracked cache, fsmonitor)
+        public bool has_commit_graph { get; private set; default = false; }
+        public bool maintenance_enabled { get; private set; default = false; }
+        public bool untracked_cache_enabled { get; private set; default = false; }
+        public bool fsmonitor_enabled { get; private set; default = false; }
+        public string commit_graph_status_text { get; private set; default = ""; }
+        public string untracked_cache_status_text { get; private set; default = ""; }
+        public string? performance_message { get; private set; default = null; }
 
         private RepositoryOperations? ops = null;
         private string loaded_local_name = "";
@@ -79,12 +108,14 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            lfs_status_text = _("Checking git-lfs...");
             remotes = new GLib.ListStore (typeof (RemoteConfigRow));
             lfs_patterns = new GLib.ListStore (typeof (LfsPatternRow));
+            submodules = new GLib.ListStore (typeof (SubmoduleConfigRow));
             var dir = session.info.work_tree ?? session.info.git_dir;
             repo_name = dir.get_basename () ?? "";
             repo_path = Format.display_path (dir.get_path () ?? dir.get_uri ());
-            dialog_title = repo_name != "" ? "Repository Settings — %s".printf (repo_name) : "Repository Settings";
+            dialog_title = repo_name != "" ? _("Repository Settings — %s").printf (repo_name) : _("Repository Settings");
 
             ops = session.operations;
             if (ops != null) {
@@ -103,6 +134,7 @@ namespace NoGit.ViewModels {
             notify["tag-fallback"].connect (on_tag_setting_edited);
 
             sync_from_config ();
+            refresh_performance_state ();
             if (remotes.get_n_items () == 0) {
                 begin_add_remote ();
             }
@@ -151,13 +183,14 @@ namespace NoGit.ViewModels {
             }
             uint total = tag_rows.get_n_items ();
             if (!tag_group_enabled) {
-                tag_preview_text = "Preview: disabled (%u tag%s shown flat)".printf (total, total == 1 ? "" : "s");
+                /* TRANSLATORS: %u is the number of repository tags. */
+                tag_preview_text = ngettext ("Preview: disabled (%u tag shown flat)", "Preview: disabled (%u tags shown flat)", total).printf (total);
                 return;
             }
             var groups = BranchesPanelViewModel.compute_tag_groups (
                 tag_rows, tag_release_pattern, tag_milestone_pattern, tag_fallback
             );
-            tag_preview_text = "Preview: %u tag%s into %d group%s".printf (
+            tag_preview_text = _("Preview: %u tag%s into %d group%s").printf (
                 total, total == 1 ? "" : "s", groups.size, groups.size == 1 ? "" : "s"
             );
         }
@@ -196,18 +229,18 @@ namespace NoGit.ViewModels {
                 string? err_s = null;
                 yield p.communicate_utf8_async (null, c, out out_s, out err_s);
                 if (p.get_successful ()) {
-                    lfs_status_text = "%s · %d tracked LFS rule%s in .gitattributes".printf (
+                    lfs_status_text = _("%s · %d tracked LFS rule%s in .gitattributes").printf (
                         (out_s ?? "git-lfs installed").strip (),
                         patterns.size,
                         patterns.size == 1 ? "" : "s"
                     );
                 } else {
-                    lfs_status_text = "git-lfs binary not available · %d tracked rule%s in .gitattributes".printf (
+                    lfs_status_text = _("git-lfs binary not available · %d tracked rule%s in .gitattributes").printf (
                         patterns.size, patterns.size == 1 ? "" : "s"
                     );
                 }
             } catch (GLib.Error e) {
-                lfs_status_text = "git-lfs unavailable (%s)".printf (e.message);
+                lfs_status_text = _("git-lfs unavailable (%s)").printf (e.message);
             }
         }
 
@@ -463,12 +496,12 @@ namespace NoGit.ViewModels {
             }
 
             if (inherited_name != "" || inherited_email != "") {
-                effective_identity_hint = "Inherited global/system default: %s <%s>".printf (
-                    inherited_name != "" ? inherited_name : "(unset)",
-                    inherited_email != "" ? inherited_email : "unset"
+                effective_identity_hint = _("Inherited global/system default: %s <%s>").printf (
+                    inherited_name != "" ? inherited_name : _("(unset)"),
+                    inherited_email != "" ? inherited_email : _("unset")
                 );
             } else {
-                effective_identity_hint = "No global/system user.name or user.email set — fill in local overrides below.";
+                effective_identity_hint = _("No global/system user.name or user.email set — fill in local overrides below.");
             }
 
             // Remotes
@@ -502,7 +535,7 @@ namespace NoGit.ViewModels {
                         string val = e.value ?? "";
                         string scope_lbl = e.scope.to_string ().down ();
                         string src = (e.origin != "") ? e.origin : scope_lbl;
-                        chain.add ("%s: %s".printf (src, val == "" ? "(reset/disabled)" : val));
+                        chain.add ("%s: %s".printf (src, val == "" ? _("(reset/disabled)") : val));
                         if (e.scope == ConfigScope.LOCAL) {
                             local_helper = val;
                         }
@@ -521,7 +554,7 @@ namespace NoGit.ViewModels {
             credential_helper_mode = loaded_cred_mode;
             credential_chain_text = chain.size > 0
                 ? string.joinv ("\n", chain.to_array ())
-                : "(No credential.helper configured at any scope)";
+                : _("(No credential.helper configured at any scope)");
 
             // Tag-Grouping config
             if (!tag_dirty && cfg != null) {
@@ -652,6 +685,173 @@ namespace NoGit.ViewModels {
                 rows.add (new RemoteConfigRow (name, urls.get (name)));
             }
             return rows;
+        }
+
+        public void refresh_performance_state () {
+            has_commit_graph = session.info.has_commit_graph;
+            commit_graph_status_text = has_commit_graph
+                ? _("Commit-graph index is present (objects/info/commit-graph).")
+                : _("No commit-graph index found. Writing one speeds up history loading on large repositories.");
+            bool maint = false;
+            bool uc = false;
+            bool fsm = false;
+            if (session.config != null) {
+                foreach (var e in session.config.entries) {
+                    string val = (e.value ?? "").down ();
+                    if (e.key == "maintenance.auto" && val != "" && val != "false" && val != "0") {
+                        maint = true;
+                    } else if (e.key == "maintenance.strategy" && val != "") {
+                        maint = true;
+                    } else if (e.key == "core.untrackedcache") {
+                        uc = (val == "true" || val == "1" || val == "yes");
+                    } else if (e.key == "core.fsmonitor") {
+                        fsm = (val == "true" || val == "1" || val == "yes");
+                    }
+                }
+            }
+            maintenance_enabled = maint;
+            untracked_cache_enabled = uc;
+            fsmonitor_enabled = fsm;
+            untracked_cache_status_text = uc
+                ? _("Untracked cache is enabled (core.untrackedCache = true).")
+                : _("Untracked cache is off. Speeds up git status in repositories with many directories.");
+        }
+
+        public async bool set_untracked_cache_async (bool enabled) {
+            if (ops == null) {
+                return false;
+            }
+            performance_message = null;
+            if (enabled) {
+                bool ok_test = yield ops.test_untracked_cache ();
+                if (!ok_test) {
+                    untracked_cache_enabled = false;
+                    performance_message = _("This filesystem does not reliably preserve directory mtimes for core.untrackedCache.");
+                    return false;
+                }
+            }
+            var outcome = yield ops.set_config ("core.untrackedCache", enabled ? "true" : "false");
+            if (!outcome.ok) {
+                performance_message = outcome.error != null ? outcome.error.message : _("Failed to update core.untrackedCache.");
+                return false;
+            }
+            untracked_cache_enabled = enabled;
+            untracked_cache_status_text = enabled
+                ? _("Untracked cache is enabled (core.untrackedCache = true).")
+                : _("Untracked cache is off. Speeds up git status in repositories with many directories.");
+            performance_message = enabled ? _("Untracked cache enabled.") : _("Untracked cache disabled.");
+            return true;
+        }
+
+        public async bool set_fsmonitor_async (bool enabled) {
+            if (ops == null) {
+                return false;
+            }
+            performance_message = null;
+            var outcome = yield ops.set_config ("core.fsmonitor", enabled ? "true" : "false");
+            if (!outcome.ok) {
+                performance_message = outcome.error != null ? outcome.error.message : _("Failed to update core.fsmonitor.");
+                return false;
+            }
+            fsmonitor_enabled = enabled;
+            performance_message = enabled ? _("Built-in filesystem monitor enabled (core.fsmonitor).") : _("Filesystem monitor disabled.");
+            return true;
+        }
+
+        public async bool write_commit_graph_async () {
+            if (ops == null) {
+                return false;
+            }
+            performance_message = null;
+            var outcome = yield ops.write_commit_graph ();
+            if (!outcome.ok) {
+                performance_message = outcome.error != null ? outcome.error.message : _("Failed to write commit-graph.");
+                return false;
+            }
+            session.info.has_commit_graph = true;
+            refresh_performance_state ();
+            performance_message = _("Commit-graph written.");
+            return true;
+        }
+
+        public async bool start_maintenance_async () {
+            if (ops == null) {
+                return false;
+            }
+            performance_message = null;
+            var outcome = yield ops.start_maintenance ();
+            if (!outcome.ok) {
+                performance_message = outcome.error != null ? outcome.error.message : "Failed to enable git maintenance.";
+                return false;
+            }
+            maintenance_enabled = true;
+            performance_message = _("Background git maintenance started.");
+            return true;
+        }
+
+        public async void load_submodules_async () {
+            try {
+                var list = yield session.backend.submodules (session.info, null);
+                var rows = new Gee.ArrayList<GLib.Object> ();
+                foreach (var sm in list) {
+                    rows.add (new SubmoduleConfigRow (sm.path, sm.url, sm.state_label (), sm.has_embedded_git_dir));
+                }
+                submodules.splice (0, submodules.get_n_items (), rows.to_array ());
+            } catch (GLib.Error e) {
+                submodule_message = e.message;
+            }
+        }
+
+        public async bool submodule_sync_async (string? path = null) {
+            if (ops == null) return false;
+            submodule_message = null;
+            var outcome = yield ops.submodule_sync (path);
+            if (!outcome.ok) {
+                submodule_message = outcome.error != null ? outcome.error.message : "Submodule sync failed.";
+                return false;
+            }
+            yield load_submodules_async ();
+            submodule_message = _("Synced submodule URLs.");
+            return true;
+        }
+
+        public async bool submodule_update_async (string? path = null) {
+            if (ops == null) return false;
+            submodule_message = null;
+            var outcome = yield ops.submodule_update (path, true, false);
+            if (!outcome.ok) {
+                submodule_message = outcome.error != null ? outcome.error.message : "Submodule update failed.";
+                return false;
+            }
+            yield load_submodules_async ();
+            submodule_message = _("Updated submodule.");
+            return true;
+        }
+
+        public async bool submodule_set_url_async (string path, string url) {
+            if (ops == null) return false;
+            submodule_message = null;
+            var outcome = yield ops.submodule_set_url (path, url);
+            if (!outcome.ok) {
+                submodule_message = outcome.error != null ? outcome.error.message : "Failed to update submodule URL.";
+                return false;
+            }
+            yield load_submodules_async ();
+            submodule_message = _("Updated submodule URL for %s.").printf (path);
+            return true;
+        }
+
+        public async bool submodule_absorb_async (string? path = null) {
+            if (ops == null) return false;
+            submodule_message = null;
+            var outcome = yield ops.submodule_absorbgitdirs (path);
+            if (!outcome.ok) {
+                submodule_message = outcome.error != null ? outcome.error.message : "Absorb git dirs failed.";
+                return false;
+            }
+            yield load_submodules_async ();
+            submodule_message = _("Absorbed submodule .git directory.");
+            return true;
         }
     }
 }

@@ -42,11 +42,11 @@ namespace NoGit.ViewModels {
 
         public Gee.ArrayList<Commit> selected_commits { get; private set; default = new Gee.ArrayList<Commit> (); }
         public GLib.ListStore preview_rows { get; private set; }
-        public string preview_count_text { get; private set; default = "0 commits"; }
+        public string preview_count_text { get; private set; default = ""; }
 
         public string? validation_message { get; private set; default = null; }
         public bool can_execute { get; private set; default = false; }
-        public string action_label { get; private set; default = "Merge"; }
+        public string action_label { get; private set; default = ""; }
         public int dirty_count { get; private set; default = 0; }
 
         // In-progress state mirror (drives bottom status card)
@@ -79,6 +79,8 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            preview_count_text = ngettext ("%d commit", "%d commits", 0).printf (0);
+            action_label = _("Merge");
             preview_rows = new GLib.ListStore (typeof (MrcPreviewRow));
             ops = session.operations;
             if (ops != null) {
@@ -228,31 +230,31 @@ namespace NoGit.ViewModels {
 
             bool busy = (ops != null && ops.busy);
             if (mode == MODE_MERGE) {
-                action_label = "Merge";
+                action_label = _("Merge");
                 var plan = HistoryCommands.plan_merge (session, selected_source);
                 if (!plan.allowed) {
                     validation_message = plan.refuse_body;
-                    description_text = plan.refuse_title ?? "Cannot merge";
+                    description_text = plan.refuse_title ?? _("Cannot merge");
                     can_execute = false;
                 } else {
                     validation_message = null;
-                    description_text = "Merge '%s' into %s".printf (plan.source, plan.target_branch);
+                    description_text = _("Merge '%s' into %s").printf (plan.source, plan.target_branch);
                     can_execute = !busy;
                 }
             } else if (mode == MODE_REBASE) {
-                action_label = "Rebase";
+                action_label = _("Rebase");
                 var plan = HistoryCommands.plan_rebase (session, selected_source);
                 if (!plan.allowed) {
                     validation_message = plan.refuse_body;
-                    description_text = plan.refuse_title ?? "Cannot rebase";
+                    description_text = plan.refuse_title ?? _("Cannot rebase");
                     can_execute = false;
                 } else {
                     validation_message = null;
-                    description_text = "Replay commits from '%s' onto '%s'".printf (plan.current_branch, plan.source);
+                    description_text = _("Replay commits from '%s' onto '%s'").printf (plan.current_branch, plan.source);
                     can_execute = !busy;
                 }
             } else {
-                action_label = "Cherry-Pick";
+                action_label = _("Cherry-Pick");
                 description_text = selected_commits.size == 0
                     ? "Select one or more commits in the Graph to cherry-pick onto %s".printf (current_head_label)
                     : "Cherry-pick %d %s onto %s".printf (
@@ -261,10 +263,10 @@ namespace NoGit.ViewModels {
                         current_head_label
                     );
                 if (session.operation.kind != RepoState.CLEAN) {
-                    validation_message = "Finish or abort the current operation first.";
+                    validation_message = _("Finish or abort the current operation first.");
                     can_execute = false;
                 } else if (selected_commits.size == 0) {
-                    validation_message = "No commits selected.";
+                    validation_message = _("No commits selected.");
                     can_execute = false;
                 } else {
                     validation_message = null;
@@ -286,21 +288,21 @@ namespace NoGit.ViewModels {
             } else {
                 op_has_conflicts = (op.conflict_count > 0);
                 op_badge = op_has_conflicts
-                    ? (op.conflict_count == 1 ? "Conflict: 1 file" : "Conflicts: %u files".printf (op.conflict_count))
-                    : "Ready";
+                    ? ngettext ("Conflict: 1 file", "Conflicts: %u files", op.conflict_count).printf (op.conflict_count)
+                    : _("Ready");
                 if (op.conflicted_paths.size == 1) {
-                    op_badge = "Conflict: %s".printf (op.conflicted_paths.get (0));
+                    op_badge = _("Conflict: %s").printf (op.conflicted_paths.get (0));
                 }
                 op_title = op.kind == RepoState.MERGING
-                    ? (op.merge_source ?? "Merge in Progress")
+                    ? (op.merge_source ?? _("Merge in Progress"))
                     : (op.kind == RepoState.SQUASH_MERGING
-                        ? "Squash Merge in Progress"
+                        ? _("Squash Merge in Progress")
                         : ((op.kind == RepoState.REBASING || op.kind == RepoState.REBASE_INTERACTIVE)
-                            ? "Rebase in Progress"
-                            : (op.kind == RepoState.CHERRY_PICKING ? "Cherry-Pick in Progress" : "Operation in Progress")));
+                            ? _("Rebase in Progress")
+                            : (op.kind == RepoState.CHERRY_PICKING ? _("Cherry-Pick in Progress") : _("Operation in Progress"))));
                 op_detail = op_has_conflicts
-                    ? "Resolve conflicted files in Conflict Solver, or abort to restore %s.".printf (current_head_label)
-                    : "All conflicts resolved. Click Continue or Commit to conclude, or Abort to cancel.";
+                    ? _("Resolve conflicted files in Conflict Solver, or abort to restore %s.").printf (current_head_label)
+                    : _("All conflicts resolved. Click Continue or Commit to conclude, or Abort to cancel.");
                 op_can_continue = op.can_continue && !op_has_conflicts && !busy;
                 op_can_skip = op.can_skip && !busy;
                 op_can_abort = op.can_abort && !busy;
@@ -323,7 +325,7 @@ namespace NoGit.ViewModels {
                 if (ordered.size > 200) {
                     int extra = ordered.size - 200;
                     preview_rows.append (new MrcPreviewRow ("", "and %d more".printf (extra), "", true));
-                    preview_count_text = "%d commits selected (showing 200)".printf (ordered.size);
+                    preview_count_text = _("%d commits selected (showing 200)").printf (ordered.size);
                 } else {
                     preview_count_text = ordered.size == 1
                         ? "1 commit selected"
@@ -334,7 +336,7 @@ namespace NoGit.ViewModels {
 
             if (selected_source.strip () == "" || session.head == null || session.head.unborn) {
                 preview_rows.remove_all ();
-                preview_count_text = "0 commits";
+                preview_count_text = _("0 commits");
                 return;
             }
 
@@ -351,7 +353,7 @@ namespace NoGit.ViewModels {
             }
             if (preview.truncated_count > 0) {
                 preview_rows.append (new MrcPreviewRow ("", "and %d more".printf (preview.truncated_count), "", true));
-                preview_count_text = "%d commits (showing 200, and %d more)".printf (
+                preview_count_text = _("%d commits (showing 200, and %d more)").printf (
                     preview.total_count, preview.truncated_count
                 );
             } else if (preview.total_count == 0) {

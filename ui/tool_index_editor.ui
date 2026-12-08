@@ -5,41 +5,41 @@
   <!-- Top Menubar Model -->
   <menu id="index_menu_model">
     <submenu>
-      <attribute name="label">File</attribute>
-      <item><attribute name="label">Save</attribute><attribute name="action">view.save</attribute></item>
-      <item><attribute name="label">Save and Close</attribute><attribute name="action">view.save_close</attribute></item>
-      <item><attribute name="label">Reload</attribute><attribute name="action">view.reload</attribute></item>
-      <item><attribute name="label">Close</attribute><attribute name="action">window.close</attribute></item>
+      <attribute name="label" translatable="yes">File</attribute>
+      <item><attribute name="label" translatable="yes">Save</attribute><attribute name="action">view.save</attribute></item>
+      <item><attribute name="label" translatable="yes">Save and Close</attribute><attribute name="action">view.save_close</attribute></item>
+      <item><attribute name="label" translatable="yes">Reload</attribute><attribute name="action">view.reload</attribute></item>
+      <item><attribute name="label" translatable="yes">Close</attribute><attribute name="action">window.close</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Edit</attribute>
-      <item><attribute name="label">Undo</attribute><attribute name="action">view.undo</attribute></item>
-      <item><attribute name="label">Redo</attribute><attribute name="action">view.redo</attribute></item>
-      <item><attribute name="label">Find &amp; Replace...</attribute><attribute name="action">view.find_replace</attribute></item>
+      <attribute name="label" translatable="yes">Edit</attribute>
+      <item><attribute name="label" translatable="yes">Undo</attribute><attribute name="action">view.undo</attribute></item>
+      <item><attribute name="label" translatable="yes">Redo</attribute><attribute name="action">view.redo</attribute></item>
+      <item><attribute name="label" translatable="yes">Find &amp; Replace...</attribute><attribute name="action">view.find_replace</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">View</attribute>
-      <item><attribute name="label">Word-Wrap</attribute><attribute name="action">view.word_wrap</attribute></item>
-      <item><attribute name="label">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
+      <attribute name="label" translatable="yes">View</attribute>
+      <item><attribute name="label" translatable="yes">Word-Wrap</attribute><attribute name="action">view.word_wrap</attribute></item>
+      <item><attribute name="label" translatable="yes">Ignore Whitespace</attribute><attribute name="action">view.ignore_ws</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Index</attribute>
-      <item><attribute name="label">Stage Hunk &gt;&gt;</attribute><attribute name="action">view.stage_hunk</attribute></item>
-      <item><attribute name="label">Unstage Hunk &lt;&lt;</attribute><attribute name="action">view.unstage_hunk</attribute></item>
-      <item><attribute name="label">Revert Hunk ×</attribute><attribute name="action">view.revert_hunk</attribute></item>
-      <item><attribute name="label">Stage All</attribute><attribute name="action">repo.stage_all</attribute></item>
-      <item><attribute name="label">Unstage All</attribute><attribute name="action">repo.unstage_all</attribute></item>
+      <attribute name="label" translatable="yes">Index</attribute>
+      <item><attribute name="label" translatable="yes">Stage Hunk &gt;&gt;</attribute><attribute name="action">view.stage_hunk</attribute></item>
+      <item><attribute name="label" translatable="yes">Unstage Hunk &lt;&lt;</attribute><attribute name="action">view.unstage_hunk</attribute></item>
+      <item><attribute name="label" translatable="yes">Revert Hunk ×</attribute><attribute name="action">view.revert_hunk</attribute></item>
+      <item><attribute name="label" translatable="yes">Stage All</attribute><attribute name="action">repo.stage_all</attribute></item>
+      <item><attribute name="label" translatable="yes">Unstage All</attribute><attribute name="action">repo.unstage_all</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Go To</attribute>
-      <item><attribute name="label">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
-      <item><attribute name="label">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
+      <attribute name="label" translatable="yes">Go To</attribute>
+      <item><attribute name="label" translatable="yes">Prev. Change</attribute><attribute name="action">view.prev_change</attribute></item>
+      <item><attribute name="label" translatable="yes">Next Change</attribute><attribute name="action">view.next_change</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label">Window</attribute>
-      <item><attribute name="label">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
-      <item><attribute name="label">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+      <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
+      <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
     </submenu>
   </menu>
 
@@ -104,12 +104,12 @@
 
             <child>
               <object class="GtkButton" id="index_save_btn">
-                <property name="tooltip-text">Save changes to Index and Working Tree</property>
+                <property name="tooltip-text" translatable="yes">Save changes to Index and Working Tree</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-save-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Save</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Save</property></object></child>
                   </object>
                 </property>
               </object>
@@ -118,24 +118,24 @@
 
             <child>
               <object class="GtkButton" id="index_prev_change_btn">
-                <property name="tooltip-text">Jump to previous change hunk</property>
+                <property name="tooltip-text" translatable="yes">Jump to previous change hunk</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Prev. Change</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Prev. Change</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="index_next_change_btn">
-                <property name="tooltip-text">Jump to next change hunk</property>
+                <property name="tooltip-text" translatable="yes">Jump to next change hunk</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Next Change</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Next Change</property></object></child>
                   </object>
                 </property>
               </object>
@@ -144,36 +144,36 @@
 
             <child>
               <object class="GtkButton" id="index_stage_hunk_btn">
-                <property name="tooltip-text">Stage current hunk from Working Tree into Index</property>
+                <property name="tooltip-text" translatable="yes">Stage current hunk from Working Tree into Index</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-stage-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Stage Hunk &gt;&gt;</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Stage Hunk &gt;&gt;</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="index_unstage_hunk_btn">
-                <property name="tooltip-text">Unstage current hunk from Index</property>
+                <property name="tooltip-text" translatable="yes">Unstage current hunk from Index</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-unstage-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Unstage Hunk &lt;&lt;</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Unstage Hunk &lt;&lt;</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkButton" id="index_revert_hunk_btn">
-                <property name="tooltip-text">Revert current Working Tree hunk to Index state</property>
+                <property name="tooltip-text" translatable="yes">Revert current Working Tree hunk to Index state</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">sg-revert-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Revert Hunk ×</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Revert Hunk ×</property></object></child>
                   </object>
                 </property>
               </object>
@@ -182,24 +182,24 @@
 
             <child>
               <object class="GtkToggleButton" id="index_wrap_btn">
-                <property name="tooltip-text">Toggle soft word wrapping</property>
+                <property name="tooltip-text" translatable="yes">Toggle soft word wrapping</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">view-wrapped-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Word-Wrap</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Word-Wrap</property></object></child>
                   </object>
                 </property>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="index_ignore_ws_btn">
-                <property name="tooltip-text">Ignore whitespace differences</property>
+                <property name="tooltip-text" translatable="yes">Ignore whitespace differences</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
                     <child><object class="GtkImage"><property name="icon-name">format-indent-more-symbolic</property><property name="pixel-size">16</property></object></child>
-                    <child><object class="GtkLabel"><property name="label">Ignore WS</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Ignore WS</property></object></child>
                   </object>
                 </property>
               </object>
@@ -208,7 +208,7 @@
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
               <object class="GtkLabel" id="index_summary_label">
-                <property name="label">2 staged · 1 unstaged hunk</property>
+                <property name="label" translatable="yes">2 staged · 1 unstaged hunk</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-pass"/></style>
               </object>
@@ -237,7 +237,7 @@
                     <style><class name="sg-panel-header"/></style>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">Repository (HEAD, Read-Only)</property>
+                        <property name="label" translatable="yes">Repository (HEAD, Read-Only)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
@@ -304,6 +304,7 @@
                 </child>
                 <child>
                   <object class="GtkDrawingArea" id="index_ribbon_left">
+                    <property name="accessible-role">presentation</property>
                     <property name="width-request">28</property>
                     <property name="content-width">28</property>
                     <property name="content-height">140</property>
@@ -327,21 +328,21 @@
                     <style><class name="sg-panel-header"/><class name="active"/></style>
                     <child>
                       <object class="GtkLabel" id="index_staged_title_label">
-                        <property name="label">Index (Staged, Editable)</property>
+                        <property name="label" translatable="yes">Index (Staged, Editable)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkToggleButton" id="index_edit_toggle">
-                        <property name="label">Edit</property>
-                        <property name="tooltip-text">Toggle plain-text editing of the Index entry</property>
+                        <property name="label" translatable="yes">Edit</property>
+                        <property name="tooltip-text" translatable="yes">Toggle plain-text editing of the Index entry</property>
                         <style><class name="flat"/></style>
                       </object>
                     </child>
                     <child>
                       <object class="GtkLabel" id="index_staged_badge_label">
-                        <property name="label">Staged</property>
+                        <property name="label" translatable="yes">Staged</property>
                         <style><class name="sg-badge-pass"/></style>
                       </object>
                     </child>
@@ -401,6 +402,7 @@
                 </child>
                 <child>
                   <object class="GtkDrawingArea" id="index_ribbon_right">
+                    <property name="accessible-role">presentation</property>
                     <property name="width-request">28</property>
                     <property name="content-width">28</property>
                     <property name="content-height">140</property>
@@ -424,14 +426,14 @@
                     <style><class name="sg-panel-header"/></style>
                     <child>
                       <object class="GtkLabel" id="index_wt_title_label">
-                        <property name="label">Working Tree (Editable)</property>
+                        <property name="label" translatable="yes">Working Tree (Editable)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkLabel" id="index_wt_badge_label">
-                        <property name="label">Modified</property>
+                        <property name="label" translatable="yes">Modified</property>
                         <style><class name="sg-badge-ahead"/></style>
                       </object>
                     </child>
@@ -486,11 +488,11 @@
             <property name="orientation">horizontal</property>
             <property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkLabel"><property name="label" translatable="yes">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child><object class="GtkLabel" id="index_status_pos_label"><property name="label">8:24</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">Index Editor · HEAD vs. Index vs. Working Tree</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel"><property name="label" translatable="yes">Index Editor · HEAD vs. Index vs. Working Tree</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child><object class="GtkLabel" id="index_status_right_label"><property name="label">console/web/templates/propulsion.html · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
           </object>
