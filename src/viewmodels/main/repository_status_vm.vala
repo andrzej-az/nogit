@@ -45,11 +45,19 @@ namespace NoGit.ViewModels {
         private RepositoryOperations? ops = null;
         private JobQueue? job_queue = null;
         private Job? tracked_network_job = null;
+        private Job? tracked_write_job = null;
         private ulong net_started_sig = 0;
         private ulong net_finished_sig = 0;
         private ulong net_frac_sig = 0;
         private ulong net_msg_sig = 0;
+        private ulong write_frac_sig = 0;
+        private ulong write_msg_sig = 0;
         private ulong bg_note_sig = 0;
+        public string write_progress_text { get; private set; default = ""; }
+        public double write_progress_fraction { get; private set; default = -1.0; }
+        public bool write_job_active { get; private set; default = false; }
+        public bool write_job_cancellable { get; private set; default = false; }
+        public string? active_write_cancel_noun { get; private set; default = null; }
         private Oid? tracked_head_oid = null;
         private bool head_has_single_parent = false;
         private GLib.Cancellable? head_check_cancel = null;
@@ -88,6 +96,7 @@ namespace NoGit.ViewModels {
         public override void dispose_vm () {
             clear_flash_timer ();
             detach_network_job ();
+            detach_write_job ();
             if (job_queue != null) {
                 if (net_started_sig != 0) {
                     job_queue.disconnect (net_started_sig);
@@ -123,9 +132,70 @@ namespace NoGit.ViewModels {
             }
         }
 
+        public void cancel_write_job () {
+            if (tracked_write_job != null) {
+                write_job_cancellable = false;
+                tracked_write_job.cancel ();
+            }
+        }
+
+        /**
+         * Cancels the currently active cancellable write job (rebase / cherry-pick / revert) and
+         * waits until both the job and its post-operation repository refresh settle.
+         */
+        public async void cancel_active_write_job_and_wait () {
+            var job = tracked_write_job;
+            if (job == null) {
+                return;
+            }
+            write_job_cancellable = false;
+            if (job.state == JobState.RUNNING || job.state == JobState.QUEUED) {
+                GLib.SourceFunc cb = cancel_active_write_job_and_wait.callback;
+                bool resumed = false;
+                ulong sig = 0;
+                sig = job.finished.connect ((_st) => {
+                    if (!resumed) {
+                        resumed = true;
+                        cb ();
+                    }
+                });
+                job.cancel ();
+                if (!resumed && (job.state == JobState.RUNNING || job.state == JobState.QUEUED)) {
+                    yield;
+                }
+                if (sig != 0) {
+                    job.disconnect (sig);
+                }
+            } else {
+                job.cancel ();
+            }
+            if (ops != null && ops.busy) {
+                GLib.SourceFunc cb2 = cancel_active_write_job_and_wait.callback;
+                bool resumed2 = false;
+                ulong bsig = 0;
+                bsig = ops.notify["busy"].connect (() => {
+                    if (ops == null || (!ops.busy && !resumed2)) {
+                        resumed2 = true;
+                        cb2 ();
+                    }
+                });
+                if (!resumed2 && ops != null && ops.busy) {
+                    yield;
+                }
+                if (bsig != 0 && ops != null) {
+                    ops.disconnect (bsig);
+                }
+            }
+        }
+
         private void on_job_started (Job job) {
-            if (job.kind == JobKind.NETWORK && job.repo_key == session.repo_key) {
+            if (job.repo_key != session.repo_key) {
+                return;
+            }
+            if (job.kind == JobKind.NETWORK) {
                 attach_network_job (job);
+            } else if (job.kind == JobKind.WRITE) {
+                attach_write_job (job);
             }
         }
 
@@ -133,7 +203,50 @@ namespace NoGit.ViewModels {
             if (job == tracked_network_job) {
                 detach_network_job ();
                 update_activity ();
+            } else if (job == tracked_write_job) {
+                detach_write_job ();
+                update_activity ();
             }
+        }
+
+        private void attach_write_job (Job job) {
+            detach_write_job ();
+            tracked_write_job = job;
+            write_frac_sig = job.progress.notify["fraction"].connect (sync_write_progress);
+            write_msg_sig = job.progress.notify["message"].connect (sync_write_progress);
+            sync_write_progress ();
+        }
+
+        private void detach_write_job () {
+            if (tracked_write_job != null) {
+                if (write_frac_sig != 0) {
+                    tracked_write_job.progress.disconnect (write_frac_sig);
+                    write_frac_sig = 0;
+                }
+                if (write_msg_sig != 0) {
+                    tracked_write_job.progress.disconnect (write_msg_sig);
+                    write_msg_sig = 0;
+                }
+                tracked_write_job = null;
+            }
+            write_job_active = false;
+            write_job_cancellable = false;
+            active_write_cancel_noun = null;
+            write_progress_text = "";
+            write_progress_fraction = -1.0;
+        }
+
+        private void sync_write_progress () {
+            if (tracked_write_job == null) {
+                return;
+            }
+            string msg = tracked_write_job.progress.message.strip ();
+            write_progress_text = msg;
+            write_progress_fraction = tracked_write_job.progress.fraction;
+            active_write_cancel_noun = tracked_write_job.write_cancel_noun;
+            write_job_cancellable = (tracked_write_job.write_cancel_noun != null && !tracked_write_job.is_cancelled);
+            write_job_active = (msg != "" || tracked_write_job.write_cancel_noun != null);
+            update_activity ();
         }
 
         private void attach_network_job (Job job) {
@@ -294,18 +407,24 @@ namespace NoGit.ViewModels {
             } else if (network_job != null) {
                 text = network_job.phase_text;
             } else if (ops != null && ops.busy) {
-                string op_title = ops.current_operation_title ?? "Working";
-                text = (op_title.has_suffix ("…") || op_title.has_suffix ("..."))
-                    ? op_title
-                    : op_title + "…";
+                if (write_progress_text != "") {
+                    text = write_progress_text;
+                } else {
+                    string op_title = ops.current_operation_title ?? "Working";
+                    text = (op_title.has_suffix ("…") || op_title.has_suffix ("..."))
+                        ? op_title
+                        : op_title + "…";
+                }
             } else {
                 switch (session.state) {
                     case RepoState.MERGING: text = "Merge in progress"; break;
+                    case RepoState.SQUASH_MERGING: text = "Squash merge in progress"; break;
                     case RepoState.REBASING:
                     case RepoState.REBASE_INTERACTIVE: text = "Rebase in progress"; break;
                     case RepoState.APPLYING_MAILBOX: text = "Applying patches (git am)"; break;
                     case RepoState.CHERRY_PICKING: text = "Cherry-pick in progress"; break;
                     case RepoState.REVERTING: text = "Revert in progress"; break;
+                    case RepoState.UNMERGED: text = "Unmerged files"; break;
                     case RepoState.BISECTING: text = "Bisecting"; break;
                     default:
                         if (session.is_refreshing) {
@@ -412,11 +531,13 @@ namespace NoGit.ViewModels {
             string ab = "";
             switch (session.state) {
                 case RepoState.REVERTING: ab = "Abort Revert"; break;
-                case RepoState.MERGING: ab = "Abort Merge"; break;
+                case RepoState.MERGING:
+                case RepoState.SQUASH_MERGING: ab = "Abort Merge"; break;
                 case RepoState.CHERRY_PICKING: ab = "Abort Cherry-Pick"; break;
                 case RepoState.REBASING:
                 case RepoState.REBASE_INTERACTIVE: ab = "Abort Rebase"; break;
                 case RepoState.APPLYING_MAILBOX: ab = "Abort Apply"; break;
+                case RepoState.UNMERGED: ab = "Reset Conflicted Files"; break;
                 default: break;
             }
             bool busy_now = ops != null && ops.busy;

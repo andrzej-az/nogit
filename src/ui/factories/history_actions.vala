@@ -82,10 +82,14 @@ namespace NoGit.UI {
             if (repo_group.lookup_action ("revert") == null) {
                 var act = new GLib.SimpleAction ("revert", null);
                 act.activate.connect (() => {
+                    var w = win_ref.get_window ();
                     var s = sess_ref.get_obj () as RepositorySession;
                     var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    if (s != null && g != null && g.selected_commit != null) {
-                        HistoryCommands.revert_commit.begin (s, g.selected_commit.oid);
+                    if (w != null && s != null && g != null) {
+                        var commits = g.selected_commits_oldest_first ();
+                        if (commits.size > 0) {
+                            run_revert_flow.begin (w, s, commits);
+                        }
                     }
                 });
                 repo_group.add_action (act);
@@ -134,6 +138,75 @@ namespace NoGit.UI {
                 }
             }
 
+            if (repo_group.lookup_action ("continue_operation") == null) {
+                var act = new GLib.SimpleAction ("continue_operation", null);
+                var act_ref = new WeakObjectRef (act);
+                act.activate.connect (() => {
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (s != null && s.operation.can_continue) {
+                        HistoryCommands.execute_continue_operation.begin (s);
+                    }
+                });
+                repo_group.add_action (act);
+                sync_op_action (act_ref, sess_ref, ops, (s) => s.operation.can_continue);
+            }
+
+            if (repo_group.lookup_action ("skip_operation") == null) {
+                var act = new GLib.SimpleAction ("skip_operation", null);
+                var act_ref = new WeakObjectRef (act);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null && s.operation.can_skip) {
+                        run_skip_operation.begin (w, s);
+                    }
+                });
+                repo_group.add_action (act);
+                sync_op_action (act_ref, sess_ref, ops, (s) => s.operation.can_skip);
+            }
+
+            if (repo_group.lookup_action ("conflict_solver") == null) {
+                var act = new GLib.SimpleAction ("conflict_solver", null);
+                var act_ref = new WeakObjectRef (act);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null) {
+                        FileTarget? tgt = s.operation.conflicted_paths.size > 0
+                            ? new FileTarget (s.operation.conflicted_paths.get (0))
+                            : null;
+                        ToolActions.open (w, "conflict_solver", tgt);
+                    }
+                });
+                repo_group.add_action (act);
+                sync_op_action (act_ref, sess_ref, ops, (s) => s.operation.conflict_count > 0);
+            }
+
+            if (repo_group.lookup_action ("resolve_conflict") == null) {
+                var act = new GLib.SimpleAction ("resolve_conflict", new GLib.VariantType ("(ss)"));
+                act.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (s == null || param == null) {
+                        return;
+                    }
+                    string path;
+                    string mode;
+                    param.get ("(ss)", out path, out mode);
+                    if (mode == "restore") {
+                        if (w != null) {
+                            run_restore_conflict.begin (w, s, path);
+                        }
+                        return;
+                    }
+                    if (w != null) {
+                        run_resolve_conflict_confirmed.begin (w, s, path, mode);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
             if (repo_group.lookup_action ("copy_commit_message") == null) {
                 var act = new GLib.SimpleAction ("copy_commit_message", GLib.VariantType.STRING);
                 act.activate.connect ((param) => {
@@ -153,8 +226,177 @@ namespace NoGit.UI {
 
             if (repo_group.lookup_action ("cherry_pick_commit") == null) {
                 var act = new GLib.SimpleAction ("cherry_pick_commit", GLib.VariantType.STRING);
-                act.set_enabled (false);   // Arrives in Stage 7
+                act.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                    if (w == null || s == null || param == null) {
+                        return;
+                    }
+                    Oid? oid = Oid.parse (param.get_string ());
+                    if (oid == null) {
+                        return;
+                    }
+                    var list = new Gee.ArrayList<Commit> ();
+                    if (g != null) {
+                        int row = g.row_of_oid (oid.hex);
+                        if (row >= 0 && g.commit_at (row) != null) {
+                            list.add (g.commit_at (row));
+                        }
+                    }
+                    if (list.size == 0) {
+                        run_cherry_pick_by_oid.begin (w, s, oid);
+                    } else {
+                        run_cherry_pick_flow.begin (w, s, list);
+                    }
+                });
                 repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
+            if (repo_group.lookup_action ("cherry_pick_selection") == null) {
+                var act = new GLib.SimpleAction ("cherry_pick_selection", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                    if (w != null && s != null && g != null) {
+                        var commits = g.selected_commits_oldest_first ();
+                        if (commits.size > 0) {
+                            run_cherry_pick_flow.begin (w, s, commits);
+                        }
+                    }
+                });
+                repo_group.add_action (act);
+                if (graph != null) {
+                    ActionState.bind_enabled (act, graph, "can-cherry-pick-selection", ops);
+                } else {
+                    act.set_enabled (false);
+                }
+            }
+
+            if (repo_group.lookup_action ("merge") == null) {
+                var act = new GLib.SimpleAction ("merge", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    if (w != null) {
+                        var v = View.for_window (w);
+                        ViewContext? ctx = (v != null && v.context != null)
+                            ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_MERGE)
+                            : null;
+                        View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
+            if (repo_group.lookup_action ("rebase") == null) {
+                var act = new GLib.SimpleAction ("rebase", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    if (w != null) {
+                        var v = View.for_window (w);
+                        ViewContext? ctx = (v != null && v.context != null)
+                            ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_REBASE)
+                            : null;
+                        View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
+            if (repo_group.lookup_action ("cherry_pick") == null) {
+                var act = new GLib.SimpleAction ("cherry_pick", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                    if (w != null) {
+                        var v = View.for_window (w);
+                        var commits = (g != null) ? g.selected_commits_oldest_first () : null;
+                        ViewContext? ctx = (v != null && v.context != null)
+                            ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_CHERRYPICK, commits)
+                            : null;
+                        View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
+            if (repo_group.lookup_action ("merge_branch") == null) {
+                var act = new GLib.SimpleAction ("merge_branch", GLib.VariantType.STRING);
+                act.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null && param != null) {
+                        run_direct_merge_branch.begin (w, s, param.get_string ());
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
+            if (repo_group.lookup_action ("rebase_onto") == null) {
+                var act = new GLib.SimpleAction ("rebase_onto", GLib.VariantType.STRING);
+                act.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null && param != null) {
+                        run_direct_rebase_onto.begin (w, s, param.get_string ());
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
+            if (repo_group.lookup_action ("interactive_rebase") == null) {
+                var act = new GLib.SimpleAction ("interactive_rebase", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    if (w != null) {
+                        var v = View.for_window (w);
+                        ViewContext? ctx = (v != null && v.context != null)
+                            ? v.context.for_interactive_rebase (null)
+                            : null;
+                        View.open_from_context (w, "interactive_rebase", true, true, ctx);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
+            if (repo_group.lookup_action ("interactive_rebase_commit") == null) {
+                var act = new GLib.SimpleAction ("interactive_rebase_commit", GLib.VariantType.STRING);
+                act.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    if (w != null && param != null) {
+                        var v = View.for_window (w);
+                        ViewContext? ctx = (v != null && v.context != null)
+                            ? v.context.for_interactive_rebase (param.get_string ())
+                            : null;
+                        View.open_from_context (w, "interactive_rebase", true, true, ctx);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+
+            if (repo_group.lookup_action ("interactive_rebase_branch") == null) {
+                var act = new GLib.SimpleAction ("interactive_rebase_branch", GLib.VariantType.STRING);
+                act.activate.connect ((param) => {
+                    var w = win_ref.get_window ();
+                    if (w != null && param != null) {
+                        var v = View.for_window (w);
+                        ViewContext? ctx = (v != null && v.context != null)
+                            ? v.context.for_interactive_rebase (param.get_string ())
+                            : null;
+                        View.open_from_context (w, "interactive_rebase", true, true, ctx);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
             }
 
             if (repo_group.lookup_action ("repo_settings") == null) {
@@ -163,6 +405,109 @@ namespace NoGit.UI {
                     var w = win_ref.get_window ();
                     if (w != null) {
                         View.open_from (w, "repo_settings", true);
+                    }
+                });
+                repo_group.add_action (act);
+            }
+
+            if (repo_group.lookup_action ("git_flow") == null) {
+                var act = new GLib.SimpleAction ("git_flow", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    if (w != null) {
+                        View.open_from (w, "git_flow", true);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+            if (repo_group.lookup_action ("gf_feature") == null) {
+                var act = new GLib.SimpleAction ("gf_feature", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null) {
+                        run_gf_start.begin (w, s, GitFlowKind.FEATURE);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+            if (repo_group.lookup_action ("gf_release") == null) {
+                var act = new GLib.SimpleAction ("gf_release", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null) {
+                        run_gf_start.begin (w, s, GitFlowKind.RELEASE);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+            if (repo_group.lookup_action ("gf_hotfix") == null) {
+                var act = new GLib.SimpleAction ("gf_hotfix", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null) {
+                        run_gf_start.begin (w, s, GitFlowKind.HOTFIX);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+            if (repo_group.lookup_action ("gf_finish") == null) {
+                var act = new GLib.SimpleAction ("gf_finish", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null) {
+                        run_gf_finish.begin (w, s);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+            if (repo_group.lookup_action ("gf_resume_finish") == null) {
+                var act = new GLib.SimpleAction ("gf_resume_finish", null);
+                act.activate.connect (() => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (w != null && s != null) {
+                        run_gf_resume_finish.begin (w, s);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+            if (repo_group.lookup_action ("gf_cancel_finish") == null) {
+                var act = new GLib.SimpleAction ("gf_cancel_finish", null);
+                act.activate.connect (() => {
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (s != null) {
+                        GitFlowCommands.cancel_finish.begin (s);
+                    }
+                });
+                repo_group.add_action (act);
+            }
+            if (repo_group.lookup_action ("restore_nogit_autostash") == null) {
+                var act = new GLib.SimpleAction ("restore_nogit_autostash", null);
+                act.activate.connect (() => {
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (s != null) {
+                        HistoryCommands.execute_restore_autostash.begin (s);
+                    }
+                });
+                repo_group.add_action (act);
+                ActionState.bind_not_busy (act, ops);
+            }
+            if (repo_group.lookup_action ("dismiss_nogit_autostash") == null) {
+                var act = new GLib.SimpleAction ("dismiss_nogit_autostash", null);
+                act.activate.connect (() => {
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    if (s != null) {
+                        HistoryCommands.execute_dismiss_autostash.begin (s);
                     }
                 });
                 repo_group.add_action (act);
@@ -279,6 +624,46 @@ namespace NoGit.UI {
             yield HistoryCommands.execute_undo_commit (session, plan, settings);
         }
 
+        private delegate bool SessionPredicate (RepositorySession s);
+
+        private static void sync_op_action (
+            WeakObjectRef act_ref,
+            WeakObjectRef sess_ref,
+            RepositoryOperations? ops,
+            owned SessionPredicate pred
+        ) {
+            var box = new PredBox ((owned) pred);
+            var s_init = sess_ref.get_obj () as RepositorySession;
+            var a_init = act_ref.get_obj () as GLib.SimpleAction;
+            if (a_init != null && s_init != null) {
+                bool busy_now = (ops != null && ops.busy);
+                a_init.set_enabled (!busy_now && box.pred (s_init));
+                s_init.operation_changed.connect (() => {
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    var a = act_ref.get_obj () as GLib.SimpleAction;
+                    if (s != null && a != null) {
+                        bool b = (s.operations != null && s.operations.busy);
+                        a.set_enabled (!b && box.pred (s));
+                    }
+                });
+            }
+            if (ops != null) {
+                ops.notify["busy"].connect (() => {
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    var a = act_ref.get_obj () as GLib.SimpleAction;
+                    if (s != null && a != null) {
+                        bool b = (s.operations != null && s.operations.busy);
+                        a.set_enabled (!b && box.pred (s));
+                    }
+                });
+            }
+        }
+
+        private class PredBox : GLib.Object {
+            public SessionPredicate pred;
+            public PredBox (owned SessionPredicate p) { pred = (owned) p; }
+        }
+
         private static async void run_abort_operation (
             Gtk.Window win,
             RepositorySession session,
@@ -287,7 +672,159 @@ namespace NoGit.UI {
             if (session.operations == null) {
                 return;
             }
-            var plan = HistoryCommands.plan_abort_operation (status_vm);
+            var win_ref = new WeakWindowRef (win);
+            var plan = yield HistoryCommands.plan_abort_operation_for_session (session, status_vm);
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return;
+            }
+            bool ok = yield Confirm.ask (
+                w,
+                plan.confirm_title,
+                plan.confirm_body,
+                plan.confirm_label,
+                "Cancel"
+            );
+            if (!ok) {
+                return;
+            }
+            var paused_gf = GitFlowCommands.read_paused_finish (session);
+            yield HistoryCommands.execute_abort_operation (session);
+            var w2 = win_ref.get_window ();
+            if (paused_gf != null && w2 != null) {
+                bool cancel_gf = yield Confirm.ask (
+                    w2,
+                    "Cancel Git-Flow Finish?",
+                    "The merge has been aborted. Also cancel the paused git-flow finish for '%s'?".printf (paused_gf.branch),
+                    "Cancel Git-Flow Finish",
+                    "Keep Paused State"
+                );
+                if (cancel_gf) {
+                    yield GitFlowCommands.cancel_finish (session);
+                }
+            }
+        }
+
+        private static async void run_gf_start (
+            Gtk.Window win,
+            RepositorySession session,
+            GitFlowKind kind
+        ) {
+            var win_ref = new WeakWindowRef (win);
+            var cfg = GitFlowConfig.load (session);
+            if (!cfg.is_initialized) {
+                View.open_from (win, "git_flow", true);
+                return;
+            }
+            string kind_word = (kind == GitFlowKind.FEATURE)
+                ? "Feature"
+                : (kind == GitFlowKind.RELEASE ? "Release" : "Hotfix");
+            string base_br = (kind == GitFlowKind.HOTFIX) ? cfg.master_branch : cfg.develop_branch;
+            string prefix = cfg.prefix_for (kind);
+
+            var vm = new InputDialogViewModel (
+                "Start %s".printf (kind_word),
+                "%s Name:".printf (kind_word),
+                "",
+                "Create %s".printf (kind_word),
+                (raw) => GitFlowCommands.validate_start_name (session, cfg, kind, raw)
+            ) {
+                banner_subtitle = "Creates '%s<name>' from '%s' and checks it out.".printf (prefix, base_br),
+                entry_placeholder = kind == GitFlowKind.FEATURE ? "new-login" : "1.2.0"
+            };
+            bool ok = yield InputDialogView.ask (win, vm);
+            var w = win_ref.get_window ();
+            if (!ok || w == null) {
+                vm.dispose_vm ();
+                return;
+            }
+            string short_name = vm.value.strip ();
+            vm.dispose_vm ();
+            yield GitFlowCommands.start_branch (session, cfg, kind, short_name);
+        }
+
+        private static async void run_gf_finish (Gtk.Window win, RepositorySession session) {
+            var win_ref = new WeakWindowRef (win);
+            var cfg = GitFlowConfig.load (session);
+            if (!cfg.is_initialized) {
+                View.open_from (win, "git_flow", true);
+                return;
+            }
+            string? cur = (session.head != null && !session.head.detached) ? session.head.branch : null;
+            if (cur == null || cur == "") {
+                yield Confirm.inform (win, "Cannot Finish Branch", "No local branch is checked out.");
+                return;
+            }
+            string short_name;
+            GitFlowKind kind = GitFlowCommands.classify_branch (cfg, cur, out short_name);
+            if (kind == GitFlowKind.NONE) {
+                yield Confirm.inform (
+                    win,
+                    "Not a Git-Flow Branch",
+                    "Current branch '%s' does not match any Git-Flow prefix (%s, %s, %s).".printf (
+                        cur, cfg.prefix_feature, cfg.prefix_release, cfg.prefix_hotfix
+                    )
+                );
+                return;
+            }
+
+            string steps_desc = (kind == GitFlowKind.FEATURE)
+                ? "1. Merge '%s' into '%s' (--no-ff)\n2. Delete branch '%s' (unless Keep is checked)".printf (
+                    cur, cfg.develop_branch, cur
+                )
+                : "1. Merge '%s' into '%s'\n2. Tag '%s%s'\n3. Back-merge into '%s'\n4. Delete branch '%s'".printf (
+                    cur, cfg.master_branch, cfg.prefix_versiontag, short_name, cfg.develop_branch, cur
+                );
+            string kind_word = kind == GitFlowKind.FEATURE
+                ? "Feature"
+                : (kind == GitFlowKind.RELEASE ? "Release" : "Hotfix");
+            var vm = new InputDialogViewModel (
+                "Finish %s — %s".printf (kind_word, short_name),
+                "Branch:",
+                cur,
+                "Finish %s".printf (kind_word)
+            ) {
+                banner_subtitle = steps_desc,
+                show_entry = false,
+                show_message = (kind != GitFlowKind.FEATURE),
+                message_label = "Tag Message:",
+                message = "%s %s%s".printf (kind_word, cfg.prefix_versiontag, short_name),
+                show_check1 = true,
+                check1_label = "Keep branch after finish",
+                show_check2 = true,
+                check2_label = "Push changes afterwards"
+            };
+            bool ok = yield InputDialogView.ask (win, vm);
+            var w = win_ref.get_window ();
+            if (!ok || w == null) {
+                vm.dispose_vm ();
+                return;
+            }
+            var state = GitFlowCommands.build_finish_state (
+                cfg, kind, cur, short_name, vm.message, vm.check1_active, vm.check2_active
+            );
+            vm.dispose_vm ();
+            var res = yield GitFlowCommands.finish_branch (session, state);
+            var w2 = win_ref.get_window ();
+            if (res.status == GitFlowFinishStatus.FAILED && w2 != null) {
+                yield Confirm.inform (w2, "Git-Flow Finish Failed", res.message);
+            }
+        }
+
+        private static async void run_gf_resume_finish (Gtk.Window win, RepositorySession session) {
+            var win_ref = new WeakWindowRef (win);
+            var res = yield GitFlowCommands.resume_finish (session);
+            var w = win_ref.get_window ();
+            if (res.status == GitFlowFinishStatus.FAILED && w != null) {
+                yield Confirm.inform (w, "Git-Flow Finish Failed", res.message);
+            }
+        }
+
+        private static async void run_skip_operation (Gtk.Window win, RepositorySession session) {
+            if (session.operations == null) {
+                return;
+            }
+            var plan = HistoryCommands.plan_skip_operation (session.operation);
             bool ok = yield Confirm.ask (
                 win,
                 plan.confirm_title,
@@ -298,7 +835,67 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield HistoryCommands.execute_abort_operation (session);
+            yield HistoryCommands.execute_skip_operation (session);
+        }
+
+        private static async void run_restore_conflict (Gtk.Window win, RepositorySession session, string path) {
+            if (session.operations == null) {
+                return;
+            }
+            bool ok = yield Confirm.ask (
+                win,
+                "Restart Merge of %s?".printf (GLib.Path.get_basename (path)),
+                "Discard any manual edits in '%s' and recreate conflict markers from the conflicted index stages?".printf (path),
+                "Restart Merge",
+                "Cancel"
+            );
+            if (!ok) {
+                return;
+            }
+            yield HistoryCommands.execute_restore_conflict (session, path);
+        }
+
+        private static async void run_resolve_conflict_confirmed (
+            Gtk.Window win,
+            RepositorySession session,
+            string path,
+            string mode
+        ) {
+            if (session.operations == null) {
+                return;
+            }
+            string base_name = GLib.Path.get_basename (path);
+            ConflictResolution? res = null;
+            string title = "";
+            string body = "";
+            string confirm_lbl = "";
+            switch (mode) {
+                case "use_current":
+                    res = ConflictResolution.use_current ();
+                    title = "Use Current Version of %s?".printf (base_name);
+                    body = "Overwrite '%s' with the Current version and stage it as resolved? Any manual edits will be discarded.".printf (path);
+                    confirm_lbl = "Use Current";
+                    break;
+                case "use_incoming":
+                    res = ConflictResolution.use_incoming ();
+                    title = "Use Incoming Version of %s?".printf (base_name);
+                    body = "Overwrite '%s' with the Incoming version and stage it as resolved? Any manual edits will be discarded.".printf (path);
+                    confirm_lbl = "Use Incoming";
+                    break;
+                case "delete":
+                    res = ConflictResolution.delete_file ();
+                    title = "Delete Conflicted File %s?".printf (base_name);
+                    body = "Remove '%s' from the working tree and index as the conflict resolution?".printf (path);
+                    confirm_lbl = "Delete File";
+                    break;
+                default:
+                    return;
+            }
+            bool ok = yield Confirm.ask (win, title, body, confirm_lbl, "Cancel");
+            if (!ok) {
+                return;
+            }
+            yield HistoryCommands.execute_resolve_conflict (session, path, res);
         }
 
         private static async void run_copy_message (
@@ -321,6 +918,269 @@ namespace NoGit.UI {
             if (w != null && text != null && text != "") {
                 w.get_clipboard ().set_text (text);
             }
+        }
+
+        private static async void run_cherry_pick_by_oid (Gtk.Window win, RepositorySession session, Oid oid) {
+            var win_ref = new WeakWindowRef (win);
+            var cm = yield HistoryCommands.load_commit_by_oid (session, oid);
+            var w = win_ref.get_window ();
+            if (w != null && cm != null) {
+                var list = new Gee.ArrayList<Commit> ();
+                list.add (cm);
+                yield run_cherry_pick_flow (w, session, list);
+            }
+        }
+
+        private static async void run_direct_merge_branch (Gtk.Window win, RepositorySession session, string source) {
+            var win_ref = new WeakWindowRef (win);
+            var plan = HistoryCommands.plan_merge (session, source);
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return;
+            }
+            if (!plan.allowed) {
+                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Merge", plan.refuse_body ?? "");
+                return;
+            }
+            bool ok = yield Confirm.ask (
+                w,
+                "Merge Branch?",
+                "Merge '%s' into '%s'?".printf (plan.source, plan.target_branch),
+                "Merge",
+                "Cancel"
+            );
+            w = win_ref.get_window ();
+            if (!ok || w == null) {
+                return;
+            }
+            var req = new MergeRequest () {
+                target = plan.source,
+                mode = plan.default_mode,
+                autostash = plan.autostash_configured
+            };
+            yield run_merge_flow (w, session, req);
+        }
+
+        private static async void run_direct_rebase_onto (Gtk.Window win, RepositorySession session, string source) {
+            var win_ref = new WeakWindowRef (win);
+            var plan = HistoryCommands.plan_rebase (session, source);
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return;
+            }
+            if (!plan.allowed) {
+                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Rebase", plan.refuse_body ?? "");
+                return;
+            }
+            bool ok = yield Confirm.ask (
+                w,
+                "Rebase Branch?",
+                "Rebase '%s' onto '%s'?".printf (plan.current_branch, plan.source),
+                "Rebase",
+                "Cancel"
+            );
+            w = win_ref.get_window ();
+            if (!ok || w == null) {
+                return;
+            }
+            var req = new RebaseRequest () {
+                upstream = plan.source,
+                autostash = plan.autostash_configured
+            };
+            yield run_rebase_flow (w, session, req);
+        }
+
+        public static async bool run_merge_flow (
+            Gtk.Window win,
+            RepositorySession session,
+            MergeRequest req,
+            Gtk.Window? commit_owner = null
+        ) {
+            var win_ref = new WeakWindowRef (win);
+            var owner_ref = new WeakWindowRef (commit_owner ?? win);
+            var plan = HistoryCommands.plan_merge (session, req.target);
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return false;
+            }
+            if (!plan.allowed) {
+                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Merge", plan.refuse_body ?? "");
+                return false;
+            }
+            if (plan.dirty_count > 0 && !req.autostash) {
+                bool stash_ok = yield Confirm.ask (
+                    w,
+                    "Uncommitted Changes Present",
+                    "You have %d uncommitted %s. Temporarily stash them before merging and restore afterwards?".printf (
+                        plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
+                    ),
+                    "Stash and Merge",
+                    "Cancel"
+                );
+                if (!stash_ok) {
+                    return false;
+                }
+                req.autostash = true;
+            }
+            var outcome = yield HistoryCommands.execute_merge (session, req);
+            var owner = owner_ref.get_window ();
+            if (outcome != null && outcome.ok && req.mode == MergeMode.SQUASH && owner != null) {
+                if (outcome.sequence_result == null || outcome.sequence_result.status == SequenceStatus.OK) {
+                    View.open_from (owner, "commit_dialog", true);
+                }
+            }
+            return outcome != null && outcome.ok;
+        }
+
+        public static async bool run_rebase_flow (
+            Gtk.Window win,
+            RepositorySession session,
+            RebaseRequest req
+        ) {
+            var win_ref = new WeakWindowRef (win);
+            var plan = HistoryCommands.plan_rebase (session, req.upstream);
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return false;
+            }
+            if (!plan.allowed) {
+                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Rebase", plan.refuse_body ?? "");
+                return false;
+            }
+            if (plan.dirty_count > 0 && !req.autostash) {
+                if (req.interactive_dir != null && req.interactive_dir != "") {
+                    yield Confirm.inform (
+                        w,
+                        "Working Tree Has Uncommitted Changes",
+                        "Commit or stash your %d uncommitted %s before starting an interactive rebase.".printf (
+                            plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
+                        )
+                    );
+                    return false;
+                }
+                bool stash_ok = yield Confirm.ask (
+                    w,
+                    "Uncommitted Changes Present",
+                    "You have %d uncommitted %s. Temporarily stash them before rebasing and restore afterwards?".printf (
+                        plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
+                    ),
+                    "Stash and Rebase",
+                    "Cancel"
+                );
+                if (!stash_ok) {
+                    return false;
+                }
+                req.autostash = true;
+            }
+            var outcome = yield HistoryCommands.execute_rebase (session, req);
+            return outcome != null && outcome.ok;
+        }
+
+        public static async bool run_cherry_pick_flow (
+            Gtk.Window win,
+            RepositorySession session,
+            Gee.List<Commit> commits
+        ) {
+            var win_ref = new WeakWindowRef (win);
+            var plan = yield HistoryCommands.plan_cherry_pick (session, commits);
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return false;
+            }
+            if (!plan.allowed) {
+                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Cherry-Pick", plan.refuse_body ?? "");
+                return false;
+            }
+            int mainline = 0;
+            if (plan.needs_mainline) {
+                var buttons = new Gee.ArrayList<string> ();
+                buttons.add ("Cancel");
+                int max_p = int.min (plan.parent_subjects.size, 2);
+                for (int i = 0; i < max_p; i++) {
+                    buttons.add ("Parent %d".printf (i + 1));
+                }
+                var body = new GLib.StringBuilder ("Pick changes relative to which parent?\n");
+                foreach (string ps in plan.parent_subjects) {
+                    body.append_c ('\n');
+                    body.append (ps);
+                }
+                int choice = yield Confirm.choose (
+                    w,
+                    "Cherry-Pick Merge Commit",
+                    body.str,
+                    buttons.to_array (),
+                    1,
+                    0
+                );
+                if (choice <= 0) {
+                    return false;
+                }
+                mainline = choice;
+                w = win_ref.get_window ();
+                if (w == null) {
+                    return false;
+                }
+            }
+            bool do_autostash = false;
+            if (plan.dirty_count > 0) {
+                bool stash_ok = yield Confirm.ask (
+                    w,
+                    "Uncommitted Changes Present",
+                    "You have %d uncommitted %s. Temporarily stash them before cherry-picking and restore when finished?".printf (
+                        plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
+                    ),
+                    "Stash and Cherry-Pick",
+                    "Cancel"
+                );
+                if (!stash_ok) {
+                    return false;
+                }
+                do_autostash = true;
+            }
+            var req = new CherryPickRequest () {
+                mainline_parent = mainline,
+                autostash = do_autostash
+            };
+            req.commits.add_all (plan.commits);
+            var outcome = yield HistoryCommands.execute_cherry_pick (session, req);
+            return outcome != null && outcome.ok;
+        }
+
+        public static async bool run_revert_flow (
+            Gtk.Window win,
+            RepositorySession session,
+            Gee.List<Commit> commits
+        ) {
+            var win_ref = new WeakWindowRef (win);
+            var plan = HistoryCommands.plan_revert (session, commits);
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return false;
+            }
+            if (!plan.allowed) {
+                yield Confirm.inform (w, plan.refuse_title ?? "Cannot Revert", plan.refuse_body ?? "");
+                return false;
+            }
+            bool do_autostash = false;
+            if (plan.dirty_count > 0) {
+                bool stash_ok = yield Confirm.ask (
+                    w,
+                    "Uncommitted Changes Present",
+                    "You have %d uncommitted %s. Temporarily stash them before reverting and restore when finished?".printf (
+                        plan.dirty_count, plan.dirty_count == 1 ? "change" : "changes"
+                    ),
+                    "Stash and Revert",
+                    "Cancel"
+                );
+                if (!stash_ok) {
+                    return false;
+                }
+                do_autostash = true;
+            }
+            var req = new RevertRequest () { autostash = do_autostash };
+            req.commits.add_all (plan.commits);
+            var outcome = yield HistoryCommands.execute_revert_many (session, req);
+            return outcome != null && outcome.ok;
         }
     }
 }

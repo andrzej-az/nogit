@@ -100,10 +100,29 @@ namespace NoGit.Git {
                 || "cannot run gpg" in lower) {
                 return new GitError.SIGNING_FAILED ("%s", msg);
             }
+            if ("is a merge but no -m option was given" in lower) {
+                return new GitError.MERGE_COMMIT_NEEDS_MAINLINE ("%s", msg);
+            }
+            if ("refusing to merge unrelated histories" in lower) {
+                return new GitError.UNRELATED_HISTORIES ("%s", msg);
+            }
+            if ("no rebase in progress" in lower
+                || "no cherry-pick or revert in progress" in lower
+                || "no cherry-pick in progress" in lower
+                || "no revert in progress" in lower
+                || "there is no merge to abort" in lower
+                || "no merge in progress" in lower) {
+                return new GitError.NOTHING_TO_CONTINUE ("%s", msg);
+            }
+            if ("execution failed:" in lower
+                || "warning: execution failed" in lower) {
+                return new GitError.EXEC_FAILED ("%s", msg);
+            }
             if ("you have unmerged files" in lower
                 || "resolve your current index first" in lower
-                || "because you have unmerged files" in lower) {
-                return new GitError.CONFLICT ("%s", msg);
+                || "because you have unmerged files" in lower
+                || "is not possible because you have unmerged files" in lower) {
+                return new GitError.UNMERGED_FILES ("%s", msg);
             }
             if ("unknown revision or path" in lower
                 || "bad revision" in lower

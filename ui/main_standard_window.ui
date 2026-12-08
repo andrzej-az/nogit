@@ -54,6 +54,7 @@
       <item><attribute name="label">Apply Stash...</attribute><attribute name="action">repo.apply_stash</attribute></item>
       <item><attribute name="label">Merge...</attribute><attribute name="action">repo.merge</attribute></item>
       <item><attribute name="label">Rebase...</attribute><attribute name="action">repo.rebase</attribute></item>
+      <item><attribute name="label">Interactive Rebase...</attribute><attribute name="action">repo.interactive_rebase</attribute></item>
       <item><attribute name="label">Abort Operation</attribute><attribute name="action">repo.abort_operation</attribute></item>
     </submenu>
     <submenu>
@@ -441,7 +442,8 @@
                         </child>
                         <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_btn_merge">
+                            <property name="action-name">repo.merge</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -453,7 +455,8 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_btn_rebase">
+                            <property name="action-name">repo.rebase</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -465,7 +468,8 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_btn_cherry_pick">
+                            <property name="action-name">repo.cherry_pick</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>

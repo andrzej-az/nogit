@@ -27,6 +27,8 @@ namespace NoGit.ViewModels {
         public int selected_index { get; set; default = -1; }
         public bool has_selection { get; private set; default = false; }
         public bool can_revert_selection { get; private set; default = false; }
+        public bool can_cherry_pick_selection { get; private set; default = false; }
+        public Gee.ArrayList<Oid?> selected_oids { get; private set; default = new Gee.ArrayList<Oid?> (); }
         public string working_tree_oid_hex { get; private set; }
         public bool has_working_tree_row { get; private set; default = false; }
         public bool selected_is_working_tree { get; private set; default = false; }
@@ -62,6 +64,9 @@ namespace NoGit.ViewModels {
         private bool keep_selected_is_wt = false;
         private bool needs_selection_restore = false;
         private uint reload_source = 0;
+        private Gee.HashSet<int> selected_row_set = new Gee.HashSet<int> ();
+        private int anchor_index = -1;
+        private bool keep_multi_set = false;
 
         public GraphPanelViewModel (RepositorySession session, SettingsService settings, string? scope_path = null) {
             Object (session: session, settings: settings, scope_path: scope_path);
@@ -72,22 +77,165 @@ namespace NoGit.ViewModels {
             notify["filter-text"].connect (on_filter_changed);
             notify["follow"].connect (on_follow_changed);
             notify["show-recyclable"].connect (() => { reload (); });
-            notify["selected-index"].connect (update_selection_flags);
+            notify["selected-index"].connect (on_selected_index_changed);
             rows_changed.connect (update_selection_flags);
             recompute_status_counts ();
             index_refs ();
             reload ();
         }
 
+        private void on_selected_index_changed () {
+            if (!keep_multi_set) {
+                selected_row_set.clear ();
+                if (selected_index >= 0 && selected_index < row_count) {
+                    selected_row_set.add (selected_index);
+                }
+                anchor_index = selected_index;
+            }
+            update_selection_flags ();
+        }
+
         private void update_selection_flags () {
+            if (selected_row_set.is_empty && selected_index >= 0 && selected_index < row_count && !keep_multi_set) {
+                selected_row_set.add (selected_index);
+                anchor_index = selected_index;
+            }
+            var next_oids = new Gee.ArrayList<Oid?> ();
+            bool all_single_parent = true;
+            for (int r = 0; r < row_count; r++) {
+                if (!selected_row_set.contains (r)) {
+                    continue;
+                }
+                var row_cm = commit_at (r);
+                if (row_cm == null) {
+                    continue;
+                }
+                next_oids.add (row_cm.oid);
+                if (row_cm.parents.size > 1) {
+                    all_single_parent = false;
+                }
+            }
+            selected_oids = next_oids;
+
             var cm = selected_commit;
             selected_is_working_tree = (
                 selected_index >= 0
                 && selected_index < row_count
                 && is_working_tree_at (selected_index)
             );
-            has_selection = (cm != null || selected_is_working_tree);
-            can_revert_selection = (cm != null && cm.parents.size <= 1);
+            has_selection = (cm != null || selected_is_working_tree || selected_oids.size > 0);
+            can_cherry_pick_selection = (selected_oids.size > 0);
+            can_revert_selection = (selected_oids.size > 0 && all_single_parent);
+        }
+
+        public bool is_row_selected (int row) {
+            return (row == selected_index) || selected_row_set.contains (row);
+        }
+
+        public int selected_row_count () {
+            return selected_row_set.size;
+        }
+
+        public Gee.ArrayList<Commit> selected_commits_oldest_first () {
+            var res = new Gee.ArrayList<Commit> ();
+            for (int r = row_count - 1; r >= 0; r--) {
+                if (selected_row_set.contains (r)) {
+                    var cm = commit_at (r);
+                    if (cm != null) {
+                        res.add (cm);
+                    }
+                }
+            }
+            return res;
+        }
+
+        public void select_single (int row) {
+            keep_multi_set = false;
+            if (row == selected_index) {
+                selected_row_set.clear ();
+                if (row >= 0 && row < row_count) {
+                    selected_row_set.add (row);
+                }
+                anchor_index = row;
+                update_selection_flags ();
+                rows_changed ();
+            } else {
+                selected_index = row;
+            }
+        }
+
+        public void toggle_select (int row) {
+            if (row < 0 || row >= row_count) {
+                return;
+            }
+            if (is_working_tree_at (row)) {
+                select_single (row);
+                return;
+            }
+            if (is_working_tree_at (0)) {
+                selected_row_set.remove (0);
+            }
+            keep_multi_set = true;
+            if (selected_row_set.contains (row)) {
+                selected_row_set.remove (row);
+                int fallback = -1;
+                for (int r = 0; r < row_count; r++) {
+                    if (selected_row_set.contains (r)) {
+                        fallback = r;
+                        break;
+                    }
+                }
+                if (fallback == selected_index) {
+                    update_selection_flags ();
+                    rows_changed ();
+                } else {
+                    selected_index = fallback;
+                    rows_changed ();
+                }
+            } else {
+                selected_row_set.add (row);
+                anchor_index = row;
+                if (row == selected_index) {
+                    update_selection_flags ();
+                    rows_changed ();
+                } else {
+                    selected_index = row;
+                    rows_changed ();
+                }
+            }
+            keep_multi_set = false;
+        }
+
+        public void select_range (int to_row) {
+            if (to_row < 0 || to_row >= row_count) {
+                return;
+            }
+            if (is_working_tree_at (to_row) && anchor_index < 0) {
+                select_single (to_row);
+                return;
+            }
+            int a = (anchor_index >= 0 && anchor_index < row_count) ? anchor_index : to_row;
+            int lo = int.min (a, to_row);
+            int hi = int.max (a, to_row);
+            selected_row_set.clear ();
+            for (int r = lo; r <= hi; r++) {
+                if (!is_working_tree_at (r)) {
+                    selected_row_set.add (r);
+                }
+            }
+            if (selected_row_set.is_empty) {
+                select_single (to_row);
+                return;
+            }
+            keep_multi_set = true;
+            if (to_row == selected_index) {
+                update_selection_flags ();
+                rows_changed ();
+            } else {
+                selected_index = to_row;
+                rows_changed ();
+            }
+            keep_multi_set = false;
         }
 
         public override void dispose_vm () {

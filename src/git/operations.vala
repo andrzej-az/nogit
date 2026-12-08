@@ -240,4 +240,128 @@ namespace NoGit.Git {
         public bool single_branch { get; set; default = false; }
         public bool no_tags { get; set; default = false; }
     }
+
+    public enum MergeMode {
+        DEFAULT,
+        NO_FF,
+        FF_ONLY,
+        SQUASH
+    }
+
+    public enum MergeStrategyOption {
+        NONE,
+        OURS,
+        THEIRS
+    }
+
+    public class MergeRequest : GLib.Object {
+        public string target { get; set; default = ""; }
+        public MergeMode mode { get; set; default = MergeMode.DEFAULT; }
+        public MergeStrategyOption bias { get; set; default = MergeStrategyOption.NONE; }
+        public string? message { get; set; default = null; }
+        public bool autostash { get; set; default = false; }
+        public bool allow_unrelated_histories { get; set; default = false; }
+    }
+
+    public class RebaseRequest : GLib.Object {
+        public string upstream { get; set; default = ""; }
+        public string? onto { get; set; default = null; }
+        public bool autostash { get; set; default = false; }
+        public string? interactive_dir { get; set; default = null; }
+        /** In-memory plan files materialized inside the write job right before git runs. */
+        public Gee.HashMap<string, string>? interactive_plan_files { get; set; default = null; }
+    }
+
+    public class CherryPickRequest : GLib.Object {
+        public Gee.ArrayList<Oid?> commits { get; private set; }
+        public int mainline_parent { get; set; default = 0; }
+        public bool append_origin { get; set; default = false; }
+        public bool autostash { get; set; default = false; }
+        public bool allow_empty { get; set; default = false; }
+
+        public CherryPickRequest () {
+            commits = new Gee.ArrayList<Oid?> ();
+        }
+    }
+
+    public class RevertRequest : GLib.Object {
+        public Gee.ArrayList<Oid?> commits { get; private set; }
+        public int mainline_parent { get; set; default = 0; }
+        public bool autostash { get; set; default = false; }
+
+        public RevertRequest () {
+            commits = new Gee.ArrayList<Oid?> ();
+        }
+    }
+
+    public enum SequenceStatus {
+        OK,
+        UP_TO_DATE,
+        FAST_FORWARD,
+        CONFLICTS,
+        STOPPED,
+        EMPTY
+    }
+
+    public class SequenceResult : GLib.Object {
+        public SequenceStatus status { get; construct; }
+        public Oid? stopped_at { get; private set; default = null; }
+        public int step { get; construct; default = 0; }
+        public int total { get; construct; default = 0; }
+        public string summary { get; construct; default = ""; }
+        public OperationStopReason stop_reason { get; construct; default = OperationStopReason.NONE; }
+        public bool squash_ready_to_commit { get; construct; default = false; }
+
+        public SequenceResult (
+            SequenceStatus status,
+            Oid? stopped_at = null,
+            int step = 0,
+            int total = 0,
+            string summary = "",
+            OperationStopReason stop_reason = OperationStopReason.NONE,
+            bool squash_ready_to_commit = false
+        ) {
+            Object (
+                status: status,
+                step: step,
+                total: total,
+                summary: summary,
+                stop_reason: stop_reason,
+                squash_ready_to_commit: squash_ready_to_commit
+            );
+            this.stopped_at = stopped_at;
+        }
+    }
+
+    public enum ConflictResolutionKind {
+        USE_CURRENT,
+        USE_INCOMING,
+        DELETE,
+        CONTENT
+    }
+
+    public class ConflictResolution : GLib.Object {
+        public ConflictResolutionKind kind { get; construct; }
+        public GLib.Bytes? content { get; construct; default = null; }
+
+        public ConflictResolution (ConflictResolutionKind kind, GLib.Bytes? content = null) {
+            Object (kind: kind, content: content);
+        }
+
+        public static ConflictResolution use_current () {
+            return new ConflictResolution (ConflictResolutionKind.USE_CURRENT);
+        }
+
+        public static ConflictResolution use_incoming () {
+            return new ConflictResolution (ConflictResolutionKind.USE_INCOMING);
+        }
+
+        public static ConflictResolution delete_file () {
+            return new ConflictResolution (ConflictResolutionKind.DELETE);
+        }
+
+        public static ConflictResolution with_content (GLib.Bytes content) {
+            return new ConflictResolution (ConflictResolutionKind.CONTENT, content);
+        }
+    }
 }

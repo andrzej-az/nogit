@@ -114,7 +114,7 @@ namespace NoGit.UI {
                     select_head (l, v);
                 }
             });
-            wire_branch_interactions (list, vm.local_branches);
+            wire_branch_interactions (list, vm.local_branches, vm);
         }
 
         /**
@@ -142,7 +142,7 @@ namespace NoGit.UI {
                     select_head (l, v);
                 }
             });
-            wire_branch_interactions (list, flat);
+            wire_branch_interactions (list, flat, vm);
         }
 
         private static Gtk.Widget create_branch_or_group_row (GLib.Object obj) {
@@ -205,12 +205,17 @@ namespace NoGit.UI {
             parts.append (vm.tags);
             var flat = new Gtk.FlattenListModel (parts);
             list.bind_model (flat, create_ref_row);
-            wire_branch_interactions (list, flat);
+            wire_branch_interactions (list, flat, vm);
         }
 
-        private static void wire_branch_interactions (Gtk.ListBox list, GLib.ListModel model) {
+        private static void wire_branch_interactions (
+            Gtk.ListBox list,
+            GLib.ListModel model,
+            BranchesPanelViewModel? branches_vm = null
+        ) {
             var list_ref = new WeakObjectRef (list);
             var model_ref = new WeakObjectRef (model);
+            var bvm_ref = (branches_vm != null) ? new WeakObjectRef (branches_vm) : null;
             list.row_activated.connect ((row) => {
                 var l = list_ref.get_obj () as Gtk.ListBox;
                 var m = model_ref.get_obj () as GLib.ListModel;
@@ -279,7 +284,13 @@ namespace NoGit.UI {
                 if (br == null) {
                     return;
                 }
-                populate_branch_menu (pop_menu, br);
+                string? head_branch = null;
+                var bvm = (bvm_ref != null) ? (bvm_ref.get_obj () as BranchesPanelViewModel) : null;
+                if (bvm != null && bvm.session != null && bvm.session.head != null
+                    && !bvm.session.head.detached && !bvm.session.head.unborn) {
+                    head_branch = bvm.session.head.branch;
+                }
+                populate_branch_menu (pop_menu, br, head_branch);
             });
         }
 
@@ -289,8 +300,9 @@ namespace NoGit.UI {
             return item;
         }
 
-        private static void populate_branch_menu (GLib.Menu menu, BranchRow br) {
+        private static void populate_branch_menu (GLib.Menu menu, BranchRow br, string? head_branch = null) {
             string at_target = "%s|%s".printf (br.git_ref.peeled.hex, br.name);
+            string head_label = (head_branch != null && head_branch != "") ? head_branch : "HEAD";
             var sec1 = new GLib.Menu ();
             var sec2 = new GLib.Menu ();
             var sec3 = new GLib.Menu ();
@@ -298,6 +310,15 @@ namespace NoGit.UI {
             switch (br.git_ref.kind) {
                 case NoGit.Core.RefKind.LOCAL_BRANCH:
                     sec1.append_item (make_menu_item ("Switch", br.is_head ? "repo.switch_current_branch" : "repo.switch_branch", br.name));
+                    if (br.is_head) {
+                        sec1.append_item (make_menu_item ("Interactive Rebase…", "repo.interactive_rebase", ""));
+                    } else {
+                        sec1.append_item (make_menu_item ("Merge into %s…".printf (head_label), "repo.merge_branch", br.name));
+                        if (head_branch != null && head_branch != "") {
+                            sec1.append_item (make_menu_item ("Rebase %s onto this…".printf (head_branch), "repo.rebase_onto", br.name));
+                            sec1.append_item (make_menu_item ("Interactive Rebase Onto This…", "repo.interactive_rebase_branch", br.name));
+                        }
+                    }
                     sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
                     sec1.append_item (make_menu_item ("Create Tag Here…", "repo.create_tag_at", br.git_ref.peeled.hex));
                     sec2.append_item (make_menu_item ("Rename…", "repo.rename_branch", br.name));
@@ -309,6 +330,12 @@ namespace NoGit.UI {
                     break;
                 case NoGit.Core.RefKind.REMOTE_BRANCH:
                     sec1.append_item (make_menu_item ("Switch / Create Local Branch…", "repo.switch_remote", br.name));
+                    if (br.git_ref.symref_target == null || br.git_ref.symref_target == "") {
+                        sec1.append_item (make_menu_item ("Merge into %s…".printf (head_label), "repo.merge_branch", br.name));
+                        if (head_branch != null && head_branch != "") {
+                            sec1.append_item (make_menu_item ("Rebase %s onto this…".printf (head_branch), "repo.rebase_onto", br.name));
+                        }
+                    }
                     sec1.append_item (make_menu_item ("Create Branch Here…", "repo.create_branch_at", at_target));
                     sec1.append_item (make_menu_item ("Create Tag Here…", "repo.create_tag_at", br.git_ref.peeled.hex));
                     if (br.git_ref.symref_target != null && br.git_ref.symref_target != "") {

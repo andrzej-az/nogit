@@ -166,7 +166,11 @@ namespace NoGit.Services {
             }
             if (gsettings != null) {
                 syncing_messages = true;
-                gsettings.set_strv ("recent-commit-messages", _recent_commit_messages.to_array ());
+                var arr = new string[_recent_commit_messages.size];
+                for (int i = 0; i < _recent_commit_messages.size; i++) {
+                    arr[i] = _recent_commit_messages.get (i);
+                }
+                gsettings.set_strv ("recent-commit-messages", arr);
                 syncing_messages = false;
             } else {
                 changed ("recent-commit-messages");

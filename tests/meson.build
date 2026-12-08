@@ -344,6 +344,23 @@ test('remote_workflow', t_remote_workflow, suite: 'integration', timeout: 240,
   depends: [compiled_schemas, askpass_exe],
 )
 
+t_history_workflow = executable(
+  'test-history-workflow',
+  ['support/watch_helpers.vala', 'support/repo_builder.vala', 'test_history_workflow.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args,
+)
+test('history_workflow', t_history_workflow, suite: 'integration', timeout: 240,
+  is_parallel: false,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
 # Visual regression against committed PNGs in tests/baseline/.
 # Refresh the baselines after an intended UI change with:
 #   meson compile -C build update-baseline

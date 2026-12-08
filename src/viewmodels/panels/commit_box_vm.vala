@@ -99,6 +99,9 @@ namespace NoGit.ViewModels {
             try {
                 string? raw = yield session.backend.read_git_file (session.info, "MERGE_MSG", c);
                 if (raw == null || raw.strip () == "") {
+                    raw = yield session.backend.read_git_file (session.info, "SQUASH_MSG", c);
+                }
+                if (raw == null || raw.strip () == "") {
                     return null;
                 }
                 return raw.chomp ();

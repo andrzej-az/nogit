@@ -29,6 +29,7 @@ namespace NoGit.Services {
         public Gee.List<string>? server_messages { get; set; default = null; }
         public PushResult? push_result { get; set; default = null; }
         public PullResult? pull_result { get; set; default = null; }
+        public SequenceResult? sequence_result { get; set; default = null; }
         /** Optional context shown on failure (e.g. local commit saved before push failed). */
         public string? context_note { get; set; default = null; }
         /** Optional remote metadata attached to remote ops for failure explanation & retry. */

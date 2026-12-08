@@ -564,6 +564,14 @@ namespace NoGitTests {
         var p2 = push_p.parse_line ("Writing objects:  50% (2/4), 1.0 KiB | 1.0 KiB/s");
         assert (p2 != null && Math.fabs (p2.fraction - 0.65) < 0.001);
 
+        // Rebase progress
+        var rb_p = new ProgressParser (ProgressOpKind.REBASE);
+        var r1 = rb_p.parse_line ("Rebasing (123/500)");
+        assert (r1 != null && r1.phase == "Rebasing" && r1.detail == "123/500");
+        assert (Math.fabs (r1.fraction - (123.0 / 500.0)) < 0.001);
+        var r2 = rb_p.parse_line ("Rebasing (500/500)");
+        assert (r2 != null && Math.fabs (r2.fraction - 1.0) < 0.001);
+
         // Push porcelain parser
         string porcelain =
             "To /tmp/bare.git\n" +
@@ -591,6 +599,121 @@ namespace NoGitTests {
         assert (pr.server_messages.size == 1);
     }
 
+    private static void test_conflict_region_parser () {
+        // 1. merge style
+        string m = "top\n<<<<<<< HEAD\nours line\n=======\ntheirs line\n>>>>>>> topic\nbottom\n";
+        var p_m = ConflictRegionParser.parse_bytes (new GLib.Bytes (m.data), 7);
+        assert (!p_m.malformed);
+        assert (p_m.conflict_count == 1);
+        assert (p_m.line_ending == "\n" && p_m.trailing_newline);
+        assert (p_m.segments.size == 3);
+        var seg_m = p_m.segments.get (1);
+        assert (seg_m.kind == ConflictSegmentKind.CONFLICT);
+        assert (seg_m.current_label == "HEAD" && seg_m.incoming_label == "topic");
+        assert (seg_m.current_lines.size == 1 && seg_m.current_lines.get (0) == "ours line");
+        assert (seg_m.base_lines == null);
+        assert (seg_m.incoming_lines.size == 1 && seg_m.incoming_lines.get (0) == "theirs line");
+
+        // 2. diff3 + zdiff3 + CRLF + missing final newline
+        string d3 = "a\r\n<<<<<<< ours\r\no1\r\no2\r\n||||||| base\r\nb1\r\n=======\r\nt1\r\n>>>>>>> theirs";
+        var p_d3 = ConflictRegionParser.parse_bytes (new GLib.Bytes (d3.data), 7);
+        assert (!p_d3.malformed && p_d3.line_ending == "\r\n" && !p_d3.trailing_newline);
+        assert (p_d3.conflict_count == 1);
+        var seg_d3 = p_d3.segments.get (1);
+        assert (seg_d3.base_lines != null && seg_d3.base_lines.size == 1 && seg_d3.base_lines.get (0) == "b1");
+
+        // 3. marker size 9 + nested-looking text inside region
+        string s9 = "<<<<<<<<< HEAD\n  <<<<<<<<< indented\n=======\n========\n=========\ninc line\n>>>>>>>>> topic\n";
+        var p_s9 = ConflictRegionParser.parse_bytes (new GLib.Bytes (s9.data), 9);
+        assert (!p_s9.malformed && p_s9.conflict_count == 1);
+        var seg_s9 = p_s9.segments.get (0);
+        assert (seg_s9.current_lines.size == 3 && seg_s9.current_lines.get (1) == "=======" && seg_s9.current_lines.get (2) == "========");
+        assert (seg_s9.incoming_lines.size == 1 && seg_s9.incoming_lines.get (0) == "inc line");
+
+        // 4. malformed markers (unclosed and stray =======)
+        string bad1 = "<<<<<<< HEAD\no1\n=======\nt1\n";
+        assert (ConflictRegionParser.parse_bytes (new GLib.Bytes (bad1.data), 7).malformed);
+        string bad2 = "line\n=======\nother\n";
+        assert (ConflictRegionParser.parse_bytes (new GLib.Bytes (bad2.data), 7).malformed);
+
+        // 5. binary check
+        uint8[] bin = { 'a', 'b', 0x00, 'c' };
+        assert (ConflictRegionParser.is_binary_bytes (new GLib.Bytes (bin)));
+        assert (!ConflictRegionParser.is_binary_bytes (new GLib.Bytes ("plain utf8".data)));
+
+        // 6. 10 000 line file
+        var big = new GLib.StringBuilder ();
+        for (int i = 0; i < 10000; i++) {
+            if (i % 100 == 50) {
+                big.append ("<<<<<<< H\no\n=======\nt\n>>>>>>> T\n");
+            } else {
+                big.append_printf ("line %d\n", i);
+            }
+        }
+        var p_big = ConflictRegionParser.parse_bytes (new GLib.Bytes (big.str.data), 7);
+        assert (!p_big.malformed && p_big.conflict_count == 100);
+    }
+
+    private static void test_stage7_review_parsers () {
+        // 1. Non-UTF-8 bytes -> valid_utf8 == false
+        uint8[] non_utf8 = { 't', 'o', 'p', '\n', 0xFF, 0xFE, '\n' };
+        var p_nu = ConflictRegionParser.parse_bytes (new GLib.Bytes (non_utf8), 7);
+        assert (!p_nu.valid_utf8);
+
+        // 2. Mixed EOLs -> prefers common NORMAL lines' EOL and flags has_mixed_line_endings
+        string mixed = "top\nline2\n<<<<<<< H\r\no1\r\no2\r\no3\r\n=======\r\ni1\r\ni2\r\ni3\r\n>>>>>>> T\r\nend\n";
+        var p_mix = ConflictRegionParser.parse_bytes (new GLib.Bytes (mixed.data), 7);
+        assert (p_mix.valid_utf8 && !p_mix.malformed);
+        assert (p_mix.has_mixed_line_endings);
+        assert (p_mix.line_ending == "\n");
+
+        // 3. SQUASH_MSG + has_staged without AUTO_MERGE (git < 2.42) -> SQUASH_MERGING
+        string? tmp = null;
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-parser-rev-XXXXXX");
+            string git_d = GLib.Path.build_filename (tmp, ".git");
+            GLib.DirUtils.create_with_parents (git_d, 0700);
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (git_d, "SQUASH_MSG"), "Squashed commit of topic\n");
+            var staged_snap = StatusV2Parser.parse_bytes (bytes_from_parts ({
+                "1 M. N... 100644 100644 100644 " + string.nfill (40, 'a') + " " + string.nfill (40, 'b') + " f.txt"
+            }));
+            var op_sq = RepoInfoParser.detect_operation (GLib.File.new_for_path (git_d), staged_snap);
+            assert (op_sq.kind == RepoState.SQUASH_MERGING);
+            assert (op_sq.can_abort && op_sq.needs_commit);
+
+            // 4. Terminal sequencer (no nogit-sequencer-total): unknown done -> step=0/total=0;
+            //    with exact seq_done_count -> exact step & total
+            string seq_d = GLib.Path.build_filename (git_d, "sequencer");
+            GLib.DirUtils.create_with_parents (seq_d, 0700);
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (git_d, "CHERRY_PICK_HEAD"),
+                string.nfill (40, 'c') + "\n");
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (seq_d, "todo"),
+                "pick " + string.nfill (40, 'd') + " Second\npick " + string.nfill (40, 'e') + " Third\n");
+            var gd_file = GLib.File.new_for_path (git_d);
+            var op_unk = RepoInfoParser.detect_operation (gd_file, null, -1);
+            assert (op_unk.kind == RepoState.CHERRY_PICKING && op_unk.step == 0 && op_unk.total == 0);
+            var op_known = RepoInfoParser.detect_operation (gd_file, null, 1);
+            assert (op_known.kind == RepoState.CHERRY_PICKING && op_known.step == 2 && op_known.total == 3);
+            GLib.FileUtils.unlink (GLib.Path.build_filename (git_d, "CHERRY_PICK_HEAD"));
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (seq_d, "todo"),
+                "pick " + string.nfill (40, 'c') + " First\npick " + string.nfill (40, 'd')
+                + " Second\npick " + string.nfill (40, 'e') + " Third\n");
+            var op_commit_wait = RepoInfoParser.detect_operation (gd_file, null, 1);
+            assert (op_commit_wait.kind == RepoState.CHERRY_PICKING
+                && op_commit_wait.stop_reason == OperationStopReason.COMMITTED_AWAITING_CONTINUE
+                && op_commit_wait.step == 1 && op_commit_wait.total == 3);
+        } catch (GLib.Error e) {
+            error ("Unexpected error in review parser test: %s", e.message);
+        } finally {
+            if (tmp != null) {
+                // remove files recursively
+                try {
+                    GLib.Process.spawn_command_line_sync ("rm -rf " + GLib.Shell.quote (tmp));
+                } catch (GLib.Error e) {}
+            }
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -602,6 +725,8 @@ namespace NoGitTests {
         Test.add_func ("/parsers/diff_and_blame", test_diff_and_blame_parsers);
         Test.add_func ("/parsers/diff_and_blame_raw_bytes", test_diff_and_blame_raw_bytes);
         Test.add_func ("/parsers/progress_and_push", test_progress_and_push_parsers);
+        Test.add_func ("/parsers/conflict_region", test_conflict_region_parser);
+        Test.add_func ("/parsers/stage7_review_parsers", test_stage7_review_parsers);
 
         return Test.run ();
     }

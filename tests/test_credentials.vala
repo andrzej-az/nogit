@@ -685,6 +685,56 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_sequence_editor_helper () {
+        string? askpass_bin = CredentialPrompt.resolve_askpass_binary ();
+        assert (askpass_bin != null && FileUtils.test (askpass_bin, FileTest.IS_EXECUTABLE));
+        string tmp = make_tmp_dir ("nogit-seq-ed");
+        try {
+            string plan_dir = Path.build_filename (tmp, "plan");
+            DirUtils.create_with_parents (plan_dir, 0700);
+            string o1 = "1111111111111111111111111111111111111111";
+            string o2 = "2222222222222222222222222222222222222222";
+            string o3 = "3333333333333333333333333333333333333333";
+            FileUtils.set_contents (Path.build_filename (plan_dir, "expected"), "%s\n%s\n%s\n".printf (o1, o2, o3));
+            string custom_todo = "pick %s C1\nfixup %s C3\ndrop %s C2\n".printf (o1, o3, o2);
+            FileUtils.set_contents (Path.build_filename (plan_dir, "todo"), custom_todo);
+
+            // 1. Abbreviated OIDs + comments matching expected -> succeeds & overwrites git todo
+            string git_todo = Path.build_filename (tmp, "git-rebase-todo");
+            FileUtils.set_contents (
+                git_todo,
+                "pick 1111111 First\n\n# comment line\npick 2222222 Second\npick 3333333 Third\n"
+            );
+            var p1 = new GLib.Subprocess (
+                GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE,
+                askpass_bin, "sequence-editor", plan_dir, git_todo
+            );
+            string o_s, e_s;
+            p1.communicate_utf8 (null, null, out o_s, out e_s);
+            assert (p1.get_successful ());
+            string after1;
+            FileUtils.get_contents (git_todo, out after1);
+            assert (after1 == custom_todo);
+
+            // 2. Mismatching OID -> exits non-zero & leaves git_todo untouched
+            string stale_git_todo = "pick 1111111 First\npick 9999999 Changed\npick 3333333 Third\n";
+            FileUtils.set_contents (git_todo, stale_git_todo);
+            var p2 = new GLib.Subprocess (
+                GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE,
+                askpass_bin, "sequence-editor", plan_dir, git_todo
+            );
+            p2.communicate_utf8 (null, null, out o_s, out e_s);
+            assert (!p2.get_successful ());
+            string after2;
+            FileUtils.get_contents (git_todo, out after2);
+            assert (after2 == stale_git_todo);
+        } catch (GLib.Error e) {
+            error ("Sequence editor helper test error: %s", e.message);
+        } finally {
+            rm_rf (tmp);
+        }
+    }
+
     public static int main (string[] args) {
         if (args.length > 1 && args[1] == "--isolated-keyring") {
             run_isolated_keyring_roundtrip ();
@@ -699,6 +749,7 @@ namespace NoGitTests {
         Test.add_func ("/credentials/non_interactive_fetch_uses_read_only_helper", test_non_interactive_fetch_uses_read_only_helper);
         Test.add_func ("/credentials/socket_dir_permissions_enforced", test_socket_dir_permissions_enforced);
         Test.add_func ("/credentials/keyring_store_get_erase", test_keyring_store_get_erase);
+        Test.add_func ("/credentials/sequence_editor_helper", test_sequence_editor_helper);
         return Test.run ();
     }
 }

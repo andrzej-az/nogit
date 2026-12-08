@@ -1645,7 +1645,7 @@
       <object class="GtkHeaderBar">
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="rebase_title_label">
             <property name="label">Interactive Rebase — feature/2284</property>
             <style>
               <class name="title"/>
@@ -1678,7 +1678,30 @@
                 </style>
 
                 <child>
-                  <object class="GtkBox">
+                  <object class="GtkBox" id="rebase_warning_box">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">8</property>
+                    <property name="margin-start">8</property>
+                    <property name="margin-end">8</property>
+                    <property name="margin-top">4</property>
+                    <property name="margin-bottom">4</property>
+                    <property name="visible">false</property>
+                    <style>
+                      <class name="sg-banner-warn"/>
+                    </style>
+                    <child>
+                      <object class="GtkLabel" id="rebase_warning_label">
+                        <property name="label"></property>
+                        <property name="xalign">0</property>
+                        <property name="hexpand">true</property>
+                        <property name="wrap">true</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+
+                <child>
+                  <object class="GtkBox" id="rebase_toolbar_box">
                     <property name="orientation">horizontal</property>
                     <property name="spacing">6</property>
                     <style>
@@ -1688,7 +1711,7 @@
                     <child>
                       <object class="GtkBox">
                         <child>
-                          <object class="GtkLabel">
+                          <object class="GtkLabel" id="rebase_onto_label">
                             <property name="label">Onto: develop (a91c3d02)</property>
                             <property name="valign">center</property>
                             <style>
@@ -1704,27 +1727,27 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton">
+                      <object class="GtkButton" id="rebase_pick_btn">
                         <property name="label">Pick</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton">
+                      <object class="GtkButton" id="rebase_squash_btn">
                         <property name="label">Squash</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton">
+                      <object class="GtkButton" id="rebase_reword_btn">
                         <property name="label">Reword</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton">
+                      <object class="GtkButton" id="rebase_edit_btn">
                         <property name="label">Edit</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton">
+                      <object class="GtkButton" id="rebase_drop_btn">
                         <property name="label">Drop</property>
                       </object>
                     </child>
@@ -2083,7 +2106,7 @@
                   <class name="sg-pane"/>
                 </style>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="GtkLabel" id="rebase_msg_title_label">
                     <property name="label">Consolidated Commit Message (Squash)</property>
                     <property name="xalign">0</property>
                     <style>
@@ -2143,7 +2166,7 @@
               <class name="sg-action-bar"/>
             </style>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="rebase_summary_label">
                 <property name="label">5 commits · 1 squash · 1 drop</property>
                 <property name="xalign">0</property>
                 <property name="hexpand">true</property>
@@ -2262,12 +2285,12 @@
 
                     <!-- Source -> Target Branch Selector -->
                     <child>
-                      <object class="GtkBox">
+                      <object class="GtkBox" id="mrc_source_row">
                         <property name="orientation">horizontal</property>
                         <property name="spacing">10</property>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Source Branch:</property>
+                            <property name="label">Source:</property>
                             <property name="valign">center</property>
                           </object>
                         </child>
@@ -2298,7 +2321,7 @@
                         <child>
                           <object class="GtkBox">
                             <child>
-                              <object class="GtkLabel">
+                              <object class="GtkLabel" id="mrc_target_label">
                                 <property name="label">feature/2284</property>
                                 <property name="valign">center</property>
                                 <style>
@@ -2312,9 +2335,10 @@
                     </child>
 
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="mrc_desc_label">
                         <property name="label">Merge branch develop into checked-out branch feature/2284</property>
                         <property name="xalign">0</property>
+                        <property name="wrap">true</property>
                         <style>
                           <class name="sg-muted"/>
                         </style>
@@ -2323,7 +2347,7 @@
 
                     <!-- Grouped GtkCheckButton Radios -->
                     <child>
-                      <object class="GtkBox">
+                      <object class="GtkBox" id="mrc_merge_options_box">
                         <property name="orientation">vertical</property>
                         <property name="spacing">4</property>
                         <property name="margin-start">6</property>
@@ -2343,6 +2367,80 @@
                           <object class="GtkCheckButton" id="mrc_radio_ff_only">
                             <property name="group">mrc_radio_merge_commit</property>
                             <property name="label">Fast-Forward only (--ff-only)</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkCheckButton" id="mrc_radio_squash">
+                            <property name="group">mrc_radio_merge_commit</property>
+                            <property name="label">Squash commits (--squash)</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox" id="mrc_message_box">
+                            <property name="orientation">horizontal</property>
+                            <property name="spacing">8</property>
+                            <property name="margin-top">4</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Message:</property>
+                                <property name="valign">center</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkEntry" id="mrc_message_entry">
+                                <property name="hexpand">true</property>
+                                <property name="placeholder-text">Merge branch 'topic' into main</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+
+                    <child>
+                      <object class="GtkCheckButton" id="mrc_autostash_check">
+                        <property name="label">Stash uncommitted changes and restore afterwards (--autostash)</property>
+                        <property name="margin-start">6</property>
+                      </object>
+                    </child>
+
+                    <child>
+                      <object class="GtkLabel" id="mrc_validation_label">
+                        <property name="visible">false</property>
+                        <property name="xalign">0</property>
+                        <property name="wrap">true</property>
+                        <style>
+                          <class name="sg-badge-ahead"/>
+                        </style>
+                      </object>
+                    </child>
+
+                    <child>
+                      <object class="GtkBox" id="mrc_preview_box">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkLabel" id="mrc_preview_count_label">
+                            <property name="label">Preview commits</property>
+                            <property name="xalign">0</property>
+                            <style>
+                              <class name="sg-secondary"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkScrolledWindow">
+                            <property name="min-content-height">110</property>
+                            <property name="max-content-height">160</property>
+                            <property name="propagate-natural-height">true</property>
+                            <property name="child">
+                              <object class="GtkListBox" id="mrc_preview_list">
+                                <property name="selection-mode">none</property>
+                                <style>
+                                  <class name="sg-compact-list"/>
+                                </style>
+                              </object>
+                            </property>
                           </object>
                         </child>
                       </object>
@@ -2379,7 +2477,7 @@
 
                 <!-- Bottom Showcase Card: Rebase / Merge in Progress Banner -->
                 <child>
-                  <object class="GtkBox">
+                  <object class="GtkBox" id="mrc_op_card">
                     <property name="orientation">vertical</property>
                     <property name="spacing">10</property>
                     <style>
@@ -2398,7 +2496,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="GtkLabel" id="mrc_op_title_label">
                             <property name="label">Rebase / Merge in Progress</property>
                             <property name="xalign">0</property>
                             <property name="hexpand">true</property>
@@ -2408,7 +2506,7 @@
                         <child>
                           <object class="GtkBox">
                             <child>
-                              <object class="GtkLabel">
+                              <object class="GtkLabel" id="mrc_op_badge_label">
                                 <property name="label">Conflict: README.md</property>
                                 <property name="valign">center</property>
                                 <style>
@@ -2422,7 +2520,7 @@
                     </child>
 
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="mrc_op_detail_label">
                         <property name="label">Repository features-odyssey has an active merge/rebase state on feature/2284. Resolve conflicting hunks in README.md or abort to restore the branch.</property>
                         <property name="xalign">0</property>
                         <property name="wrap">true</property>
@@ -4084,6 +4182,224 @@
                 <style>
                   <class name="sg-primary-btn"/>
                 </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+
+  <object class="GtkWindow" id="dialog_git_flow">
+    <property name="title">Git-Flow Repository Setup</property>
+    <property name="default-width">640</property>
+    <property name="default-height">580</property>
+    <style>
+      <class name="sg-window"/>
+    </style>
+
+    <child type="titlebar">
+      <object class="GtkHeaderBar">
+        <property name="show-title-buttons">true</property>
+        <property name="title-widget">
+          <object class="GtkLabel">
+            <property name="label">Git-Flow Repository Setup</property>
+            <style>
+              <class name="title"/>
+            </style>
+          </object>
+        </property>
+      </object>
+    </child>
+
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <property name="margin-top">16</property>
+        <property name="margin-bottom">14</property>
+        <property name="margin-start">16</property>
+        <property name="margin-end">16</property>
+
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Configure production/development branch names and AVH prefixes (.git/config).</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="sg-muted"/>
+            </style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkGrid">
+            <property name="column-spacing">12</property>
+            <property name="row-spacing">8</property>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Production branch:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">0</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkDropDown" id="gf_master_dropdown">
+                <property name="hexpand">true</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item>main</item>
+                      <item>master</item>
+                    </items>
+                  </object>
+                </property>
+                <layout><property name="column">1</property><property name="row">0</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Development branch:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">1</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkDropDown" id="gf_develop_dropdown">
+                <property name="hexpand">true</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item>develop</item>
+                      <item>main</item>
+                    </items>
+                  </object>
+                </property>
+                <layout><property name="column">1</property><property name="row">1</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel" id="gf_develop_note_label">
+                <property name="label">Using existing 'develop' branch.</property>
+                <property name="xalign">0</property>
+                <style><class name="sg-muted"/></style>
+                <layout><property name="column">1</property><property name="row">2</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Feature prefix:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">3</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="gf_feature_entry">
+                <property name="text">feature/</property>
+                <property name="hexpand">true</property>
+                <layout><property name="column">1</property><property name="row">3</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Release prefix:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">4</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="gf_release_entry">
+                <property name="text">release/</property>
+                <property name="hexpand">true</property>
+                <layout><property name="column">1</property><property name="row">4</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Hotfix prefix:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">5</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="gf_hotfix_entry">
+                <property name="text">hotfix/</property>
+                <property name="hexpand">true</property>
+                <layout><property name="column">1</property><property name="row">5</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Support prefix:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">6</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="gf_support_entry">
+                <property name="text">support/</property>
+                <property name="hexpand">true</property>
+                <layout><property name="column">1</property><property name="row">6</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Version tag prefix:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">7</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="gf_tag_entry">
+                <property name="placeholder-text">(optional, e.g. v)</property>
+                <property name="hexpand">true</property>
+                <layout><property name="column">1</property><property name="row">7</property></layout>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkLabel" id="gf_validation_label">
+            <property name="label"></property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="visible">false</property>
+            <style><class name="sg-badge-conflict"/></style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox">
+            <property name="vexpand">true</property>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkBox">
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="gf_cancel_btn">
+                <property name="label">Cancel</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="gf_save_btn">
+                <property name="label">Save</property>
+                <style><class name="sg-primary-btn"/></style>
               </object>
             </child>
           </object>

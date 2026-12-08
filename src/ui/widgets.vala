@@ -971,8 +971,16 @@ namespace NoGit.UI {
             // is shown, so its first layout already has the final content. Waiting for extra
             // frames after showing it instead makes renders depend on when the compositor focuses
             // the window (focus outlines appear at an unpredictable moment).
-            while (ctx.pending ()) {
-                ctx.iteration (false);
+            var nogit_view = widget.get_data<View> ("nogit-view");
+            int64 load_deadline = GLib.get_monotonic_time () + 2000000;
+            while (GLib.get_monotonic_time () < load_deadline) {
+                while (ctx.pending ()) {
+                    ctx.iteration (false);
+                }
+                if (nogit_view == null || !nogit_view.is_loading) {
+                    break;
+                }
+                Thread.usleep (5000);
             }
             int target_w = 0;
             var win = widget as Gtk.Window;

@@ -91,6 +91,9 @@ namespace NoGit.Git {
             opts.stdin_bytes = stdin_bytes ?? new GLib.Bytes ({});
             if (base_opts != null) {
                 opts.index_file = base_opts.index_file;
+                opts.stderr_sink = base_opts.stderr_sink;
+                opts.extra_env = base_opts.extra_env;
+                opts.unset_env = base_opts.unset_env;
             }
             if (ok_exit_codes != null) {
                 opts.ok_exit_codes = ok_exit_codes;
@@ -665,27 +668,843 @@ namespace NoGit.Git {
         }
 
         public async OpStatus revert (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws GLib.Error {
-            string[] args = { "revert", "--no-edit", "--end-of-options", commit.hex };
-            var res = yield run_write (r, args, null, { 0, 1 }, c);
-            if (res.exit_status == 0) {
-                return OpStatus.OK;
-            }
-            if (RepoInfoParser.detect_state (r.git_dir) == RepoState.REVERTING) {
+            var req = new RevertRequest ();
+            req.commits.add (commit);
+            var res = yield revert_many (r, req, null, c);
+            if (res.status == SequenceStatus.CONFLICTS) {
                 return OpStatus.CONFLICTS;
             }
+            if (res.status == SequenceStatus.EMPTY) {
+                return OpStatus.NOTHING_TO_DO;
+            }
+            return OpStatus.OK;
+        }
+
+        private async OperationState read_operation_after (RepoInfo r, GLib.Cancellable? c) {
+            StatusSnapshot? snap = null;
+            try {
+                if (r.work_tree != null && !r.is_bare) {
+                    var res = yield runner.run (repo_cwd (r), { "status", "--porcelain=v2", "-z", "--branch" }, null, c);
+                    snap = StatusV2Parser.parse_bytes (res.stdout_bytes);
+                }
+            } catch (GLib.Error e) {
+                // Fall back to file-only detection
+            }
+            return RepoInfoParser.detect_operation (r.git_dir, snap);
+        }
+
+        private static string? read_git_meta_file (RepoInfo r, string name) {
+            string? path = r.git_dir.get_child (name).get_path ();
+            if (path == null) {
+                return null;
+            }
+            try {
+                string txt;
+                if (GLib.FileUtils.get_contents (path, out txt)) {
+                    string t = txt.strip ();
+                    return t != "" ? t : null;
+                }
+            } catch (GLib.FileError e) {
+                // missing
+            }
+            return null;
+        }
+
+        private static void write_git_meta_file (RepoInfo r, string name, string content) {
+            string? path = r.git_dir.get_child (name).get_path ();
+            if (path == null) {
+                return;
+            }
+            try {
+                GLib.FileUtils.set_contents (path, content);
+            } catch (GLib.FileError e) {
+                // best-effort metadata
+            }
+        }
+
+        private static void delete_git_meta_file (RepoInfo r, string name) {
+            string? path = r.git_dir.get_child (name).get_path ();
+            if (path != null && GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
+                remove_dir_recursive (path);
+            }
+        }
+
+        private static void materialize_plan_dir (
+            string plan_dir,
+            Gee.HashMap<string, string> files
+        ) throws GLib.Error {
+            if (GLib.FileUtils.test (plan_dir, GLib.FileTest.EXISTS)) {
+                remove_dir_recursive (plan_dir);
+            }
+            if (GLib.DirUtils.create_with_parents (plan_dir, 0700) != 0) {
+                throw new GitError.FAILED ("Failed to prepare interactive rebase plan directory.");
+            }
+            foreach (var entry in files.entries) {
+                string path = GLib.Path.build_filename (plan_dir, entry.key);
+                try {
+                    GLib.FileUtils.set_contents (path, entry.value);
+                } catch (GLib.Error e) {
+                    throw new GitError.FAILED ("Failed to write interactive rebase plan: %s", e.message);
+                }
+            }
+        }
+
+        private async bool has_working_changes (RepoInfo r, GLib.Cancellable? c) throws GLib.Error {
+            var res = yield runner.run (repo_cwd (r), { "status", "--porcelain=v1", "-z" }, null, c);
+            return res.stdout_bytes.get_size () > 0;
+        }
+
+        private async void save_nogit_autostash (RepoInfo r, string op_tag, GLib.Cancellable? c) throws GLib.Error {
+            yield stash_push (r, "NoGit autostash", true, false, c);
+            var oid_res = yield runner.run (repo_cwd (r), { "rev-parse", "--verify", "stash@{0}" }, null, c);
+            string oid = oid_res.stdout_text.strip ();
+            if (oid != "") {
+                write_git_meta_file (r, "nogit-autostash", "%s|%s\n".printf (oid, op_tag));
+            }
+        }
+
+        private async void pop_nogit_autostash (
+            RepoInfo r,
+            GLib.Cancellable? c,
+            string? expected_op = null
+        ) throws GLib.Error {
+            string? raw = read_git_meta_file (r, "nogit-autostash");
+            if (raw == null || raw.strip () == "") {
+                return;
+            }
+            string saved_oid = raw.strip ();
+            string saved_op = "";
+            int sep = saved_oid.index_of_char ('|');
+            if (sep >= 0) {
+                saved_op = saved_oid.substring (sep + 1).strip ();
+                saved_oid = saved_oid.substring (0, sep).strip ();
+            }
+            if (expected_op != null && saved_op != "" && saved_op != expected_op) {
+                return;
+            }
+            if (expected_op == "rebase") {
+                return;
+            }
+            int idx = -1;
+            var list_res = yield runner.run (repo_cwd (r), { "stash", "list", "--format=%H" }, null, c);
+            string[] lines = list_res.stdout_text.split ("\n");
+            for (int i = 0; i < lines.length; i++) {
+                if (lines[i].strip () == saved_oid) {
+                    idx = i;
+                    break;
+                }
+            }
+            delete_git_meta_file (r, "nogit-autostash");
+            if (idx < 0) {
+                return;
+            }
+            yield stash_apply (r, idx, true, c, Oid.parse (saved_oid));
+        }
+
+        public async void clear_autostash_marker (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            delete_git_meta_file (r, "nogit-autostash");
+        }
+
+        public async SequenceResult merge (RepoInfo r, MergeRequest req, GLib.Cancellable? c = null) throws GLib.Error {
+            string target = req.target.strip ();
+            if (target == "") {
+                throw new GitError.FAILED ("Merge target cannot be empty.");
+            }
+            reject_option_like (target);
+
+            int incoming_count = yield count_range (r, "HEAD..%s".printf (target), c);
+            var args = new Gee.ArrayList<string> ();
+            args.add ("merge");
+            switch (req.mode) {
+                case MergeMode.NO_FF:
+                    args.add ("--no-ff");
+                    break;
+                case MergeMode.FF_ONLY:
+                    args.add ("--ff-only");
+                    break;
+                case MergeMode.SQUASH:
+                    args.add ("--squash");
+                    break;
+                default:
+                    args.add ("--ff");
+                    break;
+            }
+            if (req.bias == MergeStrategyOption.OURS) {
+                args.add ("-X");
+                args.add ("ours");
+            } else if (req.bias == MergeStrategyOption.THEIRS) {
+                args.add ("-X");
+                args.add ("theirs");
+            }
+            if (req.autostash) {
+                args.add ("--autostash");
+            }
+            if (req.allow_unrelated_histories) {
+                args.add ("--allow-unrelated-histories");
+            }
+            if (req.mode != MergeMode.SQUASH && req.message != null && req.message.strip () != "") {
+                args.add ("-m");
+                args.add (req.message.strip ());
+            } else if (req.mode != MergeMode.SQUASH) {
+                args.add ("--no-edit");
+            }
+            args.add ("--end-of-options");
+            args.add (target);
+
+            string[] hooks = { "pre-merge-commit", "prepare-commit-msg", "commit-msg" };
+            var res = yield run_write (r, args.to_array (), null, { 0, 1 }, c);
+            if (res.exit_status == 0) {
+                string combined = (res.stdout_text + "\n" + res.stderr_text).ascii_down ();
+                if (req.autostash && ("resulted in conflicts" in combined || (yield has_unmerged_entries (r, c)))) {
+                    throw new GitError.STASH_CONFLICT (
+                        "Merged %s, but applying autostash resulted in conflicts. Your changes are kept in the stash.",
+                        target
+                    );
+                }
+                if ("already up to date" in combined || "is up to date" in combined) {
+                    return new SequenceResult (SequenceStatus.UP_TO_DATE, null, 0, 0, "Already up to date");
+                }
+                if (req.mode == MergeMode.SQUASH) {
+                    return new SequenceResult (
+                        SequenceStatus.OK,
+                        null,
+                        0,
+                        0,
+                        "Squashed %s into working tree — review and commit".printf (target),
+                        OperationStopReason.NONE,
+                        true
+                    );
+                }
+                bool is_ff = ("fast-forward" in combined) || req.mode == MergeMode.FF_ONLY;
+                string summary = is_ff
+                    ? "Fast-forwarded by %d %s".printf (incoming_count, incoming_count == 1 ? "commit" : "commits")
+                    : "Merged %s".printf (target);
+                return new SequenceResult (
+                    is_ff ? SequenceStatus.FAST_FORWARD : SequenceStatus.OK,
+                    null,
+                    0,
+                    0,
+                    summary
+                );
+            }
+
+            var op = yield read_operation_after (r, c);
+            if (op.kind == RepoState.MERGING || op.kind == RepoState.SQUASH_MERGING || op.kind == RepoState.UNMERGED) {
+                return new SequenceResult (
+                    SequenceStatus.CONFLICTS,
+                    op.stopped_oid,
+                    0,
+                    0,
+                    "Merge stopped with conflicts",
+                    op.stop_reason
+                );
+            }
+
+            string combined_err = (res.stderr_text + "\n" + res.stdout_text).strip ();
+            var mapped = ErrorMapper.map (res.exit_status, combined_err, args.to_array ());
+            if (mapped is GitError.FAILED) {
+                string? hook = yield installed_hook (r, hooks, c);
+                if (hook != null) {
+                    throw new GitError.HOOK_FAILED ("The %s hook rejected the operation:\n%s", hook, mapped.message);
+                }
+            }
+            throw mapped;
+        }
+
+        public async SequenceResult rebase (
+            RepoInfo r,
+            RebaseRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string upstream = req.upstream.strip ();
+            if (upstream == "") {
+                throw new GitError.FAILED ("Rebase upstream cannot be empty.");
+            }
+            reject_option_like (upstream);
+            string? onto = (req.onto != null && req.onto.strip () != "") ? req.onto.strip () : null;
+            if (onto != null) {
+                reject_option_like (onto);
+            }
+
+            var args = new Gee.ArrayList<string> ();
+            args.add ("rebase");
+            bool interactive = (req.interactive_dir != null && req.interactive_dir != "");
+            if (interactive) {
+                if (req.interactive_plan_files != null && req.interactive_plan_files.size > 0) {
+                    materialize_plan_dir (req.interactive_dir, req.interactive_plan_files);
+                }
+                args.add ("-i");
+                args.add ("--no-autosquash");
+                args.add ("--reapply-cherry-picks");
+            }
+            if (req.autostash) {
+                args.add ("--autostash");
+            }
+            if (onto != null) {
+                args.add ("--onto");
+                args.add (onto);
+            }
+            args.add ("--end-of-options");
+            args.add (upstream);
+
+            var line_sink = new ThrottledProgressSink (ProgressOpKind.REBASE, progress);
+            var opts = new RunOptions ();
+            opts.stderr_sink = line_sink;
+            if (interactive) {
+                string? helper_bin = CredentialPrompt.resolve_askpass_binary ();
+                if (helper_bin == null || helper_bin == "") {
+                    throw new GitError.FAILED ("nogit-askpass helper binary not found.");
+                }
+                var extra = new Gee.HashMap<string, string> ();
+                extra.set (
+                    "GIT_SEQUENCE_EDITOR",
+                    "%s sequence-editor %s".printf (
+                        shell_quote_single (helper_bin),
+                        shell_quote_single (req.interactive_dir)
+                    )
+                );
+                opts.extra_env = extra;
+            }
+
+            GitResult? res = null;
+            try {
+                res = yield run_write (r, args.to_array (), null, { 0, 1 }, c, opts);
+            } finally {
+                line_sink.flush ();
+            }
+
+            var op = yield read_operation_after (r, c);
+            if (res.exit_status == 0) {
+                if (op.kind == RepoState.REBASING || op.kind == RepoState.REBASE_INTERACTIVE) {
+                    return new SequenceResult (
+                        SequenceStatus.STOPPED,
+                        op.stopped_oid,
+                        op.step,
+                        op.total,
+                        "Stopped for editing",
+                        op.stop_reason
+                    );
+                }
+                string combined = (res.stdout_text + "\n" + res.stderr_text).ascii_down ();
+                if (req.autostash && ("resulted in conflicts" in combined || (yield has_unmerged_entries (r, c)))) {
+                    throw new GitError.STASH_CONFLICT (
+                        "Rebased, but applying autostash resulted in conflicts. Your changes are kept in the stash."
+                    );
+                }
+                delete_git_meta_file (r, "nogit-rebase");
+                if ("is up to date" in combined || "already up to date" in combined) {
+                    return new SequenceResult (SequenceStatus.UP_TO_DATE, null, 0, 0, "Already up to date");
+                }
+                string target_label = onto ?? upstream;
+                return new SequenceResult (
+                    SequenceStatus.OK,
+                    null,
+                    0,
+                    0,
+                    interactive ? "Interactive rebase finished" : "Rebased onto %s".printf (target_label)
+                );
+            }
+
+            if (op.kind == RepoState.REBASING || op.kind == RepoState.REBASE_INTERACTIVE) {
+                SequenceStatus st = (op.stop_reason == OperationStopReason.CONFLICTS)
+                    ? SequenceStatus.CONFLICTS
+                    : SequenceStatus.STOPPED;
+                string summary = (st == SequenceStatus.CONFLICTS)
+                    ? "Rebase stopped with conflicts"
+                    : "Rebase stopped";
+                return new SequenceResult (st, op.stopped_oid, op.step, op.total, summary, op.stop_reason);
+            }
+
+            delete_git_meta_file (r, "nogit-rebase");
+            string combined_err = (res.stderr_text + "\n" + res.stdout_text).strip ();
+            if (interactive) {
+                string lower = combined_err.ascii_down ();
+                if ("sequence editor" in lower || "sequence-editor" in lower
+                    || "could not execute editor" in lower
+                    || "unable to start editor" in lower || "sequence-editor mismatch" in lower) {
+                    throw new GitError.FAILED (
+                        "History changed since the plan was made; reopen Interactive Rebase"
+                    );
+                }
+            }
+            var mapped = ErrorMapper.map (res.exit_status, combined_err, args.to_array ());
+            if (mapped is GitError.FAILED) {
+                string? hook = yield installed_hook (r, { "pre-rebase" }, c);
+                if (hook != null) {
+                    throw new GitError.HOOK_FAILED ("The %s hook rejected the operation:\n%s", hook, mapped.message);
+                }
+            }
+            throw mapped;
+        }
+
+        public async SequenceResult cherry_pick (
+            RepoInfo r,
+            CherryPickRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            if (req.commits.size == 0) {
+                throw new GitError.FAILED ("No commits selected to cherry-pick.");
+            }
+            bool stashed = false;
+            if (req.autostash && (yield has_working_changes (r, c))) {
+                yield save_nogit_autostash (r, "cherry_pick", c);
+                stashed = true;
+            } else {
+                delete_git_meta_file (r, "nogit-autostash");
+            }
+            if (req.commits.size > 1) {
+                write_git_meta_file (r, "nogit-sequencer-total", "%d\n".printf (req.commits.size));
+            }
+
+            var args = new Gee.ArrayList<string> ();
+            args.add ("cherry-pick");
+            if (req.append_origin) {
+                args.add ("-x");
+            }
+            if (req.mainline_parent > 0) {
+                args.add ("-m");
+                args.add (req.mainline_parent.to_string ());
+            }
+            if (req.allow_empty) {
+                args.add ("--allow-empty");
+            }
+            args.add ("--end-of-options");
+            foreach (var oid in req.commits) {
+                args.add (oid.hex);
+            }
+
+            var line_sink = new ThrottledProgressSink (ProgressOpKind.REBASE, progress);
+            var opts = new RunOptions ();
+            opts.stderr_sink = line_sink;
+
+            GitResult? res = null;
+            try {
+                res = yield run_write (r, args.to_array (), null, { 0, 1 }, c, opts);
+            } catch (GLib.Error e) {
+                line_sink.flush ();
+                delete_git_meta_file (r, "nogit-sequencer-total");
+                if (stashed && RepoInfoParser.detect_state (r.git_dir) == RepoState.CLEAN) {
+                    try {
+                        yield pop_nogit_autostash (r, null);
+                    } catch (GLib.Error pop_err) {
+                        // Prefer original failure
+                    }
+                }
+                throw e;
+            }
+            line_sink.flush ();
+
+            if (res.exit_status == 0) {
+                delete_git_meta_file (r, "nogit-sequencer-total");
+                if (stashed) {
+                    yield pop_nogit_autostash (r, c);
+                }
+                string summary = req.commits.size == 1
+                    ? "Cherry-picked %s".printf (req.commits.get (0).short_hex ())
+                    : "Cherry-picked %d commits".printf (req.commits.size);
+                return new SequenceResult (SequenceStatus.OK, null, 0, 0, summary);
+            }
+
+            var op = yield read_operation_after (r, c);
+            if (op.kind == RepoState.CHERRY_PICKING) {
+                string lower = (res.stderr_text + "\n" + res.stdout_text).ascii_down ();
+                if ("is now empty" in lower || op.stop_reason == OperationStopReason.EMPTY) {
+                    return new SequenceResult (
+                        SequenceStatus.EMPTY,
+                        op.stopped_oid,
+                        op.step,
+                        op.total,
+                        "Cherry-pick resulted in an empty commit",
+                        OperationStopReason.EMPTY
+                    );
+                }
+                if (op.conflict_count > 0) {
+                    return new SequenceResult (
+                        SequenceStatus.CONFLICTS,
+                        op.stopped_oid,
+                        op.step,
+                        op.total,
+                        "Cherry-pick stopped with conflicts",
+                        op.stop_reason
+                    );
+                }
+                return new SequenceResult (
+                    SequenceStatus.STOPPED,
+                    op.stopped_oid,
+                    op.step,
+                    op.total,
+                    "Cherry-pick stopped",
+                    op.stop_reason
+                );
+            }
+
+            delete_git_meta_file (r, "nogit-sequencer-total");
+            if (stashed) {
+                try {
+                    yield pop_nogit_autostash (r, null);
+                } catch (GLib.Error pop_err) {
+                    // Prefer original error
+                }
+            }
+            string combined = (res.stderr_text + "\n" + res.stdout_text).strip ();
+            throw ErrorMapper.map (res.exit_status, combined, args.to_array ());
+        }
+
+        public async SequenceResult revert_many (
+            RepoInfo r,
+            RevertRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            if (req.commits.size == 0) {
+                throw new GitError.FAILED ("No commits selected to revert.");
+            }
+            bool stashed = false;
+            if (req.autostash && (yield has_working_changes (r, c))) {
+                yield save_nogit_autostash (r, "revert", c);
+                stashed = true;
+            } else {
+                delete_git_meta_file (r, "nogit-autostash");
+            }
+            if (req.commits.size > 1) {
+                write_git_meta_file (r, "nogit-sequencer-total", "%d\n".printf (req.commits.size));
+            }
+
+            var args = new Gee.ArrayList<string> ();
+            args.add ("revert");
+            args.add ("--no-edit");
+            if (req.mainline_parent > 0) {
+                args.add ("-m");
+                args.add (req.mainline_parent.to_string ());
+            }
+            args.add ("--end-of-options");
+            foreach (var oid in req.commits) {
+                args.add (oid.hex);
+            }
+
+            var line_sink = new ThrottledProgressSink (ProgressOpKind.REBASE, progress);
+            var opts = new RunOptions ();
+            opts.stderr_sink = line_sink;
+
+            GitResult? res = null;
+            try {
+                res = yield run_write (r, args.to_array (), null, { 0, 1 }, c, opts);
+            } catch (GLib.Error e) {
+                line_sink.flush ();
+                delete_git_meta_file (r, "nogit-sequencer-total");
+                if (stashed && RepoInfoParser.detect_state (r.git_dir) == RepoState.CLEAN) {
+                    try {
+                        yield pop_nogit_autostash (r, null);
+                    } catch (GLib.Error pop_err) {
+                        // Prefer original failure
+                    }
+                }
+                throw e;
+            }
+            line_sink.flush ();
+
+            if (res.exit_status == 0) {
+                delete_git_meta_file (r, "nogit-sequencer-total");
+                if (stashed) {
+                    yield pop_nogit_autostash (r, c);
+                }
+                string summary = req.commits.size == 1
+                    ? "Reverted %s".printf (req.commits.get (0).short_hex ())
+                    : "Reverted %d commits".printf (req.commits.size);
+                return new SequenceResult (SequenceStatus.OK, null, 0, 0, summary);
+            }
+
+            var op = yield read_operation_after (r, c);
+            if (op.kind == RepoState.REVERTING) {
+                string lower = (res.stderr_text + "\n" + res.stdout_text).ascii_down ();
+                if ("is now empty" in lower || "nothing to commit" in lower || op.stop_reason == OperationStopReason.EMPTY) {
+                    return new SequenceResult (
+                        SequenceStatus.EMPTY,
+                        op.stopped_oid,
+                        op.step,
+                        op.total,
+                        "Revert resulted in an empty commit",
+                        OperationStopReason.EMPTY
+                    );
+                }
+                if (op.conflict_count > 0) {
+                    return new SequenceResult (
+                        SequenceStatus.CONFLICTS,
+                        op.stopped_oid,
+                        op.step,
+                        op.total,
+                        "Revert stopped with conflicts",
+                        op.stop_reason
+                    );
+                }
+                return new SequenceResult (
+                    SequenceStatus.STOPPED,
+                    op.stopped_oid,
+                    op.step,
+                    op.total,
+                    "Revert stopped",
+                    op.stop_reason
+                );
+            }
+
+            delete_git_meta_file (r, "nogit-sequencer-total");
+            if (stashed) {
+                try {
+                    yield pop_nogit_autostash (r, null);
+                } catch (GLib.Error pop_err) {
+                    // Prefer original failure
+                }
+            }
+            string combined = (res.stderr_text + "\n" + res.stdout_text).strip ();
+            throw ErrorMapper.map (res.exit_status, combined, args.to_array ());
+        }
+
+        public async SequenceResult continue_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            var before = yield read_operation_after (r, c);
+            if (before.kind == RepoState.MERGING || before.kind == RepoState.SQUASH_MERGING) {
+                throw new GitError.FAILED ("Use Commit to conclude the merge.");
+            }
+            if (before.conflict_count > 0) {
+                throw new GitError.UNMERGED_FILES ("Resolve %u conflicted %s before continuing.",
+                    before.conflict_count, before.conflict_count == 1 ? "file" : "files");
+            }
+            string[] args;
+            switch (before.kind) {
+                case RepoState.REBASING:
+                case RepoState.REBASE_INTERACTIVE:
+                    args = { "rebase", "--continue" };
+                    break;
+                case RepoState.CHERRY_PICKING:
+                    args = { "cherry-pick", "--continue" };
+                    break;
+                case RepoState.REVERTING:
+                    args = { "revert", "--continue" };
+                    break;
+                default:
+                    throw new GitError.NOTHING_TO_CONTINUE ("No operation in progress to continue.");
+            }
+            return yield run_sequence_step (r, before.kind, args, c);
+        }
+
+        public async SequenceResult skip_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            var before = yield read_operation_after (r, c);
+            string[] args;
+            switch (before.kind) {
+                case RepoState.REBASING:
+                case RepoState.REBASE_INTERACTIVE:
+                    args = { "rebase", "--skip" };
+                    break;
+                case RepoState.CHERRY_PICKING:
+                    args = { "cherry-pick", "--skip" };
+                    break;
+                case RepoState.REVERTING:
+                    args = { "revert", "--skip" };
+                    break;
+                default:
+                    throw new GitError.NOTHING_TO_CONTINUE ("No operation in progress to skip.");
+            }
+            return yield run_sequence_step (r, before.kind, args, c);
+        }
+
+        private async SequenceResult run_sequence_step (
+            RepoInfo r,
+            RepoState op_kind,
+            string[] args,
+            GLib.Cancellable? c
+        ) throws GLib.Error {
+            var res = yield run_write (r, args, null, { 0, 1 }, c);
+            var after = yield read_operation_after (r, c);
+            if (res.exit_status == 0) {
+                if (after.kind == RepoState.CLEAN || after.kind == RepoState.BISECTING || after.kind == RepoState.UNMERGED) {
+                    delete_git_meta_file (r, "nogit-rebase");
+                    delete_git_meta_file (r, "nogit-sequencer-total");
+                    if (op_kind == RepoState.CHERRY_PICKING) {
+                        yield pop_nogit_autostash (r, c, "cherry_pick");
+                    } else if (op_kind == RepoState.REVERTING) {
+                        yield pop_nogit_autostash (r, c, "revert");
+                    }
+                    string done_label = (op_kind == RepoState.CHERRY_PICKING)
+                        ? "Cherry-pick finished"
+                        : (op_kind == RepoState.REVERTING ? "Revert finished" : "Rebase finished");
+                    return new SequenceResult (SequenceStatus.OK, null, 0, 0, done_label);
+                }
+                return new SequenceResult (
+                    SequenceStatus.STOPPED,
+                    after.stopped_oid,
+                    after.step,
+                    after.total,
+                    "Stopped",
+                    after.stop_reason
+                );
+            }
+
+            if (after.kind == RepoState.REBASING
+                || after.kind == RepoState.REBASE_INTERACTIVE
+                || after.kind == RepoState.CHERRY_PICKING
+                || after.kind == RepoState.REVERTING) {
+                string lower = (res.stderr_text + "\n" + res.stdout_text).ascii_down ();
+                if ("is now empty" in lower || after.stop_reason == OperationStopReason.EMPTY) {
+                    return new SequenceResult (
+                        SequenceStatus.EMPTY,
+                        after.stopped_oid,
+                        after.step,
+                        after.total,
+                        "Commit is now empty",
+                        OperationStopReason.EMPTY
+                    );
+                }
+                if (after.conflict_count > 0) {
+                    return new SequenceResult (
+                        SequenceStatus.CONFLICTS,
+                        after.stopped_oid,
+                        after.step,
+                        after.total,
+                        "Stopped with conflicts",
+                        after.stop_reason
+                    );
+                }
+                if (after.stop_reason == OperationStopReason.EXEC_FAILED || "execution failed" in lower) {
+                    return new SequenceResult (
+                        SequenceStatus.STOPPED,
+                        after.stopped_oid,
+                        after.step,
+                        after.total,
+                        "Exec command failed",
+                        OperationStopReason.EXEC_FAILED
+                    );
+                }
+                if (after.stop_reason == OperationStopReason.EDIT) {
+                    return new SequenceResult (
+                        SequenceStatus.STOPPED,
+                        after.stopped_oid,
+                        after.step,
+                        after.total,
+                        "Stopped for editing",
+                        OperationStopReason.EDIT
+                    );
+                }
+            }
+
             string combined = (res.stderr_text + "\n" + res.stdout_text).strip ();
             throw ErrorMapper.map (res.exit_status, combined, args);
         }
 
+        private static Gee.List<string> single_path (string p) {
+            var list = new Gee.ArrayList<string> ();
+            list.add (p);
+            return list;
+        }
+
+        public async void resolve_conflict (
+            RepoInfo r,
+            string path,
+            ConflictResolution resolution,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string p = path.strip ();
+            if (p == "") {
+                throw new GitError.FAILED ("Path cannot be empty.");
+            }
+            var one = single_path (p);
+            if (resolution.kind == ConflictResolutionKind.DELETE) {
+                yield run_with_paths (r, { "rm", "-f", "--ignore-unmatch", "--" }, one, c);
+                return;
+            }
+            if (resolution.kind == ConflictResolutionKind.CONTENT) {
+                var work_tree = r.work_tree;
+                if (work_tree == null) {
+                    throw new GitError.BARE_REPOSITORY ("Cannot resolve conflict in a bare repository.");
+                }
+                var f = work_tree.get_child (p);
+                var parent = f.get_parent ();
+                if (parent != null && !parent.query_exists (c)) {
+                    try {
+                        parent.make_directory_with_parents (c);
+                    } catch (GLib.IOError.EXISTS e) {
+                        // ok
+                    }
+                }
+                GLib.Bytes data = resolution.content ?? new GLib.Bytes ({});
+                if (data.get_size () == 0) {
+                    var os = yield f.replace_async (
+                        null, false, GLib.FileCreateFlags.REPLACE_DESTINATION, GLib.Priority.DEFAULT, c
+                    );
+                    yield os.close_async (GLib.Priority.DEFAULT, c);
+                } else {
+                    yield f.replace_contents_bytes_async (
+                        data,
+                        null,
+                        false,
+                        GLib.FileCreateFlags.REPLACE_DESTINATION,
+                        c,
+                        null
+                    );
+                }
+                yield stage (r, one, c);
+                return;
+            }
+
+            // USE_CURRENT or USE_INCOMING: check stage 2 / stage 3 presence first so DU/UD/AU/UA resolve cleanly.
+            var ls_res = yield runner.run (
+                repo_cwd (r),
+                { "--literal-pathspecs", "ls-files", "-u", "-z", "--", p },
+                null,
+                c
+            );
+            var cset = ConflictParser.parse_bytes (ls_res.stdout_bytes);
+            ConflictEntry? entry = cset.entries.size > 0 ? cset.entries.get (0) : null;
+            if (resolution.kind == ConflictResolutionKind.USE_CURRENT) {
+                if (entry != null && entry.ours == null) {
+                    yield run_with_paths (r, { "rm", "-f", "--ignore-unmatch", "--" }, one, c);
+                } else {
+                    yield run_with_paths (r, { "checkout", "--ours", "--" }, one, c);
+                    yield stage (r, one, c);
+                }
+            } else {
+                if (entry != null && entry.theirs == null) {
+                    yield run_with_paths (r, { "rm", "-f", "--ignore-unmatch", "--" }, one, c);
+                } else {
+                    yield run_with_paths (r, { "checkout", "--theirs", "--" }, one, c);
+                    yield stage (r, one, c);
+                }
+            }
+        }
+
+        public async void restore_conflict (RepoInfo r, string path, GLib.Cancellable? c = null) throws GLib.Error {
+            string p = path.strip ();
+            if (p == "") {
+                throw new GitError.FAILED ("Path cannot be empty.");
+            }
+            var ls_res = yield runner.run (
+                repo_cwd (r),
+                { "--literal-pathspecs", "ls-files", "-u", "-z", "--", p },
+                null,
+                c
+            );
+            if (ls_res.stdout_bytes.get_size () == 0) {
+                throw new GitError.CONFLICT ("'%s' is already staged or has no conflict stages left to restore.", p);
+            }
+            yield run_with_paths (r, { "checkout", "--conflict=diff3", "--" }, single_path (p), c);
+        }
+
         public async void abort_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
-            RepoState state = RepoInfoParser.detect_state (r.git_dir);
+            var op = yield read_operation_after (r, c);
+            if (op.kind == RepoState.UNMERGED) {
+                yield abort_unmerged_files (r, op.conflicted_paths, c);
+                return;
+            }
             string[] args;
-            switch (state) {
+            switch (op.kind) {
                 case RepoState.REVERTING:
                     args = { "revert", "--abort" };
                     break;
                 case RepoState.MERGING:
                     args = { "merge", "--abort" };
+                    break;
+                case RepoState.SQUASH_MERGING:
+                    args = { "reset", "--merge" };
                     break;
                 case RepoState.CHERRY_PICKING:
                     args = { "cherry-pick", "--abort" };
@@ -698,9 +1517,76 @@ namespace NoGit.Git {
                     args = { "am", "--abort" };
                     break;
                 default:
-                    throw new GitError.FAILED ("No merge, revert, cherry-pick, or rebase is in progress.");
+                    throw new GitError.NOTHING_TO_CONTINUE ("No merge, revert, cherry-pick, or rebase is in progress.");
             }
             yield run_write (r, args, null, null, c);
+            if (op.kind == RepoState.REBASING || op.kind == RepoState.REBASE_INTERACTIVE) {
+                delete_git_meta_file (r, "CHERRY_PICK_HEAD");
+            }
+            delete_git_meta_file (r, "nogit-rebase");
+            delete_git_meta_file (r, "nogit-sequencer-total");
+            if (op.kind == RepoState.CHERRY_PICKING) {
+                yield pop_nogit_autostash (r, c, "cherry_pick");
+            } else if (op.kind == RepoState.REVERTING) {
+                yield pop_nogit_autostash (r, c, "revert");
+            }
+        }
+
+        private async void abort_unmerged_files (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c) throws GLib.Error {
+            if (paths.size == 0) {
+                var res = yield runner.run (repo_cwd (r), { "ls-files", "-u", "-z" }, null, c);
+                var cset = ConflictParser.parse_bytes (res.stdout_bytes);
+                var found = new Gee.ArrayList<string> ();
+                foreach (var e in cset.entries) {
+                    found.add (e.path);
+                }
+                if (found.size == 0) {
+                    throw new GitError.NOTHING_TO_CONTINUE ("No conflicted files to reset.");
+                }
+                yield reset_unmerged_paths (r, found, c);
+                return;
+            }
+            yield reset_unmerged_paths (r, paths, c);
+        }
+
+        private async void reset_unmerged_paths (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c) throws GLib.Error {
+            var head_opts = new RunOptions ();
+            head_opts.ok_exit_codes = { 0, 1 };
+            var head_chk = yield runner.run (repo_cwd (r), { "rev-parse", "-q", "--verify", "HEAD^{commit}" }, head_opts, c);
+            var in_head = new Gee.HashSet<string> ();
+            if (head_chk.exit_status == 0) {
+                var args = new Gee.ArrayList<string> ();
+                args.add ("--literal-pathspecs");
+                args.add ("ls-tree");
+                args.add ("-z");
+                args.add ("--name-only");
+                args.add ("HEAD");
+                args.add ("--");
+                foreach (string p in paths) {
+                    args.add (p);
+                }
+                var tree_res = yield runner.run (repo_cwd (r), args.to_array (), null, c);
+                foreach (string p in PathUtil.split_nul (tree_res.stdout_bytes)) {
+                    if (p != "") {
+                        in_head.add (p);
+                    }
+                }
+            }
+            var restore_paths = new Gee.ArrayList<string> ();
+            var remove_paths = new Gee.ArrayList<string> ();
+            foreach (string p in paths) {
+                if (in_head.contains (p)) {
+                    restore_paths.add (p);
+                } else {
+                    remove_paths.add (p);
+                }
+            }
+            if (restore_paths.size > 0) {
+                yield run_with_paths (r, { "restore", "--source=HEAD", "--staged", "--worktree", "--" }, restore_paths, c);
+            }
+            if (remove_paths.size > 0) {
+                yield run_with_paths (r, { "rm", "-f", "--" }, remove_paths, c);
+            }
         }
 
         public async void set_config (RepoInfo r, string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {
@@ -1176,7 +2062,7 @@ namespace NoGit.Git {
             RepoState st = RepoInfoParser.detect_state (r.git_dir);
             if (st == RepoState.MERGING || st == RepoState.REBASING || st == RepoState.REBASE_INTERACTIVE) {
                 return new PullResult (PullStatus.CONFLICTS, false, 0,
-                    "Resolve conflicts (Conflict Solver arrives in Stage 7) or Abort");
+                    "Resolve conflicts in the Conflict Solver or Abort");
             }
 
             string combined_err = (res.stderr_text + "\n" + res.stdout_text).strip ();
@@ -1342,6 +2228,77 @@ namespace NoGit.Git {
             } else {
                 GLib.FileUtils.unlink (path);
             }
+        }
+
+        public async Gee.ArrayList<Gee.ArrayList<string>?> conflict_base_regions (
+            RepoInfo r,
+            ConflictEntry entry,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            var ours_bytes = new GLib.Bytes ({});
+            var base_bytes = new GLib.Bytes ({});
+            var theirs_bytes = new GLib.Bytes ({});
+
+            if (entry.ours != null) {
+                ours_bytes = yield backend.read_blob (r, new BlobSpec (BlobKind.INDEX_STAGE, entry.path, null, 2), c);
+            }
+            if (entry.base_entry != null) {
+                base_bytes = yield backend.read_blob (r, new BlobSpec (BlobKind.INDEX_STAGE, entry.path, null, 1), c);
+            }
+            if (entry.theirs != null) {
+                theirs_bytes = yield backend.read_blob (r, new BlobSpec (BlobKind.INDEX_STAGE, entry.path, null, 3), c);
+            }
+
+            string tmp_dir = GLib.DirUtils.make_tmp ("nogit-base-XXXXXX");
+            GLib.FileUtils.chmod (tmp_dir, 0700);
+            try {
+                string ours_p = GLib.Path.build_filename (tmp_dir, "ours");
+                string base_p = GLib.Path.build_filename (tmp_dir, "base");
+                string theirs_p = GLib.Path.build_filename (tmp_dir, "theirs");
+                yield write_bytes_file (ours_p, ours_bytes, c);
+                yield write_bytes_file (base_p, base_bytes, c);
+                yield write_bytes_file (theirs_p, theirs_bytes, c);
+
+                var opts = new RunOptions ();
+                int[] ok = new int[128];
+                for (int i = 0; i < 128; i++) {
+                    ok[i] = i;
+                }
+                opts.ok_exit_codes = ok;
+
+                var res = yield runner.run (
+                    repo_cwd (r),
+                    { "merge-file", "-p", "--diff3", ours_p, base_p, theirs_p },
+                    opts,
+                    c
+                );
+                var parsed = ConflictRegionParser.parse_bytes (res.stdout_bytes, 7);
+                var regions = new Gee.ArrayList<Gee.ArrayList<string>?> ();
+                foreach (var seg in parsed.segments) {
+                    if (seg.kind == ConflictSegmentKind.CONFLICT) {
+                        regions.add (seg.base_lines);
+                    }
+                }
+                return regions;
+            } finally {
+                remove_dir_recursive (tmp_dir);
+            }
+        }
+
+        private static async void write_bytes_file (
+            string path,
+            GLib.Bytes bytes,
+            GLib.Cancellable? c
+        ) throws GLib.Error {
+            var f = GLib.File.new_for_path (path);
+            if (bytes.get_size () == 0) {
+                var os = yield f.replace_async (
+                    null, false, GLib.FileCreateFlags.PRIVATE, GLib.Priority.DEFAULT, c
+                );
+                yield os.close_async (GLib.Priority.DEFAULT, c);
+                return;
+            }
+            yield f.replace_contents_bytes_async (bytes, null, false, GLib.FileCreateFlags.PRIVATE, c, null);
         }
     }
 }

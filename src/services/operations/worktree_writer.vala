@@ -145,9 +145,16 @@ namespace NoGit.Services {
                 throw new GLib.IOError.WRONG_ETAG ("%s changed on disk since it was loaded. Reload before saving.", path);
             }
             string? next_etag = null;
-            yield f.replace_contents_bytes_async (
-                content, expected.etag, false, GLib.FileCreateFlags.NONE, c, out next_etag
-            );
+            if (content.get_size () == 0) {
+                var os = yield f.replace_async (
+                    expected.etag, false, GLib.FileCreateFlags.NONE, GLib.Priority.DEFAULT, c
+                );
+                yield os.close_async (GLib.Priority.DEFAULT, c);
+            } else {
+                yield f.replace_contents_bytes_async (
+                    content, expected.etag, false, GLib.FileCreateFlags.NONE, c, out next_etag
+                );
+            }
             var post = yield f.query_info_async (
                 STAT_ATTRS,
                 GLib.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,

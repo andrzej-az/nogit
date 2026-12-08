@@ -78,7 +78,7 @@
       <object class="GtkHeaderBar">
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
-          <object class="GtkLabel">
+          <object class="GtkLabel" id="conflict_header_title_label">
             <property name="label">[README.md] - Conflict Solver</property>
             <style><class name="title"/></style>
           </object>
@@ -171,7 +171,7 @@
             </child>
             <child>
               <object class="GtkButton" id="conflict_take_left_btn">
-                <property name="tooltip-text">Take Left (ours)</property>
+                <property name="tooltip-text">Take Current (Left)</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -183,7 +183,7 @@
             </child>
             <child>
               <object class="GtkButton" id="conflict_take_right_btn">
-                <property name="tooltip-text">Take Right (theirs)</property>
+                <property name="tooltip-text">Take Incoming (Right)</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -288,7 +288,7 @@
 
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="conflict_badge_label">
                 <property name="label">1 Conflict</property>
                 <property name="valign">center</property>
                 <style><class name="sg-badge-conflict"/></style>
@@ -317,8 +317,8 @@
                     <property name="spacing">6</property>
                     <style><class name="sg-panel-header"/></style>
                     <child>
-                      <object class="GtkLabel">
-                        <property name="label">main ("ours", f70e9570)</property>
+                      <object class="GtkLabel" id="conflict_ours_title_label">
+                        <property name="label">Current (main)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
@@ -400,7 +400,7 @@
                     <property name="spacing">6</property>
                     <style><class name="sg-panel-header"/><class name="active"/></style>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="GtkLabel" id="conflict_working_title_label">
                         <property name="label">Working Tree</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
@@ -489,8 +489,8 @@
                     <property name="spacing">6</property>
                     <style><class name="sg-panel-header"/></style>
                     <child>
-                      <object class="GtkLabel">
-                        <property name="label">incoming ("theirs", 8bddecb5)</property>
+                      <object class="GtkLabel" id="conflict_theirs_title_label">
+                        <property name="label">Incoming (topic)</property>
                         <property name="hexpand">true</property>
                         <property name="xalign">0</property>
                       </object>
@@ -567,11 +567,11 @@
             <property name="orientation">horizontal</property>
             <property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel"><property name="label">Ready</property></object></child>
+            <child><object class="GtkLabel" id="conflict_status_state_label"><property name="label">Ready</property></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel"><property name="label">4:14</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="conflict_status_pos_label"><property name="label">4:14</property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel"><property name="label">README.md · 1 conflict · 1 change · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="conflict_status_summary_label"><property name="label">README.md · 1 conflict · 1 change · UTF-8 · Unix (LF)</property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

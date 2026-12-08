@@ -2,10 +2,11 @@
 
 A desktop git client for Linux, built with **Vala + GTK 4 + Meson**.
 
-Current status: **full local and remote git client** (roadmap Stage 6 done). NoGit clones, fetches,
-pulls, pushes, syncs, and opens or initializes real repositories through the git CLI and keeps Working Tree, Log, and Standard windows live across concurrent operations: virtualised history graph (100 000+ commits, recyclable commits), branches, tags, stashes and reflog, commit details, file diffs, working-tree status, the journal of the current branch against its upstream, and live editing in Compare and the Index Editor. Local and remote operations work end-to-end: stage/unstage/discard files and hunks/lines with trash support, commit and Commit & Push with amend/sign-off/author/no-verify/hook retry, branch add/switch/rename/delete with stash-and-retry, tag create/push/delete, stash save/apply/pop/drop/inspect, soft/mixed/hard reset, revert, undo last commit, local config/remote settings, background metered auto-fetch, `fetch`/`pull` (merge/rebase/ff-only/autostash)/`push`/`--force-with-lease`/`sync`/remote branch & tag deletion, Clone Wizard (`clone_wizard`), and `nogit-askpass` Unix-socket credential & host-key prompts backed by `libsecret` (`CredentialService` / `--credential-helper`). Conflict Solver/generic merge-rebase-cherrypick, Investigate, the agents panels, and hosting-provider APIs arrive in Stages 7–8. The roadmap is in
-[git-backend.md](git-backend.md); the Stage 6 plan and its measurements are in
-[docs/plans/stage-6-remotes.md](docs/plans/stage-6-remotes.md) (Stage 5:
+Current status: **full local and remote git client with merge/rebase/conflict resolution** (roadmap Stage 7 done). NoGit clones, fetches,
+pulls, pushes, syncs, merges, rebases (including interactive rebase), cherry-picks, reverts, resolves conflicts visually, manages Git-Flow workflows, and opens or initializes real repositories through the git CLI while keeping Working Tree, Log, and Standard windows live across concurrent operations: virtualised history graph (100 000+ commits, recyclable commits), branches, tags, stashes and reflog, commit details, file diffs, working-tree status, the journal of the current branch against its upstream, and live editing in Compare and the Index Editor. Local, remote, and conflict workflows work end-to-end: stage/unstage/discard files and hunks/lines with trash support, commit and Commit & Push with amend/sign-off/author/no-verify/hook retry, branch add/switch/rename/delete with stash-and-retry, tag create/push/delete, stash save/apply/pop/drop/inspect, soft/mixed/hard reset, revert, undo last commit, local config/remote settings, background metered auto-fetch, `fetch`/`pull` (merge/rebase/ff-only/autostash)/`push`/`--force-with-lease`/`sync`/remote branch & tag deletion, Clone Wizard (`clone_wizard`), `nogit-askpass` Unix-socket credential & host-key prompts backed by `libsecret`, in-progress operation banners across windows, three-way Conflict Solver (text regions + file-level conflicts), Interactive Rebase (`nogit-askpass sequence-editor`), and native Git-Flow (`gitflow.*` AVH-compatible). Investigate, the agents panels, Preferences persistence, and hosting-provider APIs arrive in Stage 8+. The roadmap is in
+[git-backend.md](git-backend.md); the Stage 7 plan and measurements are in
+[docs/plans/stage-7-merge-rebase-conflicts.md](docs/plans/stage-7-merge-rebase-conflicts.md) (Stage 6:
+[docs/plans/stage-6-remotes.md](docs/plans/stage-6-remotes.md); Stage 5:
 [docs/plans/stage-5-local-writes.md](docs/plans/stage-5-local-writes.md); Stage 4:
 [docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md)).
 
@@ -176,3 +177,11 @@ resources/  nogit.gresource.xml (bundles ui/, styles/, icons/)
 tests/      GLib.Test suites and visual baselines
 docs/       earlier design specs and implementation plans
 ```
+
+## Helper binary (`nogit-askpass`)
+
+NoGit spawns `nogit-askpass` (resolved from `NOGIT_ASKPASS_BIN`, falling back to `<libexecdir>/nogit-askpass`) for non-interactive git helper hooks without shell scripts or editor GUIs:
+
+- **Askpass (`nogit-askpass <prompt>`)**: used via `GIT_ASKPASS` and `SSH_ASKPASS` (`SSH_ASKPASS_REQUIRE=force`) to relay password, token, passphrase, and SSH host-key prompts to the running `AskpassServer` over `$NOGIT_ASKPASS_SOCKET`.
+- **Credential helper (`nogit-askpass credential [--read-only] <get|store|erase>`)**: bridges git credential storage to `CredentialService` (`libsecret`). `--read-only` (or `NOGIT_CREDENTIAL_READ_ONLY=1`) prevents interactive keyring unlock during background auto-fetch.
+- **Sequence editor (`nogit-askpass sequence-editor <plan-path> <todo-file>`)**: used via `GIT_SEQUENCE_EDITOR` during interactive rebase to validate the commit OIDs against git's initial todo list and write the user's pre-edited plan cleanly without editor round-trips.

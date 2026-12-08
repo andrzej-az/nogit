@@ -27,6 +27,11 @@ namespace NoGit.Core {
         REJECTED_NON_FF,      // Stage 6: push rejected (fetch first / non-fast-forward / stale lease)
         REMOTE_REJECTED,      // Stage 6: push rejected by remote hook / protected branch
         NOT_FAST_FORWARD,     // Stage 6: merge --ff-only could not fast-forward
+        MERGE_COMMIT_NEEDS_MAINLINE, // Stage 7: cherry-pick/revert of a merge commit without -m
+        UNRELATED_HISTORIES,  // Stage 7: merge refused unrelated histories
+        NOTHING_TO_CONTINUE,  // Stage 7: continue/skip/abort when no operation is in progress
+        EXEC_FAILED,          // Stage 7: interactive rebase exec command failed
+        UNMERGED_FILES,       // Stage 7: operation refused due to unmerged files
         PARSE,                // unexpected git output (bug or unsupported format)
         TOO_LARGE,            // output exceeded RunOptions.max_output_bytes
         FAILED                // anything else; message carries stderr

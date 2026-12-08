@@ -96,6 +96,7 @@ namespace NoGit.ViewModels {
         public signal void history_changed ();
         public signal void commit_succeeded ();
         public signal void commit_and_push_succeeded (Oid? oid);
+        public signal void continue_sequence_offered (string op_word, int commits_left);
 
         public CommitDialogViewModel (
             Gee.List<StatusEntry> local_files,
@@ -225,8 +226,8 @@ namespace NoGit.ViewModels {
             }
             identity_missing = !CommitHelpers.has_identity (session.config);
             var st = session.state;
-            concluding_operation = st == RepoState.MERGING || st == RepoState.CHERRY_PICKING
-                || st == RepoState.REVERTING;
+            concluding_operation = st == RepoState.MERGING || st == RepoState.SQUASH_MERGING
+                || st == RepoState.CHERRY_PICKING || st == RepoState.REVERTING;
             uint conflicts = 0;
             if (session.status != null) {
                 foreach (var e in session.status.entries) {
@@ -240,8 +241,15 @@ namespace NoGit.ViewModels {
                 state_note = conflicts == 1 ? "Resolve the conflicted file before committing."
                                             : "Resolve the %u conflicted files before committing.".printf (conflicts);
             } else if (concluding_operation) {
-                state_note = "Concluding the %s: all staged changes are committed.".printf (
-                    st == RepoState.MERGING ? "merge" : (st == RepoState.CHERRY_PICKING ? "cherry-pick" : "revert"));
+                string op_word = "merge";
+                if (st == RepoState.SQUASH_MERGING) {
+                    op_word = "squash merge";
+                } else if (st == RepoState.CHERRY_PICKING) {
+                    op_word = "cherry-pick";
+                } else if (st == RepoState.REVERTING) {
+                    op_word = "revert";
+                }
+                state_note = "Concluding the %s: all staged changes are committed.".printf (op_word);
             } else {
                 state_note = null;
             }
@@ -288,12 +296,7 @@ namespace NoGit.ViewModels {
                 amend_note = null;
                 message = "";
                 recompute ();
-                bool do_push = pending_push_after_commit;
-                pending_push_after_commit = false;
-                if (do_push) {
-                    commit_and_push_succeeded (last_committed_oid);
-                }
-                commit_succeeded ();
+                emit_post_commit_signals ();
             } else {
                 pending_push_after_commit = false;
             }
@@ -482,12 +485,7 @@ namespace NoGit.ViewModels {
                 amend_note = null;
                 message = "";
                 recompute ();
-                bool do_push = pending_push_after_commit;
-                pending_push_after_commit = false;
-                if (do_push) {
-                    commit_and_push_succeeded (last_committed_oid);
-                }
-                commit_succeeded ();
+                emit_post_commit_signals ();
                 return true;
             }
             awaiting_retry = (outcome != null && outcome.error is GitError.HOOK_FAILED && !no_verify);
@@ -497,6 +495,33 @@ namespace NoGit.ViewModels {
             commit_error = err ?? "Commit failed";
             recompute ();
             return false;
+        }
+
+        private void emit_post_commit_signals () {
+            string? op_word = null;
+            int commits_left = 0;
+            if (session != null && session.operation != null
+                && session.operation.stop_reason == OperationStopReason.COMMITTED_AWAITING_CONTINUE) {
+                if (session.operation.kind == RepoState.CHERRY_PICKING) {
+                    op_word = "cherry-pick";
+                } else if (session.operation.kind == RepoState.REVERTING) {
+                    op_word = "revert";
+                }
+                if (op_word != null) {
+                    commits_left = session.operation.total > 0
+                        ? int.max (1, session.operation.total - session.operation.step)
+                        : 1;
+                }
+            }
+            bool do_push = pending_push_after_commit;
+            pending_push_after_commit = false;
+            if (do_push) {
+                commit_and_push_succeeded (last_committed_oid);
+            }
+            commit_succeeded ();
+            if (op_word != null && commits_left > 0) {
+                continue_sequence_offered (op_word, commits_left);
+            }
         }
 
         public async bool commit_and_push () {

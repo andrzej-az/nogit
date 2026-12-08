@@ -224,11 +224,18 @@ namespace NoGit.UI {
             }
             if (out_res.status == OpStatus.CONFLICTS) {
                 if (win != null && !(out_res.error is GitError.STASH_CONFLICT)) {
-                    yield Confirm.inform (
+                    var win_ref = new WeakWindowRef (win);
+                    bool open_solver = yield Confirm.ask (
                         win,
                         "Pull Stopped With Conflicts",
-                        "Resolve conflicts (Conflict Solver arrives in Stage 7) or Abort."
+                        "Pull stopped with conflicts. Open the Conflict Solver to resolve them, or resolve later / abort from the banner?",
+                        "Open Conflict Solver",
+                        "Later"
                     );
+                    var w = win_ref.get_window ();
+                    if (open_solver && w != null) {
+                        ToolActions.open (w, "conflict_solver", null);
+                    }
                 }
                 return false;
             }

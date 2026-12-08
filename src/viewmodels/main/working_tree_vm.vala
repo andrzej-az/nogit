@@ -72,7 +72,7 @@ namespace NoGit.ViewModels {
 
     /**
      * Staging a conflicted file marks the conflict resolved. Refuse that while the file still
-     * contains conflict markers (the Conflict Solver arrives in Stage 7).
+     * contains conflict markers so users resolve them in the Conflict Solver first.
      */
     public class ConflictMarkers : GLib.Object {
         /** Paths among `paths` whose working copy still has a "<<<<<<< " / ">>>>>>> " marker line. */
@@ -114,7 +114,7 @@ namespace NoGit.ViewModels {
         }
 
         public static string refusal_text (Gee.List<string> paths) {
-            return "%s still %s conflict markers. Resolve them first: staging marks the conflict as resolved.\n\n%s".printf (
+            return "%s still %s conflict markers. Open them in the Conflict Solver to resolve them first: staging marks the conflict as resolved.\n\n%s".printf (
                 paths.size == 1 ? GLib.Path.get_basename (paths[0]) : "%d files".printf (paths.size),
                 paths.size == 1 ? "contains" : "contain",
                 DiscardPreview.bullet_list (paths));

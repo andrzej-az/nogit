@@ -770,7 +770,8 @@ namespace NoGit.UI {
 
             for (int i = first; i <= last; i++) {
                 double ry = i * row_h - scroll_y;
-                string bg_hex = row_bg_color (i == vm.selected_index, i);
+                bool row_sel = vm.is_row_selected (i);
+                string bg_hex = row_bg_color (row_sel, i);
                 if (bg_hex != pal ("bg_app", "#1e1e21")) {
                     set_color (cr, bg_hex);
                     cr.rectangle (0.0, ry, w, row_h);
@@ -823,14 +824,15 @@ namespace NoGit.UI {
             }
             for (int i = first; i <= last; i++) {
                 double cy = i * row_h - scroll_y + row_h * 0.5;
+                bool row_sel = vm.is_row_selected (i);
                 var g = vm.graph_at (i);
                 double cx = left_pad + (show_lanes ? g.lane : 0) * lane_step;
                 if (vm.is_working_tree_at (i)) {
-                    draw_working_tree_node (cr, cx, cy, row_bg_color (i == vm.selected_index, i));
+                    draw_working_tree_node (cr, cx, cy, row_bg_color (row_sel, i));
                 } else {
                     string color = GRAPH_LANE_COLORS[g.color.abs () % GRAPH_LANE_COLORS.length];
                     draw_commit_node (cr, cx, cy, color, i == head_row, g.is_merge,
-                                      row_bg_color (i == vm.selected_index, i), vm.is_recyclable_at (i));
+                                      row_bg_color (row_sel, i), vm.is_recyclable_at (i));
                 }
             }
             cr.restore ();
@@ -838,6 +840,7 @@ namespace NoGit.UI {
             if (width >= 140) {
                 for (int i = first; i <= last; i++) {
                     double cy = i * row_h - scroll_y + row_h * 0.5;
+                    bool row_sel = vm.is_row_selected (i);
                     if (vm.is_working_tree_at (i)) {
                         string[] no_labels = {};
                         string[] no_kinds = {};
@@ -846,7 +849,7 @@ namespace NoGit.UI {
                             no_labels, no_kinds,
                             vm.working_tree_label,
                             true,
-                            i == vm.selected_index,
+                            row_sel,
                             false
                         );
                     } else {
@@ -865,7 +868,7 @@ namespace NoGit.UI {
                         string[] kinds;
                         vm.pills_at (i, out labels, out kinds);
                         draw_row_pills_and_subject (cr, cursor_x, cy, w - right_reserve, labels, kinds,
-                                                    c.subject, i == head_row, i == vm.selected_index, vm.is_recyclable_at (i));
+                                                    c.subject, i == head_row, row_sel, vm.is_recyclable_at (i));
                     }
                 }
             }

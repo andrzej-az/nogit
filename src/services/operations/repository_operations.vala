@@ -72,6 +72,11 @@ namespace NoGit.Services {
             public FetchRequest? fetch_req = null;
             public PushRequest? push_req = null;
             public PullRequest? pull_req = null;
+            public MergeRequest? merge_req = null;
+            public RebaseRequest? rebase_req = null;
+            public CherryPickRequest? cherry_pick_req = null;
+            public RevertRequest? revert_req = null;
+            public ConflictResolution? conflict_res = null;
             public NetworkEnv? network_env = null;
             public int index = 0;
             public Oid? oid = null;
@@ -97,6 +102,14 @@ namespace NoGit.Services {
             STASH_DROP,
             RESET,
             REVERT,
+            MERGE,
+            REBASE,
+            CHERRY_PICK,
+            REVERT_MANY,
+            CONTINUE_OPERATION,
+            SKIP_OPERATION,
+            RESOLVE_CONFLICT,
+            RESTORE_CONFLICT,
             ABORT_OPERATION,
             SET_CONFIG,
             REMOTE_ADD,
@@ -150,6 +163,7 @@ namespace NoGit.Services {
             public Oid? commit_oid { get; private set; default = null; }
             public PushResult? push_result { get; private set; default = null; }
             public PullResult? pull_result { get; private set; default = null; }
+            public SequenceResult? sequence_result { get; private set; default = null; }
             public Gee.ArrayList<string>? server_messages { get; private set; default = null; }
 
             /** Emitted on the main loop when the job starts running (after waiting in the queue). */
@@ -234,6 +248,39 @@ namespace NoGit.Services {
                         break;
                     case OpKind.REVERT:
                         status = yield b.revert (s.info, params.oid, ctx.cancellable);
+                        break;
+                    case OpKind.MERGE:
+                        sequence_result = yield b.merge (s.info, params.merge_req, ctx.cancellable);
+                        status = status_from_sequence (sequence_result);
+                        break;
+                    case OpKind.REBASE:
+                        var rb_sink = new JobProgressSink (ctx);
+                        sequence_result = yield b.rebase (s.info, params.rebase_req, rb_sink, ctx.cancellable);
+                        status = status_from_sequence (sequence_result);
+                        break;
+                    case OpKind.CHERRY_PICK:
+                        var cp_sink = new JobProgressSink (ctx);
+                        sequence_result = yield b.cherry_pick (s.info, params.cherry_pick_req, cp_sink, ctx.cancellable);
+                        status = status_from_sequence (sequence_result);
+                        break;
+                    case OpKind.REVERT_MANY:
+                        var rv_sink = new JobProgressSink (ctx);
+                        sequence_result = yield b.revert_many (s.info, params.revert_req, rv_sink, ctx.cancellable);
+                        status = status_from_sequence (sequence_result);
+                        break;
+                    case OpKind.CONTINUE_OPERATION:
+                        sequence_result = yield b.continue_operation (s.info, ctx.cancellable);
+                        status = status_from_sequence (sequence_result);
+                        break;
+                    case OpKind.SKIP_OPERATION:
+                        sequence_result = yield b.skip_operation (s.info, ctx.cancellable);
+                        status = status_from_sequence (sequence_result);
+                        break;
+                    case OpKind.RESOLVE_CONFLICT:
+                        yield b.resolve_conflict (s.info, params.str_a, params.conflict_res, ctx.cancellable);
+                        break;
+                    case OpKind.RESTORE_CONFLICT:
+                        yield b.restore_conflict (s.info, params.str_a, ctx.cancellable);
                         break;
                     case OpKind.ABORT_OPERATION:
                         yield b.abort_operation (s.info, ctx.cancellable);
@@ -335,6 +382,13 @@ namespace NoGit.Services {
             bool cancelled = false;
 
             var job = new RepoOpJob (this, title, refresh_after, kind, params, job_kind, user_visible);
+            if (kind == OpKind.REBASE) {
+                job.write_cancel_noun = "rebase";
+            } else if (kind == OpKind.CHERRY_PICK) {
+                job.write_cancel_noun = "cherry-pick";
+            } else if (kind == OpKind.REVERT_MANY) {
+                job.write_cancel_noun = "revert";
+            }
             string? issued_token = null;
             if (job_kind == JobKind.NETWORK) {
                 bool interactive = (params.network_env == null || params.network_env.interactive);
@@ -403,6 +457,7 @@ namespace NoGit.Services {
 
             bool should_refresh = !session.closed && refresh_after != RefreshScope.NONE
                 && (op_err == null
+                    || (cancelled && job_kind == JobKind.WRITE)
                     || (refresh_on_conflict_err
                         && (op_err is GitError.STASH_CONFLICT || op_err is GitError.STASH_UNTRACKED_EXISTS)));
             if (should_refresh) {
@@ -433,6 +488,8 @@ namespace NoGit.Services {
                     final_summary = job.status == OpStatus.CONFLICTS
                         ? "Revert stopped with conflicts"
                         : "Reverted %s".printf (params.oid.short_hex ());
+                } else if (job.sequence_result != null && job.sequence_result.summary != "") {
+                    final_summary = job.sequence_result.summary;
                 } else if (kind == OpKind.PULL_INTEGRATE && job.pull_result != null) {
                     final_summary = job.pull_result.summary;
                 } else if (kind == OpKind.PUSH && final_summary == null && job.push_result != null) {
@@ -494,6 +551,7 @@ namespace NoGit.Services {
             outcome.server_messages = job.server_messages;
             outcome.push_result = job.push_result;
             outcome.pull_result = job.pull_result;
+            outcome.sequence_result = job.sequence_result;
             outcome.context_note = context_note;
             attach_remote_metadata (outcome, kind, params, session);
 
@@ -1001,6 +1059,121 @@ namespace NoGit.Services {
                 int_out.server_messages = fetch_out.server_messages;
             }
             return int_out;
+        }
+
+        private static OpStatus status_from_sequence (SequenceResult? res) {
+            if (res == null) {
+                return OpStatus.OK;
+            }
+            switch (res.status) {
+                case SequenceStatus.CONFLICTS:
+                    return OpStatus.CONFLICTS;
+                case SequenceStatus.UP_TO_DATE:
+                case SequenceStatus.EMPTY:
+                    return OpStatus.NOTHING_TO_DO;
+                default:
+                    return OpStatus.OK;
+            }
+        }
+
+        public async OpOutcome merge (MergeRequest req) {
+            var p = new OpParams ();
+            p.merge_req = req;
+            return yield run_op (
+                "Merging %s".printf (req.target),
+                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
+                OpKind.MERGE,
+                p,
+                null,
+                true
+            );
+        }
+
+        public async OpOutcome rebase (RebaseRequest req) {
+            var p = new OpParams ();
+            p.rebase_req = req;
+            string target = (req.onto != null && req.onto != "") ? req.onto : req.upstream;
+            return yield run_op (
+                "Rebasing onto %s".printf (target),
+                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
+                OpKind.REBASE,
+                p,
+                null,
+                true
+            );
+        }
+
+        public async OpOutcome cherry_pick (CherryPickRequest req) {
+            var p = new OpParams ();
+            p.cherry_pick_req = req;
+            return yield run_op (
+                req.commits.size == 1 ? "Cherry-picking" : "Cherry-picking %d commits".printf (req.commits.size),
+                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
+                OpKind.CHERRY_PICK,
+                p,
+                null,
+                true
+            );
+        }
+
+        public async OpOutcome revert_many (RevertRequest req) {
+            var p = new OpParams ();
+            p.revert_req = req;
+            return yield run_op (
+                req.commits.size == 1 ? "Reverting" : "Reverting %d commits".printf (req.commits.size),
+                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
+                OpKind.REVERT_MANY,
+                p,
+                null,
+                true
+            );
+        }
+
+        public async OpOutcome continue_operation () {
+            return yield run_op (
+                "Continuing operation",
+                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
+                OpKind.CONTINUE_OPERATION,
+                new OpParams (),
+                null,
+                true
+            );
+        }
+
+        public async OpOutcome skip_operation () {
+            return yield run_op (
+                "Skipping commit",
+                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
+                OpKind.SKIP_OPERATION,
+                new OpParams (),
+                null,
+                true
+            );
+        }
+
+        public async OpOutcome resolve_conflict (string path, ConflictResolution resolution) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.conflict_res = resolution;
+            return yield run_op (
+                "Resolving %s".printf (GLib.Path.get_basename (path)),
+                RefreshScope.STATUS | RefreshScope.STATE,
+                OpKind.RESOLVE_CONFLICT,
+                p,
+                "Resolved %s".printf (GLib.Path.get_basename (path))
+            );
+        }
+
+        public async OpOutcome restore_conflict (string path) {
+            var p = new OpParams ();
+            p.str_a = path;
+            return yield run_op (
+                "Restoring conflict in %s".printf (GLib.Path.get_basename (path)),
+                RefreshScope.STATUS | RefreshScope.STATE,
+                OpKind.RESTORE_CONFLICT,
+                p,
+                "Restored conflict markers in %s".printf (GLib.Path.get_basename (path))
+            );
         }
 
         public async OpOutcome? retry_last_remote_op () {

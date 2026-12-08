@@ -204,6 +204,9 @@ namespace NoGit.UI {
         /** True for views that set the window title from their data (the header label shows it at once). */
         protected virtual bool owns_title { get { return false; } }
 
+        /** True while initial asynchronous view-model loading is still in progress. */
+        public virtual bool is_loading { get { return false; } }
+
         /*
          * The header bars carry their own title label: it follows the window title from now on,
          * and takes it right away when the view set a real one (screens still on sample data keep

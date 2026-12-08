@@ -179,12 +179,49 @@ namespace NoGit.UI {
 
         private static void close_on_commit_succeeded (Gtk.Window window, CommitDialogViewModel vm) {
             var win_ref = new WeakWindowRef (window);
+            var sess_ref = new WeakObjectRef (vm.session);
+            window.notify["transient-for"].connect (() => {
+                var w = win_ref.get_window ();
+                var tr = (w != null) ? (w.get_transient_for () as Gtk.Window) : null;
+                if (w != null && tr != null) {
+                    w.set_data<WeakWindowRef> ("nogit-parent-ref", new WeakWindowRef (tr));
+                }
+            });
             vm.commit_succeeded.connect (() => {
                 var w = win_ref.get_window ();
                 if (w != null) {
+                    var tr = w.get_transient_for () as Gtk.Window;
+                    if (tr != null && w.get_data<WeakWindowRef> ("nogit-parent-ref") == null) {
+                        w.set_data<WeakWindowRef> ("nogit-parent-ref", new WeakWindowRef (tr));
+                    }
                     w.close ();
                 }
             });
+            vm.continue_sequence_offered.connect ((op_word, commits_left) => {
+                var w = win_ref.get_window ();
+                var p_ref = (w != null) ? w.get_data<WeakWindowRef> ("nogit-parent-ref") : null;
+                var p = (p_ref != null) ? p_ref.get_window () : null;
+                var s = sess_ref.get_obj () as NoGit.Services.RepositorySession;
+                if (s != null) {
+                    offer_continue_sequence.begin (p, s, op_word, commits_left);
+                }
+            });
+        }
+
+        private static async void offer_continue_sequence (
+            Gtk.Window? parent,
+            NoGit.Services.RepositorySession session,
+            string op_word,
+            int commits_left
+        ) {
+            string title = (op_word == "cherry-pick") ? "Continue Cherry-Pick?" : "Continue Revert?";
+            string body = "Continue the %s (%d %s left)?".printf (
+                op_word, commits_left, commits_left == 1 ? "commit" : "commits"
+            );
+            bool go = yield Confirm.ask (parent, title, body, "Continue", "Later");
+            if (go) {
+                yield HistoryCommands.execute_continue_operation (session);
+            }
         }
 
         private static void bind_amend_note (Gtk.Label lbl, CommitDialogViewModel vm) {

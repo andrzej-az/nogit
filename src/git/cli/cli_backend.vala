@@ -127,6 +127,42 @@ namespace NoGit.Git {
             }, c);
         }
 
+        public async OperationState operation_state (RepoInfo r, StatusSnapshot? status, GLib.Cancellable? c = null) throws Error {
+            GLib.File git_dir = r.git_dir;
+            int seq_done_count = -1;
+            GLib.File seq_head_file = git_dir.get_child ("sequencer").get_child ("head");
+            GLib.File seq_todo_file = git_dir.get_child ("sequencer").get_child ("todo");
+            GLib.File seq_total_file = git_dir.get_child ("nogit-sequencer-total");
+            if (!seq_total_file.query_exists () && seq_head_file.query_exists () && seq_todo_file.query_exists ()) {
+                try {
+                    string raw_head = "";
+                    string? head_path = seq_head_file.get_path ();
+                    if (head_path != null && GLib.FileUtils.get_contents (head_path, out raw_head)) {
+                        string start_oid = raw_head.strip ();
+                        if (start_oid != "") {
+                            var cnt_res = yield runner.run (
+                                repo_cwd (r),
+                                { "rev-list", "--count", "--end-of-options", start_oid + "..HEAD" },
+                                null,
+                                c
+                            );
+                            if (cnt_res.exit_status == 0) {
+                                int parsed_cnt = int.parse (cnt_res.stdout_text.strip ());
+                                if (parsed_cnt >= 0) {
+                                    seq_done_count = parsed_cnt;
+                                }
+                            }
+                        }
+                    }
+                } catch (GLib.Error e) {
+                    // fallback to unknown total
+                }
+            }
+            return yield AsyncUtil.run_in_thread<OperationState> (() => {
+                return RepoInfoParser.detect_operation (git_dir, status, seq_done_count);
+            }, c);
+        }
+
         public async StatusSnapshot status (RepoInfo r, StatusOptions o, GLib.Cancellable? c = null) throws Error {
             var args = new Gee.ArrayList<string> ();
             args.add ("status");
@@ -260,6 +296,13 @@ namespace NoGit.Git {
             var adapter = new LogParser.StreamAdapter (sink);
             yield runner.stream (cwd, args.to_array (), 0, adapter, stream_opts, c);
             adapter.finish ();
+        }
+
+        public async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws Error {
+            var cwd = repo_cwd (r);
+            var res = yield runner.run (cwd, { "rev-list", "--count", "--end-of-options", range }, null, c);
+            int parsed = int.parse (res.stdout_text.strip ());
+            return int.max (0, parsed);
         }
 
         public async CommitDetails commit_details (RepoInfo r, Oid id, GLib.Cancellable? c = null) throws Error {
@@ -642,6 +685,27 @@ namespace NoGit.Git {
         public async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws Error {
             var res = yield runner.run (repo_cwd (r), { "ls-files", "-u", "-z" }, null, c);
             return ConflictParser.parse_bytes (res.stdout_bytes);
+        }
+
+        public async int conflict_marker_size (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error {
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1 };
+            var res = yield runner.run (
+                repo_cwd (r),
+                { "check-attr", "conflict-marker-size", "--", path },
+                opts,
+                c
+            );
+            // Output: "<path>: conflict-marker-size: <value>"
+            int colon = res.stdout_text.last_index_of_char (':');
+            if (colon >= 0) {
+                string raw = res.stdout_text.substring (colon + 1).strip ();
+                int n;
+                if (int.try_parse (raw, out n, null, 10) && n >= 1 && n <= 64) {
+                    return n;
+                }
+            }
+            return 7;
         }
 
         public async ConfigSnapshot config (RepoInfo r, GLib.Cancellable? c = null) throws Error {

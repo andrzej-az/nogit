@@ -78,6 +78,7 @@ namespace NoGit.Services {
         public JobProgress progress { get; protected set; }
         public GLib.Error? error { get; internal set; default = null; }
         public bool user_visible { get; set; default = true; }
+        public string? write_cancel_noun { get; set; default = null; }
         public RefreshScope refresh_after { get; set; default = RefreshScope.ALL; }
         public GLib.DateTime created_at { get; construct; }
         public GLib.DateTime? started_at { get; internal set; default = null; }

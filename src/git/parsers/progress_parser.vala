@@ -3,7 +3,8 @@ namespace NoGit.Git {
     public enum ProgressOpKind {
         FETCH,
         CLONE,
-        PUSH
+        PUSH,
+        REBASE
     }
 
     public class ProgressUpdate : GLib.Object {
@@ -72,11 +73,43 @@ namespace NoGit.Git {
                 return new ProgressUpdate ("Cloning", -1.0, "");
             }
 
+            if (line.has_prefix ("Rebasing (")) {
+                return parse_rebasing_progress (line);
+            }
+
             if (is_known_git_status_line (line)) {
                 return null;
             }
 
             return null;
+        }
+
+        private ProgressUpdate? parse_rebasing_progress (string line) {
+            int lparen = line.index_of_char ('(');
+            int rparen = (lparen >= 0) ? line.index_of_char (')', lparen) : -1;
+            if (lparen < 0 || rparen <= lparen) {
+                return null;
+            }
+            string inner = line.substring (lparen + 1, rparen - lparen - 1).strip ();
+            string[] parts = inner.split ("/", 2);
+            if (parts.length != 2) {
+                return null;
+            }
+            int n = 0;
+            int m = 0;
+            if (!int.try_parse (parts[0].strip (), out n, null, 10)
+                || !int.try_parse (parts[1].strip (), out m, null, 10)) {
+                return null;
+            }
+            double frac = (m > 0 && n >= 0) ? ((double) n / (double) m).clamp (0.0, 1.0) : -1.0;
+            if (frac >= 0.0) {
+                if (frac < last_fraction) {
+                    frac = last_fraction;
+                } else {
+                    last_fraction = frac;
+                }
+            }
+            return new ProgressUpdate ("Rebasing", frac, "%d/%d".printf (n, m));
         }
 
         private ProgressUpdate? try_parse_phase (string text, bool from_remote) {

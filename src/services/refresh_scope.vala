@@ -38,7 +38,7 @@ namespace NoGit.Services {
                 rel == "info" || rel.has_prefix ("info/") ||
                 rel == "fsmonitor--daemon" || rel.has_prefix ("fsmonitor--daemon/") ||
                 rel == "COMMIT_EDITMSG" || rel == "MERGE_MSG" ||
-                rel == "TAG_EDITMSG" || rel == "SQUASH_MSG" ||
+                rel == "TAG_EDITMSG" ||
                 rel == "gc.log") {
                 return NONE;
             }
@@ -54,6 +54,8 @@ namespace NoGit.Services {
             }
             if (rel == "MERGE_HEAD" || rel == "CHERRY_PICK_HEAD" ||
                 rel == "REVERT_HEAD" || rel == "BISECT_LOG" ||
+                rel == "SQUASH_MSG" || rel == "AUTO_MERGE" ||
+                rel == "sequencer" || rel.has_prefix ("sequencer/") ||
                 rel.has_suffix ("_HEAD") || rel.has_prefix ("rebase-")) {
                 return STATE | STATUS;
             }

@@ -74,7 +74,14 @@ namespace NoGit.UI {
                 c.grab_focus ();
                 int row_idx = (int) ((y + gc.adjustment.get_value ()) / Renderers.GRAPH_ROW_HEIGHT);
                 if (row_idx >= 0 && row_idx < v.row_count) {
-                    v.selected_index = row_idx;
+                    var mods = click.get_current_event_state ();
+                    if ((mods & Gdk.ModifierType.CONTROL_MASK) != 0) {
+                        v.toggle_select (row_idx);
+                    } else if ((mods & Gdk.ModifierType.SHIFT_MASK) != 0) {
+                        v.select_range (row_idx);
+                    } else {
+                        v.select_single (row_idx);
+                    }
                 }
             });
             canvas.add_controller (click);
@@ -192,13 +199,26 @@ namespace NoGit.UI {
             return true;
         }
 
-        /** Populates `m` for `row_idx` (selecting the row first), returning false when out of range. */
+        /** Populates `m` for `row_idx` (selecting the row first unless already in a multi-selection), returning false when out of range. */
         public static bool populate_menu_for_row (GraphPanelViewModel v, GLib.Menu m, int row_idx) {
             m.remove_all ();
             if (row_idx < 0 || row_idx >= v.row_count) {
                 return false;
             }
-            v.selected_index = row_idx;
+            bool multi = (!v.is_working_tree_at (row_idx) && v.selected_row_count () > 1 && v.is_row_selected (row_idx));
+            if (!multi) {
+                v.select_single (row_idx);
+            }
+            if (multi) {
+                int count = v.selected_oids.size;
+                var sec = new GLib.Menu ();
+                sec.append ("Cherry-Pick %d Commits".printf (count), "repo.cherry_pick_selection");
+                sec.append_item (v.can_revert_selection
+                    ? new GLib.MenuItem ("Revert %d Commits".printf (count), "repo.revert")
+                    : new GLib.MenuItem ("Revert %d Commits".printf (count), null));
+                m.append_section (null, sec);
+                return true;
+            }
             if (v.is_working_tree_at (row_idx)) {
                 var sec1 = new GLib.Menu ();
                 sec1.append_item (new GLib.MenuItem ("Commit…", "repo.commit"));
@@ -247,6 +267,15 @@ namespace NoGit.UI {
                 ? new GLib.MenuItem ("Revert Commit", null)
                 : make_menu_item ("Revert Commit", "repo.revert_commit", cm.oid.hex));
             sec2.append_item (make_menu_item ("Cherry-Pick", "repo.cherry_pick_commit", cm.oid.hex));
+            if (cm.parents.size == 1) {
+                sec2.append_item (make_menu_item (
+                    "Interactive Rebase from Here…",
+                    "repo.interactive_rebase_commit",
+                    cm.parents.get (0).hex
+                ));
+            } else {
+                sec2.append_item (new GLib.MenuItem ("Interactive Rebase from Here…", null));
+            }
 
             var sec3 = new GLib.Menu ();
             sec3.append_item (make_menu_item ("Copy Commit ID", "repo.copy_ref_name", cm.oid.hex));

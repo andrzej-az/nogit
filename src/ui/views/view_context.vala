@@ -23,6 +23,11 @@ namespace NoGit.UI {
         public string? start_label { get; set; default = null; }
         /** Commit to inspect immediately in Log's commit panels (e.g. stash "Show changes"). */
         public NoGit.Core.Commit? inspect_commit { get; set; default = null; }
+        /** Initial mode (0=Merge, 1=Rebase, 2=Cherry-Pick) and commits for Merge/Rebase/Cherry-Pick dialog. */
+        public int mrc_initial_mode { get; set; default = 0; }
+        public Gee.ArrayList<NoGit.Core.Commit>? mrc_initial_commits { get; set; default = null; }
+        /** Base commit/branch ref for Interactive Rebase dialog (`base..HEAD`). */
+        public string? rebase_base_ref { get; set; default = null; }
 
         public ViewContext (AppServices services,
                             RepositorySession? session = null,
@@ -56,6 +61,25 @@ namespace NoGit.UI {
         public ViewContext for_inspect_commit (NoGit.Core.Commit commit) {
             var child = for_child (null);
             child.inspect_commit = commit;
+            return child;
+        }
+
+        /** Context for opening Merge / Rebase / Cherry-Pick dialog. */
+        public ViewContext for_mrc (int mode, Gee.List<NoGit.Core.Commit>? commits = null) {
+            var child = for_child (null);
+            child.mrc_initial_mode = mode;
+            if (commits != null) {
+                var copy = new Gee.ArrayList<NoGit.Core.Commit> ();
+                copy.add_all (commits);
+                child.mrc_initial_commits = copy;
+            }
+            return child;
+        }
+
+        /** Context for opening Interactive Rebase dialog starting at `base_ref`. */
+        public ViewContext for_interactive_rebase (string? base_ref = null) {
+            var child = for_child (null);
+            child.rebase_base_ref = base_ref;
             return child;
         }
 

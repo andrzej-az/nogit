@@ -3,11 +3,13 @@ namespace NoGit.Core {
     public enum RepoState {
         CLEAN,
         MERGING,
+        SQUASH_MERGING,
         REBASING,
         REBASE_INTERACTIVE,
         APPLYING_MAILBOX,
         CHERRY_PICKING,
         REVERTING,
+        UNMERGED,
         BISECTING
     }
 

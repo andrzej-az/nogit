@@ -124,6 +124,10 @@ namespace NoGit.Services {
             return yield inner.state (r, c);
         }
 
+        public async OperationState operation_state (RepoInfo r, StatusSnapshot? status, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.operation_state (r, status, c);
+        }
+
         public async StatusSnapshot status (RepoInfo r, StatusOptions opts, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.status (r, opts, c);
         }
@@ -134,6 +138,10 @@ namespace NoGit.Services {
 
         public async void log (RepoInfo r, LogQuery q, CommitSink sink, GLib.Cancellable? c = null) throws GLib.Error {
             yield inner.log (r, q, sink, c);
+        }
+
+        public async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.count_range (r, range, c);
         }
 
         public async CommitDetails commit_details (RepoInfo r, Oid oid, GLib.Cancellable? c = null) throws GLib.Error {
@@ -230,6 +238,10 @@ namespace NoGit.Services {
 
         public async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.read_git_file (r, name, c);
+        }
+
+        public async int conflict_marker_size (RepoInfo r, string path, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.conflict_marker_size (r, path, c);
         }
 
         private delegate void AsyncBoxLoader (GLib.Cancellable shared_c, BoxSink sink);

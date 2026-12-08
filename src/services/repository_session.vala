@@ -32,11 +32,13 @@ namespace NoGit.Services {
 
         public HeadInfo? head { get; private set; default = null; }
         public RepoState state { get; private set; default = RepoState.CLEAN; }
+        public OperationState operation { get; private set; default = OperationState.clean (); }
         public StatusSnapshot? status { get; private set; default = null; }
         public Gee.List<Ref>? refs { get; private set; default = null; }
         public Gee.List<StashEntry>? stashes { get; private set; default = null; }
         public ConfigSnapshot? config { get; private set; default = null; }
         private bool has_state = false;
+        private bool has_operation = false;
 
         public bool broken { get; private set; default = false; }
         public GLib.Error? broken_error { get; private set; default = null; }
@@ -57,6 +59,7 @@ namespace NoGit.Services {
         private Gee.ArrayList<Waiter> refresh_waiters = new Gee.ArrayList<Waiter> ();
 
         public signal void state_changed (RepoState state);
+        public signal void operation_changed (OperationState operation);
         public signal void head_changed (HeadInfo head);
         public signal void refs_changed (Gee.List<Ref> refs);
         public signal void stashes_changed (Gee.List<StashEntry> stashes);
@@ -347,6 +350,18 @@ namespace NoGit.Services {
             var batch = new RefreshBatch (this, scope, linked);
             try {
                 yield batch.run_all ();
+                if (!closed && my_gen == generation && !linked.is_cancelled ()
+                    && (scope & (RefreshScope.STATE | RefreshScope.STATUS)) != 0) {
+                    StatusSnapshot? eff_status = batch.new_status ?? status;
+                    try {
+                        batch.new_operation = yield backend.operation_state (info, eff_status, linked);
+                        batch.new_state = batch.new_operation.kind;
+                    } catch (GLib.Error e) {
+                        if (batch.fatal_error == null) {
+                            batch.fatal_error = e;
+                        }
+                    }
+                }
             } finally {
                 if (active_pass_cancellable == linked) {
                     active_pass_cancellable = null;
@@ -385,6 +400,15 @@ namespace NoGit.Services {
                 state = batch.new_state;
                 state_changed (state);
             }
+            if (batch.new_operation != null && (!has_operation || !operation.equal_to (batch.new_operation))) {
+                has_operation = true;
+                operation = batch.new_operation;
+                operation_changed (operation);
+            }
+            if (batch.new_operation != null && batch.new_operation.kind == RepoState.CLEAN
+                && (operations == null || !operations.busy)) {
+                cleanup_stale_operation_files ();
+            }
             if (batch.new_head != null && (head == null || !head.equal_to (batch.new_head))) {
                 head = batch.new_head;
                 head_changed (head);
@@ -413,12 +437,46 @@ namespace NoGit.Services {
             refreshed (scope);
         }
 
+        private void cleanup_stale_operation_files () {
+            string? git_path = info.git_dir.get_path ();
+            if (git_path == null || !GLib.FileUtils.test (git_path, GLib.FileTest.IS_DIR)) {
+                return;
+            }
+            string rebase_dir = GLib.Path.build_filename (git_path, "nogit-rebase");
+            if (GLib.FileUtils.test (rebase_dir, GLib.FileTest.EXISTS)) {
+                remove_path_recursive (rebase_dir);
+            }
+            string seq_total = GLib.Path.build_filename (git_path, "nogit-sequencer-total");
+            if (GLib.FileUtils.test (seq_total, GLib.FileTest.EXISTS)) {
+                GLib.FileUtils.unlink (seq_total);
+            }
+        }
+
+        private static void remove_path_recursive (string path) {
+            if (GLib.FileUtils.test (path, GLib.FileTest.IS_DIR)
+                && !GLib.FileUtils.test (path, GLib.FileTest.IS_SYMLINK)) {
+                try {
+                    var d = GLib.Dir.open (path);
+                    string? name;
+                    while ((name = d.read_name ()) != null) {
+                        remove_path_recursive (GLib.Path.build_filename (path, name));
+                    }
+                } catch (GLib.FileError e) {
+                    // ignore
+                }
+                GLib.DirUtils.remove (path);
+            } else {
+                GLib.FileUtils.unlink (path);
+            }
+        }
+
         private class RefreshBatch : GLib.Object {
             private RepositorySession session;
             private RefreshScope scope;
             private GLib.Cancellable cancellable;
 
             public RepoState? new_state = null;
+            public OperationState? new_operation = null;
             public HeadInfo? new_head = null;
             public Gee.List<Ref>? new_refs = null;
             public Gee.List<StashEntry>? new_stashes = null;
@@ -445,7 +503,6 @@ namespace NoGit.Services {
             }
 
             public async void run_all () {
-                if ((scope & RefreshScope.STATE) != 0) remaining++;
                 if ((scope & RefreshScope.HEAD) != 0) remaining++;
                 if ((scope & RefreshScope.REFS) != 0) remaining++;
                 if ((scope & RefreshScope.STASHES) != 0) remaining++;
@@ -458,7 +515,6 @@ namespace NoGit.Services {
 
                 done_cb = run_all.callback;
 
-                if ((scope & RefreshScope.STATE) != 0) fetch_state.begin ();
                 if ((scope & RefreshScope.HEAD) != 0) fetch_head.begin ();
                 if ((scope & RefreshScope.REFS) != 0) fetch_refs.begin ();
                 if ((scope & RefreshScope.STASHES) != 0) fetch_stashes.begin ();
@@ -480,16 +536,6 @@ namespace NoGit.Services {
                     done_cb = null;
                     cb ();
                 }
-            }
-
-            private async void fetch_state () {
-                GLib.Error? err = null;
-                try {
-                    new_state = yield session.backend.state (session.info, cancellable);
-                } catch (GLib.Error e) {
-                    err = e;
-                }
-                task_finished (err);
             }
 
             private async void fetch_head () {

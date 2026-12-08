@@ -1,0 +1,794 @@
+using NoGit.Core;
+using NoGit.Git;
+using NoGit.Services;
+
+namespace NoGit.ViewModels {
+
+    /**
+     * ViewModel for Conflict Solver (`tool_conflict_solver.ui`):
+     * loads conflicted stages & working file off the main loop, maintains a {@link ConflictDocument},
+     * classifies file-level conflicts (binary / delete-modify / symlink / submodule / malformed),
+     * saves via {@link WorktreeWriter} with changed-on-disk detection, stages on 0 remaining markers,
+     * and steps across conflicted files until Continue is ready. No GTK.
+     */
+    public class ConflictSolverViewModel : RepositoryViewModel, EditableBufferModel, DirtyClosable {
+        public SettingsService settings { get; construct; }
+
+        public string current_path { get; private set; default = ""; }
+        public int current_file_index { get; private set; default = 0; }
+        public int file_count { get; private set; default = 0; }
+        public bool can_prev_file { get; private set; default = false; }
+        public bool can_next_file { get; private set; default = false; }
+        public Gee.ArrayList<string> conflicted_files { get; private set; default = new Gee.ArrayList<string> (); }
+        public Gee.ArrayList<string> file_switcher_items { get; private set; default = new Gee.ArrayList<string> (); }
+
+        public string window_title { get; private set; default = "Conflict Solver"; }
+        public string ours_title { get; private set; default = "Current"; }
+        public string theirs_title { get; private set; default = "Incoming"; }
+        public string status_text { get; private set; default = "Ready"; }
+        public string summary_text { get; private set; default = ""; }
+        public string conflict_badge_text { get; private set; default = "0 Conflicts"; }
+
+        public bool loading { get; private set; default = false; }
+        public bool dirty { get; private set; default = false; }
+        public bool can_save { get; private set; default = false; }
+        public bool can_undo { get; private set; default = false; }
+        public bool can_redo { get; private set; default = false; }
+        public bool file_level_only { get; private set; default = false; }
+        public bool show_base_changes { get; set; default = false; }
+        public bool base_available { get; private set; default = false; }
+        public string base_tooltip { get; private set; default = "Show or hide changes from common base"; }
+        public bool ignore_whitespace { get; set; default = false; }
+        public bool all_conflicts_resolved { get; private set; default = false; }
+        public string all_resolved_prompt { get; private set; default = ""; }
+        public bool can_continue_operation { get; private set; default = false; }
+
+        public ConflictClassification? classification { get; private set; default = null; }
+        public string ours_desc { get; private set; default = ""; }
+        public string base_desc { get; private set; default = ""; }
+        public string theirs_desc { get; private set; default = ""; }
+
+        public ConflictDocument? document { get; private set; default = null; }
+        public Gee.ArrayList<string> ours_lines { get; private set; default = new Gee.ArrayList<string> (); }
+        public Gee.ArrayList<string> theirs_lines { get; private set; default = new Gee.ArrayList<string> (); }
+        public Gee.ArrayList<string> working_lines { get; private set; default = new Gee.ArrayList<string> (); }
+        public Gee.ArrayList<ConflictLineSpan> ours_spans { get; private set; default = new Gee.ArrayList<ConflictLineSpan> (); }
+        public Gee.ArrayList<ConflictLineSpan> theirs_spans { get; private set; default = new Gee.ArrayList<ConflictLineSpan> (); }
+        public string line_ending { get; private set; default = "\n"; }
+
+        public signal void file_list_changed ();
+        public signal void document_loaded ();
+        public signal void regions_updated ();
+        public signal void region_replaced (int region_index);
+        public signal void region_edited ();
+        public signal void base_regions_updated ();
+        public signal void disk_conflict_detected (string path);
+        public signal void save_failed (string title, string body);
+
+        private WorktreeWriter writer;
+        private WorktreeSnapshot? loaded_snapshot = null;
+        private GLib.Bytes? loaded_base_bytes = null;
+        private EditTextProviderBox? text_provider_box = null;
+        private GLib.Cancellable? load_cancel = null;
+        private int load_seq = 0;
+        private string? requested_path = null;
+        private bool internal_sync = false;
+
+        public ConflictSolverViewModel (
+            RepositorySession session,
+            SettingsService settings,
+            FileTarget? target = null
+        ) {
+            Object (session: session, settings: settings);
+            writer = session.worktree_writer ?? new GioWorktreeWriter ();
+            requested_path = (target != null && target.path != "") ? target.path : null;
+            rebuild_conflicted_list ();
+            string? initial = pick_initial_path ();
+            if (initial != null) {
+                load_file.begin (initial);
+            } else {
+                update_empty_state ();
+            }
+        }
+
+        public override void dispose_vm () {
+            if (load_cancel != null) {
+                load_cancel.cancel ();
+                load_cancel = null;
+            }
+            if (document != null) {
+                document.changed.disconnect (on_document_changed);
+                document.region_changed.disconnect (on_document_region_changed);
+                document = null;
+            }
+            base.dispose_vm ();
+        }
+
+        // ---- DirtyClosable & EditableBufferModel -----------------------------------------------
+
+        public bool is_dirty () {
+            return dirty;
+        }
+
+        public string dirty_target_name () {
+            return current_path != "" ? GLib.Path.get_basename (current_path) : "file";
+        }
+
+        public void discard_edits () {
+            dirty = false;
+            can_save = false;
+        }
+
+        public void set_buffer_text_provider (owned EditTextProvider? provider) {
+            text_provider_box = (provider == null) ? null : new EditTextProviderBox ((owned) provider);
+        }
+
+        public void set_buffer_dirty (bool is_dirty) {
+            if (internal_sync) {
+                return;
+            }
+            dirty = is_dirty;
+            can_save = !file_level_only && current_path != "" && !loading;
+            update_titles_and_badges ();
+        }
+
+        private string current_merged_text () {
+            if (text_provider_box != null) {
+                string raw = text_provider_box.provider () ?? "";
+                return (document != null) ? document.convert_lf_buffer_to_disk (raw) : raw;
+            }
+            return document != null ? document.render () : "";
+        }
+
+        // ---- Session tracking ------------------------------------------------------------------
+
+        protected override void on_status_changed () {
+            rebuild_conflicted_list ();
+        }
+
+        protected override void on_operation_changed () {
+            rebuild_conflicted_list ();
+            update_titles_and_badges ();
+        }
+
+        private void rebuild_conflicted_list () {
+            var paths = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            if (session.status != null) {
+                foreach (var e in session.status.entries) {
+                    if (e.conflict != ConflictKind.NONE && !seen.contains (e.path)) {
+                        seen.add (e.path);
+                        paths.add (e.path);
+                    }
+                }
+            }
+            foreach (string p in session.operation.conflicted_paths) {
+                if (!seen.contains (p)) {
+                    seen.add (p);
+                    paths.add (p);
+                }
+            }
+
+            conflicted_files = paths;
+            file_count = paths.size;
+
+            var items = new Gee.ArrayList<string> ();
+            int idx = 0;
+            for (int i = 0; i < paths.size; i++) {
+                string p = paths.get (i);
+                if (p == current_path) {
+                    idx = i;
+                }
+                items.add ("%s (%d of %d)".printf (GLib.Path.get_basename (p), i + 1, paths.size));
+            }
+            if (items.size == 0) {
+                items.add ("No conflicted files");
+            }
+            file_switcher_items = items;
+            current_file_index = (paths.size > 0) ? idx : 0;
+            can_prev_file = (paths.size > 1 && current_file_index > 0);
+            can_next_file = (paths.size > 1 && current_file_index < paths.size - 1);
+            file_list_changed ();
+        }
+
+        private string? pick_initial_path () {
+            if (requested_path != null && requested_path in conflicted_files) {
+                return requested_path;
+            }
+            if (requested_path != null && conflicted_files.size == 0) {
+                return requested_path;
+            }
+            return (conflicted_files.size > 0) ? conflicted_files.get (0) : null;
+        }
+
+        private void update_empty_state () {
+            current_path = "";
+            file_level_only = false;
+            document = null;
+            ours_lines = new Gee.ArrayList<string> ();
+            theirs_lines = new Gee.ArrayList<string> ();
+            working_lines = new Gee.ArrayList<string> ();
+            ours_spans = new Gee.ArrayList<ConflictLineSpan> ();
+            theirs_spans = new Gee.ArrayList<ConflictLineSpan> ();
+            check_all_resolved_prompt ();
+            update_titles_and_badges ();
+            document_loaded ();
+        }
+
+        // ---- Navigation & selection across conflicted files ------------------------------------
+
+        public async void select_file (string path) {
+            if (path == "" || path == current_path) {
+                return;
+            }
+            dirty = false;
+            yield load_file (path);
+        }
+
+        public async void prev_file () {
+            if (current_file_index > 0 && current_file_index - 1 < conflicted_files.size) {
+                yield select_file (conflicted_files.get (current_file_index - 1));
+            }
+        }
+
+        public async void next_file () {
+            if (current_file_index + 1 < conflicted_files.size) {
+                yield select_file (conflicted_files.get (current_file_index + 1));
+            }
+        }
+
+        public async void reload () {
+            if (current_path != "") {
+                dirty = false;
+                yield load_file (current_path);
+            }
+        }
+
+        // ---- Threaded conflict loading ---------------------------------------------------------
+
+        private class ThreadLoadInput : GLib.Object {
+            public GLib.Bytes ours_bytes;
+            public GLib.Bytes? base_bytes;
+            public GLib.Bytes theirs_bytes;
+            public GLib.Bytes working_bytes;
+            public int marker_size;
+            public ConflictEntry? entry;
+            public ConflictKind status_kind;
+
+            public ThreadLoadInput (
+                GLib.Bytes ours_bytes,
+                GLib.Bytes? base_bytes,
+                GLib.Bytes theirs_bytes,
+                GLib.Bytes working_bytes,
+                int marker_size,
+                ConflictEntry? entry,
+                ConflictKind status_kind
+            ) {
+                this.ours_bytes = ours_bytes;
+                this.base_bytes = base_bytes;
+                this.theirs_bytes = theirs_bytes;
+                this.working_bytes = working_bytes;
+                this.marker_size = marker_size;
+                this.entry = entry;
+                this.status_kind = status_kind;
+            }
+        }
+
+        private class ThreadLoadOutput : GLib.Object {
+            public ConflictClassification classification;
+            public ConflictDocument? document;
+            public Gee.ArrayList<string> ours_lines;
+            public Gee.ArrayList<string> theirs_lines;
+            public Gee.ArrayList<string> working_lines;
+            public Gee.ArrayList<ConflictLineSpan> ours_spans;
+            public Gee.ArrayList<ConflictLineSpan> theirs_spans;
+            public string line_ending;
+
+            public ThreadLoadOutput (
+                ConflictClassification classification,
+                ConflictDocument? document,
+                Gee.ArrayList<string> ours_lines,
+                Gee.ArrayList<string> theirs_lines,
+                Gee.ArrayList<string> working_lines,
+                Gee.ArrayList<ConflictLineSpan> ours_spans,
+                Gee.ArrayList<ConflictLineSpan> theirs_spans,
+                string line_ending
+            ) {
+                this.classification = classification;
+                this.document = document;
+                this.ours_lines = ours_lines;
+                this.theirs_lines = theirs_lines;
+                this.working_lines = working_lines;
+                this.ours_spans = ours_spans;
+                this.theirs_spans = theirs_spans;
+                this.line_ending = line_ending;
+            }
+        }
+
+        public async void load_file (string path) {
+            if (load_cancel != null) {
+                load_cancel.cancel ();
+            }
+            var cancel = new GLib.Cancellable ();
+            load_cancel = cancel;
+            int seq = ++load_seq;
+
+            current_path = path;
+            loading = true;
+            all_conflicts_resolved = false;
+            rebuild_conflicted_list ();
+            update_titles_and_badges ();
+
+            ConflictEntry? entry = null;
+            try {
+                var cset = yield session.backend.conflicts (session.info, cancel);
+                foreach (var e in cset.entries) {
+                    if (e.path == path) {
+                        entry = e;
+                        break;
+                    }
+                }
+            } catch (GLib.Error e) {
+                // fall back
+            }
+            if (cancel.is_cancelled () || seq != load_seq) {
+                return;
+            }
+
+            ConflictKind status_kind = ConflictKind.BOTH_MODIFIED;
+            if (session.status != null) {
+                foreach (var se in session.status.entries) {
+                    if (se.path == path && se.conflict != ConflictKind.NONE) {
+                        status_kind = se.conflict;
+                        break;
+                    }
+                }
+            }
+
+            int marker_sz = 7;
+            try {
+                marker_sz = yield session.backend.conflict_marker_size (session.info, path, cancel);
+            } catch (GLib.Error e) {
+                marker_sz = 7;
+            }
+
+            var ours_bytes = new GLib.Bytes ({});
+            GLib.Bytes? base_bytes = null;
+            var theirs_bytes = new GLib.Bytes ({});
+            var working_bytes = new GLib.Bytes ({});
+            loaded_snapshot = null;
+
+            try {
+                if (entry == null || entry.ours != null) {
+                    ours_bytes = yield session.backend.read_blob (
+                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 2), cancel
+                    );
+                }
+            } catch (GLib.Error e) {}
+            try {
+                if (entry != null && entry.base_entry != null) {
+                    base_bytes = yield session.backend.read_blob (
+                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 1), cancel
+                    );
+                }
+            } catch (GLib.Error e) {}
+            try {
+                if (entry == null || entry.theirs != null) {
+                    theirs_bytes = yield session.backend.read_blob (
+                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 3), cancel
+                    );
+                }
+            } catch (GLib.Error e) {}
+            try {
+                loaded_snapshot = yield writer.read (session.info, path, -1, cancel);
+                working_bytes = loaded_snapshot.bytes;
+            } catch (GLib.Error e) {
+                try {
+                    working_bytes = yield session.backend.read_blob (
+                        session.info, new BlobSpec (BlobKind.WORKTREE, path), cancel
+                    );
+                } catch (GLib.Error e2) {
+                    working_bytes = new GLib.Bytes ({});
+                }
+            }
+
+            if (cancel.is_cancelled () || seq != load_seq) {
+                return;
+            }
+
+            ours_desc = format_side_desc (entry != null ? entry.ours : null, ours_bytes, "Current");
+            base_desc = format_side_desc (entry != null ? entry.base_entry : null, base_bytes, "Base");
+            theirs_desc = format_side_desc (entry != null ? entry.theirs : null, theirs_bytes, "Incoming");
+
+            var input = new ThreadLoadInput (
+                ours_bytes, base_bytes, theirs_bytes, working_bytes, marker_sz, entry, status_kind
+            );
+
+            ThreadLoadOutput? out_data = null;
+            try {
+                out_data = yield AsyncUtil.run_in_thread<ThreadLoadOutput> (() => {
+                    var parsed = ConflictRegionParser.parse_bytes (input.working_bytes, input.marker_size);
+                    var cls = ConflictClassification.classify (
+                        input.entry,
+                        input.status_kind,
+                        input.ours_bytes,
+                        input.base_bytes,
+                        input.theirs_bytes,
+                        input.working_bytes,
+                        parsed
+                    );
+                    if (cls.mode == ConflictFileMode.FILE_LEVEL) {
+                        return new ThreadLoadOutput (
+                            cls,
+                            null,
+                            new Gee.ArrayList<string> (),
+                            new Gee.ArrayList<string> (),
+                            new Gee.ArrayList<string> (),
+                            new Gee.ArrayList<ConflictLineSpan> (),
+                            new Gee.ArrayList<ConflictLineSpan> (),
+                            parsed.line_ending
+                        );
+                    }
+                    var doc = new ConflictDocument (parsed);
+                    Gee.ArrayList<ConflictLineSpan> o_spans;
+                    Gee.ArrayList<ConflictLineSpan> t_spans;
+                    var o_lines = doc.build_ours_lines (out o_spans);
+                    var t_lines = doc.build_theirs_lines (out t_spans);
+                    var w_lines = doc.build_working_lines ();
+                    return new ThreadLoadOutput (
+                        cls, doc, o_lines, t_lines, w_lines, o_spans, t_spans, parsed.line_ending
+                    );
+                }, cancel);
+            } catch (GLib.Error e) {
+                loading = false;
+                return;
+            }
+
+            if (cancel.is_cancelled () || seq != load_seq || out_data == null) {
+                return;
+            }
+
+            if (document != null) {
+                document.changed.disconnect (on_document_changed);
+                document.region_changed.disconnect (on_document_region_changed);
+            }
+            loaded_base_bytes = base_bytes;
+            classification = out_data.classification;
+            file_level_only = (classification.mode == ConflictFileMode.FILE_LEVEL);
+            document = out_data.document;
+            if (document != null) {
+                document.changed.connect (on_document_changed);
+                document.region_changed.connect (on_document_region_changed);
+            }
+            ours_lines = out_data.ours_lines;
+            theirs_lines = out_data.theirs_lines;
+            working_lines = out_data.working_lines;
+            ours_spans = out_data.ours_spans;
+            theirs_spans = out_data.theirs_spans;
+            line_ending = out_data.line_ending;
+            dirty = false;
+            loading = false;
+            can_save = !file_level_only && (document != null);
+
+            update_base_state ();
+            update_titles_and_badges ();
+            document_loaded ();
+            if (!file_level_only && document != null) {
+                buffer_loaded (document.render ());
+            }
+
+            // Load aligned base regions asynchronously without delaying window open
+            if (!file_level_only && entry != null && session.operations != null && document != null
+                && document.region_count > 0) {
+                var target_doc = document;
+                try {
+                    var bases = yield session.operations.backend.conflict_base_regions (
+                        session.info, entry, cancel
+                    );
+                    if (!cancel.is_cancelled () && seq == load_seq && document == target_doc) {
+                        document.apply_base_regions (bases);
+                        update_base_state ();
+                        base_regions_updated ();
+                    }
+                } catch (GLib.Error e) {
+                    if (document == target_doc) {
+                        update_base_state ();
+                    }
+                }
+            }
+        }
+
+        private int last_changed_region = -1;
+
+        private void on_document_region_changed (int region_index) {
+            last_changed_region = region_index;
+        }
+
+        private void on_document_changed () {
+            if (document != null) {
+                working_lines = document.build_working_lines ();
+                dirty = true;
+            }
+            update_titles_and_badges ();
+            if (last_changed_region >= 0) {
+                int r = last_changed_region;
+                last_changed_region = -1;
+                region_replaced (r);
+            } else {
+                regions_updated ();
+            }
+        }
+
+        public void take_region (int region_index, ConflictChoice choice) {
+            if (document == null || file_level_only) {
+                return;
+            }
+            document.resolve_region (region_index, choice);
+        }
+
+        public bool undo_region () {
+            if (document == null || file_level_only) {
+                return false;
+            }
+            return document.undo ();
+        }
+
+        public bool redo_region () {
+            if (document == null || file_level_only) {
+                return false;
+            }
+            return document.redo ();
+        }
+
+        public int region_for_line (int line) {
+            if (document == null) {
+                return -1;
+            }
+            int idx = document.region_at_line (line);
+            if (idx < 0 && document.region_count > 0) {
+                // Fall back to nearest next/first unresolved region if cursor is outside regions.
+                int next_l = document.next_conflict (line - 1);
+                if (next_l >= 0) {
+                    idx = document.region_at_line (next_l);
+                } else {
+                    idx = 0;
+                }
+            }
+            return idx;
+        }
+
+        public void mark_region_edited_from_buffer (int region_index, Gee.List<string> lines) {
+            if (document == null || file_level_only) {
+                return;
+            }
+            document.mark_region_edited_silently (region_index, lines);
+            dirty = true;
+            update_titles_and_badges ();
+            region_edited ();
+        }
+
+        public void mark_line_edited (int line_index, string new_line_text) {
+            if (document == null || file_level_only) {
+                return;
+            }
+            int reg_idx = document.region_at_line (line_index);
+            if (reg_idx < 0) {
+                return;
+            }
+            var reg = document.regions.get (reg_idx);
+            if (reg.choice != ConflictChoice.EDITED) {
+                var sp = document.get_working_spans ().get (reg_idx);
+                var current_text = new Gee.ArrayList<string> ();
+                string buf_txt = (text_provider_box != null) ? (text_provider_box.provider () ?? "") : "";
+                string[] split = buf_txt.split ("\n");
+                for (int i = sp.start_line; i < sp.end_line && i < split.length; i++) {
+                    current_text.add (i == line_index ? new_line_text : split[i]);
+                }
+                mark_region_edited_from_buffer (reg_idx, current_text);
+            }
+        }
+
+        public async bool save (bool force_overwrite = false) {
+            if (current_path == "" || file_level_only) {
+                return false;
+            }
+            string text = current_merged_text ();
+            var bytes = new GLib.Bytes (text.data);
+
+            var parsed = ConflictRegionParser.parse_bytes (bytes, document != null ? document.marker_size : 7);
+            WorktreeSnapshot? expected = loaded_snapshot;
+            if (force_overwrite || expected == null) {
+                try {
+                    expected = yield writer.read (session.info, current_path);
+                } catch (GLib.Error e) {
+                    save_failed ("Save Failed", e.message);
+                    return false;
+                }
+            }
+            try {
+                loaded_snapshot = yield writer.write (session.info, current_path, bytes, expected);
+            } catch (GLib.IOError.WRONG_ETAG e) {
+                disk_conflict_detected (current_path);
+                return false;
+            } catch (GLib.Error e) {
+                save_failed ("Save Failed", e.message);
+                return false;
+            }
+
+            dirty = false;
+            buffer_saved (text);
+
+            // Stage only if no conflict markers remain and markers are well-formed.
+            if (parsed.conflict_count == 0 && !parsed.malformed && session.operations != null) {
+                var list = new Gee.ArrayList<string> ();
+                list.add (current_path);
+                var outcome = yield session.operations.stage (list);
+                if (outcome.ok) {
+                    yield advance_after_resolved ();
+                }
+            } else {
+                update_titles_and_badges ();
+            }
+            return true;
+        }
+
+        public async void resolve_file_level (ConflictResolutionKind kind) {
+            if (current_path == "" || session.operations == null) {
+                return;
+            }
+            GLib.Bytes? content = (kind == ConflictResolutionKind.CONTENT) ? loaded_base_bytes : null;
+            var res = new ConflictResolution (kind, content);
+            var outcome = yield HistoryCommands.execute_resolve_conflict (session, current_path, res);
+            if (outcome != null && outcome.ok) {
+                dirty = false;
+                yield advance_after_resolved ();
+            }
+        }
+
+        public async void restart_merge () {
+            if (current_path == "") {
+                return;
+            }
+            var outcome = yield HistoryCommands.execute_restore_conflict (session, current_path);
+            if (outcome != null && outcome.ok) {
+                dirty = false;
+                yield load_file (current_path);
+            }
+        }
+
+        public async void continue_operation () {
+            yield HistoryCommands.execute_continue_operation (session);
+        }
+
+        private async void advance_after_resolved () {
+            string finished_path = current_path;
+            rebuild_conflicted_list ();
+            string? next_path = null;
+            foreach (string p in conflicted_files) {
+                if (p != finished_path) {
+                    next_path = p;
+                    break;
+                }
+            }
+            if (next_path != null) {
+                yield load_file (next_path);
+            } else {
+                update_empty_state ();
+            }
+        }
+
+        private void check_all_resolved_prompt () {
+            var op = session.operation;
+            if (conflicted_files.size == 0 && op.kind != RepoState.CLEAN) {
+                all_conflicts_resolved = true;
+                can_continue_operation = op.can_continue;
+                string op_word = op.kind == RepoState.REBASING || op.kind == RepoState.REBASE_INTERACTIVE
+                    ? "rebase"
+                    : (op.kind == RepoState.CHERRY_PICKING
+                        ? "cherry-pick"
+                        : (op.kind == RepoState.REVERTING ? "revert" : "merge"));
+                all_resolved_prompt = "All conflicts resolved — %s".printf (
+                    op.can_continue ? "Continue the %s?".printf (op_word) : "Ready to commit the %s.".printf (op_word)
+                );
+            } else {
+                all_conflicts_resolved = false;
+                can_continue_operation = false;
+                all_resolved_prompt = "";
+            }
+        }
+
+        private void update_base_state () {
+            if (document == null || file_level_only) {
+                base_available = false;
+                base_tooltip = "Base changes unavailable for file-level conflicts";
+                return;
+            }
+            base_available = document.base_available;
+            base_tooltip = base_available
+                ? "Show or hide changes from common base"
+                : (document.base_unavailable_reason ?? "Base text is unavailable for this file");
+        }
+
+        private void update_titles_and_badges () {
+            var op = session.operation;
+            bool is_rebase = (op.kind == RepoState.REBASING || op.kind == RepoState.REBASE_INTERACTIVE);
+            bool is_cherry = (op.kind == RepoState.CHERRY_PICKING);
+            bool is_revert = (op.kind == RepoState.REVERTING);
+            string head_short = (session.head != null && session.head.oid != null)
+                ? session.head.oid.short_hex ()
+                : "HEAD";
+            string head_name = (session.head != null && !session.head.detached && session.head.branch != null)
+                ? session.head.branch
+                : head_short;
+            if (is_rebase) {
+                string onto_lbl = (op.onto_oid != null)
+                    ? ((op.head_name != null && op.head_name != "")
+                        ? "onto %s @ %s".printf (head_name, op.onto_oid.short_hex ())
+                        : "onto %s".printf (op.onto_oid.short_hex ()))
+                    : "onto %s".printf (head_name);
+                ours_title = "Current (%s)".printf (onto_lbl);
+                theirs_title = op.stopped_oid != null
+                    ? "Incoming (commit %s)".printf (op.stopped_oid.short_hex ())
+                    : "Incoming (rebased commit)";
+            } else if (is_cherry) {
+                ours_title = "Current (HEAD)";
+                theirs_title = op.stopped_oid != null
+                    ? "Incoming (%s)".printf (op.stopped_oid.short_hex ())
+                    : "Incoming";
+            } else if (is_revert) {
+                ours_title = "Current (HEAD)";
+                theirs_title = op.stopped_oid != null
+                    ? "Reverting (%s)".printf (op.stopped_oid.short_hex ())
+                    : "Reverting";
+            } else {
+                ours_title = "Current (%s)".printf (head_name);
+                theirs_title = (op.merge_source != null && op.merge_source != "")
+                    ? "Incoming (%s)".printf (op.merge_source)
+                    : "Incoming";
+            }
+
+            string base_title = current_path != ""
+                ? "[%s] - Conflict Solver".printf (current_path)
+                : "Conflict Solver";
+            window_title = EditBufferState.format_title (base_title, dirty);
+
+            if (document != null && !file_level_only) {
+                int unres = document.unresolved_count;
+                int total = document.region_count;
+                conflict_badge_text = unres == 1 ? "1 Conflict" : "%d Conflicts".printf (unres);
+                string eol_desc = line_ending == "\r\n" ? "CRLF" : "Unix (LF)";
+                if (document.has_mixed_line_endings) {
+                    eol_desc += " (mixed EOL)";
+                }
+                summary_text = "%s · %d %s · %d %s · %s".printf (
+                    current_path,
+                    unres, unres == 1 ? "conflict" : "conflicts",
+                    total, total == 1 ? "change" : "changes",
+                    eol_desc
+                );
+            } else if (file_level_only && current_path != "") {
+                conflict_badge_text = "File Conflict";
+                summary_text = "%s · File-level conflict".printf (current_path);
+            } else {
+                conflict_badge_text = "0 Conflicts";
+                summary_text = all_conflicts_resolved ? "All conflicts resolved" : "No conflict loaded";
+            }
+            can_undo = document != null && document.can_undo;
+            can_redo = document != null && document.can_redo;
+            can_save = !file_level_only && current_path != "" && !loading;
+            status_text = loading ? "Loading…" : (dirty ? "Modified" : "Ready");
+        }
+
+        private static string format_side_desc (IndexStageEntry? stage, GLib.Bytes? bytes, string side) {
+            if (stage == null && (bytes == null || bytes.get_size () == 0)) {
+                return "%s: absent / deleted".printf (side);
+            }
+            uint64 sz = bytes != null ? (uint64) bytes.get_size () : 0;
+            string mode = stage != null ? stage.mode : "100644";
+            string oid_s = stage != null ? stage.oid.short_hex () : "";
+            return "%s: mode %s, %".printf (side, mode) + uint64.FORMAT.printf (sz) + " bytes%s".printf (
+                oid_s != "" ? " (%s)".printf (oid_s) : ""
+            );
+        }
+    }
+}

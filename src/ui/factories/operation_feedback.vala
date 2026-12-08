@@ -438,6 +438,7 @@ namespace NoGit.UI {
             progress.set_visible (false);
 
             var cancel_btn = new Gtk.Button.with_label ("Cancel");
+            cancel_btn.set_name ("status_cancel_btn");
             cancel_btn.add_css_class ("sg-compact-btn");
             cancel_btn.set_visible (false);
 
@@ -477,8 +478,17 @@ namespace NoGit.UI {
 
             cancel_btn.clicked.connect (() => {
                 var target = vm_ref.get_obj () as NoGit.ViewModels.RepositoryStatusViewModel;
-                if (target != null) {
+                var b = btn_ref.get_obj () as Gtk.Button;
+                if (target == null) {
+                    return;
+                }
+                if (target.network_job != null) {
                     target.cancel_network_job ();
+                } else if (target.write_job_cancellable && b != null) {
+                    var win = b.get_root () as Gtk.Window;
+                    if (win != null) {
+                        confirm_and_abort_write_job.begin (win, target);
+                    }
                 }
             });
             dismiss_btn.clicked.connect (() => {
@@ -497,6 +507,15 @@ namespace NoGit.UI {
             ulong vm_sig = vm.notify["network-job"].connect (() => {
                 tracker.rebind ();
             });
+            ulong wc_sig = vm.notify["write-job-cancellable"].connect (() => {
+                tracker.sync ();
+            });
+            ulong wf_sig = vm.notify["write-progress-fraction"].connect (() => {
+                tracker.sync ();
+            });
+            ulong wp_sig = vm.notify["write-progress-text"].connect (() => {
+                tracker.sync ();
+            });
             ulong msg_sig = vm.notify["server-messages-text"].connect (() => {
                 sync_server_messages (
                     msg_btn_ref.get_obj () as Gtk.MenuButton,
@@ -510,6 +529,18 @@ namespace NoGit.UI {
                     if (vm_sig != 0) {
                         target.disconnect (vm_sig);
                         vm_sig = 0;
+                    }
+                    if (wc_sig != 0) {
+                        target.disconnect (wc_sig);
+                        wc_sig = 0;
+                    }
+                    if (wf_sig != 0) {
+                        target.disconnect (wf_sig);
+                        wf_sig = 0;
+                    }
+                    if (wp_sig != 0) {
+                        target.disconnect (wp_sig);
+                        wp_sig = 0;
                     }
                     if (msg_sig != 0) {
                         target.disconnect (msg_sig);
@@ -538,6 +569,37 @@ namespace NoGit.UI {
                 lbl.set_label (txt);
             } else {
                 lbl.set_label ("");
+            }
+        }
+
+        private static async void confirm_and_abort_write_job (
+            Gtk.Window win,
+            NoGit.ViewModels.RepositoryStatusViewModel vm
+        ) {
+            var win_ref = new WeakWindowRef (win);
+            var vm_ref = new WeakObjectRef (vm);
+            string noun = vm.active_write_cancel_noun ?? "operation";
+            bool abort = yield Confirm.ask (
+                win,
+                "Abort the %s?".printf (noun),
+                "Stop the in-progress %s and restore the previous repository state?".printf (noun),
+                "Abort",
+                "Keep Running"
+            );
+            if (!abort) {
+                return;
+            }
+            var target = vm_ref.get_obj () as NoGit.ViewModels.RepositoryStatusViewModel;
+            if (target == null) {
+                return;
+            }
+            yield target.cancel_active_write_job_and_wait ();
+            if (!target.session.closed && target.session.state != RepoState.CLEAN) {
+                yield HistoryCommands.execute_abort_operation (target.session);
+            }
+            var w = win_ref.get_window ();
+            if (w != null && !target.session.closed) {
+                // keep win_ref alive cleanly until async completes
             }
         }
 
@@ -588,19 +650,30 @@ namespace NoGit.UI {
                     return;
                 }
                 var job = (vm != null) ? vm.network_job : null;
-                if (job == null) {
-                    p.set_visible (false);
-                    b.set_visible (false);
+                if (job != null) {
+                    p.set_visible (true);
+                    b.set_visible (true);
+                    b.set_sensitive (job.can_cancel);
+                    if (job.fraction >= 0.0) {
+                        p.set_fraction (job.fraction.clamp (0.0, 1.0));
+                    } else {
+                        p.pulse ();
+                    }
                     return;
                 }
-                p.set_visible (true);
-                b.set_visible (true);
-                b.set_sensitive (job.can_cancel);
-                if (job.fraction >= 0.0) {
-                    p.set_fraction (job.fraction.clamp (0.0, 1.0));
-                } else {
-                    p.pulse ();
+                if (vm != null && vm.write_job_cancellable) {
+                    p.set_visible (true);
+                    b.set_visible (true);
+                    b.set_sensitive (true);
+                    if (vm.write_progress_fraction >= 0.0) {
+                        p.set_fraction (vm.write_progress_fraction.clamp (0.0, 1.0));
+                    } else {
+                        p.pulse ();
+                    }
+                    return;
                 }
+                p.set_visible (false);
+                b.set_visible (false);
             }
         }
     }

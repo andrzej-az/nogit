@@ -196,6 +196,22 @@ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "record-%06d%c", i, 0 }'
         assert (e14 is GitError.FAILED);
         assert ("some weird error" in e14.message);
         assert ("foo bar" in e14.message);
+
+        // Stage 7 ErrorMapper codes
+        var e_mm = ErrorMapper.map (128, "error: commit abc1234 is a merge but no -m option was given.", { "cherry-pick" });
+        assert (e_mm is GitError.MERGE_COMMIT_NEEDS_MAINLINE);
+
+        var e_uh = ErrorMapper.map (128, "fatal: refusing to merge unrelated histories", { "merge" });
+        assert (e_uh is GitError.UNRELATED_HISTORIES);
+
+        var e_nc = ErrorMapper.map (128, "fatal: no rebase in progress", { "rebase", "--continue" });
+        assert (e_nc is GitError.NOTHING_TO_CONTINUE);
+
+        var e_ex = ErrorMapper.map (1, "warning: execution failed: false", { "rebase", "--continue" });
+        assert (e_ex is GitError.EXEC_FAILED);
+
+        var e_um = ErrorMapper.map (128, "error: Committing is not possible because you have unmerged files.\nhint: Fix them up in the work tree", { "rebase", "--continue" });
+        assert (e_um is GitError.UNMERGED_FILES);
     }
 
     private static void test_version_and_missing_git () {

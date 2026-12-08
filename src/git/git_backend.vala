@@ -10,6 +10,7 @@ namespace NoGit.Git {
         public abstract async RepoInfo open (GLib.File path, GLib.Cancellable? c = null) throws Error;
         public abstract async HeadInfo head (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async RepoState state (RepoInfo r, GLib.Cancellable? c = null) throws Error;
+        public abstract async OperationState operation_state (RepoInfo r, StatusSnapshot? status, GLib.Cancellable? c = null) throws Error;
         public abstract async StatusSnapshot status (RepoInfo r, StatusOptions o, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<Ref> refs (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async void log (RepoInfo r, LogQuery q, CommitSink sink, GLib.Cancellable? c = null) throws Error;
@@ -22,9 +23,25 @@ namespace NoGit.Git {
         public abstract async Gee.List<ReflogEntry> reflog (RepoInfo r, string refname, int max, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.Set<string> recyclable_commits (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async ConflictSet conflicts (RepoInfo r, GLib.Cancellable? c = null) throws Error;
+        public abstract async int conflict_marker_size (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error;
         public abstract async ConfigSnapshot config (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error;
         public abstract void close (RepoInfo r);
+
+        public virtual async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws Error {
+            var q = new LogQuery ();
+            q.revisions.add (range);
+            var cnt = new CountCommitSink ();
+            yield log (r, q, cnt, c);
+            return cnt.count;
+        }
+    }
+
+    private class CountCommitSink : GLib.Object, CommitSink {
+        public int count = 0;
+        public void commits (Gee.List<Commit> batch) {
+            count += batch.size;
+        }
     }
 
     public interface GitOperations : GLib.Object {
@@ -54,7 +71,17 @@ namespace NoGit.Git {
         public abstract async void stash_drop (RepoInfo r, int index, GLib.Cancellable? c = null, Oid? expected_oid = null) throws GLib.Error;
         public abstract async void reset (RepoInfo r, Oid target, ResetMode mode, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async OpStatus revert (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async SequenceResult merge (RepoInfo r, MergeRequest req, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async SequenceResult rebase (RepoInfo r, RebaseRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async SequenceResult cherry_pick (RepoInfo r, CherryPickRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async SequenceResult revert_many (RepoInfo r, RevertRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async SequenceResult continue_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async SequenceResult skip_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void resolve_conflict (RepoInfo r, string path, ConflictResolution resolution, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void restore_conflict (RepoInfo r, string path, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async Gee.ArrayList<Gee.ArrayList<string>?> conflict_base_regions (RepoInfo r, ConflictEntry entry, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void abort_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
+        public virtual async void clear_autostash_marker (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {}
         public abstract async void set_config (RepoInfo r, string key, string? value, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void remote_add (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void remote_rename (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error;

@@ -27,6 +27,7 @@ namespace NoGit.ViewModels {
             session.refs_changed.connect (on_refs_changed_handler);
             session.status_changed.connect (on_status_changed_handler);
             session.state_changed.connect (on_state_changed_handler);
+            session.operation_changed.connect (on_operation_changed_handler);
             session.stashes_changed.connect (on_stashes_changed_handler);
             session.config_changed.connect (on_config_changed_handler);
             session.refresh_failed.connect (on_refresh_failed_handler);
@@ -39,6 +40,7 @@ namespace NoGit.ViewModels {
                 session.refs_changed.disconnect (on_refs_changed_handler);
                 session.status_changed.disconnect (on_status_changed_handler);
                 session.state_changed.disconnect (on_state_changed_handler);
+                session.operation_changed.disconnect (on_operation_changed_handler);
                 session.stashes_changed.disconnect (on_stashes_changed_handler);
                 session.config_changed.disconnect (on_config_changed_handler);
                 session.refresh_failed.disconnect (on_refresh_failed_handler);
@@ -55,12 +57,14 @@ namespace NoGit.ViewModels {
             if (session.stashes != null) on_stashes_changed ();
             if (session.config != null) on_config_changed ();
             on_state_changed ();
+            on_operation_changed ();
         }
 
         protected virtual void on_head_changed () {}
         protected virtual void on_refs_changed () {}
         protected virtual void on_status_changed () {}
         protected virtual void on_state_changed () {}
+        protected virtual void on_operation_changed () {}
         protected virtual void on_stashes_changed () {}
         protected virtual void on_config_changed () {}
 
@@ -72,6 +76,7 @@ namespace NoGit.ViewModels {
         private void on_refs_changed_handler () { on_refs_changed (); }
         private void on_status_changed_handler () { on_status_changed (); }
         private void on_state_changed_handler () { on_state_changed (); }
+        private void on_operation_changed_handler () { on_operation_changed (); }
         private void on_stashes_changed_handler () { on_stashes_changed (); }
         private void on_config_changed_handler () { on_config_changed (); }
         private void on_refresh_failed_handler (GLib.Error error) { on_refresh_failed (error); }

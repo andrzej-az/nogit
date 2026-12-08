@@ -2418,7 +2418,7 @@ namespace NoGitTests {
                 });
             });
             assert (res_mc != null && res_mc.status == PullStatus.CONFLICTS);
-            assert ("Stage 7" in res_mc.summary);
+            assert ("Conflict Solver" in res_mc.summary);
             RepoState state_m = RepoState.CLEAN;
             TestAsync.run ((done) => {
                 backend.state.begin (info, null, (o, r) => {
@@ -2683,6 +2683,804 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_stage7_merge_rebase_cherry_pick_revert_and_conflicts_cli () {
+        var builder = new RepoBuilder ();
+        try {
+            var cli = new CliBackend ();
+            var ops = new CliOperations (cli);
+
+            // 1. Merge: FF, NO_FF, FF_ONLY error, SQUASH conflict -> abort, conflict -> resolve_conflict + restore_conflict -> commit
+            string repo = builder.new_dir ("s7_merge");
+            builder.git (repo, { "init", "-b", "main" });
+            builder.commit_file (repo, "f.txt", "base\n", "Base");
+            builder.commit_file (repo, "du.txt", "base\n", "Base DU");
+            builder.git (repo, { "checkout", "-b", "topic" });
+            builder.commit_file (repo, "f.txt", "topic\n", "Topic f");
+            builder.commit_file (repo, "du.txt", "theirs\n", "Theirs du");
+            builder.git (repo, { "checkout", "main" });
+            builder.commit_file (repo, "f.txt", "main\n", "Main f");
+            builder.git (repo, { "rm", "du.txt" });
+            builder.git (repo, { "commit", "-m", "Main rm du" });
+
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (repo), null, (o, r) => {
+                    try { info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // --ff-only fails on diverged branch
+            GLib.Error? ff_err = null;
+            TestAsync.run ((done) => {
+                var req = new MergeRequest () { target = "topic", mode = MergeMode.FF_ONLY };
+                ops.merge.begin (info, req, null, (o, r) => {
+                    try { ops.merge.end (r); } catch (GLib.Error e) { ff_err = e; }
+                    done ();
+                });
+            });
+            assert (ff_err != null && ff_err is GitError.NOT_FAST_FORWARD);
+
+            // --squash stops on conflicts -> SQUASH_MERGING -> abort returns to CLEAN
+            SequenceResult? sq_res = null;
+            TestAsync.run ((done) => {
+                var req = new MergeRequest () { target = "topic", mode = MergeMode.SQUASH };
+                ops.merge.begin (info, req, null, (o, r) => {
+                    try { sq_res = ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sq_res != null && sq_res.status == SequenceStatus.CONFLICTS);
+            assert (RepoInfoParser.detect_state (info.git_dir) == RepoState.SQUASH_MERGING);
+            TestAsync.run ((done) => {
+                ops.abort_operation.begin (info, null, (o, r) => {
+                    try { ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (RepoInfoParser.detect_state (info.git_dir) == RepoState.CLEAN);
+
+            // Regular merge stops on conflicts -> resolve_conflict + restore_conflict -> resolve -> commit
+            SequenceResult? m_res = null;
+            TestAsync.run ((done) => {
+                var req = new MergeRequest () { target = "topic", mode = MergeMode.DEFAULT };
+                ops.merge.begin (info, req, null, (o, r) => {
+                    try { m_res = ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (m_res != null && m_res.status == SequenceStatus.CONFLICTS);
+            // Restore conflict in f.txt recreates diff3 markers
+            TestAsync.run ((done) => {
+                ops.restore_conflict.begin (info, "f.txt", null, (o, r) => {
+                    try { ops.restore_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            string f_marked = "";
+            try { FileUtils.get_contents (Path.build_filename (repo, "f.txt"), out f_marked); }
+            catch (GLib.Error e) { error ("%s", e.message); }
+            assert ("|||||||" in f_marked);
+            // Resolve both conflicts: f.txt with CONTENT, du.txt with USE_CURRENT (deletes it cleanly)
+            TestAsync.run ((done) => {
+                ops.resolve_conflict.begin (info, "f.txt", ConflictResolution.with_content (new Bytes ("merged\n".data)), null, (o, r) => {
+                    try { ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                ops.resolve_conflict.begin (info, "du.txt", ConflictResolution.use_current (), null, (o, r) => {
+                    try { ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            // Restoring after staging refuses
+            GLib.Error? restore_err = null;
+            TestAsync.run ((done) => {
+                ops.restore_conflict.begin (info, "f.txt", null, (o, r) => {
+                    try { ops.restore_conflict.end (r); } catch (GLib.Error e) { restore_err = e; }
+                    done ();
+                });
+            });
+            assert (restore_err != null && restore_err is GitError.CONFLICT);
+            // Conclude merge via commit
+            TestAsync.run ((done) => {
+                ops.commit.begin (info, new CommitRequest () { message = "Merge topic" }, null, (o, r) => {
+                    try { ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (RepoInfoParser.detect_state (info.git_dir) == RepoState.CLEAN);
+
+            // Unrelated histories error
+            string unrel = builder.new_dir ("s7_unrelated");
+            builder.git (unrel, { "init", "-b", "main" });
+            builder.commit_file (unrel, "a.txt", "a\n", "A");
+            builder.git (unrel, { "checkout", "--orphan", "other" });
+            builder.commit_file (unrel, "b.txt", "b\n", "B");
+            builder.git (unrel, { "checkout", "main" });
+            RepoInfo? u_info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (unrel), null, (o, r) => {
+                    try { u_info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            GLib.Error? u_err = null;
+            TestAsync.run ((done) => {
+                ops.merge.begin (u_info, new MergeRequest () { target = "other" }, null, (o, r) => {
+                    try { ops.merge.end (r); } catch (GLib.Error e) { u_err = e; }
+                    done ();
+                });
+            });
+            assert (u_err != null && u_err is GitError.UNRELATED_HISTORIES);
+
+            // 2. Rebase conflict -> resolve -> continue -> OK, and abort
+            string rb_dir = builder.new_dir ("s7_rebase");
+            builder.git (rb_dir, { "init", "-b", "main" });
+            builder.commit_file (rb_dir, "f.txt", "base\n", "Base");
+            builder.git (rb_dir, { "checkout", "-b", "feat" });
+            builder.commit_file (rb_dir, "c1.txt", "1\n", "C1");
+            builder.commit_file (rb_dir, "f.txt", "feat\n", "C2 conflict");
+            builder.commit_file (rb_dir, "c3.txt", "3\n", "C3");
+            builder.git (rb_dir, { "checkout", "main" });
+            builder.commit_file (rb_dir, "f.txt", "main\n", "Main f");
+            builder.git (rb_dir, { "checkout", "feat" });
+            string pre_rb_head = builder.git (rb_dir, { "rev-parse", "HEAD" }).strip ();
+            RepoInfo? rb_info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (rb_dir), null, (o, r) => {
+                    try { rb_info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            SequenceResult? rb_res = null;
+            TestAsync.run ((done) => {
+                ops.rebase.begin (rb_info, new RebaseRequest () { upstream = "main" }, null, null, (o, r) => {
+                    try { rb_res = ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rb_res != null && rb_res.status == SequenceStatus.CONFLICTS && rb_res.step == 2 && rb_res.total == 3);
+            // Abort returns to pre_rb_head
+            TestAsync.run ((done) => {
+                ops.abort_operation.begin (rb_info, null, (o, r) => {
+                    try { ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (rb_dir, { "rev-parse", "HEAD" }).strip () == pre_rb_head);
+            // Re-run rebase, resolve, continue
+            TestAsync.run ((done) => {
+                ops.rebase.begin (rb_info, new RebaseRequest () { upstream = "main" }, null, null, (o, r) => {
+                    try { rb_res = ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rb_res.status == SequenceStatus.CONFLICTS);
+            TestAsync.run ((done) => {
+                ops.resolve_conflict.begin (rb_info, "f.txt", ConflictResolution.use_incoming (), null, (o, r) => {
+                    try { ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            SequenceResult? cont_res = null;
+            TestAsync.run ((done) => {
+                ops.continue_operation.begin (rb_info, null, (o, r) => {
+                    try { cont_res = ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cont_res != null && cont_res.status == SequenceStatus.OK);
+            assert (RepoInfoParser.detect_state (rb_info.git_dir) == RepoState.CLEAN);
+
+            // 3. Cherry-pick: merge commit without -m error, multi-commit with autostash + empty pick -> skip
+            string cp_dir = builder.new_dir ("s7_cp");
+            builder.git (cp_dir, { "init", "-b", "main" });
+            builder.commit_file (cp_dir, "base.txt", "base\n", "Base");
+            builder.git (cp_dir, { "checkout", "-b", "side" });
+            builder.commit_file (cp_dir, "base.txt", "side1\n", "Side 1");
+            string s1 = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (cp_dir, "extra.txt", "extra\n", "Side 2");
+            string s2 = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.git (cp_dir, { "checkout", "main" });
+            builder.git (cp_dir, { "merge", "--no-ff", "-m", "Merge side", "side" });
+            string merge_oid = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.git (cp_dir, { "reset", "--hard", "HEAD~1" });
+            builder.commit_file (cp_dir, "base.txt", "main\n", "Main base");
+
+            RepoInfo? cp_info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (cp_dir), null, (o, r) => {
+                    try { cp_info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // Merge commit without -m -> MERGE_COMMIT_NEEDS_MAINLINE
+            GLib.Error? mm_err = null;
+            TestAsync.run ((done) => {
+                var req = new CherryPickRequest ();
+                req.commits.add (Oid.parse (merge_oid));
+                ops.cherry_pick.begin (cp_info, req, null, null, (o, r) => {
+                    try { ops.cherry_pick.end (r); } catch (GLib.Error e) { mm_err = e; }
+                    done ();
+                });
+            });
+            assert (mm_err != null && mm_err is GitError.MERGE_COMMIT_NEEDS_MAINLINE);
+
+            // Multi-commit cherry-pick with dirty worktree + autostash
+            try { FileUtils.set_contents (Path.build_filename (cp_dir, "dirty.txt"), "local wip\n"); }
+            catch (GLib.Error e) { error ("%s", e.message); }
+            SequenceResult? cp_res = null;
+            TestAsync.run ((done) => {
+                var req = new CherryPickRequest () { autostash = true, append_origin = true };
+                req.commits.add (Oid.parse (s1));
+                req.commits.add (Oid.parse (s2));
+                ops.cherry_pick.begin (cp_info, req, null, null, (o, r) => {
+                    try { cp_res = ops.cherry_pick.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cp_res != null && cp_res.status == SequenceStatus.CONFLICTS);
+            assert (RepoInfoParser.detect_operation (cp_info.git_dir, null).autostash_ref != null);
+            TestAsync.run ((done) => {
+                ops.resolve_conflict.begin (cp_info, "base.txt", ConflictResolution.use_incoming (), null, (o, r) => {
+                    try { ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                ops.continue_operation.begin (cp_info, null, (o, r) => {
+                    try { cp_res = ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cp_res != null && cp_res.status == SequenceStatus.OK);
+            assert (FileUtils.test (Path.build_filename (cp_dir, "dirty.txt"), FileTest.EXISTS));
+            assert (RepoInfoParser.detect_state (cp_info.git_dir) == RepoState.CLEAN);
+
+            // Empty cherry-pick + skip
+            string head_oid = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+            TestAsync.run ((done) => {
+                var req = new CherryPickRequest ();
+                req.commits.add (Oid.parse (head_oid));
+                ops.cherry_pick.begin (cp_info, req, null, null, (o, r) => {
+                    try { cp_res = ops.cherry_pick.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cp_res != null && cp_res.status == SequenceStatus.EMPTY);
+            TestAsync.run ((done) => {
+                ops.skip_operation.begin (cp_info, null, (o, r) => {
+                    try { cp_res = ops.skip_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cp_res != null && cp_res.status == SequenceStatus.OK);
+            assert (RepoInfoParser.detect_state (cp_info.git_dir) == RepoState.CLEAN);
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_conflict_base_resolutions_and_restore_cli () {
+        var builder = new RepoBuilder ();
+        try {
+            string dir = builder.new_dir ("cli_conflict_base");
+            builder.git (dir, { "init", "-b", "main" });
+            builder.commit_file (dir, "two.txt",
+                "h1\nbase-1\nmid\n" + string.nfill (20, 'x') + "\nbase-2\nend\n", "Base");
+            builder.commit_file (dir, "du.txt", "du-base\n", "Base DU");
+            builder.commit_file (dir, "dt.txt", "dt-base\n", "Base DT");
+            builder.commit_file (dir, "bd.txt", "bd-base\n", "Base BD");
+
+            builder.git (dir, { "checkout", "-b", "topic" });
+            builder.commit_file (dir, "two.txt",
+                "h1\ntopic-1\nmid\n" + string.nfill (20, 'x') + "\ntopic-2\nend\n", "Topic 2-region");
+            builder.commit_file (dir, "du.txt", "du-topic\n", "Topic modify DU");
+            builder.git (dir, { "rm", "-q", "dt.txt" });
+            builder.commit_file (dir, "ba.txt", "ba-topic\n", "Topic add BA");
+            builder.git (dir, { "rm", "-q", "bd.txt" });
+            builder.git (dir, { "commit", "-q", "-m", "Topic deletes" });
+
+            builder.git (dir, { "checkout", "main" });
+            builder.commit_file (dir, "two.txt",
+                "h1\nmain-1\nmid\n" + string.nfill (20, 'x') + "\nmain-2\nend\n", "Main 2-region");
+            builder.git (dir, { "rm", "-q", "du.txt" });
+            builder.commit_file (dir, "dt.txt", "dt-main\n", "Main modify DT");
+            builder.commit_file (dir, "ba.txt", "ba-main\n", "Main add BA");
+            builder.git (dir, { "rm", "-q", "bd.txt" });
+            builder.git (dir, { "commit", "-q", "-m", "Main deletes" });
+
+            var backend = new CliBackend ();
+            var ops = new CliOperations (backend);
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (dir), null, (o, r) => {
+                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (info != null);
+
+            SequenceResult? mr = null;
+            TestAsync.run ((done) => {
+                ops.merge.begin (info, new MergeRequest () { target = "topic" }, null, (o, r) => {
+                    try { mr = ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (mr != null && mr.status == SequenceStatus.CONFLICTS);
+
+            ConflictSet? cset = null;
+            TestAsync.run ((done) => {
+                backend.conflicts.begin (info, null, (o, r) => {
+                    try { cset = backend.conflicts.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cset != null);
+            ConflictEntry? two_entry = null;
+            foreach (var e in cset.entries) {
+                if (e.path == "two.txt") {
+                    two_entry = e;
+                    break;
+                }
+            }
+            assert (two_entry != null);
+
+            // 1. Base regions alignment for two.txt (2 regions -> base-1, base-2)
+            Gee.ArrayList<Gee.ArrayList<string>?>? bases = null;
+            TestAsync.run ((done) => {
+                ops.conflict_base_regions.begin (info, two_entry, null, (o, r) => {
+                    try { bases = ops.conflict_base_regions.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (bases != null && bases.size == 2);
+            assert (bases.get (0) != null && bases.get (0).get (0) == "base-1");
+            assert (bases.get (1) != null && bases.get (1).get (0) == "base-2");
+
+            // 2. restore_conflict recreates markers & refuses once staged
+            builder.write_text (dir, "two.txt", "manually mangled\n");
+            TestAsync.run ((done) => {
+                ops.restore_conflict.begin (info, "two.txt", null, (o, r) => {
+                    try { ops.restore_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            string restored = read_worktree_str (dir, "two.txt");
+            assert ("<<<<<<<" in restored && "base-1" in restored);
+
+            // Resolve DU (use_incoming), DT (use_current), BA (delete_file), two.txt (CONTENT)
+            TestAsync.run ((done) => {
+                ops.resolve_conflict.begin (info, "du.txt", ConflictResolution.use_incoming (), null, (o, r) => {
+                    try { ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (read_worktree_str (dir, "du.txt") == "du-topic\n");
+
+            TestAsync.run ((done) => {
+                ops.resolve_conflict.begin (info, "dt.txt", ConflictResolution.use_current (), null, (o, r) => {
+                    try { ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (read_worktree_str (dir, "dt.txt") == "dt-main\n");
+
+            TestAsync.run ((done) => {
+                ops.resolve_conflict.begin (info, "ba.txt", ConflictResolution.delete_file (), null, (o, r) => {
+                    try { ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (!FileUtils.test (Path.build_filename (dir, "ba.txt"), FileTest.EXISTS));
+
+            TestAsync.run ((done) => {
+                ops.resolve_conflict.begin (
+                    info, "two.txt", ConflictResolution.with_content (new GLib.Bytes ("resolved\n".data)),
+                    null, (o, r) => {
+                        try { ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    }
+                );
+            });
+
+            // restore_conflict on resolved path refuses
+            bool threw = false;
+            TestAsync.run ((done) => {
+                ops.restore_conflict.begin (info, "two.txt", null, (o, r) => {
+                    try { ops.restore_conflict.end (r); } catch (GLib.Error e) { threw = true; }
+                    done ();
+                });
+            });
+            assert (threw);
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_interactive_rebase_cli () {
+        var builder = new RepoBuilder ();
+        try {
+            // 1. Reorder + Squash with custom message + Fixup + Reword + Drop
+            string dir = builder.new_dir ("s7_irebase");
+            builder.git (dir, { "init", "-b", "main" });
+            builder.commit_file (dir, "a.txt", "base\n", "Base");
+            string base_oid = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (dir, "f1.txt", "1\n", "Commit One");
+            string c1 = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (dir, "f2.txt", "2\n", "Commit Two");
+            string c2 = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (dir, "f3.txt", "3\n", "Commit Three");
+            string c3 = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (dir, "f4.txt", "4\n", "Commit Four");
+            string c4 = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (dir, "f5.txt", "5\n", "Commit Five");
+            string c5 = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+
+            var cli = new CliBackend ();
+            var ops = new CliOperations (cli);
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (dir), null, (o, r) => {
+                    try { info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (info != null);
+            var plan_dir = Path.build_filename (dir, ".git", "nogit-rebase-test1");
+            DirUtils.create_with_parents (plan_dir, 0700);
+            FileUtils.set_contents (
+                Path.build_filename (plan_dir, "expected"),
+                "%s\n%s\n%s\n%s\n%s\n".printf (c1, c2, c3, c4, c5)
+            );
+            string msg_sq = Path.build_filename (plan_dir, "msg-1");
+            string msg_rw = Path.build_filename (plan_dir, "msg-2");
+            FileUtils.set_contents (msg_sq, "Squashed One+Five\n\nBody kept.\n");
+            FileUtils.set_contents (msg_rw, "Reworded Three\n");
+            // Reorder: pick C1 + fixup C5 + exec amend, drop C2, pick C3 + exec amend, fixup C4 folded? Keep C4 standalone pick -> Wait test Drop C2, Reword C3, Pick C4!
+            string todo = "pick %s\nfixup %s\nexec git commit --amend --no-verify -q -F '%s'\ndrop %s\npick %s\nexec git commit --amend --no-verify -q -F '%s'\npick %s\n".printf (
+                c1, c5, msg_sq, c2, c3, msg_rw, c4
+            );
+            FileUtils.set_contents (Path.build_filename (plan_dir, "todo"), todo);
+
+            SequenceResult? res = null;
+            TestAsync.run ((done) => {
+                ops.rebase.begin (info, new RebaseRequest () { upstream = base_oid, interactive_dir = plan_dir },
+                    null, null, (o, r) => {
+                        try { res = ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+            });
+            assert (res != null && res.status == SequenceStatus.OK);
+            assert (!FileUtils.test (Path.build_filename (dir, "f2.txt"), FileTest.EXISTS));
+            assert (FileUtils.test (Path.build_filename (dir, "f5.txt"), FileTest.EXISTS));
+            string log_s = builder.git (dir, { "log", "--format=%s", base_oid + "..HEAD" }).strip ();
+            assert ("Squashed One+Five" in log_s && "Reworded Three" in log_s && "Commit Four" in log_s);
+            assert (!("Commit Two" in log_s) && !("Commit Five" in log_s));
+
+            // 2. Mismatching plan history -> refused, no rebase-merge left
+            string stale_dir = Path.build_filename (dir, ".git", "nogit-rebase-stale");
+            DirUtils.create_with_parents (stale_dir, 0700);
+            FileUtils.set_contents (Path.build_filename (stale_dir, "expected"), "%s\n".printf (c1));
+            FileUtils.set_contents (Path.build_filename (stale_dir, "todo"), "pick %s\n".printf (c1));
+            GLib.Error? stale_err = null;
+            TestAsync.run ((done) => {
+                ops.rebase.begin (info, new RebaseRequest () { upstream = base_oid, interactive_dir = stale_dir },
+                    null, null, (o, r) => {
+                        try { ops.rebase.end (r); } catch (GLib.Error e) { stale_err = e; }
+                        done ();
+                    });
+            });
+            assert (stale_err != null && "History changed" in stale_err.message);
+            assert (!FileUtils.test (Path.build_filename (dir, ".git", "rebase-merge"), FileTest.EXISTS));
+
+            // 3. Edit stop -> amend -> continue + Conflict mid-squash continued with exec amend still applied
+            string e_dir = builder.new_dir ("s7_irebase_edit");
+            builder.git (e_dir, { "init", "-b", "main" });
+            builder.commit_file (e_dir, "shared.txt", "v0\n", "Init");
+            string e_base = builder.git (e_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (e_dir, "shared.txt", "v1\n", "EditTarget");
+            string ec1 = builder.git (e_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (e_dir, "other.txt", "o1\n", "SqHead");
+            string ec2 = builder.git (e_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (e_dir, "shared.txt", "v2\n", "SqFollower");
+            string ec3 = builder.git (e_dir, { "rev-parse", "HEAD" }).strip ();
+            RepoInfo? e_info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (e_dir), null, (o, r) => {
+                    try { e_info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (e_info != null);
+
+            string e_plan = Path.build_filename (e_dir, ".git", "nogit-rebase");
+            DirUtils.create_with_parents (e_plan, 0700);
+            FileUtils.set_contents (
+                Path.build_filename (e_plan, "expected"),
+                "%s\n%s\n%s\n".printf (ec1, ec2, ec3)
+            );
+            string sq_amend_file = Path.build_filename (e_plan, "msg-sq");
+            FileUtils.set_contents (sq_amend_file, "Final Squashed With Exec After Conflict\n");
+            // Edit ec1, then pick ec2 + fixup ec3 (will conflict if we edit shared.txt to v_edit) + exec amend
+            FileUtils.set_contents (
+                Path.build_filename (e_plan, "todo"),
+                "edit %s\npick %s\nfixup %s\nexec git commit --amend --no-verify -q -F '%s'\n".printf (
+                    ec1, ec2, ec3, sq_amend_file
+                )
+            );
+
+            SequenceResult? e_res = null;
+            TestAsync.run ((done) => {
+                ops.rebase.begin (e_info, new RebaseRequest () { upstream = e_base, interactive_dir = e_plan },
+                    null, null, (o, r) => {
+                        try { e_res = ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+            });
+            assert (e_res != null && e_res.status == SequenceStatus.STOPPED
+                && e_res.stop_reason == OperationStopReason.EDIT);
+
+            // Amend shared.txt cleanly at edit stop so fixup of ec3 conflicts!
+            builder.write_text (e_dir, "shared.txt", "v-edited-at-stop\n");
+            builder.git (e_dir, { "add", "shared.txt" });
+            builder.git (e_dir, { "commit", "--amend", "-m", "EditTarget (amended)" });
+
+            TestAsync.run ((done) => {
+                ops.continue_operation.begin (e_info, null, (o, r) => {
+                    try { e_res = ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (e_res != null && e_res.status == SequenceStatus.CONFLICTS);
+
+            builder.write_text (e_dir, "shared.txt", "v-resolved\n");
+            builder.git (e_dir, { "add", "shared.txt" });
+            TestAsync.run ((done) => {
+                ops.continue_operation.begin (e_info, null, (o, r) => {
+                    try { e_res = ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (e_res != null && e_res.status == SequenceStatus.OK);
+            string final_log = builder.git (e_dir, { "log", "--format=%s", e_base + "..HEAD" }).strip ();
+            assert ("Final Squashed With Exec After Conflict" in final_log);
+            assert ("EditTarget (amended)" in final_log);
+        } catch (GLib.Error e) {
+            error ("Unexpected error in interactive rebase CLI test: %s", e.message);
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
+    private static void test_stage7_review_cli_ops () {
+        var builder = new RepoBuilder ();
+        try {
+            var cli = new CliBackend ();
+            var ops = new CliOperations (cli);
+
+            // 1. Finding 5: interactive rebase with rebase.autoSquash=true preserves plan
+            string dir = builder.new_dir ("s7_rev_rebase");
+            builder.git (dir, { "init", "-b", "main" });
+            builder.git (dir, { "config", "rebase.autoSquash", "true" });
+            builder.commit_file (dir, "a.txt", "base\n", "MainBase");
+            builder.git (dir, { "checkout", "-b", "topic" });
+            builder.commit_file (dir, "a.txt", "feat\n", "MainFeat");
+            string c1 = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (dir, "b.txt", "b\n", "fixup! MainFeat");
+            string c2 = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+            builder.git (dir, { "checkout", "main" });
+            builder.commit_file (dir, "m.txt", "main-up\n", "MainAdvance");
+            string new_main = builder.git (dir, { "rev-parse", "HEAD" }).strip ();
+            builder.git (dir, { "checkout", "topic" });
+
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (dir), null, (o, r) => {
+                    try { info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (info != null);
+
+            string plan_dir = Path.build_filename (dir, ".git", "nogit-rebase");
+            var plan_files = new Gee.HashMap<string, string> ();
+            plan_files.set ("expected", "%s\n%s\n".printf (c1, c2));
+            string m1 = Path.build_filename (plan_dir, "msg-1");
+            string m2 = Path.build_filename (plan_dir, "msg-2");
+            plan_files.set ("msg-1", "Kept Feature\n");
+            plan_files.set ("msg-2", "Kept Fixup Commit\n");
+            plan_files.set ("todo",
+                "pick %s MainFeat\nexec git commit --amend --no-verify -q -F '%s'\n".printf (c1, m1)
+                + "pick %s fixup\nexec git commit --amend --no-verify -q -F '%s'\n".printf (c2, m2));
+            var r_req = new RebaseRequest () {
+                upstream = new_main,
+                interactive_dir = plan_dir,
+                interactive_plan_files = plan_files
+            };
+            SequenceResult? rb_res = null;
+            TestAsync.run ((done) => {
+                ops.rebase.begin (info, r_req, null, null, (o, r) => {
+                    try { rb_res = ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rb_res != null && rb_res.status == SequenceStatus.OK);
+            string subjects = builder.git (dir, { "log", "--format=%s", new_main + "..HEAD" }).strip ();
+            assert ("Kept Feature" in subjects);
+            assert ("Kept Fixup Commit" in subjects);
+
+            // 1b. Finding 6: commit already cherry-picked onto base is NOT refused by sequence-editor
+            string dir6 = builder.new_dir ("s7_rev_cp_base");
+            builder.git (dir6, { "init", "-b", "main" });
+            builder.commit_file (dir6, "a.txt", "base\n", "Base");
+            string base_oid = builder.git (dir6, { "rev-parse", "HEAD" }).strip ();
+            builder.git (dir6, { "checkout", "-b", "topic" });
+            builder.commit_file (dir6, "x.txt", "x\n", "UniqueFeat");
+            string f1 = builder.git (dir6, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (dir6, "y.txt", "y\n", "CherryFeat");
+            string f2 = builder.git (dir6, { "rev-parse", "HEAD" }).strip ();
+            builder.git (dir6, { "checkout", "main" });
+            builder.git (dir6, { "cherry-pick", f2 });
+            string m6 = builder.git (dir6, { "rev-parse", "HEAD" }).strip ();
+            builder.git (dir6, { "checkout", "topic" });
+
+            RepoInfo? info6 = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (dir6), null, (o, r) => {
+                    try { info6 = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (info6 != null);
+            string pdir6 = Path.build_filename (dir6, ".git", "nogit-rebase");
+            var pf6 = new Gee.HashMap<string, string> ();
+            pf6.set ("expected", "%s\n%s\n".printf (f1, f2));
+            string m6_1 = Path.build_filename (pdir6, "msg-1");
+            pf6.set ("msg-1", "Reworded UniqueFeat\n");
+            pf6.set ("todo",
+                "pick %s UniqueFeat\nexec git commit --amend --no-verify -q -F '%s'\n".printf (f1, m6_1)
+                + "drop %s CherryFeat\n".printf (f2));
+            SequenceResult? rb6 = null;
+            TestAsync.run ((done) => {
+                ops.rebase.begin (info6, new RebaseRequest () {
+                    upstream = m6,
+                    interactive_dir = pdir6,
+                    interactive_plan_files = pf6
+                }, null, null, (o, r) => {
+                    try { rb6 = ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rb6 != null && rb6.status == SequenceStatus.OK);
+            string sub6 = builder.git (dir6, { "log", "--format=%s", m6 + "..HEAD" }).strip ();
+            assert ("Reworded UniqueFeat" in sub6);
+
+            // 2. Finding 16: terminal-started multi-commit cherry-pick step & total in CliBackend
+            string cp_dir = builder.new_dir ("s7_rev_term_cp");
+            builder.git (cp_dir, { "init", "-b", "main" });
+            builder.commit_file (cp_dir, "f.txt", "base\n", "Base");
+            builder.git (cp_dir, { "checkout", "-b", "side" });
+            builder.commit_file (cp_dir, "f.txt", "s1\n", "S1");
+            string s1 = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (cp_dir, "f.txt", "s2\n", "S2");
+            string s2 = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.commit_file (cp_dir, "g.txt", "s3\n", "S3");
+            string s3 = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+            builder.git (cp_dir, { "checkout", "main" });
+            builder.commit_file (cp_dir, "f.txt", "main1\n", "Main1");
+            builder.git (cp_dir, { "cherry-pick", s1, s2, s3 }, null, null, true);
+
+            RepoInfo? cp_info = null;
+            TestAsync.run ((done) => {
+                cli.open.begin (File.new_for_path (cp_dir), null, (o, r) => {
+                    try { cp_info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            OperationState? op1 = null;
+            TestAsync.run ((done) => {
+                cli.status.begin (cp_info, new StatusOptions (), null, (o, r) => {
+                    try {
+                        var snap = cli.status.end (r);
+                        cli.operation_state.begin (cp_info, snap, null, (o2, r2) => {
+                            try { op1 = cli.operation_state.end (r2); done (); } catch (GLib.Error e) { done (e); }
+                        });
+                    } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (op1 != null && op1.kind == RepoState.CHERRY_PICKING && op1.step == 1 && op1.total == 3);
+
+            builder.write_text (cp_dir, "f.txt", "res1\n");
+            builder.git (cp_dir, { "add", "f.txt" });
+            builder.git (cp_dir, { "commit", "--no-edit" });
+            builder.git (cp_dir, { "cherry-pick", "--continue" }, null, null, true);
+            OperationState? op2 = null;
+            TestAsync.run ((done) => {
+                cli.status.begin (cp_info, new StatusOptions (), null, (o, r) => {
+                    try {
+                        var snap = cli.status.end (r);
+                        cli.operation_state.begin (cp_info, snap, null, (o2, r2) => {
+                            try { op2 = cli.operation_state.end (r2); done (); } catch (GLib.Error e) { done (e); }
+                        });
+                    } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (op2 != null && op2.kind == RepoState.CHERRY_PICKING && op2.step == 2 && op2.total == 3);
+
+            // 3. Item A: stale nogit-autostash is cleared and NOT popped by next non-stashing cherry-pick
+            builder.git (cp_dir, { "cherry-pick", "--abort" });
+            builder.write_text (cp_dir, "old-wip.txt", "stale\n");
+            builder.git (cp_dir, { "add", "old-wip.txt" });
+            builder.git (cp_dir, { "stash", "push", "-m", "Old WIP" });
+            string stale_stash_oid = builder.git (cp_dir, { "rev-parse", "stash@{0}" }).strip ();
+            try {
+                FileUtils.set_contents (
+                    Path.build_filename (cp_dir, ".git", "nogit-autostash"),
+                    "%s|cherry_pick\n".printf (stale_stash_oid)
+                );
+            } catch (FileError e) {
+                error (e.message);
+            }
+            var clean_cp_req = new CherryPickRequest () { autostash = false };
+            clean_cp_req.commits.add (Oid (s1));
+            SequenceResult? stale_cp = null;
+            TestAsync.run ((done) => {
+                ops.cherry_pick.begin (cp_info, clean_cp_req, null, null, (o, r) => {
+                    try { stale_cp = ops.cherry_pick.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (stale_cp != null && stale_cp.status == SequenceStatus.CONFLICTS);
+            builder.write_text (cp_dir, "f.txt", "clean-resolved\n");
+            builder.git (cp_dir, { "add", "f.txt" });
+            SequenceResult? stale_cont = null;
+            TestAsync.run ((done) => {
+                ops.continue_operation.begin (cp_info, null, (o, r) => {
+                    try { stale_cont = ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (stale_cont != null && stale_cont.status == SequenceStatus.OK);
+            assert (!FileUtils.test (Path.build_filename (cp_dir, "old-wip.txt"), FileTest.EXISTS));
+            assert ("Old WIP" in builder.git (cp_dir, { "stash", "list" }));
+
+            // 4. Item D: revert with autostash that stops on a conflict restores the stash on
+            //    Continue and on Abort (the marker is tagged "revert", not "cherry_pick").
+            foreach (bool do_abort in new bool[] { false, true }) {
+                string rv_dir = builder.new_dir (do_abort ? "s7_rev_autostash_abort" : "s7_rev_autostash_cont");
+                builder.git (rv_dir, { "init", "-b", "main" });
+                builder.commit_file (rv_dir, "r.txt", "a\n", "Base");
+                builder.commit_file (rv_dir, "r.txt", "a\nx\n", "C1 add x");
+                string rv_c1 = builder.git (rv_dir, { "rev-parse", "HEAD" }).strip ();
+                builder.commit_file (rv_dir, "r.txt", "a\ny\n", "C2 x to y");
+                string rv_tip = builder.git (rv_dir, { "rev-parse", "HEAD" }).strip ();
+                builder.write_text (rv_dir, "wip.txt", "my wip\n");
+                builder.git (rv_dir, { "add", "wip.txt" });
+
+                RepoInfo? rv_info = null;
+                TestAsync.run ((done) => {
+                    cli.open.begin (File.new_for_path (rv_dir), null, (o, r) => {
+                        try { rv_info = cli.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+                assert (rv_info != null);
+                var rv_req = new RevertRequest () { autostash = true };
+                rv_req.commits.add (Oid (rv_c1));
+                SequenceResult? rv_res = null;
+                TestAsync.run ((done) => {
+                    ops.revert_many.begin (rv_info, rv_req, null, null, (o, r) => {
+                        try { rv_res = ops.revert_many.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+                assert (rv_res != null && rv_res.status == SequenceStatus.CONFLICTS);
+                assert (!FileUtils.test (Path.build_filename (rv_dir, "wip.txt"), FileTest.EXISTS));
+                string marker = "";
+                try {
+                    FileUtils.get_contents (Path.build_filename (rv_dir, ".git", "nogit-autostash"), out marker);
+                } catch (FileError e) {
+                    error (e.message);
+                }
+                assert (marker.strip ().has_suffix ("|revert"));
+
+                if (do_abort) {
+                    TestAsync.run ((done) => {
+                        ops.abort_operation.begin (rv_info, null, (o, r) => {
+                            try { ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                        });
+                    });
+                    assert (builder.git (rv_dir, { "rev-parse", "HEAD" }).strip () == rv_tip);
+                } else {
+                    builder.write_text (rv_dir, "r.txt", "a\n");
+                    builder.git (rv_dir, { "add", "r.txt" });
+                    SequenceResult? rv_cont = null;
+                    TestAsync.run ((done) => {
+                        ops.continue_operation.begin (rv_info, null, (o, r) => {
+                            try { rv_cont = ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                        });
+                    });
+                    assert (rv_cont != null && rv_cont.status == SequenceStatus.OK);
+                    assert ("Revert" in builder.git (rv_dir, { "log", "-1", "--format=%s" }));
+                }
+                string wip = "";
+                try {
+                    FileUtils.get_contents (Path.build_filename (rv_dir, "wip.txt"), out wip);
+                } catch (FileError e) {
+                    error (e.message);
+                }
+                assert (wip == "my wip\n");
+                assert (builder.git (rv_dir, { "stash", "list" }).strip () == "");
+                assert (!FileUtils.test (Path.build_filename (rv_dir, ".git", "nogit-autostash"), FileTest.EXISTS));
+            }
+
+            // Suppress unused warning on base_oid if not needed
+            assert (base_oid.length > 0);
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -2718,6 +3516,14 @@ namespace NoGitTests {
             test_clone_options_cancel_and_validation_cli);
         Test.add_func ("/cli_ops/pull_autostash_conflict_and_lease",
             test_pull_autostash_conflict_and_lease_cli);
+        Test.add_func ("/cli_ops/stage7_merge_rebase_cherry_pick_revert_and_conflicts",
+            test_stage7_merge_rebase_cherry_pick_revert_and_conflicts_cli);
+        Test.add_func ("/cli_ops/conflict_base_resolutions_and_restore",
+            test_conflict_base_resolutions_and_restore_cli);
+        Test.add_func ("/cli_ops/interactive_rebase",
+            test_interactive_rebase_cli);
+        Test.add_func ("/cli_ops/stage7_review_cli_ops",
+            test_stage7_review_cli_ops);
 
         return Test.run ();
     }

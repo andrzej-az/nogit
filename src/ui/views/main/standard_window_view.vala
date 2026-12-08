@@ -22,6 +22,7 @@ namespace NoGit.UI {
         public ChangesPanelViewModel? local_changes_vm { get; private set; }
         public JournalPanelViewModel? journal_vm { get; private set; }
         public CommitBoxViewModel? commit_box_vm { get; private set; }
+        public OperationBannerViewModel? banner_vm { get; private set; }
 
         protected override void configure () {
             var session = context.session;
@@ -37,6 +38,7 @@ namespace NoGit.UI {
             local_changes_vm = new ChangesPanelViewModel (session, settings);
             journal_vm = new JournalPanelViewModel (session);
             commit_box_vm = new CommitBoxViewModel (session, settings);
+            banner_vm = new OperationBannerViewModel (session);
 
             bind_header (builder, window_vm, working_tree_vm);
             bind_history (builder, branches_vm, reflog_vm, graph_vm, details_vm, files_vm, history_changes_vm);
@@ -49,8 +51,13 @@ namespace NoGit.UI {
             TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
             HistoryActions.install (window, repo_actions, view_actions, session, settings, window_vm, graph_vm, mode_stack, commit_box_vm);
             RemoteActions.install (window, repo_actions, session, settings);
-            HistoryActions.bind_abort_button (builder.get_object ("standard_abort_btn") as Gtk.Button, window_vm);
-            NetworkStatusBar.attach_after (builder.get_object ("standard_abort_btn") as Gtk.Widget, window_vm);
+            OperationBanner.attach_before (
+                mode_stack,
+                window,
+                banner_vm,
+                builder.get_object ("standard_abort_btn") as Gtk.Button
+            );
+            NetworkStatusBar.attach_after (builder.get_object ("standard_status_label") as Gtk.Widget, window_vm);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
             }
@@ -87,7 +94,7 @@ namespace NoGit.UI {
         protected override void cleanup () {
             ViewModel?[] vms = { window_vm, branches_vm, reflog_vm, graph_vm, details_vm, files_vm,
                                  history_changes_vm, working_tree_vm, local_changes_vm, journal_vm,
-                                 commit_box_vm };
+                                 commit_box_vm, banner_vm };
             foreach (var vm in vms) {
                 if (vm != null) {
                     vm.dispose_vm ();
@@ -104,6 +111,7 @@ namespace NoGit.UI {
             local_changes_vm = null;
             journal_vm = null;
             commit_box_vm = null;
+            banner_vm = null;
         }
 
         /* Tool windows open for the selected file of the visible mode (History: commit file, Local Files: working file). */

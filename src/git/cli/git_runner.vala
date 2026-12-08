@@ -568,9 +568,12 @@ namespace NoGit.Git {
                     RecordReader.read_all.end (r);
                 } catch (GLib.Error e) {
                     record_error (e);
-                    // Nobody reads stdout any more (output cap, cancellation, or the sink threw):
-                    // kill git, otherwise it blocks on the full pipe and never exits.
-                    abort ();
+                    // Only SIGKILL immediately on output cap or sink failure; external
+                    // cancellation lets CancelWatch's SIGTERM (+ 2s SIGKILL fallback) let git
+                    // unlink lockfiles (such as .git/index.lock) before exiting.
+                    if (!(e is GLib.IOError.CANCELLED && cancellable != null && cancellable.is_cancelled ())) {
+                        abort ();
+                    }
                 }
                 finish_one ();
             }
@@ -583,7 +586,9 @@ namespace NoGit.Git {
                     }
                 } catch (GLib.Error e) {
                     record_error (e);
-                    abort ();
+                    if (!(e is GLib.IOError.CANCELLED && cancellable != null && cancellable.is_cancelled ())) {
+                        abort ();
+                    }
                 }
                 finish_one ();
             }

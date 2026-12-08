@@ -103,6 +103,10 @@
   </menu>
   <menu id="wt_gitflow_menu">
     <item><attribute name="label">Start Feature...</attribute><attribute name="action">repo.gf_feature</attribute></item>
+    <item><attribute name="label">Start Release...</attribute><attribute name="action">repo.gf_release</attribute></item>
+    <item><attribute name="label">Start Hotfix...</attribute><attribute name="action">repo.gf_hotfix</attribute></item>
+    <item><attribute name="label">Finish Current Branch...</attribute><attribute name="action">repo.gf_finish</attribute></item>
+    <item><attribute name="label">Configure Git-Flow...</attribute><attribute name="action">repo.git_flow</attribute></item>
   </menu>
   <menu id="wt_files_context_menu">
     <section>
@@ -319,7 +323,8 @@
             </child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="wt_btn_merge">
+                <property name="action-name">repo.merge</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -330,7 +335,8 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="wt_btn_rebase">
+                <property name="action-name">repo.rebase</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>

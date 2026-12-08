@@ -667,6 +667,119 @@ namespace NoGitTests {
         assert (cfg.get_bool ("core.bare", true) == false);
     }
 
+    private static OperationState op_state_sync (RepoInfo info, StatusSnapshot? snap) {
+        OperationState? res = null;
+        TestAsync.run ((done) => {
+            backend.operation_state.begin (info, snap, null, (o, r) => {
+                try {
+                    res = backend.operation_state.end (r);
+                    done ();
+                } catch (GLib.Error e) {
+                    done (e);
+                }
+            });
+        });
+        return res;
+    }
+
+    private static void test_detect_operation_real_git_states () {
+        // 1. Clean repo
+        string clean_dir = builder.new_dir ("op_clean");
+        builder.git (clean_dir, { "init", "-b", "main" });
+        builder.commit_file (clean_dir, "a.txt", "base\n", "Base");
+        var clean_info = open_sync (clean_dir);
+        var op_clean = op_state_sync (clean_info, status_sync (clean_info));
+        assert (op_clean.kind == RepoState.CLEAN && !op_clean.can_abort && !op_clean.can_continue);
+
+        // 2. Squash merge stopped on conflict (SQUASH_MSG + AUTO_MERGE, no MERGE_HEAD)
+        string sq_dir = builder.new_dir ("op_squash");
+        builder.git (sq_dir, { "init", "-b", "main" });
+        builder.commit_file (sq_dir, "f.txt", "base\n", "Base");
+        builder.git (sq_dir, { "checkout", "-b", "topic" });
+        builder.commit_file (sq_dir, "f.txt", "topic\n", "Topic");
+        builder.git (sq_dir, { "checkout", "main" });
+        builder.commit_file (sq_dir, "f.txt", "main\n", "Main");
+        builder.git (sq_dir, { "merge", "--squash", "topic" }, null, null, true);
+        var sq_info = open_sync (sq_dir);
+        var op_sq = op_state_sync (sq_info, status_sync (sq_info));
+        assert (op_sq.kind == RepoState.SQUASH_MERGING);
+        assert (op_sq.conflict_count == 1 && op_sq.conflicted_paths.get (0) == "f.txt");
+        assert (op_sq.needs_commit && op_sq.can_abort && !op_sq.can_continue);
+
+        // 3. Multi-commit cherry-pick: stopped on conflict -> committed -> COMMITTED_AWAITING_CONTINUE
+        string cp_dir = builder.new_dir ("op_cp_seq");
+        builder.git (cp_dir, { "init", "-b", "main" });
+        builder.commit_file (cp_dir, "f.txt", "base\n", "Base");
+        builder.git (cp_dir, { "checkout", "-b", "side" });
+        builder.commit_file (cp_dir, "f.txt", "side1\n", "Side 1");
+        string c1 = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+        builder.commit_file (cp_dir, "g.txt", "side2\n", "Side 2");
+        string c2 = builder.git (cp_dir, { "rev-parse", "HEAD" }).strip ();
+        builder.git (cp_dir, { "checkout", "main" });
+        builder.commit_file (cp_dir, "f.txt", "main\n", "Main");
+        builder.git (cp_dir, { "cherry-pick", c1, c2 }, null, null, true);
+        var cp_info = open_sync (cp_dir);
+        var op_cp1 = op_state_sync (cp_info, status_sync (cp_info));
+        assert (op_cp1.kind == RepoState.CHERRY_PICKING);
+        assert (op_cp1.stop_reason == OperationStopReason.CONFLICTS);
+        assert (op_cp1.conflict_count == 1);
+        assert (op_cp1.stopped_oid != null && op_cp1.stopped_oid.hex == c1);
+        // Resolve and commit (CHERRY_PICK_HEAD disappears, sequencer/todo remains)
+        try {
+            FileUtils.set_contents (Path.build_filename (cp_dir, "f.txt"), "resolved\n");
+        } catch (GLib.Error e) { error ("%s", e.message); }
+        builder.git (cp_dir, { "add", "f.txt" });
+        builder.git (cp_dir, { "commit", "--no-edit" });
+        var op_cp2 = op_state_sync (cp_info, status_sync (cp_info));
+        assert (op_cp2.kind == RepoState.CHERRY_PICKING);
+        assert (op_cp2.stop_reason == OperationStopReason.COMMITTED_AWAITING_CONTINUE);
+        assert (op_cp2.can_continue && op_cp2.can_abort && !op_cp2.needs_commit);
+
+        // 4. Empty cherry-pick
+        string empty_dir = builder.new_dir ("op_cp_empty");
+        builder.git (empty_dir, { "init", "-b", "main" });
+        builder.commit_file (empty_dir, "a.txt", "same\n", "Already there");
+        string same_oid = builder.git (empty_dir, { "rev-parse", "HEAD" }).strip ();
+        builder.git (empty_dir, { "cherry-pick", same_oid }, null, null, true);
+        var empty_info = open_sync (empty_dir);
+        var op_empty = op_state_sync (empty_info, status_sync (empty_info));
+        assert (op_empty.kind == RepoState.CHERRY_PICKING);
+        assert (op_empty.stop_reason == OperationStopReason.EMPTY);
+        assert (op_empty.can_skip && op_empty.can_continue && op_empty.can_abort);
+
+        // 5. UNMERGED from stash pop conflict (no MERGE_HEAD / operation file)
+        string unm_dir = builder.new_dir ("op_unmerged");
+        builder.git (unm_dir, { "init", "-b", "main" });
+        builder.commit_file (unm_dir, "f.txt", "base\n", "Base");
+        try { FileUtils.set_contents (Path.build_filename (unm_dir, "f.txt"), "stashed\n"); }
+        catch (GLib.Error e) { error ("%s", e.message); }
+        builder.git (unm_dir, { "stash" });
+        builder.commit_file (unm_dir, "f.txt", "head\n", "Head");
+        builder.git (unm_dir, { "stash", "pop" }, null, null, true);
+        var unm_info = open_sync (unm_dir);
+        var op_unm = op_state_sync (unm_info, status_sync (unm_info));
+        assert (op_unm.kind == RepoState.UNMERGED);
+        assert (op_unm.stop_reason == OperationStopReason.CONFLICTS);
+        assert (op_unm.conflict_count == 1 && !op_unm.can_continue && op_unm.can_abort);
+
+        // 6. Rebase msgnum/end + edit stop + head_name + onto_oid
+        string rb_dir = builder.new_dir ("op_rebase_edit");
+        builder.git (rb_dir, { "init", "-b", "feature/x" });
+        builder.commit_file (rb_dir, "a.txt", "1\n", "C1");
+        builder.commit_file (rb_dir, "a.txt", "2\n", "C2");
+        builder.commit_file (rb_dir, "a.txt", "3\n", "C3");
+        builder.git (rb_dir, { "rebase", "-i", "HEAD~2" }, null, null, false, "sed -i '1s/^pick/edit/'");
+        var rb_info = open_sync (rb_dir);
+        var op_rb = op_state_sync (rb_info, status_sync (rb_info));
+        assert (op_rb.kind == RepoState.REBASE_INTERACTIVE);
+        assert (op_rb.stop_reason == OperationStopReason.EDIT);
+        assert (op_rb.head_name == "feature/x");
+        assert (op_rb.onto_oid != null);
+        assert (op_rb.stopped_oid != null);
+        assert (op_rb.step == 1 && op_rb.total == 2);
+        assert (op_rb.can_continue && !op_rb.can_skip && op_rb.can_abort);
+    }
+
     public static int main (string[] args) {
         builder = new RepoBuilder ();
         Environment.set_variable ("HOME", builder.home_dir, true);
@@ -682,6 +795,7 @@ namespace NoGitTests {
         Test.add_func ("/cli/special_paths_and_binary_large", test_special_paths_and_binary_large);
         Test.add_func ("/cli/upstream_detached_stash_reflog", test_upstream_and_detached_and_stash_and_reflog);
         Test.add_func ("/cli/states_and_conflicts", test_states_and_conflicts);
+        Test.add_func ("/cli/detect_operation_real_git_states", test_detect_operation_real_git_states);
         Test.add_func ("/cli/bare_worktree_sub_sha256_blame", test_bare_worktree_submodule_sha256_blame_config);
 
         int rc = Test.run ();

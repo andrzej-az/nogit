@@ -366,7 +366,88 @@ namespace NoGit.Askpass {
         return 1;
     }
 
+    private static GLib.GenericArray<string> extract_git_todo_oids (string raw) {
+        var oids = new GLib.GenericArray<string> ();
+        foreach (string line in raw.split ("\n")) {
+            string s = line.strip ();
+            if (s == "" || s.has_prefix ("#")) {
+                continue;
+            }
+            int sp = 0;
+            while (sp < s.length && !((char) s[sp]).isspace ()) {
+                sp++;
+            }
+            string verb = s.substring (0, sp);
+            if (verb != "pick" && verb != "p"
+                && verb != "reword" && verb != "r"
+                && verb != "edit" && verb != "e"
+                && verb != "squash" && verb != "s"
+                && verb != "fixup" && verb != "f"
+                && verb != "drop" && verb != "d") {
+                continue;
+            }
+            while (sp < s.length && ((char) s[sp]).isspace ()) {
+                sp++;
+            }
+            int end = sp;
+            while (end < s.length && !((char) s[end]).isspace ()) {
+                end++;
+            }
+            if (end > sp) {
+                oids.add (s.substring (sp, end - sp).ascii_down ());
+            }
+        }
+        return oids;
+    }
+
+    private static int run_sequence_editor (string plan_dir, string git_todo_path) {
+        string exp_path = GLib.Path.build_filename (plan_dir, "expected");
+        string todo_path = GLib.Path.build_filename (plan_dir, "todo");
+        try {
+            string exp_raw;
+            GLib.FileUtils.get_contents (exp_path, out exp_raw);
+            string git_raw;
+            GLib.FileUtils.get_contents (git_todo_path, out git_raw);
+            string new_todo;
+            GLib.FileUtils.get_contents (todo_path, out new_todo);
+
+            var expected = new GLib.GenericArray<string> ();
+            foreach (string line in exp_raw.split ("\n")) {
+                string t = line.strip ().ascii_down ();
+                if (t != "") {
+                    expected.add (t);
+                }
+            }
+            var actual = extract_git_todo_oids (git_raw);
+            if (expected.length == 0 || expected.length != actual.length) {
+                GLib.stderr.printf (
+                    "sequence-editor mismatch: expected %d commits, got %d.\n",
+                    expected.length, actual.length
+                );
+                return 1;
+            }
+            for (int i = 0; i < expected.length; i++) {
+                string e = expected[i];
+                string a = actual[i];
+                if (a.length < 4 || (!e.has_prefix (a) && !a.has_prefix (e))) {
+                    GLib.stderr.printf (
+                        "sequence-editor mismatch at index %d (%s vs %s).\n", i, e, a
+                    );
+                    return 1;
+                }
+            }
+            GLib.FileUtils.set_contents (git_todo_path, new_todo);
+            return 0;
+        } catch (GLib.Error e) {
+            GLib.stderr.printf ("sequence-editor failed: %s\n", e.message);
+            return 1;
+        }
+    }
+
     public static int main (string[] args) {
+        if (args.length >= 4 && args[1] == "sequence-editor") {
+            return run_sequence_editor (args[2], args[3]);
+        }
         if (args.length >= 3 && args[1] == "credential") {
             bool read_only = (GLib.Environment.get_variable ("NOGIT_CREDENTIAL_READ_ONLY") == "1");
             string? action = null;

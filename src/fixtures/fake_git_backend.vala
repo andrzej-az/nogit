@@ -32,11 +32,31 @@ namespace NoGit.Fixtures {
 
         public Gee.HashMap<string, GLib.Bytes> index_files { get; private set; }
         public Gee.HashMap<string, GLib.Bytes> worktree_files { get; private set; }
+        public Gee.HashMap<string, GLib.Bytes> stage1_files { get; private set; }
+        public Gee.HashMap<string, GLib.Bytes> stage2_files { get; private set; }
+        public Gee.HashMap<string, GLib.Bytes> stage3_files { get; private set; }
         public Gee.HashMap<string, string> file_modes { get; private set; }
         public Gee.HashMap<string, ConflictKind> conflict_by_path { get; private set; }
         public Gee.HashSet<string> dirty_diff_paths { get; private set; }
         public Gee.HashMap<string, string> git_files { get; private set; }
         public Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> commit_trees { get; private set; }
+        public Oid? seq_pre_head { get; set; default = null; }
+        public string? seq_head_name { get; set; default = null; }
+        public Oid? seq_onto_oid { get; set; default = null; }
+        public Oid? seq_stopped_oid { get; set; default = null; }
+        public int seq_step { get; set; default = 0; }
+        public int seq_total { get; set; default = 0; }
+        public OperationStopReason seq_stop_reason { get; set; default = OperationStopReason.NONE; }
+        public string? seq_merge_source { get; set; default = null; }
+        public string? seq_autostash_ref { get; set; default = null; }
+        public Oid? seq_merge_other_oid { get; set; default = null; }
+        public Gee.ArrayList<Oid?> seq_remaining_commits { get; private set; }
+        public bool seq_append_origin { get; set; default = false; }
+        public int seq_mainline_parent { get; set; default = 0; }
+        public bool seq_is_rebase { get; set; default = false; }
+        public bool seq_is_revert { get; set; default = false; }
+        public bool seq_is_interactive { get; set; default = false; }
+        public Gee.ArrayList<string> seq_interactive_ops { get; private set; default = new Gee.ArrayList<string> (); }
         internal Gee.HashMap<string, FakeStashSnapshot> stash_snapshots = new Gee.HashMap<string, FakeStashSnapshot> ();
         internal Gee.HashMap<string, Gee.List<FileDiff>> stash_diffs = new Gee.HashMap<string, Gee.List<FileDiff>> ();
         internal Gee.HashSet<string> mutated_reflog_oids = new Gee.HashSet<string> ();
@@ -46,6 +66,7 @@ namespace NoGit.Fixtures {
         public string? expected_username { get; set; default = null; }
         public string? expected_password { get; set; default = null; }
         public string? push_rejection_reason { get; set; default = null; }
+        public bool ignore_sample_unmerged { get; set; default = false; }
         private int commit_seq = 0;
 
         public FakeRepoState.from_sample (SampleRepository sample, RepoInfo? override_info = null) {
@@ -83,12 +104,17 @@ namespace NoGit.Fixtures {
             head_files = new Gee.HashMap<string, GLib.Bytes> ();
             index_files = new Gee.HashMap<string, GLib.Bytes> ();
             worktree_files = new Gee.HashMap<string, GLib.Bytes> ();
+            stage1_files = new Gee.HashMap<string, GLib.Bytes> ();
+            stage2_files = new Gee.HashMap<string, GLib.Bytes> ();
+            stage3_files = new Gee.HashMap<string, GLib.Bytes> ();
             file_modes = new Gee.HashMap<string, string> ();
             conflict_by_path = new Gee.HashMap<string, ConflictKind> ();
             dirty_diff_paths = new Gee.HashSet<string> ();
             git_files = new Gee.HashMap<string, string> ();
             commit_trees = new Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> ();
+            seq_remaining_commits = new Gee.ArrayList<Oid?> ();
             remote_states = new Gee.HashMap<string, FakeRepoState> ();
+            ignore_sample_unmerged = true;
             seed_sample_files ();
             seed_remote_states ();
             foreach (var se in stashes) {
@@ -124,11 +150,15 @@ namespace NoGit.Fixtures {
             head_files = new Gee.HashMap<string, GLib.Bytes> ();
             index_files = new Gee.HashMap<string, GLib.Bytes> ();
             worktree_files = new Gee.HashMap<string, GLib.Bytes> ();
+            stage1_files = new Gee.HashMap<string, GLib.Bytes> ();
+            stage2_files = new Gee.HashMap<string, GLib.Bytes> ();
+            stage3_files = new Gee.HashMap<string, GLib.Bytes> ();
             file_modes = new Gee.HashMap<string, string> ();
             conflict_by_path = new Gee.HashMap<string, ConflictKind> ();
             dirty_diff_paths = new Gee.HashSet<string> ();
             git_files = new Gee.HashMap<string, string> ();
             commit_trees = new Gee.HashMap<string, Gee.HashMap<string, GLib.Bytes>> ();
+            seq_remaining_commits = new Gee.ArrayList<Oid?> ();
             remote_states = new Gee.HashMap<string, FakeRepoState> ();
             status = new StatusSnapshot (
                 new BranchStatus (null, branch, null, 0, 0, 0),
@@ -380,6 +410,104 @@ namespace NoGit.Fixtures {
                     worktree_files.set (e.path, index_files.get (e.path));
                 }
             }
+
+            seed_demo_conflict_trees ();
+        }
+
+        private void seed_demo_conflict_trees () {
+            // Seed a clean two-file divergence between HEAD (feature/2284) and origin/main / develop
+            // so demo mode merges/rebases against main/develop produce realistic 2-file conflicts.
+            string f1 = "config/telemetry.toml";
+            string f2 = "config/shortcuts.json";
+            var b1 = new GLib.Bytes ("rate = 10\nmode = \"nominal\"\n".data);
+            var b2 = new GLib.Bytes ("{\"preset\": \"default\"}\n".data);
+            var o1 = new GLib.Bytes ("rate = 25\nmode = \"preset\"\n".data);
+            var o2 = new GLib.Bytes ("{\"preset\": \"ctrl-shift-p\"}\n".data);
+            var t1 = new GLib.Bytes ("rate = 50\nmode = \"flight\"\n".data);
+            var t2 = new GLib.Bytes ("{\"preset\": \"flight-override\"}\n".data);
+
+            if (!head_files.has_key (f1) && !index_files.has_key (f1) && !worktree_files.has_key (f1)) {
+                head_files.set (f1, o1);
+                index_files.set (f1, o1);
+                worktree_files.set (f1, o1);
+                file_modes.set (f1, "100644");
+            }
+            if (!head_files.has_key (f2) && !index_files.has_key (f2) && !worktree_files.has_key (f2)) {
+                head_files.set (f2, o2);
+                index_files.set (f2, o2);
+                worktree_files.set (f2, o2);
+                file_modes.set (f2, "100644");
+            }
+
+            if (head.oid != null) {
+                var head_tree = new Gee.HashMap<string, GLib.Bytes> ();
+                head_tree.set_all (head_files);
+                commit_trees.set (head.oid.hex, head_tree);
+            }
+
+            var main_ref = find_ref_any ("origin/main");
+            var dev_ref = find_ref_any ("develop");
+            foreach (var cm in commits) {
+                if (!commit_trees.has_key (cm.oid.hex)) {
+                    var t = new Gee.HashMap<string, GLib.Bytes> ();
+                    t.set_all (head_files);
+                    t.set (f1, b1);
+                    t.set (f2, b2);
+                    if (head.oid != null && !Oid.equal (cm.oid, head.oid)
+                        && (main_ref == null || !Oid.equal (cm.oid, main_ref.peeled))
+                        && (dev_ref == null || !Oid.equal (cm.oid, dev_ref.peeled))) {
+                        t.set ("docs/history-%s.md".printf (cm.oid.short_hex ()),
+                            new GLib.Bytes (("commit " + cm.oid.short_hex () + "\n").data));
+                    }
+                    commit_trees.set (cm.oid.hex, t);
+                }
+            }
+            if (main_ref != null) {
+                var mt = new Gee.HashMap<string, GLib.Bytes> ();
+                mt.set_all (head_files);
+                mt.set (f1, t1);
+                mt.set (f2, t2);
+                commit_trees.set (main_ref.peeled.hex, mt);
+            }
+            if (dev_ref != null) {
+                var dt = new Gee.HashMap<string, GLib.Bytes> ();
+                dt.set_all (head_files);
+                dt.set (f1, t1);
+                dt.set (f2, t2);
+                commit_trees.set (dev_ref.peeled.hex, dt);
+            }
+        }
+
+        private Ref? find_ref_any (string name) {
+            foreach (var rf in refs) {
+                if (rf.full_name == name || rf.short_name == name) {
+                    return rf;
+                }
+            }
+            return null;
+        }
+
+        public void clear_sequence_state () {
+            seq_pre_head = null;
+            seq_head_name = null;
+            seq_onto_oid = null;
+            seq_stopped_oid = null;
+            seq_step = 0;
+            seq_total = 0;
+            seq_stop_reason = OperationStopReason.NONE;
+            seq_merge_source = null;
+            seq_autostash_ref = null;
+            seq_merge_other_oid = null;
+            seq_remaining_commits.clear ();
+            seq_append_origin = false;
+            seq_mainline_parent = 0;
+            seq_is_rebase = false;
+            seq_is_revert = false;
+            seq_is_interactive = false;
+            seq_interactive_ops.clear ();
+            stage1_files.clear ();
+            stage2_files.clear ();
+            stage3_files.clear ();
         }
 
         private static bool bytes_equal (GLib.Bytes? a, GLib.Bytes? b) {
@@ -455,6 +583,38 @@ namespace NoGit.Fixtures {
                 stashes.size
             );
             status = new StatusSnapshot (br, entries);
+            var centries = new Gee.ArrayList<ConflictEntry> ();
+            foreach (var e in entries) {
+                if (e.conflict != ConflictKind.NONE) {
+                    string mode = file_modes.get (e.path) ?? "100644";
+                    IndexStageEntry? s1 = stage1_files.has_key (e.path)
+                        ? new IndexStageEntry (mode, fake_oid_for_bytes (stage1_files.get (e.path)))
+                        : null;
+                    IndexStageEntry? s2 = stage2_files.has_key (e.path)
+                        ? new IndexStageEntry (mode, fake_oid_for_bytes (stage2_files.get (e.path)))
+                        : null;
+                    IndexStageEntry? s3 = stage3_files.has_key (e.path)
+                        ? new IndexStageEntry (mode, fake_oid_for_bytes (stage3_files.get (e.path)))
+                        : null;
+                    if (s1 == null && s2 == null && s3 == null) {
+                        var fallback = fake_oid_for_bytes (new GLib.Bytes (e.path.data));
+                        s1 = new IndexStageEntry (mode, fallback);
+                        s2 = new IndexStageEntry (mode, fallback);
+                        s3 = new IndexStageEntry (mode, fallback);
+                    }
+                    centries.add (new ConflictEntry (e.path, s1, s2, s3));
+                }
+            }
+            conflicts = new ConflictSet (centries);
+        }
+
+        private Oid fake_oid_for_bytes (GLib.Bytes b) {
+            var cs = new GLib.Checksum (info.object_format == "sha256"
+                ? GLib.ChecksumType.SHA256
+                : GLib.ChecksumType.SHA1);
+            unowned uint8[] data = b.get_data ();
+            cs.update (data, data.length);
+            return Oid.parse (cs.get_string ());
         }
 
         public void trash_worktree_path (string path) {
@@ -729,6 +889,120 @@ namespace NoGit.Fixtures {
             state_calls++;
             yield async_hop ("state", c);
             return state_for (r).state;
+        }
+
+        public async OperationState operation_state (RepoInfo r, StatusSnapshot? status, GLib.Cancellable? c = null) throws Error {
+            state_calls++;
+            yield async_hop ("state", c);
+            var st = state_for (r);
+            var effective_status = status ?? st.status;
+            uint conflict_count = effective_status != null ? effective_status.conflict_count : 0;
+            var paths = new Gee.ArrayList<string> ();
+            bool has_staged = effective_status != null && effective_status.has_staged;
+            if (effective_status != null) {
+                foreach (var e in effective_status.entries) {
+                    if (e.conflict != ConflictKind.NONE) {
+                        paths.add (e.path);
+                        if (paths.size >= OperationState.MAX_CONFLICTED_PATHS) {
+                            break;
+                        }
+                    }
+                }
+            }
+            RepoState kind = st.state;
+            if (kind == RepoState.CLEAN && conflict_count > 0 && !st.ignore_sample_unmerged) {
+                kind = RepoState.UNMERGED;
+            }
+            if (kind == RepoState.CLEAN) {
+                if (st.seq_autostash_ref != null) {
+                    return new OperationState (
+                        RepoState.CLEAN,
+                        0,
+                        paths,
+                        null,
+                        null,
+                        null,
+                        0,
+                        0,
+                        OperationStopReason.NONE,
+                        null,
+                        st.seq_autostash_ref
+                    );
+                }
+                return OperationState.clean ();
+            }
+            OperationStopReason reason = st.seq_stop_reason;
+            if (conflict_count > 0) {
+                reason = OperationStopReason.CONFLICTS;
+            } else if (reason == OperationStopReason.NONE && kind == RepoState.REBASE_INTERACTIVE
+                       && st.seq_stop_reason == OperationStopReason.EDIT) {
+                reason = OperationStopReason.EDIT;
+            }
+            bool can_cont = false;
+            bool can_skip = false;
+            bool can_abort = (kind != RepoState.BISECTING);
+            bool needs_commit = false;
+            switch (kind) {
+                case RepoState.MERGING:
+                case RepoState.SQUASH_MERGING:
+                    needs_commit = true;
+                    break;
+                case RepoState.REBASING:
+                case RepoState.REBASE_INTERACTIVE:
+                    can_cont = (conflict_count == 0);
+                    can_skip = (reason != OperationStopReason.EDIT);
+                    break;
+                case RepoState.CHERRY_PICKING:
+                case RepoState.REVERTING:
+                    can_cont = (conflict_count == 0);
+                    can_skip = true;
+                    needs_commit = (conflict_count == 0 && has_staged && reason != OperationStopReason.COMMITTED_AWAITING_CONTINUE);
+                    break;
+                case RepoState.APPLYING_MAILBOX:
+                case RepoState.UNMERGED:
+                    break;
+                default:
+                    break;
+            }
+            string? merge_src = st.seq_merge_source;
+            if (merge_src == null && (kind == RepoState.MERGING || kind == RepoState.SQUASH_MERGING)) {
+                string? mmsg = st.git_files.get (kind == RepoState.SQUASH_MERGING ? "SQUASH_MSG" : "MERGE_MSG");
+                if (mmsg != null) {
+                    merge_src = mmsg.split ("\n")[0].strip ();
+                }
+            }
+            return new OperationState (
+                kind,
+                conflict_count,
+                paths,
+                st.seq_head_name,
+                st.seq_onto_oid,
+                st.seq_stopped_oid,
+                st.seq_step,
+                st.seq_total,
+                reason,
+                merge_src,
+                st.seq_autostash_ref,
+                can_cont,
+                can_skip,
+                can_abort,
+                needs_commit
+            );
+        }
+
+        public async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("count_range", c);
+            var st = state_for (r);
+            var list = new Gee.ArrayList<string> ();
+            list.add (range);
+            var sel = select_revisions (st, list);
+            return sel != null ? sel.size : 0;
+        }
+
+        public async void clear_autostash_marker (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("clear_autostash_marker", c);
+            var st = state_for (r);
+            st.seq_autostash_ref = null;
         }
 
         public async StatusSnapshot status (RepoInfo r, StatusOptions o, GLib.Cancellable? c = null) throws Error {
@@ -1260,9 +1534,21 @@ namespace NoGit.Fixtures {
         public async GLib.Bytes read_blob (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws Error {
             read_blob_calls++;
             yield async_hop ("read_blob", c);
+            var st = state_for (r);
+            if (spec.kind == BlobKind.INDEX_STAGE) {
+                if (spec.stage == 1 && st.stage1_files.has_key (spec.path)) {
+                    return st.stage1_files.get (spec.path);
+                }
+                if (spec.stage == 2 && st.stage2_files.has_key (spec.path)) {
+                    return st.stage2_files.get (spec.path);
+                }
+                if (spec.stage == 3 && st.stage3_files.has_key (spec.path)) {
+                    return st.stage3_files.get (spec.path);
+                }
+            }
             var cp = SampleData.conflict_panes ();
             if (spec.path == cp.file) {
-                if (spec.kind == BlobKind.WORKTREE) {
+                if (spec.kind == BlobKind.WORKTREE && !st.worktree_files.has_key (spec.path)) {
                     return new GLib.Bytes (cp.working.text.data);
                 }
                 if (spec.kind == BlobKind.INDEX_STAGE) {
@@ -1277,7 +1563,6 @@ namespace NoGit.Fixtures {
                     }
                 }
             }
-            var st = state_for (r);
             if (spec.kind == BlobKind.WORKTREE && st.worktree_files.has_key (spec.path)) {
                 return st.worktree_files.get (spec.path);
             }
@@ -1369,6 +1654,37 @@ namespace NoGit.Fixtures {
         public async string? read_git_file (RepoInfo r, string name, GLib.Cancellable? c = null) throws Error {
             yield async_hop ("read_git_file", c);
             return state_for (r).git_files.get (name);
+        }
+
+        public async int conflict_marker_size (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("conflict_marker_size", c);
+            return 7;
+        }
+
+        public async Gee.ArrayList<Gee.ArrayList<string>?> conflict_base_regions (
+            RepoInfo r,
+            ConflictEntry entry,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("conflict_base_regions", c);
+            var st = state_for (r);
+            var result = new Gee.ArrayList<Gee.ArrayList<string>?> ();
+            if (st.stage1_files.has_key (entry.path)) {
+                var base_bytes = st.stage1_files.get (entry.path);
+                GLib.Bytes? unused_raw = null;
+                string txt = PathUtil.decode_bytes (base_bytes.get_data (), out unused_raw);
+                var lines = new Gee.ArrayList<string> ();
+                if (txt != "") {
+                    foreach (unowned string line in txt.split ("\n")) {
+                        lines.add (line.has_suffix ("\r") ? line.substring (0, line.length - 1) : line);
+                    }
+                    if (txt.has_suffix ("\n") && lines.size > 0 && lines.get (lines.size - 1) == "") {
+                        lines.remove_at (lines.size - 1);
+                    }
+                }
+                result.add (lines);
+            }
+            return result;
         }
 
         public void close (RepoInfo r) {
@@ -1753,6 +2069,9 @@ namespace NoGit.Fixtures {
                 parents.add_all (amended_commit.parents);
             } else if (!st.head.unborn && st.head.oid != null) {
                 parents.add (st.head.oid);
+                if (st.state == RepoState.MERGING && st.seq_merge_other_oid != null) {
+                    parents.add (st.seq_merge_other_oid);
+                }
             }
 
             var base_tree = new Gee.HashMap<string, GLib.Bytes> ();
@@ -1850,6 +2169,25 @@ namespace NoGit.Fixtures {
             }
 
             st.git_files.unset ("MERGE_MSG");
+            st.git_files.unset ("SQUASH_MSG");
+            if ((st.state == RepoState.CHERRY_PICKING || st.state == RepoState.REVERTING)
+                && st.seq_remaining_commits.size > 0) {
+                st.seq_remaining_commits.remove_at (0);
+                if (st.seq_remaining_commits.size > 0) {
+                    st.seq_stop_reason = OperationStopReason.COMMITTED_AWAITING_CONTINUE;
+                    st.seq_stopped_oid = null;
+                    st.recompute_upstream_counts ();
+                    st.rebuild_status ();
+                    return new_oid;
+                }
+            }
+            if (st.state == RepoState.REBASE_INTERACTIVE && st.seq_stop_reason == OperationStopReason.EDIT) {
+                // Keep REBASE_INTERACTIVE state at edit stop until --continue runs.
+                st.recompute_upstream_counts ();
+                st.rebuild_status ();
+                return new_oid;
+            }
+            st.clear_sequence_state ();
             st.state = RepoState.CLEAN;
             st.recompute_upstream_counts ();
             st.rebuild_status ();
@@ -2402,6 +2740,7 @@ namespace NoGit.Fixtures {
                     st.dirty_diff_paths.add (dp);
                 }
                 if (conflicted.size > 0) {
+                    st.ignore_sample_unmerged = false;
                     st.rebuild_status ();
                     throw new GitError.STASH_CONFLICT (
                         "CONFLICT (content): Merge conflict in %s\nThe stash entry is kept in case you need it again.",
@@ -2558,146 +2897,1029 @@ namespace NoGit.Fixtures {
         }
 
         public async OpStatus revert (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws GLib.Error {
-            yield async_hop ("revert", c);
-            var st = state_for (r);
-            if (st.state != RepoState.CLEAN || st.conflict_by_path.size > 0) {
-                throw new GitError.CONFLICT ("error: Reverting is not possible because you have unmerged files.");
+            var req = new RevertRequest ();
+            req.commits.add (commit);
+            var res = yield revert_many (r, req, null, c);
+            if (res.status == SequenceStatus.CONFLICTS) {
+                return OpStatus.CONFLICTS;
             }
-            Commit? target_cm = find_commit (st, commit.hex);
-            if (target_cm == null) {
-                throw new GitError.NOT_FOUND ("fatal: bad revision '%s'", commit.hex);
+            if (res.status == SequenceStatus.EMPTY) {
+                return OpStatus.NOTHING_TO_DO;
             }
-            if (target_cm.parents.size > 1) {
-                throw new GitError.FAILED ("error: commit %s is a merge but no -m option was given.", commit.short_hex ());
-            }
-            ensure_head_tree_saved (st);
+            return OpStatus.OK;
+        }
 
-            var target_tree = st.commit_trees.get (commit.hex);
-            Gee.HashMap<string, GLib.Bytes>? parent_tree = null;
-            if (target_cm.parents.size == 0) {
-                parent_tree = new Gee.HashMap<string, GLib.Bytes> ();
-            } else {
-                parent_tree = st.commit_trees.get (target_cm.parents.get (0).hex);
+        private Oid? find_merge_base (FakeRepoState st, Oid a, Oid b) {
+            var parents_of = new Gee.HashMap<string, Gee.List<Oid?>> ();
+            foreach (var cm in st.commits) {
+                parents_of.set (cm.oid.hex, cm.parents);
             }
-
-            var reverse_changes = new Gee.ArrayList<string> ();
-            var all_rev_paths = new Gee.TreeSet<string> ();
-            if (target_tree != null && parent_tree != null) {
-                foreach (string p in target_tree.keys) all_rev_paths.add (p);
-                foreach (string p in parent_tree.keys) all_rev_paths.add (p);
-                foreach (string p in all_rev_paths) {
-                    if (!same_bytes (target_tree.get (p), parent_tree.get (p))) {
-                        reverse_changes.add (p);
+            var dist_a = new Gee.HashMap<string, int> ();
+            var q = new Gee.ArrayQueue<string> ();
+            dist_a.set (a.hex, 0);
+            q.offer (a.hex);
+            while (!q.is_empty) {
+                string cur = q.poll ();
+                int d = dist_a.get (cur);
+                var ps = parents_of.get (cur);
+                if (ps != null) {
+                    foreach (var p in ps) {
+                        if (p != null && !dist_a.has_key (p.hex)) {
+                            dist_a.set (p.hex, d + 1);
+                            q.offer (p.hex);
+                        }
                     }
                 }
             }
-            if (reverse_changes.size == 0) {
-                throw new GitError.NOTHING_TO_COMMIT ("nothing to commit, working tree clean");
-            }
-
-            var overwrite = new Gee.ArrayList<string> ();
-            foreach (string p in reverse_changes) {
-                if (!same_bytes (st.head_files.get (p), st.index_files.get (p))
-                    || !same_bytes (st.index_files.get (p), st.worktree_files.get (p))) {
-                    overwrite.add (p);
+            var seen_b = new Gee.HashSet<string> ();
+            q.offer (b.hex);
+            seen_b.add (b.hex);
+            Oid? best = null;
+            int best_dist = int.MAX;
+            while (!q.is_empty) {
+                string cur = q.poll ();
+                if (dist_a.has_key (cur)) {
+                    int d = dist_a.get (cur);
+                    if (d < best_dist) {
+                        best_dist = d;
+                        best = Oid.parse (cur);
+                    }
+                    continue;
+                }
+                var ps = parents_of.get (cur);
+                if (ps != null) {
+                    foreach (var p in ps) {
+                        if (p != null && seen_b.add (p.hex)) {
+                            q.offer (p.hex);
+                        }
+                    }
                 }
             }
-            if (overwrite.size > 0) {
-                throw new GitError.WOULD_OVERWRITE (
-                    "error: your local changes to the following files would be overwritten by revert:\n\t%s\nPlease commit your changes or stash them before you revert.",
-                    join_strings (overwrite, "\n\t")
-                );
-            }
+            return best;
+        }
 
-            var next_tree = new Gee.HashMap<string, GLib.Bytes> ();
-            foreach (var e in st.head_files.entries) {
-                next_tree.set (e.key, e.value);
+        private Gee.HashMap<string, GLib.Bytes> tree_for_oid (FakeRepoState st, Oid? oid) {
+            if (oid == null) {
+                return new Gee.HashMap<string, GLib.Bytes> ();
             }
-            var conflicted = new Gee.ArrayList<string> ();
-            var changes = new Gee.ArrayList<FileChange> ();
+            var t = st.commit_trees.get (oid.hex);
+            if (t != null) {
+                var copy = new Gee.HashMap<string, GLib.Bytes> ();
+                copy.set_all (t);
+                return copy;
+            }
+            if (st.head.oid != null && Oid.equal (st.head.oid, oid)) {
+                var copy = new Gee.HashMap<string, GLib.Bytes> ();
+                copy.set_all (st.head_files);
+                return copy;
+            }
+            return new Gee.HashMap<string, GLib.Bytes> ();
+        }
+
+        private int three_way_merge_into_state (
+            FakeRepoState st,
+            Gee.Map<string, GLib.Bytes> base_t,
+            Gee.Map<string, GLib.Bytes> ours_t,
+            Gee.Map<string, GLib.Bytes> theirs_t,
+            string ours_label,
+            string theirs_label,
+            MergeStrategyOption bias,
+            Gee.HashMap<string, GLib.Bytes> out_tree
+        ) {
+            var all_paths = new Gee.TreeSet<string> ();
+            foreach (string p in base_t.keys) all_paths.add (p);
+            foreach (string p in ours_t.keys) all_paths.add (p);
+            foreach (string p in theirs_t.keys) all_paths.add (p);
+
+            st.conflict_by_path.clear ();
+            st.stage1_files.clear ();
+            st.stage2_files.clear ();
+            st.stage3_files.clear ();
+
+            int conflict_count = 0;
             GLib.Bytes? unused_raw = null;
-
-            foreach (string p in reverse_changes) {
-                var t_b = target_tree.get (p);
-                var p_b = parent_tree.get (p);
-                var cur_b = st.head_files.get (p);
+            foreach (string p in all_paths) {
                 if (!(p in st.path_order)) {
                     st.path_order.add (p);
                 }
-                if (!same_bytes (cur_b, t_b) && !same_bytes (cur_b, p_b)) {
-                    conflicted.add (p);
-                    st.conflict_by_path.set (p, ConflictKind.BOTH_MODIFIED);
-                    string cur_txt = cur_b != null ? PathUtil.decode_bytes (cur_b.get_data (), out unused_raw) : "";
-                    string rev_txt = p_b != null ? PathUtil.decode_bytes (p_b.get_data (), out unused_raw) : "";
-                    string marked = "<<<<<<< HEAD\n%s=======\n%s>>>>>>> parent of %s (%s)\n".printf (
-                        cur_txt, rev_txt, target_cm.oid.short_hex (), target_cm.subject
-                    );
-                    st.worktree_files.set (p, new GLib.Bytes (marked.data));
-                    st.dirty_diff_paths.add (p);
+                var b = base_t.get (p);
+                var o = ours_t.get (p);
+                var t = theirs_t.get (p);
+
+                if (same_bytes (o, t)) {
+                    apply_merged_path (st, out_tree, p, o);
+                } else if (same_bytes (o, b)) {
+                    apply_merged_path (st, out_tree, p, t);
+                } else if (same_bytes (t, b)) {
+                    apply_merged_path (st, out_tree, p, o);
+                } else if (bias == MergeStrategyOption.OURS) {
+                    apply_merged_path (st, out_tree, p, o);
+                } else if (bias == MergeStrategyOption.THEIRS) {
+                    apply_merged_path (st, out_tree, p, t);
                 } else {
-                    if (p_b != null) {
-                        st.index_files.set (p, p_b);
-                        st.worktree_files.set (p, p_b);
-                        next_tree.set (p, p_b);
-                        changes.add (new FileChange (
-                            cur_b == null ? ChangeKind.ADDED : ChangeKind.MODIFIED,
-                            p, null, 0, 1, cur_b == null ? 0 : 1, false,
-                            cur_b == null ? "000000" : "100644", "100644"
-                        ));
-                    } else {
+                    conflict_count++;
+                    ConflictKind ck = ConflictKind.BOTH_MODIFIED;
+                    if (b == null && o != null && t != null) {
+                        ck = ConflictKind.BOTH_ADDED;
+                    } else if (b != null && o != null && t == null) {
+                        ck = ConflictKind.DELETED_BY_THEM;
+                    } else if (b != null && o == null && t != null) {
+                        ck = ConflictKind.DELETED_BY_US;
+                    } else if (b != null && o == null && t == null) {
+                        ck = ConflictKind.BOTH_DELETED;
+                    }
+                    st.conflict_by_path.set (p, ck);
+                    if (b != null) st.stage1_files.set (p, b);
+                    if (o != null) st.stage2_files.set (p, o);
+                    if (t != null) st.stage3_files.set (p, t);
+
+                    if (ck == ConflictKind.BOTH_MODIFIED || ck == ConflictKind.BOTH_ADDED) {
+                        string o_txt = o != null ? PathUtil.decode_bytes (o.get_data (), out unused_raw) : "";
+                        string t_txt = t != null ? PathUtil.decode_bytes (t.get_data (), out unused_raw) : "";
+                        string marked = "<<<<<<< %s\n%s=======\n%s>>>>>>> %s\n".printf (
+                            ours_label, o_txt, t_txt, theirs_label
+                        );
+                        st.worktree_files.set (p, new GLib.Bytes (marked.data));
                         st.index_files.unset (p);
+                    } else if (ck == ConflictKind.DELETED_BY_THEM && o != null) {
+                        st.worktree_files.set (p, o);
+                        st.index_files.unset (p);
+                    } else if (ck == ConflictKind.DELETED_BY_US && t != null) {
+                        st.worktree_files.set (p, t);
+                        st.index_files.unset (p);
+                    } else {
                         st.worktree_files.unset (p);
-                        next_tree.unset (p);
-                        changes.add (new FileChange (ChangeKind.DELETED, p, null, 0, 0, 1, false, "100644", "000000"));
+                        st.index_files.unset (p);
                     }
                     st.dirty_diff_paths.add (p);
                 }
             }
+            return conflict_count;
+        }
 
-            string revert_msg = "Revert \"%s\"\n\nThis reverts commit %s.\n".printf (target_cm.subject, commit.hex);
-            if (conflicted.size > 0) {
-                st.git_files.set ("MERGE_MSG", revert_msg);
-                st.state = RepoState.REVERTING;
-                st.rebuild_status ();
-                return OpStatus.CONFLICTS;
+        private static void apply_merged_path (
+            FakeRepoState st,
+            Gee.HashMap<string, GLib.Bytes> out_tree,
+            string p,
+            GLib.Bytes? val
+        ) {
+            if (val != null) {
+                out_tree.set (p, val);
+                st.index_files.set (p, val);
+                st.worktree_files.set (p, val);
+            } else {
+                out_tree.unset (p);
+                st.index_files.unset (p);
+                st.worktree_files.unset (p);
             }
+            st.dirty_diff_paths.add (p);
+        }
 
-            Oid? old_head = st.head.oid;
-            var parents = new Gee.ArrayList<Oid?> ();
-            if (old_head != null) {
-                parents.add (old_head);
+        private Gee.ArrayList<FileChange> compute_tree_changes (
+            Gee.Map<string, GLib.Bytes> base_t,
+            Gee.Map<string, GLib.Bytes> next_t
+        ) {
+            var changes = new Gee.ArrayList<FileChange> ();
+            var paths = new Gee.TreeSet<string> ();
+            foreach (string p in base_t.keys) paths.add (p);
+            foreach (string p in next_t.keys) paths.add (p);
+            foreach (string p in paths) {
+                var ob = base_t.get (p);
+                var nb = next_t.get (p);
+                if (ob == null && nb != null) {
+                    changes.add (new FileChange (ChangeKind.ADDED, p, null, 0, 1, 0, false, "000000", "100644"));
+                } else if (ob != null && nb == null) {
+                    changes.add (new FileChange (ChangeKind.DELETED, p, null, 0, 0, 1, false, "100644", "000000"));
+                } else if (ob != null && nb != null && !same_bytes (ob, nb)) {
+                    changes.add (new FileChange (ChangeKind.MODIFIED, p, null, 0, 1, 1, false, "100644", "100644"));
+                }
             }
+            return changes;
+        }
+
+        private void ensure_fake_clean_for_op (FakeRepoState st, string op_name, bool allow_autostash) throws GitError {
+            if (st.state != RepoState.CLEAN || st.conflict_by_path.size > 0) {
+                throw new GitError.UNMERGED_FILES ("You have unmerged files or an operation in progress.");
+            }
+            if (st.status != null && st.status.entries.size > 0 && !allow_autostash) {
+                var paths = new Gee.ArrayList<string> ();
+                foreach (var e in st.status.entries) {
+                    if (e.worktree_status != FileStatus.UNTRACKED) {
+                        paths.add (e.path);
+                    }
+                }
+                if (paths.size > 0) {
+                    throw new GitError.WOULD_OVERWRITE (
+                        "error: Your local changes to the following files would be overwritten by %s:\n\t%s\nPlease commit your changes or stash them before you %s.",
+                        op_name, join_strings (paths, "\n\t"), op_name
+                    );
+                }
+            }
+        }
+
+        private Oid record_fake_commit (
+            FakeRepoState st,
+            string full_msg,
+            Gee.ArrayList<Oid?> parents,
+            Gee.HashMap<string, GLib.Bytes> next_tree,
+            string reflog_action,
+            Signature? author_override = null
+        ) {
             var now = new GLib.DateTime.now_utc ();
-            var sig = new Signature ("Fake User", "fake@example.com", now);
-            Oid new_oid = st.next_commit_oid (revert_msg);
-            string subj = "Revert \"%s\"".printf (target_cm.subject);
-            var new_cm = new Commit (new_oid, parents, sig, sig, subj);
-            var new_det = new CommitDetails (new_cm, revert_msg, "This reverts commit %s.".printf (commit.hex), changes, old_head);
-            st.commits.insert (0, new_cm);
-            st.details_by_oid.set (new_oid.hex, new_det);
+            var committer = new Signature ("Fake User", "fake@example.com", now);
+            Signature author = author_override ?? committer;
+            Oid? old_head = st.head.oid;
+            var base_t = old_head != null ? st.head_files : new Gee.HashMap<string, GLib.Bytes> ();
+            var changes = compute_tree_changes (base_t, next_tree);
+            Oid new_oid = st.next_commit_oid (full_msg);
+            int nl = full_msg.index_of_char ('\n');
+            string subj = nl >= 0 ? full_msg.substring (0, nl) : full_msg;
+            string body = nl >= 0 ? full_msg.substring (nl + 1).strip () : "";
+            var cm = new Commit (new_oid, parents, author, committer, subj);
+            var det = new CommitDetails (cm, full_msg, body, changes, parents.size > 0 ? parents.get (0) : null);
+            st.commits.insert (0, cm);
+            st.details_by_oid.set (new_oid.hex, det);
             st.commit_trees.set (new_oid.hex, next_tree);
             st.head_files.clear ();
             st.head_files.set_all (next_tree);
             set_head_and_branch_target (st, new_oid);
-            record_head_move (st, old_head, new_oid, "revert: " + subj, sig);
-            st.state = RepoState.CLEAN;
+            record_head_move (st, old_head, new_oid, reflog_action, committer);
+            return new_oid;
+        }
+
+        private async string? push_fake_autostash (RepoInfo r, FakeRepoState st, GLib.Cancellable? c) throws GLib.Error {
+            if (st.status == null || st.status.entries.size == 0) {
+                return null;
+            }
+            yield stash_push (r, "NoGit autostash", true, false, c);
+            return st.stashes.size > 0 ? st.stashes.get (0).oid.hex : null;
+        }
+
+        private async void pop_fake_autostash (RepoInfo r, FakeRepoState st, GLib.Cancellable? c) throws GLib.Error {
+            if (st.seq_autostash_ref == null) {
+                return;
+            }
+            string saved = st.seq_autostash_ref;
+            st.seq_autostash_ref = null;
+            int idx = -1;
+            for (int i = 0; i < st.stashes.size; i++) {
+                if (st.stashes.get (i).oid.hex == saved) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx >= 0) {
+                yield stash_apply (r, idx, true, c, Oid.parse (saved));
+            }
+        }
+
+        public async SequenceResult merge (RepoInfo r, MergeRequest req, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("merge", c);
+            var st = state_for (r);
+            string target = req.target.strip ();
+            if (target == "") {
+                throw new GitError.FAILED ("Merge target cannot be empty.");
+            }
+            ensure_fake_clean_for_op (st, "merge", req.autostash);
+            Oid? target_oid = resolve (st, target);
+            if (target_oid == null) {
+                throw new GitError.NOT_FOUND ("merge: %s - not something we can merge", target);
+            }
+            ensure_head_tree_saved (st);
+
+            if (st.head.oid != null && (Oid.equal (st.head.oid, target_oid) || st.is_ancestor_oid (target_oid, st.head.oid))) {
+                return new SequenceResult (SequenceStatus.UP_TO_DATE, null, 0, 0, "Already up to date");
+            }
+
+            bool can_ff = (st.head.oid == null || st.is_ancestor_oid (st.head.oid, target_oid));
+            if (!can_ff && req.mode == MergeMode.FF_ONLY) {
+                throw new GitError.NOT_FAST_FORWARD ("fatal: Not possible to fast-forward, aborting.");
+            }
+
+            Oid? base_oid = (st.head.oid != null) ? find_merge_base (st, st.head.oid, target_oid) : null;
+            if (base_oid == null && st.head.oid != null && !req.allow_unrelated_histories) {
+                throw new GitError.UNRELATED_HISTORIES ("fatal: refusing to merge unrelated histories");
+            }
+
+            string? autostash_oid = req.autostash ? yield push_fake_autostash (r, st, c) : null;
+
+            if (can_ff && (req.mode == MergeMode.DEFAULT || req.mode == MergeMode.FF_ONLY)) {
+                var target_tree = tree_for_oid (st, target_oid);
+                st.head_files.clear ();
+                st.head_files.set_all (target_tree);
+                st.index_files.clear ();
+                st.index_files.set_all (target_tree);
+                st.worktree_files.clear ();
+                st.worktree_files.set_all (target_tree);
+                Oid? old_head = st.head.oid;
+                set_head_and_branch_target (st, target_oid);
+                record_head_move (st, old_head, target_oid, "merge " + target + ": Fast-forward",
+                    new Signature ("Fake User", "fake@example.com", new GLib.DateTime.now_utc ()));
+                if (autostash_oid != null) {
+                    st.seq_autostash_ref = autostash_oid;
+                    yield pop_fake_autostash (r, st, c);
+                }
+                st.recompute_upstream_counts ();
+                st.rebuild_status ();
+                return new SequenceResult (SequenceStatus.FAST_FORWARD, null, 0, 0, "Fast-forwarded to %s".printf (target));
+            }
+
+            var base_t = tree_for_oid (st, base_oid);
+            var ours_t = tree_for_oid (st, st.head.oid);
+            var theirs_t = tree_for_oid (st, target_oid);
+            var merged_t = new Gee.HashMap<string, GLib.Bytes> ();
+            int conflicts_n = three_way_merge_into_state (
+                st, base_t, ours_t, theirs_t, "HEAD", target, req.bias, merged_t
+            );
+
+            string default_msg = "Merge branch '%s'".printf (target);
+            string msg = (req.message != null && req.message.strip () != "") ? req.message.strip () : default_msg;
+
+            if (conflicts_n > 0) {
+                st.seq_pre_head = st.head.oid;
+                st.seq_merge_other_oid = (req.mode == MergeMode.SQUASH) ? null : target_oid;
+                st.seq_merge_source = default_msg;
+                st.seq_stopped_oid = target_oid;
+                st.seq_stop_reason = OperationStopReason.CONFLICTS;
+                if (req.mode == MergeMode.SQUASH) {
+                    st.git_files.set ("SQUASH_MSG", "Squashed commit of the following:\n\n" + target);
+                    st.state = RepoState.SQUASH_MERGING;
+                } else {
+                    st.git_files.set ("MERGE_MSG", msg + "\n");
+                    st.state = RepoState.MERGING;
+                }
+                st.rebuild_status ();
+                return new SequenceResult (
+                    SequenceStatus.CONFLICTS,
+                    target_oid,
+                    0,
+                    0,
+                    "Merge stopped with conflicts",
+                    OperationStopReason.CONFLICTS
+                );
+            }
+
+            if (req.mode == MergeMode.SQUASH) {
+                st.git_files.set ("SQUASH_MSG", "Squashed commit of the following:\n\n" + target);
+                st.rebuild_status ();
+                if (autostash_oid != null) {
+                    st.seq_autostash_ref = autostash_oid;
+                    yield pop_fake_autostash (r, st, c);
+                }
+                return new SequenceResult (
+                    SequenceStatus.OK,
+                    null,
+                    0,
+                    0,
+                    "Squashed %s into working tree — review and commit".printf (target),
+                    OperationStopReason.NONE,
+                    true
+                );
+            }
+
+            var parents = new Gee.ArrayList<Oid?> ();
+            if (st.head.oid != null) parents.add (st.head.oid);
+            parents.add (target_oid);
+            record_fake_commit (st, msg, parents, merged_t, "merge " + target);
+            if (autostash_oid != null) {
+                st.seq_autostash_ref = autostash_oid;
+                yield pop_fake_autostash (r, st, c);
+            }
+            st.recompute_upstream_counts ();
             st.rebuild_status ();
-            return OpStatus.OK;
+            return new SequenceResult (SequenceStatus.OK, null, 0, 0, "Merged %s".printf (target));
+        }
+
+        private Gee.ArrayList<Oid?> collect_linear_commits (FakeRepoState st, Oid exclude_oid, Oid tip_oid) {
+            var excluded = reachable (st, exclude_oid.hex);
+            var list = new Gee.ArrayList<Oid?> ();
+            Oid? cur = tip_oid;
+            var seen = new Gee.HashSet<string> ();
+            while (cur != null && !excluded.contains (cur.hex) && seen.add (cur.hex)) {
+                list.add (cur);
+                var cm = find_commit (st, cur.hex);
+                cur = (cm != null && cm.parents.size > 0) ? cm.parents.get (0) : null;
+            }
+            // Reverse to oldest-first
+            var rev = new Gee.ArrayList<Oid?> ();
+            for (int i = list.size - 1; i >= 0; i--) {
+                rev.add (list.get (i));
+            }
+            return rev;
+        }
+
+        public async SequenceResult rebase (
+            RepoInfo r,
+            RebaseRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("rebase", c);
+            var st = state_for (r);
+            string upstream = req.upstream.strip ();
+            if (upstream == "") {
+                throw new GitError.FAILED ("Rebase upstream cannot be empty.");
+            }
+            ensure_fake_clean_for_op (st, "rebase", req.autostash);
+            Oid? up_oid = resolve (st, upstream);
+            if (up_oid == null) {
+                throw new GitError.NOT_FOUND ("fatal: invalid upstream '%s'", upstream);
+            }
+            Oid? onto_oid = up_oid;
+            if (req.onto != null && req.onto.strip () != "") {
+                onto_oid = resolve (st, req.onto.strip ());
+                if (onto_oid == null) {
+                    throw new GitError.NOT_FOUND ("fatal: invalid upstream '%s'", req.onto);
+                }
+            }
+            if (st.head.oid == null) {
+                throw new GitError.FAILED ("Cannot rebase on unborn HEAD.");
+            }
+            ensure_head_tree_saved (st);
+
+            var todo = collect_linear_commits (st, up_oid, st.head.oid);
+            if (todo.size == 0) {
+                return new SequenceResult (SequenceStatus.UP_TO_DATE, null, 0, 0, "Current branch is up to date");
+            }
+
+            bool interactive = (req.interactive_dir != null && req.interactive_dir != "");
+            var inter_commits = new Gee.ArrayList<Oid?> ();
+            var inter_ops = new Gee.ArrayList<string> ();
+            if (interactive) {
+                if (req.interactive_plan_files != null && req.interactive_plan_files.size > 0) {
+                    GLib.DirUtils.create_with_parents (req.interactive_dir, 0700);
+                    foreach (var entry in req.interactive_plan_files.entries) {
+                        try {
+                            GLib.FileUtils.set_contents (
+                                GLib.Path.build_filename (req.interactive_dir, entry.key),
+                                entry.value
+                            );
+                        } catch (GLib.Error e) {
+                            throw new GitError.FAILED ("Failed to write interactive rebase plan: %s", e.message);
+                        }
+                    }
+                }
+                string exp_path = GLib.Path.build_filename (req.interactive_dir, "expected");
+                string todo_path = GLib.Path.build_filename (req.interactive_dir, "todo");
+                string exp_raw = "";
+                string todo_raw = "";
+                try {
+                    GLib.FileUtils.get_contents (exp_path, out exp_raw);
+                    GLib.FileUtils.get_contents (todo_path, out todo_raw);
+                } catch (GLib.Error e) {
+                    throw new GitError.FAILED ("Failed to read interactive rebase plan: %s", e.message);
+                }
+                var exp_oids = new Gee.ArrayList<string> ();
+                foreach (string l in exp_raw.split ("\n")) {
+                    string s = l.strip ().ascii_down ();
+                    if (s != "") exp_oids.add (s);
+                }
+                bool match = (exp_oids.size == todo.size);
+                for (int i = 0; match && i < todo.size; i++) {
+                    string e = exp_oids.get (i);
+                    string a = todo.get (i).hex.ascii_down ();
+                    if (!e.has_prefix (a) && !a.has_prefix (e)) {
+                        match = false;
+                    }
+                }
+                if (!match) {
+                    throw new GitError.FAILED ("History changed since the plan was made; reopen Interactive Rebase");
+                }
+                foreach (string l in todo_raw.split ("\n")) {
+                    string s = l.strip ();
+                    if (s == "" || s.has_prefix ("#") || s == "noop") continue;
+                    if (s.has_prefix ("exec ")) {
+                        string? msg_file = parse_fake_exec_msg_file (s);
+                        if (msg_file != null) {
+                            inter_commits.add (up_oid);
+                            inter_ops.add ("exec:" + msg_file);
+                        }
+                        continue;
+                    }
+                    int sp = s.index_of_char (' ');
+                    if (sp <= 0) continue;
+                    string verb = s.substring (0, sp).strip ();
+                    string rest = s.substring (sp + 1).strip ();
+                    int sp2 = rest.index_of_char (' ');
+                    string oid_tok = (sp2 > 0) ? rest.substring (0, sp2).strip () : rest;
+                    if (verb == "drop" || verb == "d") continue;
+                    Oid? matched_oid = null;
+                    foreach (var coid in todo) {
+                        if (coid.hex.ascii_down ().has_prefix (oid_tok.ascii_down ())) {
+                            matched_oid = coid;
+                            break;
+                        }
+                    }
+                    if (matched_oid == null) matched_oid = resolve (st, oid_tok);
+                    if (matched_oid == null) {
+                        throw new GitError.FAILED ("Invalid commit '%s' in interactive rebase plan.", oid_tok);
+                    }
+                    string norm_verb = (verb == "fixup" || verb == "f")
+                        ? "fixup"
+                        : ((verb == "edit" || verb == "e") ? "edit" : "pick");
+                    inter_commits.add (matched_oid);
+                    inter_ops.add (norm_verb);
+                }
+            }
+
+            string? autostash_oid = req.autostash ? yield push_fake_autostash (r, st, c) : null;
+            st.seq_pre_head = st.head.oid;
+            st.seq_head_name = st.head.branch;
+            st.seq_onto_oid = onto_oid;
+            st.seq_is_rebase = true;
+            st.seq_is_revert = false;
+            st.seq_is_interactive = interactive;
+            st.seq_autostash_ref = autostash_oid;
+            st.seq_remaining_commits.clear ();
+            st.seq_interactive_ops.clear ();
+            if (interactive) {
+                st.seq_remaining_commits.add_all (inter_commits);
+                st.seq_interactive_ops.add_all (inter_ops);
+            } else {
+                st.seq_remaining_commits.add_all (todo);
+            }
+            st.seq_total = st.seq_remaining_commits.size;
+            st.seq_step = 0;
+
+            var onto_tree = tree_for_oid (st, onto_oid);
+            st.head_files.clear ();
+            st.head_files.set_all (onto_tree);
+            st.index_files.clear ();
+            st.index_files.set_all (onto_tree);
+            st.worktree_files.clear ();
+            st.worktree_files.set_all (onto_tree);
+            st.head = new HeadInfo (st.head.branch, onto_oid, st.head.detached, false);
+
+            return yield run_fake_sequence (r, st, false, progress, c);
+        }
+
+        private static string? parse_fake_exec_msg_file (string line) {
+            int f_idx = line.index_of (" -F ");
+            if (f_idx < 0) return null;
+            string arg = line.substring (f_idx + 4).strip ();
+            if (arg.has_prefix ("'") && arg.has_suffix ("'") && arg.length >= 2) {
+                return arg.substring (1, arg.length - 2).replace ("'\\''", "'");
+            }
+            if (arg.has_prefix ("\"") && arg.has_suffix ("\"") && arg.length >= 2) {
+                return arg.substring (1, arg.length - 2);
+            }
+            return arg;
+        }
+
+        public async SequenceResult cherry_pick (
+            RepoInfo r,
+            CherryPickRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("cherry_pick", c);
+            var st = state_for (r);
+            if (req.commits.size == 0) {
+                throw new GitError.FAILED ("No commits selected to cherry-pick.");
+            }
+            ensure_fake_clean_for_op (st, "cherry-pick", req.autostash);
+            ensure_head_tree_saved (st);
+
+            foreach (var oid in req.commits) {
+                var cm = find_commit (st, oid.hex);
+                if (cm == null) {
+                    throw new GitError.NOT_FOUND ("fatal: bad revision '%s'", oid.hex);
+                }
+                if (cm.parents.size > 1 && req.mainline_parent <= 0) {
+                    throw new GitError.MERGE_COMMIT_NEEDS_MAINLINE (
+                        "error: commit %s is a merge but no -m option was given.", oid.short_hex ()
+                    );
+                }
+            }
+
+            string? autostash_oid = req.autostash ? yield push_fake_autostash (r, st, c) : null;
+            st.seq_pre_head = st.head.oid;
+            st.seq_head_name = st.head.branch;
+            st.seq_is_rebase = false;
+            st.seq_is_revert = false;
+            st.seq_append_origin = req.append_origin;
+            st.seq_mainline_parent = req.mainline_parent;
+            st.seq_autostash_ref = autostash_oid;
+            st.seq_remaining_commits.clear ();
+            st.seq_remaining_commits.add_all (req.commits);
+            st.seq_total = req.commits.size;
+            st.seq_step = 0;
+
+            return yield run_fake_sequence (r, st, false, progress, c);
+        }
+
+        public async SequenceResult revert_many (
+            RepoInfo r,
+            RevertRequest req,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("revert_many", c);
+            var st = state_for (r);
+            if (req.commits.size == 0) {
+                throw new GitError.FAILED ("No commits selected to revert.");
+            }
+            ensure_fake_clean_for_op (st, "revert", req.autostash);
+            ensure_head_tree_saved (st);
+
+            foreach (var oid in req.commits) {
+                var cm = find_commit (st, oid.hex);
+                if (cm == null) {
+                    throw new GitError.NOT_FOUND ("fatal: bad revision '%s'", oid.hex);
+                }
+                if (cm.parents.size > 1 && req.mainline_parent <= 0) {
+                    throw new GitError.MERGE_COMMIT_NEEDS_MAINLINE (
+                        "error: commit %s is a merge but no -m option was given.", oid.short_hex ()
+                    );
+                }
+            }
+
+            string? autostash_oid = req.autostash ? yield push_fake_autostash (r, st, c) : null;
+            st.seq_pre_head = st.head.oid;
+            st.seq_head_name = st.head.branch;
+            st.seq_is_rebase = false;
+            st.seq_is_revert = true;
+            st.seq_mainline_parent = req.mainline_parent;
+            st.seq_autostash_ref = autostash_oid;
+            st.seq_remaining_commits.clear ();
+            st.seq_remaining_commits.add_all (req.commits);
+            st.seq_total = req.commits.size;
+            st.seq_step = 0;
+
+            return yield run_fake_sequence (r, st, false, progress, c);
+        }
+
+        private async SequenceResult run_fake_sequence (
+            RepoInfo r,
+            FakeRepoState st,
+            bool skip_current,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            if (skip_current && st.seq_remaining_commits.size > 0) {
+                st.seq_remaining_commits.remove_at (0);
+                if (st.seq_is_interactive && st.seq_interactive_ops.size > 0) {
+                    st.seq_interactive_ops.remove_at (0);
+                }
+                st.conflict_by_path.clear ();
+                st.stage1_files.clear ();
+                st.stage2_files.clear ();
+                st.stage3_files.clear ();
+                st.index_files.clear ();
+                st.index_files.set_all (st.head_files);
+                st.worktree_files.clear ();
+                st.worktree_files.set_all (st.head_files);
+                st.git_files.unset ("MERGE_MSG");
+            }
+
+            while (st.seq_remaining_commits.size > 0) {
+                string inter_op = (st.seq_is_interactive && st.seq_interactive_ops.size > 0)
+                    ? st.seq_interactive_ops.get (0)
+                    : "pick";
+                if (inter_op.has_prefix ("exec:")) {
+                    string msg_path = inter_op.substring (5);
+                    string raw_msg = "";
+                    try {
+                        GLib.FileUtils.get_contents (msg_path, out raw_msg);
+                    } catch (GLib.Error e) {
+                        throw new GitError.FAILED ("Failed to read interactive amend message: %s", e.message);
+                    }
+                    string trimmed = raw_msg.chomp ();
+                    if (st.head.oid != null) {
+                        var head_cm = find_commit (st, st.head.oid.hex);
+                        var parents = new Gee.ArrayList<Oid?> ();
+                        if (head_cm != null) parents.add_all (head_cm.parents);
+                        var tree = new Gee.HashMap<string, GLib.Bytes> ();
+                        tree.set_all (st.head_files);
+                        record_fake_commit (st, trimmed, parents, tree, "rebase",
+                            head_cm != null ? head_cm.author : null);
+                    }
+                    st.seq_remaining_commits.remove_at (0);
+                    st.seq_interactive_ops.remove_at (0);
+                    continue;
+                }
+
+                Oid commit_oid = st.seq_remaining_commits.get (0);
+                st.seq_step++;
+                if (progress != null && st.seq_total > 0) {
+                    progress.report ("Rebasing", (double) st.seq_step / (double) st.seq_total,
+                        "%d/%d".printf (st.seq_step, st.seq_total));
+                }
+
+                var cm = find_commit (st, commit_oid.hex);
+                var det = st.details_by_oid.get (commit_oid.hex);
+                Oid? parent_oid = null;
+                if (cm != null && cm.parents.size > 0) {
+                    int pidx = (st.seq_mainline_parent > 0 && st.seq_mainline_parent <= cm.parents.size)
+                        ? st.seq_mainline_parent - 1
+                        : 0;
+                    parent_oid = cm.parents.get (pidx);
+                }
+
+                var commit_t = tree_for_oid (st, commit_oid);
+                var parent_t = tree_for_oid (st, parent_oid);
+                var base_t = st.seq_is_revert ? commit_t : parent_t;
+                var theirs_t = st.seq_is_revert ? parent_t : commit_t;
+                var ours_t = new Gee.HashMap<string, GLib.Bytes> ();
+                ours_t.set_all (st.head_files);
+
+                var next_tree = new Gee.HashMap<string, GLib.Bytes> ();
+                string theirs_lbl = cm != null ? "%s (%s)".printf (cm.oid.short_hex (), cm.subject) : commit_oid.short_hex ();
+                int conflicts_n = three_way_merge_into_state (
+                    st, base_t, ours_t, theirs_t, "HEAD", theirs_lbl, MergeStrategyOption.NONE, next_tree
+                );
+
+                string msg;
+                if (st.seq_is_revert && cm != null) {
+                    msg = "Revert \"%s\"\n\nThis reverts commit %s.\n".printf (cm.subject, cm.oid.hex);
+                } else {
+                    msg = det != null ? det.message : (cm != null ? cm.subject : commit_oid.short_hex ());
+                    if (!st.seq_is_rebase && st.seq_append_origin) {
+                        msg = "%s\n\n(cherry picked from commit %s)".printf (msg.chomp (), commit_oid.hex);
+                    }
+                }
+
+                if (conflicts_n > 0) {
+                    st.state = st.seq_is_interactive
+                        ? RepoState.REBASE_INTERACTIVE
+                        : (st.seq_is_rebase
+                            ? RepoState.REBASING
+                            : (st.seq_is_revert ? RepoState.REVERTING : RepoState.CHERRY_PICKING));
+                    st.seq_stopped_oid = commit_oid;
+                    st.seq_stop_reason = OperationStopReason.CONFLICTS;
+                    st.git_files.set ("MERGE_MSG", msg);
+                    st.rebuild_status ();
+                    return new SequenceResult (
+                        SequenceStatus.CONFLICTS,
+                        commit_oid,
+                        st.seq_step,
+                        st.seq_total,
+                        "Stopped with conflicts",
+                        OperationStopReason.CONFLICTS
+                    );
+                }
+
+                var changes = compute_tree_changes (st.head_files, next_tree);
+                if (changes.size == 0 && inter_op != "fixup" && inter_op != "edit") {
+                    st.state = st.seq_is_interactive
+                        ? RepoState.REBASE_INTERACTIVE
+                        : (st.seq_is_rebase
+                            ? RepoState.REBASING
+                            : (st.seq_is_revert ? RepoState.REVERTING : RepoState.CHERRY_PICKING));
+                    st.seq_stopped_oid = commit_oid;
+                    st.seq_stop_reason = OperationStopReason.EMPTY;
+                    st.git_files.set ("MERGE_MSG", msg);
+                    st.rebuild_status ();
+                    return new SequenceResult (
+                        SequenceStatus.EMPTY,
+                        commit_oid,
+                        st.seq_step,
+                        st.seq_total,
+                        "Commit is now empty",
+                        OperationStopReason.EMPTY
+                    );
+                }
+
+                if (inter_op == "fixup" && st.head.oid != null) {
+                    var prev_cm = find_commit (st, st.head.oid.hex);
+                    var prev_det = st.details_by_oid.get (st.head.oid.hex);
+                    string keep_msg = prev_det != null ? prev_det.message : (prev_cm != null ? prev_cm.subject : msg);
+                    var parents = new Gee.ArrayList<Oid?> ();
+                    if (prev_cm != null) parents.add_all (prev_cm.parents);
+                    record_fake_commit (st, keep_msg, parents, next_tree, "rebase",
+                        prev_cm != null ? prev_cm.author : null);
+                } else {
+                    var parents = new Gee.ArrayList<Oid?> ();
+                    if (st.head.oid != null) parents.add (st.head.oid);
+                    string action = st.seq_is_rebase
+                        ? "rebase"
+                        : (st.seq_is_revert ? "revert" : "cherry-pick");
+                    record_fake_commit (st, msg, parents, next_tree, action, st.seq_is_revert ? null : (cm != null ? cm.author : null));
+                }
+
+                if (inter_op == "edit") {
+                    st.state = RepoState.REBASE_INTERACTIVE;
+                    st.seq_stopped_oid = commit_oid;
+                    st.seq_stop_reason = OperationStopReason.EDIT;
+                    st.recompute_upstream_counts ();
+                    st.rebuild_status ();
+                    return new SequenceResult (
+                        SequenceStatus.STOPPED,
+                        commit_oid,
+                        st.seq_step,
+                        st.seq_total,
+                        "Stopped at %s for editing".printf (commit_oid.short_hex ()),
+                        OperationStopReason.EDIT
+                    );
+                }
+                st.seq_remaining_commits.remove_at (0);
+                if (st.seq_is_interactive && st.seq_interactive_ops.size > 0) {
+                    st.seq_interactive_ops.remove_at (0);
+                }
+            }
+
+            if (st.seq_is_rebase && st.seq_pre_head != null) {
+                st.mutated_reflog_oids.add (st.seq_pre_head.hex);
+            }
+            RepoState finished_kind = st.seq_is_interactive
+                ? RepoState.REBASE_INTERACTIVE
+                : (st.seq_is_rebase
+                    ? RepoState.REBASING
+                    : (st.seq_is_revert ? RepoState.REVERTING : RepoState.CHERRY_PICKING));
+            yield pop_fake_autostash (r, st, c);
+            st.clear_sequence_state ();
+            st.git_files.unset ("MERGE_MSG");
+            st.state = RepoState.CLEAN;
+            st.recompute_upstream_counts ();
+            st.rebuild_status ();
+            string label = (finished_kind == RepoState.REBASING || finished_kind == RepoState.REBASE_INTERACTIVE)
+                ? "Rebase finished"
+                : (finished_kind == RepoState.REVERTING ? "Revert finished" : "Cherry-pick finished");
+            return new SequenceResult (SequenceStatus.OK, null, 0, 0, label);
+        }
+
+        public async SequenceResult continue_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("continue_operation", c);
+            var st = state_for (r);
+            if (st.state == RepoState.MERGING || st.state == RepoState.SQUASH_MERGING) {
+                throw new GitError.FAILED ("Use Commit to conclude the merge.");
+            }
+            if (st.state != RepoState.REBASING
+                && st.state != RepoState.REBASE_INTERACTIVE
+                && st.state != RepoState.CHERRY_PICKING
+                && st.state != RepoState.REVERTING) {
+                throw new GitError.NOTHING_TO_CONTINUE ("No operation in progress to continue.");
+            }
+            if (st.conflict_by_path.size > 0) {
+                throw new GitError.UNMERGED_FILES ("Resolve %d conflicted %s before continuing.",
+                    st.conflict_by_path.size, st.conflict_by_path.size == 1 ? "file" : "files");
+            }
+            if (st.seq_stop_reason != OperationStopReason.COMMITTED_AWAITING_CONTINUE
+                && st.seq_stop_reason != OperationStopReason.EDIT
+                && st.seq_remaining_commits.size > 0) {
+                var changes = compute_tree_changes (st.head_files, st.index_files);
+                string cur_inter_op = (st.seq_is_interactive && st.seq_interactive_ops.size > 0)
+                    ? st.seq_interactive_ops.get (0)
+                    : "pick";
+                if (changes.size > 0) {
+                    Oid cur_oid = st.seq_remaining_commits.get (0);
+                    var cm = find_commit (st, cur_oid.hex);
+                    string msg = st.git_files.get ("MERGE_MSG") ?? (cm != null ? cm.subject : "Resolved commit");
+                    var next_t = new Gee.HashMap<string, GLib.Bytes> ();
+                    next_t.set_all (st.index_files);
+                    if (cur_inter_op == "fixup" && st.head.oid != null) {
+                        var prev_cm = find_commit (st, st.head.oid.hex);
+                        var prev_det = st.details_by_oid.get (st.head.oid.hex);
+                        string keep_msg = prev_det != null ? prev_det.message : (prev_cm != null ? prev_cm.subject : msg);
+                        var parents = new Gee.ArrayList<Oid?> ();
+                        if (prev_cm != null) parents.add_all (prev_cm.parents);
+                        record_fake_commit (st, keep_msg, parents, next_t, "rebase",
+                            prev_cm != null ? prev_cm.author : null);
+                    } else {
+                        var parents = new Gee.ArrayList<Oid?> ();
+                        if (st.head.oid != null) parents.add (st.head.oid);
+                        record_fake_commit (st, msg, parents, next_t, "continue", cm != null ? cm.author : null);
+                    }
+                }
+                st.seq_remaining_commits.remove_at (0);
+                if (st.seq_is_interactive && st.seq_interactive_ops.size > 0) {
+                    st.seq_interactive_ops.remove_at (0);
+                }
+            } else if (st.seq_stop_reason == OperationStopReason.COMMITTED_AWAITING_CONTINUE
+                       || st.seq_stop_reason == OperationStopReason.EDIT) {
+                if (st.seq_stop_reason == OperationStopReason.EDIT && st.seq_remaining_commits.size > 0) {
+                    st.seq_remaining_commits.remove_at (0);
+                    if (st.seq_is_interactive && st.seq_interactive_ops.size > 0) {
+                        st.seq_interactive_ops.remove_at (0);
+                    }
+                }
+            }
+            st.seq_stop_reason = OperationStopReason.NONE;
+            st.git_files.unset ("MERGE_MSG");
+            return yield run_fake_sequence (r, st, false, null, c);
+        }
+
+        public async SequenceResult skip_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("skip_operation", c);
+            var st = state_for (r);
+            if (st.state != RepoState.REBASING
+                && st.state != RepoState.REBASE_INTERACTIVE
+                && st.state != RepoState.CHERRY_PICKING
+                && st.state != RepoState.REVERTING) {
+                throw new GitError.NOTHING_TO_CONTINUE ("No operation in progress to skip.");
+            }
+            st.seq_stop_reason = OperationStopReason.NONE;
+            return yield run_fake_sequence (r, st, true, null, c);
+        }
+
+        public async void resolve_conflict (
+            RepoInfo r,
+            string path,
+            ConflictResolution resolution,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("resolve_conflict", c);
+            var st = state_for (r);
+            switch (resolution.kind) {
+                case ConflictResolutionKind.DELETE:
+                    st.worktree_files.unset (path);
+                    st.index_files.unset (path);
+                    break;
+                case ConflictResolutionKind.USE_CURRENT:
+                    if (st.stage2_files.has_key (path)) {
+                        var b = st.stage2_files.get (path);
+                        st.worktree_files.set (path, b);
+                        st.index_files.set (path, b);
+                    } else {
+                        st.worktree_files.unset (path);
+                        st.index_files.unset (path);
+                    }
+                    break;
+                case ConflictResolutionKind.USE_INCOMING:
+                    if (st.stage3_files.has_key (path)) {
+                        var b = st.stage3_files.get (path);
+                        st.worktree_files.set (path, b);
+                        st.index_files.set (path, b);
+                    } else {
+                        st.worktree_files.unset (path);
+                        st.index_files.unset (path);
+                    }
+                    break;
+                case ConflictResolutionKind.CONTENT:
+                    var data = resolution.content ?? new GLib.Bytes ({});
+                    st.worktree_files.set (path, data);
+                    st.index_files.set (path, data);
+                    break;
+            }
+            st.conflict_by_path.unset (path);
+            st.stage1_files.unset (path);
+            st.stage2_files.unset (path);
+            st.stage3_files.unset (path);
+            st.dirty_diff_paths.add (path);
+            st.rebuild_status ();
+        }
+
+        public async void restore_conflict (RepoInfo r, string path, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("restore_conflict", c);
+            var st = state_for (r);
+            if (!st.conflict_by_path.has_key (path)) {
+                throw new GitError.CONFLICT ("'%s' has no conflict stages left to restore.", path);
+            }
+            var o = st.stage2_files.get (path);
+            var b = st.stage1_files.get (path);
+            var t = st.stage3_files.get (path);
+            GLib.Bytes? unused_raw = null;
+            string o_txt = o != null ? PathUtil.decode_bytes (o.get_data (), out unused_raw) : "";
+            string b_txt = b != null ? PathUtil.decode_bytes (b.get_data (), out unused_raw) : "";
+            string t_txt = t != null ? PathUtil.decode_bytes (t.get_data (), out unused_raw) : "";
+            string marked = "<<<<<<< ours\n%s||||||| base\n%s=======\n%s>>>>>>> theirs\n".printf (o_txt, b_txt, t_txt);
+            st.worktree_files.set (path, new GLib.Bytes (marked.data));
+            st.dirty_diff_paths.add (path);
+            st.rebuild_status ();
         }
 
         public async void abort_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("abort_operation", c);
             var st = state_for (r);
+            bool has_unmerged = (st.state == RepoState.UNMERGED || (st.state == RepoState.CLEAN && st.conflict_by_path.size > 0));
+            if (has_unmerged) {
+                var keys = new Gee.ArrayList<string> ();
+                keys.add_all (st.conflict_by_path.keys);
+                foreach (string p in keys) {
+                    st.conflict_by_path.unset (p);
+                    st.stage1_files.unset (p);
+                    st.stage2_files.unset (p);
+                    st.stage3_files.unset (p);
+                    if (st.head_files.has_key (p)) {
+                        st.index_files.set (p, st.head_files.get (p));
+                        st.worktree_files.set (p, st.head_files.get (p));
+                    } else {
+                        st.index_files.unset (p);
+                        st.worktree_files.unset (p);
+                    }
+                    st.dirty_diff_paths.add (p);
+                }
+                st.state = RepoState.CLEAN;
+                st.rebuild_status ();
+                return;
+            }
             switch (st.state) {
                 case RepoState.REVERTING:
                 case RepoState.MERGING:
+                case RepoState.SQUASH_MERGING:
                 case RepoState.CHERRY_PICKING:
                 case RepoState.REBASING:
                 case RepoState.REBASE_INTERACTIVE:
                 case RepoState.APPLYING_MAILBOX:
                     break;
                 default:
-                    throw new GitError.FAILED ("No merge, revert, cherry-pick, or rebase is in progress.");
+                    throw new GitError.NOTHING_TO_CONTINUE ("No merge, revert, cherry-pick, or rebase is in progress.");
+            }
+            if ((st.state == RepoState.REBASING || st.state == RepoState.REBASE_INTERACTIVE) && st.seq_pre_head != null) {
+                var pre_tree = tree_for_oid (st, st.seq_pre_head);
+                st.head_files.clear ();
+                st.head_files.set_all (pre_tree);
+                set_head_and_branch_target (st, st.seq_pre_head);
             }
             st.conflict_by_path.clear ();
             st.index_files.clear ();
@@ -2717,7 +3939,11 @@ namespace NoGit.Fixtures {
             st.worktree_files.clear ();
             st.worktree_files.set_all (next_wt);
             st.git_files.unset ("MERGE_MSG");
+            st.git_files.unset ("SQUASH_MSG");
+            yield pop_fake_autostash (r, st, c);
+            st.clear_sequence_state ();
             st.state = RepoState.CLEAN;
+            st.recompute_upstream_counts ();
             st.rebuild_status ();
         }
 

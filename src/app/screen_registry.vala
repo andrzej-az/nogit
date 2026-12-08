@@ -37,7 +37,8 @@ namespace NoGit.App {
             "add_branch_dialog",
             "input_dialog",
             "push_dialog",
-            "pull_dialog"
+            "pull_dialog",
+            "git_flow"
         };
 
         private static ScreenSpec? _launcher_spec = null;
@@ -193,6 +194,11 @@ namespace NoGit.App {
                         "dialogs_workflow.ui",
                         "dialog_pull",
                         "Pull Commits"
+                    ));
+                    reg.set ("git_flow", new ScreenSpec (
+                        "dialogs_workflow.ui",
+                        "dialog_git_flow",
+                        "Git-Flow Setup"
                     ));
                     _specs = reg;
                 }

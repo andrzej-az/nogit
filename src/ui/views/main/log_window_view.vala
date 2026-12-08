@@ -18,6 +18,7 @@ namespace NoGit.UI {
         public FilesPanelViewModel? files_vm { get; private set; }
         public ChangesPanelViewModel? changes_vm { get; private set; }
         public RepositoryStatusViewModel? status_vm { get; private set; }
+        public OperationBannerViewModel? banner_vm { get; private set; }
 
         protected override void configure () {
             repositories_vm = new RepositoriesPanelViewModel (context.services, context.session);
@@ -46,14 +47,20 @@ namespace NoGit.UI {
                 repo_actions.add_action (act);
             }
             status_vm = new RepositoryStatusViewModel (context.session);
+            banner_vm = new OperationBannerViewModel (context.session);
             BranchActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
             TagAndStashActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
             HistoryActions.install (
                 window, repo_actions, view_actions, context.session, context.services.settings, status_vm, graph_vm
             );
             RemoteActions.install (window, repo_actions, context.session, context.services.settings);
-            HistoryActions.bind_abort_button (builder.get_object ("log_abort_btn") as Gtk.Button, status_vm);
-            NetworkStatusBar.attach_after (builder.get_object ("log_abort_btn") as Gtk.Widget, status_vm);
+            OperationBanner.attach_before (
+                builder.get_object ("log_workspace_paned") as Gtk.Widget,
+                window,
+                banner_vm,
+                builder.get_object ("log_abort_btn") as Gtk.Button
+            );
+            NetworkStatusBar.attach_after (builder.get_object ("log_status_activity_label") as Gtk.Widget, status_vm);
             if (context.session.operations != null) {
                 OperationFeedback.attach (window, context.session.operations);
             }
@@ -193,6 +200,10 @@ namespace NoGit.UI {
             if (status_vm != null) {
                 status_vm.dispose_vm ();
                 status_vm = null;
+            }
+            if (banner_vm != null) {
+                banner_vm.dispose_vm ();
+                banner_vm = null;
             }
         }
 
