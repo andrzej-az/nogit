@@ -29,16 +29,21 @@ namespace NoGit.ViewModels {
                                            bool busy,
                                            bool network_busy,
                                            string? operation_title,
-                                           bool amend_message_dirty) {
+                                           bool amend_message_dirty,
+                                           bool type_switch = false) {
             if (busy || network_busy) {
                 string op = (operation_title != null && operation_title != "")
                     ? operation_title
                     : _("An operation");
+                // A window type switch has no "new window" choice: it only waits.
                 return new SwitchVerdict (
                     SwitchVerdictKind.BLOCKED,
                     _("Operation in Progress"),
-                    _("%s is still running in %s. Wait for it to finish, or open the other repository in a new window.")
-                        .printf (op, repo_name)
+                    type_switch
+                        ? _("%s is still running in %s. Wait for it to finish, then choose the window again.")
+                            .printf (op, repo_name)
+                        : _("%s is still running in %s. Wait for it to finish, or open the other repository in a new window.")
+                            .printf (op, repo_name)
                 );
             }
             if (amend_message_dirty) {

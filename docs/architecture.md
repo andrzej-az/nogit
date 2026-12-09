@@ -50,6 +50,8 @@ A main window can show another repository without being replaced (**Repositories
 4. `View.load_into` puts the new screen's content in the same `Gtk.Window`. The window's size, title and header bar are kept.
 5. If loading fails, the old repository is reopened in the same window.
 
+The window's type (Standard, Log, Working Tree) changes the same way: `ScreenNavigator.switch_screen` takes a new reference on the session before the old view releases its one, so nothing is reopened. `RepositorySwitch.request_screen` is its guard entry point. **Window → New Window** opens a second window through `View.open_from`.
+
 Anything a view attaches to the window itself must go through `WindowAttachments` (`src/ui/views/window_attachments.vala`): handlers, shortcut controllers, window actions and window data. `WindowAttachments.clear ()` removes them all on detach; a view that adds to the window without registering would keep acting on the new repository. `tests/test_repository_switching.vala` checks that 20 switches leave the counts unchanged and that the old view is finalized.
 
 ## 4. Helper Binary (`nogit-askpass`)

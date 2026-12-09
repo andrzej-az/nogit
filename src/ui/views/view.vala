@@ -44,6 +44,13 @@ namespace NoGit.UI {
         public abstract async void switch_repository (Gtk.Window window,
                                                       GLib.File repository,
                                                       Gtk.Application? app) throws GLib.Error;
+
+        /**
+         * Shows `screen_id` (Standard, Log or Working Tree) in `window` itself, for the repository
+         * the window already shows (Stage 11.8). Nothing is reloaded. Throws, leaving the window as
+         * it was, when the change can't be made.
+         */
+        public abstract void switch_screen (Gtk.Window window, string screen_id) throws GLib.Error;
     }
 
     internal class OpenWindowHookBox : GLib.Object {

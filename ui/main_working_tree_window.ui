@@ -71,7 +71,7 @@
     </submenu>
     <submenu>
       <attribute name="label" translatable="yes">Query</attribute>
-      <item><attribute name="label" translatable="yes">Log...</attribute><attribute name="action">app.log_window</attribute></item>
+      <item><attribute name="label" translatable="yes">Log...</attribute><attribute name="action">app.open_log</attribute></item>
       <item><attribute name="label" translatable="yes">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
       <item><attribute name="label" translatable="yes">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
     </submenu>
@@ -82,6 +82,7 @@
     </submenu>
     <submenu>
       <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">New Window</attribute><attribute name="action">app.new_window</attribute></item>
       <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
       <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
     </submenu>
@@ -112,7 +113,7 @@
     <item><attribute name="label" translatable="yes">Apply Stash...</attribute><attribute name="action">repo.apply_stash</attribute></item>
   </menu>
   <menu id="wt_log_menu">
-    <item><attribute name="label" translatable="yes">Open Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+    <item><attribute name="label" translatable="yes">Switch to Log Window</attribute><attribute name="action">app.open_log</attribute></item>
     <item><attribute name="label" translatable="yes">Scoped File Log...</attribute><attribute name="action">repo.scoped_log</attribute></item>
   </menu>
   <menu id="wt_gitflow_menu">

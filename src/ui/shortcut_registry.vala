@@ -88,6 +88,7 @@ namespace NoGit.UI {
             list.add (new ShortcutEntry ("app.repo_clone", N_ ("General"), "global", N_ ("Clone Repository…"), "<Control><Shift>n", "app.repo_clone", true));
             list.add (new ShortcutEntry ("app.preferences", N_ ("General"), "global", N_ ("Open Preferences…"), "<Control>comma", "app.preferences", true));
             list.add (new ShortcutEntry ("app.open_log", N_ ("General"), "global", N_ ("Open Log Window"), "<Control><Shift>l", "app.open_log", true));
+            list.add (new ShortcutEntry ("app.new_window", N_ ("General"), "global", N_ ("New Window"), "<Control><Alt>n", "app.new_window", true));
             list.add (new ShortcutEntry ("app.open_wt", N_ ("General"), "global", N_ ("Open Working Tree Window"), "<Control><Shift>t", "app.open_wt", true));
             list.add (new ShortcutEntry ("app.open_standard", N_ ("General"), "global", N_ ("Open Standard Window"), "<Control><Shift>w", "app.open_standard", true));
             list.add (new ShortcutEntry ("app.agent_window", N_ ("General"), "global", N_ ("Open AI Agent Window"), "<Control><Shift>a", "app.agent_window", true));

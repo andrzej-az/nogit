@@ -145,6 +145,13 @@ namespace NoGit.App {
             });
             add_action (prefs_action);
 
+            // Window → New Window (Stage 11.8): a second main window of the active window's type on its repository.
+            var new_window_action = new GLib.SimpleAction ("new_window", null);
+            new_window_action.activate.connect (() => {
+                open_new_window_of_active_type ();
+            });
+            add_action (new_window_action);
+
             foreach (unowned string name_pair in new string[] {
                 "open_standard:standard_history",
                 "open_log:log_window",
@@ -218,17 +225,32 @@ namespace NoGit.App {
             }
         }
 
+        /** Window → New Window: opens another window of the active main window's type on its repository. */
+        private void open_new_window_of_active_type () {
+            var active = get_active_window ();
+            var view = (active != null) ? NoGit.UI.View.for_window (active) : null;
+            if (active == null || view == null || !Navigator.is_main_screen (view.screen_id)
+                || view.context == null || view.context.session == null) {
+                return;
+            }
+            NoGit.UI.View.open_from (active, view.screen_id, false, false);
+        }
+
         private void open_or_focus_screen (string screen_id) {
             var active = get_active_window ();
             var active_view = (active != null) ? NoGit.UI.View.for_window (active) : null;
-            if (active_view != null && active_view.context != null && active_view.context.session != null
-                && (active_view.context.session.info.is_bare || active_view.context.session.info.work_tree == null)
-                && (screen_id == "working_tree_window" || screen_id.has_prefix ("standard_"))) {
+            var session = (active_view != null && active_view.context != null) ? active_view.context.session : null;
+            // Stage 11.8: a main window changes its type in place; no second window opens.
+            if (session != null && Navigator.is_main_screen (active_view.screen_id) && Navigator.is_main_screen (screen_id)) {
+                NoGit.UI.RepositorySwitch.request_screen.begin (active, screen_id);
                 return;
             }
+            // Otherwise focus the window of that type for the same repository (any window when the
+            // active one has no repository).
             foreach (var w in get_windows ()) {
                 var v = NoGit.UI.View.for_window (w);
-                if (v != null && v.screen_id == screen_id) {
+                if (v != null && v.screen_id == screen_id
+                    && (session == null || (v.context != null && v.context.session == session))) {
                     w.present ();
                     return;
                 }

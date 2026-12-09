@@ -81,8 +81,9 @@
     </submenu>
     <submenu>
       <attribute name="label" translatable="yes">Window</attribute>
-      <item><attribute name="label" translatable="yes">Open Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label" translatable="yes">Open Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
+      <item><attribute name="label" translatable="yes">New Window</attribute><attribute name="action">app.new_window</attribute></item>
+      <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+      <item><attribute name="label" translatable="yes">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
     </submenu>
     <submenu>
       <attribute name="label" translatable="yes">Help</attribute>

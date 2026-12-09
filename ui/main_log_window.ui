@@ -81,6 +81,7 @@
     </submenu>
     <submenu>
       <attribute name="label" translatable="yes">Window</attribute>
+      <item><attribute name="label" translatable="yes">New Window</attribute><attribute name="action">app.new_window</attribute></item>
       <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
       <item><attribute name="label" translatable="yes">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
     </submenu>

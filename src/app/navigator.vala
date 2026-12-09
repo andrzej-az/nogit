@@ -326,6 +326,114 @@ namespace NoGit.App {
             }
         }
 
+        /** The Standard screen that shows `page` (its stack page name), or null. */
+        public static string? standard_screen_for_page (string page) {
+            switch (page) {
+                case "page_history": return "standard_history";
+                case "page_local_files": return "standard_local_files";
+                case "page_agents": return "standard_agents";
+                default: return null;
+            }
+        }
+
+        private const string MODE_PAGE_KEY = "nogit-mode-page";
+        private const string REPOS_FILTER_KEY = "nogit-repos-filter";
+
+        /** The screen a session shows for `screen_id`: a bare repository has no work tree, so Log. */
+        public static string screen_for_session (RepositorySession session, string screen_id) {
+            if ((session.info.is_bare || session.info.work_tree == null)
+                && (screen_id == "working_tree_window" || screen_id.has_prefix ("standard_"))) {
+                return "log_window";
+            }
+            return screen_id;
+        }
+
+        /**
+         * Stage 11.8: shows `screen_id` (Standard, Log or Working Tree) in `window`, for the repository
+         * it already shows. The session is not reopened: the new view takes its own reference before
+         * the old view releases its one. Carried state: the Standard mode page and the repositories
+         * filter, kept on the window while a view that has no such control is shown.
+         */
+        public void switch_screen (Gtk.Window window, string screen_id) throws GLib.Error {
+            var old_view = View.for_window (window);
+            if (old_view == null || old_view.context == null || old_view.context.session == null
+                || !is_main_screen (old_view.screen_id) || !is_main_screen (screen_id)) {
+                throw new GLib.IOError.INVALID_ARGUMENT ("This window does not show a repository");
+            }
+            foreach (var other in Gtk.Window.list_toplevels ()) {
+                if (other != window && other.transient_for == window && other.modal) {
+                    throw new GLib.IOError.BUSY ("A dialog is open on this window");
+                }
+            }
+
+            var session = old_view.context.session;
+            var svc = old_view.context.services;
+            string target = screen_for_session (session, screen_id);
+            if (old_view.screen_id == target) {
+                return;
+            }
+
+            // Carried state. Entering Standard from another type returns to the page the user left
+            // (and the screen that names it, so the title matches); moving between two Standard
+            // screens selects the page the target screen names.
+            bool from_standard = old_view.screen_id.has_prefix ("standard_");
+            string? page = old_view.carried_mode_page () ?? window.get_data<string> (MODE_PAGE_KEY);
+            string? filter = old_view.carried_repos_filter () ?? window.get_data<string> (REPOS_FILTER_KEY);
+            if (from_standard && target.has_prefix ("standard_")) {
+                page = ScreenRegistry.spec_for (target).mode_page;
+            } else if (!from_standard && target.has_prefix ("standard_") && page != null) {
+                target = standard_screen_for_page (page) ?? target;
+            }
+            string old_screen = old_view.screen_id;
+
+            // Two references are taken before the old view lets go: one for the new view, one for
+            // a rollback that rebuilds the old screen if the new one fails to load.
+            var context = new ViewContext (svc, session, demo_mode, svc.sessions.retain (session));
+            var rollback = new ViewContext (svc, session, demo_mode, svc.sessions.retain (session));
+            var new_view = ScreenRegistry.create_view (target);
+            new_view.navigator = this;
+            new_view.context = context;
+
+            View.detach (window);
+            try {
+                if (test_fail_next_load) {
+                    test_fail_next_load = false;
+                    throw new GLib.IOError.FAILED ("scripted load failure");
+                }
+                new_view.load_into (window, target, ScreenRegistry.spec_for (target));
+            } catch (GLib.Error e) {
+                context.release ();
+                var old_again = ScreenRegistry.create_view (old_screen);
+                old_again.navigator = this;
+                old_again.context = rollback;
+                try {
+                    old_again.load_into (window, old_screen, ScreenRegistry.spec_for (old_screen));
+                } catch (GLib.Error restore_err) {
+                    rollback.release ();
+                    warning ("Could not restore the previous window type: %s", restore_err.message);
+                    window.close ();
+                }
+                throw e;
+            }
+            rollback.release ();
+
+            if (page != null) {
+                new_view.restore_mode_page (page);
+                window.set_data<string> (MODE_PAGE_KEY, page);
+            }
+            if (filter != null) {
+                new_view.restore_repos_filter (filter);
+                window.set_data<string> (REPOS_FILTER_KEY, filter);
+            }
+            window.set_data<string> ("nogit-preferred-screen", screen_id);
+            foreach (var rec in open_windows) {
+                var w = rec.win_ref.get () as Gtk.Window;
+                if (w == window) {
+                    rec.screen_id = target;
+                }
+            }
+        }
+
         /* Re-opens `file` in `window` with `screen_id` after a failed switch. */
         private async void restore_screen (Gtk.Window window, string screen_id, GLib.File file,
                                            AppServices svc, Gtk.Application? app) throws GLib.Error {

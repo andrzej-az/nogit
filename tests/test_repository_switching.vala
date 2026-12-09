@@ -599,6 +599,138 @@ namespace NoGitTests {
         pump (50);
     }
 
+    /* Stage 11.8: a window changes its type (Standard, Log, Working Tree) in place. */
+    private static void switch_screen_to (Gtk.Window win, string screen_id) {
+        try {
+            Navigator.get_default ().switch_screen (win, screen_id);
+        } catch (GLib.Error e) {
+            error ("switch to %s failed: %s", screen_id, e.message);
+        }
+        pump (80);
+    }
+
+    private static void test_type_switch_same_window () {
+        var win = open_log (repo_a ());
+        int windows = count_app_windows ();
+        var session = View.for_window (win).context.session;
+
+        switch_screen_to (win, "working_tree_window");
+        assert (View.for_window (win).screen_id == "working_tree_window");
+        assert (win.get_title ().contains ("Working Tree"));
+        assert (shown_path (win) == repo_a ());
+
+        switch_screen_to (win, "standard_history");
+        assert (View.for_window (win).screen_id == "standard_history");
+        switch_screen_to (win, "log_window");
+        assert (View.for_window (win).screen_id == "log_window");
+
+        assert (count_app_windows () == windows);                  // same window, no second one
+        assert (View.for_window (win).context.session == session); // same session: nothing reopened
+        assert (!session.closed);
+        win.close ();
+        pump (50);
+    }
+
+    /* Leaving Standard on Local Files and coming back returns to Local Files, with its title. */
+    private static void test_type_switch_standard_page_round_trip () {
+        var win = open_log (repo_a ());
+        switch_screen_to (win, "standard_local_files");
+        assert (View.for_window (win).screen_id == "standard_local_files");
+        assert (View.for_window (win).carried_mode_page () == "page_local_files");
+
+        switch_screen_to (win, "log_window");
+        switch_screen_to (win, "standard_history");   // what the Window menu asks for
+        assert (View.for_window (win).screen_id == "standard_local_files");
+        assert (View.for_window (win).carried_mode_page () == "page_local_files");
+        assert (win.get_title ().contains ("Local Files"));
+        win.close ();
+        pump (50);
+    }
+
+    /* The Log repositories filter survives a trip through Working Tree and back. */
+    private static void test_type_switch_filter_round_trip () {
+        var win = open_log (repo_a ());
+        var entry = View.builder_of (win).get_object ("log_repos_filter") as Gtk.SearchEntry;
+        assert (entry != null);
+        entry.set_text ("core");
+
+        switch_screen_to (win, "working_tree_window");
+        switch_screen_to (win, "log_window");
+        var back = View.builder_of (win).get_object ("log_repos_filter") as Gtk.SearchEntry;
+        assert (back != null);
+        assert (back.get_text () == "core");
+        win.close ();
+        pump (50);
+    }
+
+    /* A failed load leaves the window on its old type, on the same repository, and it can switch again. */
+    private static void test_type_switch_rollback () {
+        var win = open_log (repo_a ());
+        int windows = count_app_windows ();
+        var old_view = View.for_window (win);
+
+        Navigator.test_fail_next_load = true;
+        bool failed = false;
+        try {
+            Navigator.get_default ().switch_screen (win, "working_tree_window");
+        } catch (GLib.Error e) {
+            failed = true;
+        }
+        Navigator.test_fail_next_load = false;
+        assert (failed);
+        pump (50);
+
+        assert (count_app_windows () == windows);
+        assert (View.for_window (win) != null && View.for_window (win) != old_view);
+        assert (View.for_window (win).screen_id == "log_window");
+        assert (shown_path (win) == repo_a ());
+
+        switch_screen_to (win, "working_tree_window");
+        assert (View.for_window (win).screen_id == "working_tree_window");
+        win.close ();
+        pump (50);
+    }
+
+    /* The window keeps its type when it switches repository afterwards. */
+    private static void test_type_switch_then_repository_switch () {
+        var win = open_log (repo_a ());
+        switch_screen_to (win, "working_tree_window");
+        switch_to (win, repo_b ());
+        pump (80);
+        assert (View.for_window (win).screen_id == "working_tree_window");
+        assert (shown_path (win) == repo_b ());
+        win.close ();
+        pump (50);
+    }
+
+    /* Window → New Window: a second window of the same type on the same session. */
+    private static void test_type_new_window_opens_second () {
+        var win = open_log (repo_a ());
+        int windows = count_app_windows ();
+        var session = View.for_window (win).context.session;
+
+        var second = View.open_from (win, "log_window", false, false);
+        pump (150);
+        assert (second != null && second != win);
+        assert (count_app_windows () == windows + 1);
+        assert (View.for_window (second).screen_id == "log_window");
+        assert (View.for_window (second).context.session == session);
+        second.close ();
+        win.close ();
+        pump (50);
+    }
+
+    /* A job still running on the repository blocks a type switch, and the verdict has no "new window" choice. */
+    private static void test_type_switch_guard_blocks_without_new_window () {
+        var blocked = RepositorySwitchGuard.check ("odyssey", true, false, "Push", false, true);
+        assert (blocked.kind == SwitchVerdictKind.BLOCKED);
+        assert (!blocked.message.contains ("new window"));
+        var repo = RepositorySwitchGuard.check ("odyssey", true, false, "Push", false, false);
+        assert (repo.message.contains ("new window"));
+        var amend = RepositorySwitchGuard.check ("odyssey", false, false, null, true, true);
+        assert (amend.kind == SwitchVerdictKind.CONFIRM);
+    }
+
     /* Stage 11.4: the dock layout of the window survives a switch. */
     private static void test_dock_layout_survives_switch () {
         var win = open_log (repo_a ());
@@ -950,6 +1082,13 @@ namespace NoGitTests {
         Test.add_func ("/repository_switching/close_during_slow_switch_releases_session", test_close_during_slow_switch_releases_session);
         Test.add_func ("/repository_switching/latest_switch_wins", test_latest_switch_wins);
         Test.add_func ("/repository_switching/panel_expansion_survives_submodule_switch", test_panel_expansion_survives_submodule_switch);
+        Test.add_func ("/repository_switching/type_switch_same_window", test_type_switch_same_window);
+        Test.add_func ("/repository_switching/type_switch_standard_page_round_trip", test_type_switch_standard_page_round_trip);
+        Test.add_func ("/repository_switching/type_switch_filter_round_trip", test_type_switch_filter_round_trip);
+        Test.add_func ("/repository_switching/type_switch_rollback", test_type_switch_rollback);
+        Test.add_func ("/repository_switching/type_switch_then_repository_switch", test_type_switch_then_repository_switch);
+        Test.add_func ("/repository_switching/type_new_window_opens_second", test_type_new_window_opens_second);
+        Test.add_func ("/repository_switching/type_switch_guard_blocks_without_new_window", test_type_switch_guard_blocks_without_new_window);
         return Test.run ();
     }
 }

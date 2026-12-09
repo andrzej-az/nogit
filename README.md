@@ -37,6 +37,7 @@ Current status: **0.9.0 beta** — full local, remote, conflict, submodule, hard
 - **Repository menu.** **Open…**, **Clone…**, **Init…** and **Add Group…** are in the Repository menu of every window. **Open…** (`Ctrl+O`) in a main window shows the chosen repository in that window.
 - **Switch in place.** Choosing another repository in the Repositories panel shows it in the same window. Ctrl+double-click or Ctrl+Return in the panel, and **Open in New Window** in the menus, open a second window instead.
 - **Standard window.** The repository button at the top shows the repository and branch; its popover lists recent repositories.
+- **Window type in place.** **Window → Standard / Log / Working Tree** changes the current window to that type, on the same repository. No second window opens. The Standard page you left, and the Log repositories filter, come back when you return. **Window → New Window** (`Ctrl+Alt+N`) opens another window of the same type.
 
 ## System Requirements
 

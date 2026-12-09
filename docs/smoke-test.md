@@ -33,4 +33,5 @@ Run these 25 steps interactively on a real clone with a configured upstream remo
 29. **Busy guard (Stage 11):** start a push, then switch repositories from the panel: the "Operation in Progress" choice appears, and "Open in New Window" opens the other repository. Cancel leaves the window as it was.
 30. **Drafts (Stage 11):** type a commit message in Working Tree, switch to another repository and back: the message is still there.
 31. **Tool windows (Stage 11):** open **Blame** on a file, then switch the main window: Blame stays on the old repository, and its title names the file and that repository.
+32. **Window type in place (Stage 11.8):** in a Log window, choose **Window → Working Tree Window**: the same window becomes Working Tree, with no second window. Choose **Window → Standard Window**, switch to Local Files, go back to Log and then to Standard: Local Files comes back, with its title. Ctrl+Alt+N opens a second Log window on the same repository; choosing **Window → Working Tree Window** in it changes only that window.
 

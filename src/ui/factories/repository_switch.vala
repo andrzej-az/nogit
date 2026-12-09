@@ -59,6 +59,53 @@ namespace NoGit.UI {
             }
         }
 
+        /**
+         * Shows the window's repository as another main window type (Standard, Log or Working Tree)
+         * in the same window (Stage 11.8). A running job or an edited amend message is handled as for
+         * a repository switch, without the "new window" choice.
+         */
+        public static async bool request_screen (Gtk.Window window, string screen_id) {
+            var view = View.for_window (window);
+            ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : View.default_navigator;
+            if (nav == null || view == null || view.context == null || view.context.session == null) {
+                return false;
+            }
+            if (view.screen_id == screen_id) {
+                window.present ();
+                return true;
+            }
+            var session = view.context.session;
+            var ops = session.operations;
+            var root = session.info.work_tree ?? session.info.git_dir;
+            string repo_name = GLib.Path.get_basename (root.get_path () ?? "");
+            var verdict = RepositorySwitchGuard.check (
+                repo_name,
+                ops != null && ops.busy,
+                ops != null && ops.network_busy,
+                ops != null ? ops.current_operation_title : null,
+                view.has_unsaved_edits (),
+                true
+            );
+            if (verdict.kind == SwitchVerdictKind.BLOCKED) {
+                yield Confirm.inform (window, verdict.title, verdict.message);
+                return false;
+            }
+            if (verdict.kind == SwitchVerdictKind.CONFIRM) {
+                bool ok = yield Confirm.ask (window, verdict.title, verdict.message,
+                                             _("Discard and Switch"), _("Cancel"));
+                if (!ok) {
+                    return false;
+                }
+            }
+            try {
+                nav.switch_screen (window, screen_id);
+                return true;
+            } catch (GLib.Error e) {
+                yield Confirm.inform (window, _("Unable to Switch Window"), e.message);
+                return false;
+            }
+        }
+
         private static async bool open_in_new_window (ScreenNavigator nav, Gtk.Window from,
                                                       GLib.File repository, string screen_id,
                                                       Gtk.Application? app) {
