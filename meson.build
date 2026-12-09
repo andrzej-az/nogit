@@ -30,9 +30,6 @@ libsecret_dep = dependency('libsecret-1', version: '>= 0.20')          # Stage 6
 # Runtime: the git backend drives the git CLI (porcelain v2, NUL-separated formats).
 git_prog = find_program('git', version: '>= 2.38')
 
-if get_option('demo')
-  add_project_arguments('--define=NOGIT_DEMO', language: 'vala')
-endif
 if get_option('fatal_vala_warnings')
   add_project_arguments('--fatal-warnings', language: 'vala')
 endif

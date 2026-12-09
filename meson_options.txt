@@ -1,8 +1,3 @@
-option('demo',
-  type: 'boolean',
-  value: true,
-  description: 'Build the sample-data demo mode (defines NOGIT_DEMO for Vala)')
-
 option('fatal_vala_warnings',
   type: 'boolean',
   value: false,

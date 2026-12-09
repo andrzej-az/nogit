@@ -37,10 +37,6 @@ namespace NoGit.Services {
             ui_handler = handler;
         }
 
-        public bool has_prompt_handler () {
-            return ui_handler != null;
-        }
-
         public static Secret.Schema credential_schema () {
             var attrs = new GLib.HashTable<string, Secret.SchemaAttributeType> (GLib.str_hash, GLib.str_equal);
             attrs.insert ("protocol", Secret.SchemaAttributeType.STRING);

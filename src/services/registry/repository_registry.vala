@@ -187,40 +187,6 @@ namespace NoGit.Services {
             return true;
         }
 
-        public bool is_group_ancestor (string candidate_ancestor_id, string? target_group_id) {
-            string? cur = target_group_id;
-            var visited = new Gee.HashSet<string> ();
-            while (cur != null && cur != "") {
-                if (cur == candidate_ancestor_id) {
-                    return true;
-                }
-                if (!visited.add (cur)) {
-                    break;
-                }
-                var g = find_group (cur);
-                cur = g != null ? g.parent_id : null;
-            }
-            return false;
-        }
-
-        public Gee.Set<string> group_descendants (string root_id) {
-            var res = new Gee.HashSet<string> ();
-            res.add (root_id);
-            bool added = true;
-            while (added) {
-                added = false;
-                uint n = groups.get_n_items ();
-                for (uint i = 0; i < n; i++) {
-                    var g = (RepositoryGroup) groups.get_item (i);
-                    if (g.parent_id != null && res.contains (g.parent_id) && !res.contains (g.id)) {
-                        res.add (g.id);
-                        added = true;
-                    }
-                }
-            }
-            return res;
-        }
-
         public bool remove_group (string group_id) {
             uint n = groups.get_n_items ();
             for (uint i = 0; i < n; i++) {

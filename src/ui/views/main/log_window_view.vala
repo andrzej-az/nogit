@@ -5,8 +5,8 @@ namespace NoGit.UI {
 
     /**
      * Log window: repositories, branches, graph, commit, files, comments and changes panels.
-     * Stage 4.3: the repositories and branches panels are bound to view models over the window's
-     * repository session; the other panels still show sample data (Stages 4.4–4.5).
+     * Panels are bound to view models over the window's repository session. Comments has no
+     * hosting integration yet, so it shows a placeholder.
      */
     public class LogWindowView : View {
         protected override bool owns_title { get { return true; } }

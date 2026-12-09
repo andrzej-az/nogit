@@ -73,9 +73,6 @@ namespace NoGit.ViewModels {
             Object (entry: entry, staged: staged);
         }
 
-        public bool same_file (WorkingFileRow? other) {
-            return other != null && other.staged == staged && other.path == path;
-        }
     }
 
     /** A directory with changes ("" is the repository root, which shows every file). */

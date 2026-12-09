@@ -548,17 +548,6 @@ namespace NoGit.ViewModels {
             return yield session.operations.submodule_sync (path, recursive);
         }
 
-        public static async OpOutcome run_set_branch (
-            RepositorySession session,
-            string path,
-            string? branch
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            return yield session.operations.submodule_set_branch (path, branch);
-        }
-
         public static async SubmoduleRemoveInfo inspect_remove (
             RepositorySession session,
             string sub_path

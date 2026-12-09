@@ -393,14 +393,6 @@ namespace NoGit.ViewModels {
             return ((string) buf).dup ();
         }
 
-        public string author_name_at (int idx) {
-            return sig_names.get (author_id[idx]);
-        }
-
-        public int64 author_time_at (int idx) {
-            return author_time[idx];
-        }
-
         public string? reflog_selector_at (int idx) {
             return (reflog_selectors != null && reflog_selectors.has_key (idx))
                 ? reflog_selectors.get (idx) : null;

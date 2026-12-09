@@ -756,7 +756,7 @@ namespace NoGit.Fixtures {
      * headless tests. Supports call counters, per-method delays, error injection, and mutable
      * per-repository state.
      */
-    public class FakeGitBackend : GLib.Object, GitBackend, GitOperations {
+    public class FakeGitBackend : GLib.Object, GitBackend, GitOperations, InMemoryBackend {
         public SampleRepository sample { get; private set; }
         public FakeRepoState primary_state { get; private set; }
         private Gee.HashMap<string, FakeRepoState> states_by_key = new Gee.HashMap<string, FakeRepoState> ();

@@ -26,9 +26,9 @@ Use this checklist before cutting a versioned NoGit release.
 
 ## 3. Packaging & Flatpak Check
 
-- [ ] Build cleanly with `-Ddemo=false`:
+- [ ] Build cleanly:
   ```bash
-  meson setup build-rel -Ddemo=false --buildtype=release
+  meson setup build-rel --buildtype=release
   meson compile -C build-rel
   meson test -C build-rel --suite unit
   ```

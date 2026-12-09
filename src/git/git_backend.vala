@@ -2,6 +2,10 @@ using NoGit.Core;
 
 namespace NoGit.Git {
 
+    /** Marker: a backend that answers from memory (fixtures), not from git. Agents use the fake provider with it. */
+    public interface InMemoryBackend : GLib.Object {
+    }
+
     public interface CommitSink : GLib.Object {
         public abstract void commits (Gee.List<Commit> batch);
     }

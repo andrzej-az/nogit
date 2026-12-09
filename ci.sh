@@ -68,7 +68,7 @@ if [[ "$headless" == 1 ]]; then
 fi
 
 step "Configure (${BUILD})"
-setup_args=(-Dfatal_vala_warnings=true -Ddemo=true --buildtype=debug)
+setup_args=(-Dfatal_vala_warnings=true --buildtype=debug)
 if [[ "$keep" == 1 && -f "${BUILD}/build.ninja" ]]; then
   meson setup --reconfigure "${BUILD}" "${ROOT}" "${setup_args[@]}"
 else
@@ -117,7 +117,7 @@ if [[ "$git238" == 1 ]]; then
       export PATH=/opt/git238/bin:$PATH
       git --version | grep -qx "git version 2.38.5"
       git --version
-      meson setup /tmp/b238 /src -Dfatal_vala_warnings=true -Ddemo=true
+      meson setup /tmp/b238 /src -Dfatal_vala_warnings=true
       meson test -C /tmp/b238 --suite git --print-errorlogs
     '
   else

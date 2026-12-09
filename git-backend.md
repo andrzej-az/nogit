@@ -25,7 +25,7 @@ The folder is **not a git repository** yet.
 > `styles/nogit-dark.css`, resources `resources/nogit.gresource.xml`. The former "DeepGit" tool is
 > now **Investigate** (`investigate` screen, `ui/tool_investigate.ui`, `investigate_*` widget IDs).
 > Still to do: the internal `sg-`/`sg_` CSS-class, colour and icon-name prefixes (not visible to
-> users), the project folder name, and the historical specs/plans in `docs/superpowers/`.
+> users), the project folder name, and the historical specs/plans in `docs/archive/superpowers/`.
 
 ---
 
@@ -367,7 +367,7 @@ Deviations and lessons:
 
 ### Stage 2 — Core models + git CLI backend, read-only (4–5 days) — ✅ DONE 2026-12-03
 
-Detailed implementation plan: [docs/plans/stage-2-core-and-git-read.md](docs/plans/stage-2-core-and-git-read.md).
+Detailed implementation plan: [docs/archive/plans/stage-2-core-and-git-read.md](docs/archive/plans/stage-2-core-and-git-read.md).
 
 Goal: read any real repository from code, fully tested, no UI changes yet.
 
@@ -434,7 +434,7 @@ unborn branch).
 
 ### Stage 3 — Services layer — ✅ DONE (2026-12-03)
 
-Detailed implementation plan: [docs/plans/stage-3-services.md](docs/plans/stage-3-services.md).
+Detailed implementation plan: [docs/archive/plans/stage-3-services.md](docs/archive/plans/stage-3-services.md).
 
 - [x] `NoGit.Core` utilities & equality: `LruCache<K,V>` (entries + byte-cost cap, `remove_where`), `JsonStore` (`load_or_backup`, `save_atomic`), `Debouncer` (`delay_ms`, `max_delay_ms`, `flush`), `PathUtil.canonical_path` / `split_nul`, and `equal_to()` on core snapshot models; `Docking` switched to `JsonStore`.
 - [x] `GitBackend.close(RepoInfo)` + `CliBackend.set_git_path()` + `FakeGitBackend` counters, per-method delays, `fail_next`, and mutable snapshot state.
@@ -459,7 +459,7 @@ Detailed implementation plan: [docs/plans/stage-3-services.md](docs/plans/stage-
 
 ### Stage 4 — ViewModels + bind read-only screens (6–8 days) — ✅ DONE (2026-12-04)
 
-Detailed implementation plan, per-step results and measurements: [docs/plans/stage-4-viewmodels-read-only.md](docs/plans/stage-4-viewmodels-read-only.md) (re-estimated at 7–9 days). Steps 4.1–4.10 done; the result is at the end of this section.
+Detailed implementation plan, per-step results and measurements: [docs/archive/plans/stage-4-viewmodels-read-only.md](docs/archive/plans/stage-4-viewmodels-read-only.md) (re-estimated at 7–9 days). Steps 4.1–4.10 done; the result is at the end of this section.
 
 Goal: the app shows real repositories (no writes yet). Each step: VM + VM tests (FakeGitBackend) +
 View binding + `test_window_instantiation` IDs still valid + visual diff in `--demo` mode.
@@ -532,7 +532,7 @@ branches, diffs, blame; no main-loop stall > 50 ms (measure with `NOGIT_DEBUG=pe
 
 ### Stage 5 — Local write operations (5–6 days) — ✅ DONE (2026-12-05)
 
-Detailed implementation plan: [docs/plans/stage-5-local-writes.md](docs/plans/stage-5-local-writes.md)
+Detailed implementation plan: [docs/archive/plans/stage-5-local-writes.md](docs/archive/plans/stage-5-local-writes.md)
 (re-estimated at 8–10 days; steps 5.1–5.11).
 
 Each op = Job in `services/jobs/` + operation in `GitOperations` + command in the relevant VM +
@@ -588,7 +588,7 @@ against a fixture repo; integration test per row in the table.
 
 ### Stage 6 — Remotes, network & credentials (4–5 days) — ✅ DONE (2026-12-07)
 
-Detailed implementation plan: [docs/plans/stage-6-remotes.md](docs/plans/stage-6-remotes.md)
+Detailed implementation plan: [docs/archive/plans/stage-6-remotes.md](docs/archive/plans/stage-6-remotes.md)
 (steps 6.1–6.9; askpass over a `0700` Unix socket instead of D-Bus).
 
 **Stage 6 result:**
@@ -597,11 +597,11 @@ Detailed implementation plan: [docs/plans/stage-6-remotes.md](docs/plans/stage-6
 - [x] Global + per-session `JobKind.NETWORK` lane, `NetworkStatusBar` progress & Cancel button + `Messages from <remote>` popover, and background `AutoFetchService` paused when offline/metered and never prompting interactively (`GIT_ASKPASS=""`, `SSH_ASKPASS=""`, `SSH_ASKPASS_REQUIRE=never`, `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, plus `--read-only` keyring lookup without unlock UI).
 - [x] `RemoteCommands.plan_push`/`plan_pull`/`sync`/`explain_failure`, `PushDialogView` (`push_dialog`), `PullDialogView` (`pull_dialog`), `--force-with-lease` dropped-commit confirmation, Commit & Push (`commit_dialog` & Standard Local), tag push/delete, remote branch delete (disabled on `<remote>/HEAD`), `CloneViewModel` / `CloneDialogView` (`clone_wizard`), and actionable remote failure dialogs (`AUTH_FAILED`, `HOST_KEY`, `REJECTED_NON_FF`, `REMOTE_REJECTED`, `NETWORK`, `REMOTE_NOT_FOUND`, `NO_UPSTREAM`).
 - [x] `test_remote_workflow` (`file://` E2E against bare repos, Working Tree + Log windows, two-window sync, watched fetch) and 20k-commit `git fast-import` clone/fetch benchmark (`clone=258 ms` max stall `7 ms`, `fetch=112 ms` max stall `17 ms`, progress throttled ≤ 10/s).
-- Remaining manual checklist items for real HTTPS/SSH hosts (PAT token revocation on live host, unknown SSH `known_hosts` Accept + passphrase, live protected branch rejection, live offline/online recovery) are recorded in [docs/plans/stage-6-remotes.md](docs/plans/stage-6-remotes.md) §8.
+- Remaining manual checklist items for real HTTPS/SSH hosts (PAT token revocation on live host, unknown SSH `known_hosts` Accept + passphrase, live protected branch rejection, live offline/online recovery) are recorded in [docs/archive/plans/stage-6-remotes.md](docs/archive/plans/stage-6-remotes.md) §8.
 
 ### Stage 7 — Merge, rebase, cherry-pick, conflicts (5–6 days) — ✅ DONE (2026-12-07)
 
-Detailed implementation plan: [docs/plans/stage-7-merge-rebase-conflicts.md](docs/plans/stage-7-merge-rebase-conflicts.md)
+Detailed implementation plan: [docs/archive/plans/stage-7-merge-rebase-conflicts.md](docs/archive/plans/stage-7-merge-rebase-conflicts.md)
 (re-estimated at 10–11 days; steps 7.1–7.10; interactive rebase through a `sequence-editor`
 helper mode with no editor round-trips; conflict regions parsed from the working file's markers).
 
@@ -636,7 +636,7 @@ interactive rebase reorder/squash/reword on fixture repo.
 
 ### Stage 8 — Advanced tools: Investigate, Reflog, Agents, Preferences (5–7 days)
 
-Detailed implementation plan: [docs/plans/stage-8-advanced-tools.md](docs/plans/stage-8-advanced-tools.md)
+Detailed implementation plan: [docs/archive/plans/stage-8-advanced-tools.md](docs/archive/plans/stage-8-advanced-tools.md)
 (re-estimated at 11–13 days; steps 8.1–8.11; agents run Claude Code / Codex CLIs in their own
 worktrees under `$XDG_DATA_HOME/nogit/worktrees`, off by default until a provider is turned on).
 
@@ -666,11 +666,11 @@ Exit: each tool works on a real repo; agent sessions start/stop cleanly and remo
 - [x] **Investigate & Reflog/Recyclable**: `InvestigateService` (cancellable `blame -C -C -M --porcelain`, `log -L`, distinctive-line `-S` pickaxe, similarity scoring, cached blob reads) + `InvestigateViewModel` / `InvestigateView` (5 perspectives, breadcrumb navigation, Go deeper/back, triggered from `BlameView` and `ScopedLogView` via `ToolActions.open("investigate", ...)` / `<Control>i`); arbitrary-ref `GraphPanelViewModel` reflog mode and safe `Restore as Branch…` (`AddBranchViewModel`) for reflog entries and `RecyclableTip`s.
 - [x] **AI Agents & Prompt Presets**: `AgentProcess` (`setpgid(0,0)`, env scrubbing, >64 KiB line off-thread parsing, 64 KiB stderr ring, `SIGINT → SIGTERM → SIGKILL` escalation), `ClaudeCodeProvider` (real CLI & fixture tested), `CodexProvider` (fixture parser, marked experimental), `FakeAgentProvider` (offline CI + `NOGIT_FAKE_SCRIPT` + `{"fake":"commit"}` + demo seeding), `AgentService` (off-by-default privacy guard, worktree lifecycle, 50 MiB transcript persistence, crash recovery, safe two-step delete), `AgentWindowView` (`agent_window`), `StandardWindowView` Agents mode (`standard_agents`), quit confirmation while running, `PromptPresets` (200 KiB cap, binary filename-only), and `CommitDialogView` **Generate…** button (`tests/test_services_agents`, `/viewmodels/agent_vm_and_prompt_presets`, `/windows/agent_window_and_commit_generate`).
 - [x] **Preferences, Welcome Wizard & Repo Settings**: `PrefsViewModel` + `PrefsView` (draft buffer, 9 categories, search filter, Git ≥ 2.38 & binary probe, global git config ordered apply + validation, libsecret `CredentialService.list_saved` + SSH agent status, Privacy & Low-level reset), `WelcomeWizardViewModel`/`WelcomeWizardView` Steps 1 & 3 (Git check & opt-in confirmed global identity), and `RepoSettingsView` Credential Helper (`Inherit` / `NoGit` / `Store Disabled` + `--show-origin` chain), Tag-Grouping (`nogit.tagGroup.*` + `GLib.PatternSpec` in `BranchesPanelViewModel` / `PanelRows`), and read-only Git LFS inspection (`tests/test_viewmodels`, `/windows/prefs_welcome_and_repo_settings`).
-- [x] **E2E, performance, privacy & visual baselines**: `tests/test_advanced_workflow.vala` (`advanced_privacy_zero_provider_calls` verifying 0 provider spawns via `PATH` shims when disabled; `advanced_e2e_workflows` with Log + Standard open together covering Investigate, Reflog/Recyclable restore, Fake Agent start/steer/stop/resume/compare/merge/delete, Commit Generate, Preferences Cancel/OK, Welcome Wizard identity confirm; `advanced_perf_targets`: 20k-line Investigate blame `248 ms` < 500 ms, 5k reflog Recyclable Commits `102 ms` < 300 ms, 1,000 agent events max loop gap `0 us` < 50 ms) and inspected visual baselines (`investigate.png`, `agent_window.png`, `standard_agents.png`, `prefs_window.png`). Live external Claude/Codex manual checklist remains in [docs/plans/stage-8-advanced-tools.md](docs/plans/stage-8-advanced-tools.md) §7–§8.
+- [x] **E2E, performance, privacy & visual baselines**: `tests/test_advanced_workflow.vala` (`advanced_privacy_zero_provider_calls` verifying 0 provider spawns via `PATH` shims when disabled; `advanced_e2e_workflows` with Log + Standard open together covering Investigate, Reflog/Recyclable restore, Fake Agent start/steer/stop/resume/compare/merge/delete, Commit Generate, Preferences Cancel/OK, Welcome Wizard identity confirm; `advanced_perf_targets`: 20k-line Investigate blame `248 ms` < 500 ms, 5k reflog Recyclable Commits `102 ms` < 300 ms, 1,000 agent events max loop gap `0 us` < 50 ms) and inspected visual baselines (`investigate.png`, `agent_window.png`, `standard_agents.png`, `prefs_window.png`). Live external Claude/Codex manual checklist remains in [docs/archive/plans/stage-8-advanced-tools.md](docs/archive/plans/stage-8-advanced-tools.md) §7–§8.
 
 ### Stage 9 — Submodules (8–9 days)
 
-Detailed implementation plan: [docs/plans/stage-9-submodules.md](docs/plans/stage-9-submodules.md)
+Detailed implementation plan: [docs/archive/plans/stage-9-submodules.md](docs/archive/plans/stage-9-submodules.md)
 (steps 9.1–9.8). Split out of the hardening stage, which is now Stage 10, so that hardening,
 virtualised lists, accessibility and translation also cover it.
 
@@ -694,7 +694,7 @@ detached-only work without asking.
 
 ### Stage 10 — Integration hardening, performance, packaging (4–5 days)
 
-Detailed implementation plan: [docs/plans/stage-10-hardening-release.md](docs/plans/stage-10-hardening-release.md)
+Detailed implementation plan: [docs/archive/plans/stage-10-hardening-release.md](docs/archive/plans/stage-10-hardening-release.md)
 (re-estimated at 12–13 days; steps 10.1–10.11; release candidate 0.9.0; libgit2 only if profiling
 shows the CLI is the bottleneck; robustness matrix R1–R20; planned as Stage 9 until submodules
 were split out).
@@ -809,7 +809,7 @@ Commit dialog button → action dialog.commit_push (enabled ⇐ vm.can_commit)
 | Refactor regressions in the mockup look | Stage 0 visual baseline, Stage 1 is behaviour-neutral, compat shims until tests migrate |
 | Credential handling security | never log secrets, askpass bridge scoped per job (random token), secrets only in libsecret, D-Bus endpoint only on the session bus |
 | Agent CLIs change output formats | provider adapters behind `AgentProvider`, version detection, raw-text fallback |
-| Trademark/branding | done: renamed to NoGit. Before release, check that "NoGit" and the `dev.nogit` domain are free to use, and remove references to the original product from `docs/superpowers/` and sample data |
+| Trademark/branding | done: renamed to NoGit. Before release, check that "NoGit" and the `dev.nogit` domain are free to use, and remove references to the original product from `docs/archive/superpowers/` and sample data |
 
 ---
 

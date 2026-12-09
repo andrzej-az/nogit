@@ -637,14 +637,6 @@ namespace NoGit.UI {
             }
         }
 
-        public static void bind_abort_button (Gtk.Button? btn, RepositoryStatusViewModel? status_vm) {
-            if (btn == null || status_vm == null) {
-                return;
-            }
-            status_vm.bind_property ("in-abortable-state", btn, "visible", GLib.BindingFlags.SYNC_CREATE);
-            status_vm.bind_property ("abort-label", btn, "label", GLib.BindingFlags.SYNC_CREATE);
-        }
-
         private static bool parse_reset_target (GLib.Variant? param, out ResetMode mode, out Oid? target) {
             mode = ResetMode.MIXED;
             target = null;

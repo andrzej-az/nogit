@@ -35,8 +35,8 @@ namespace NoGit.ViewModels {
         public ConflictClassification (
             ConflictFileMode mode,
             string reason,
-            string current_button_label = "Use Current (Stage 2)",
-            string incoming_button_label = "Use Incoming (Stage 3)",
+            string current_button_label = "Use Current",
+            string incoming_button_label = "Use Incoming",
             ConflictResolutionKind current_resolution = ConflictResolutionKind.USE_CURRENT,
             ConflictResolutionKind incoming_resolution = ConflictResolutionKind.USE_INCOMING,
             bool show_delete_button = false

@@ -87,4 +87,4 @@ When adding or editing a shortcut:
 
 ## 8. Plans & Reviews
 
-Architecture specs, stage roadmaps, and implementation reviews live in [docs/plans/](docs/plans/).
+Finished stage roadmaps, implementation reviews and the superseded UI specs live in [docs/archive/](docs/archive/). Current plans go in [docs/plans/](docs/plans/).

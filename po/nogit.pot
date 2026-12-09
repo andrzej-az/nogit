@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 16:02+0100\n"
+"POT-Creation-Date: 2026-12-09 16:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -113,17 +113,17 @@ msgstr ""
 #: src/ui/factories/branch_actions.vala:542
 #: src/ui/factories/editor_helpers.vala:279
 #: src/ui/factories/error_presenter.vala:335
-#: src/ui/factories/history_actions.vala:692
-#: src/ui/factories/history_actions.vala:788
-#: src/ui/factories/history_actions.vala:935
-#: src/ui/factories/history_actions.vala:952
-#: src/ui/factories/history_actions.vala:996
-#: src/ui/factories/history_actions.vala:1052
-#: src/ui/factories/history_actions.vala:1082
-#: src/ui/factories/history_actions.vala:1120
-#: src/ui/factories/history_actions.vala:1170
-#: src/ui/factories/history_actions.vala:1235
-#: src/ui/factories/history_actions.vala:1275
+#: src/ui/factories/history_actions.vala:684
+#: src/ui/factories/history_actions.vala:780
+#: src/ui/factories/history_actions.vala:927
+#: src/ui/factories/history_actions.vala:944
+#: src/ui/factories/history_actions.vala:988
+#: src/ui/factories/history_actions.vala:1044
+#: src/ui/factories/history_actions.vala:1074
+#: src/ui/factories/history_actions.vala:1112
+#: src/ui/factories/history_actions.vala:1162
+#: src/ui/factories/history_actions.vala:1227
+#: src/ui/factories/history_actions.vala:1267
 #: src/ui/factories/operation_feedback.vala:470
 #: src/ui/factories/panel_rows.vala:311 src/ui/factories/panel_rows.vala:442
 #: src/ui/factories/panel_rows.vala:798
@@ -540,7 +540,7 @@ msgstr ""
 msgid "No session selected"
 msgstr ""
 
-#: src/ui/factories/agent_pane_binder.vala:146 src/ui/widgets.vala:968
+#: src/ui/factories/agent_pane_binder.vala:146 src/ui/widgets.vala:763
 #: src/viewmodels/tools/agent_vm.vala:108
 #: src/viewmodels/tools/agent_vm.vala:237
 #: src/viewmodels/tools/agent_vm.vala:261 ui/tool_agent_window.ui:387
@@ -886,7 +886,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: %s is a short commit SHA.
-#: src/ui/factories/commit_panels.vala:157 src/ui/widgets.vala:811
+#: src/ui/factories/commit_panels.vala:157
 #: src/viewmodels/tools/blame_vm.vala:357
 #: src/viewmodels/tools/compare_vm.vala:318
 #, c-format
@@ -1227,145 +1227,145 @@ msgstr ""
 msgid "Commit %s is not in this history."
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:678
+#: src/ui/factories/history_actions.vala:670
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:302
 #: src/viewmodels/main/repository_switch_guard.vala:41
 #, c-format
 msgid "Operation in Progress"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:689
+#: src/ui/factories/history_actions.vala:681
 #, c-format
 msgid "Hard Reset?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:691
+#: src/ui/factories/history_actions.vala:683
 #, c-format
 msgid "Hard Reset"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:722
+#: src/ui/factories/history_actions.vala:714
 #, c-format
 msgid "Cannot Undo Commit"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:799
+#: src/ui/factories/history_actions.vala:791
 #, c-format
 msgid "Cancel Git-Flow Finish?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:800
+#: src/ui/factories/history_actions.vala:792
 #, c-format
 msgid ""
 "The merge has been aborted. Also cancel the paused git-flow finish for '%s'?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:801
+#: src/ui/factories/history_actions.vala:793
 #, c-format
 msgid "Cancel Git-Flow Finish"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:802
+#: src/ui/factories/history_actions.vala:794
 #, c-format
 msgid "Keep Paused State"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:834
+#: src/ui/factories/history_actions.vala:826
 #, c-format
 msgid "Creates '%s<name>' from '%s' and checks it out."
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:857
+#: src/ui/factories/history_actions.vala:849
 #, c-format
 msgid "Cannot Finish Branch"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:857
+#: src/ui/factories/history_actions.vala:849
 #, c-format
 msgid "No local branch is checked out."
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:865
+#: src/ui/factories/history_actions.vala:857
 #, c-format
 msgid "Not a Git-Flow Branch"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:866
+#: src/ui/factories/history_actions.vala:858
 #, c-format
 msgid "Current branch '%s' does not match any Git-Flow prefix (%s, %s, %s)."
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:892
+#: src/ui/factories/history_actions.vala:884
 #, c-format
 msgid "Tag Message:"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:895
+#: src/ui/factories/history_actions.vala:887
 #, c-format
 msgid "Keep branch after finish"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:897
+#: src/ui/factories/history_actions.vala:889
 #, c-format
 msgid "Push changes afterwards"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:912
-#: src/ui/factories/history_actions.vala:921
+#: src/ui/factories/history_actions.vala:904
+#: src/ui/factories/history_actions.vala:913
 #, c-format
 msgid "Git-Flow Finish Failed"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:949
+#: src/ui/factories/history_actions.vala:941
 #, c-format
 msgid "Restart Merge of %s?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:950
+#: src/ui/factories/history_actions.vala:942
 #, c-format
 msgid ""
 "Discard any manual edits in '%s' and recreate conflict markers from the "
 "conflicted index stages?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:951
+#: src/ui/factories/history_actions.vala:943
 #: src/ui/views/tools/conflict_solver_view.vala:1095
 #, c-format
 msgid "Restart Merge"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:977
+#: src/ui/factories/history_actions.vala:969
 #, c-format
 msgid "Use Current Version of %s?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:983
+#: src/ui/factories/history_actions.vala:975
 #, c-format
 msgid "Use Incoming Version of %s?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:989
+#: src/ui/factories/history_actions.vala:981
 #, c-format
 msgid "Delete Conflicted File %s?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1044
-#: src/ui/factories/history_actions.vala:1109
+#: src/ui/factories/history_actions.vala:1036
+#: src/ui/factories/history_actions.vala:1101
 #, c-format
 msgid "Cannot Merge"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1049
+#: src/ui/factories/history_actions.vala:1041
 #, c-format
 msgid "Merge Branch?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1050
+#: src/ui/factories/history_actions.vala:1042
 #, c-format
 msgid "Merge '%s' into '%s'?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1051
+#: src/ui/factories/history_actions.vala:1043
 #: src/ui/views/setup/prefs_view.vala:390
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:83
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:233
@@ -1376,23 +1376,23 @@ msgstr ""
 msgid "Merge"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1074
-#: src/ui/factories/history_actions.vala:1149
+#: src/ui/factories/history_actions.vala:1066
+#: src/ui/factories/history_actions.vala:1141
 #, c-format
 msgid "Cannot Rebase"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1079
+#: src/ui/factories/history_actions.vala:1071
 #, c-format
 msgid "Rebase Branch?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1080
+#: src/ui/factories/history_actions.vala:1072
 #, c-format
 msgid "Rebase '%s' onto '%s'?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1081
+#: src/ui/factories/history_actions.vala:1073
 #: src/ui/views/setup/prefs_view.vala:390
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:245
 #: ui/dialogs_workflow.ui:2065 ui/dialogs_workflow.ui:2818
@@ -1402,84 +1402,84 @@ msgstr ""
 msgid "Rebase"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1115
-#: src/ui/factories/history_actions.vala:1165
-#: src/ui/factories/history_actions.vala:1230
-#: src/ui/factories/history_actions.vala:1270
+#: src/ui/factories/history_actions.vala:1107
+#: src/ui/factories/history_actions.vala:1157
+#: src/ui/factories/history_actions.vala:1222
+#: src/ui/factories/history_actions.vala:1262
 #, c-format
 msgid "Uncommitted Changes Present"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1116
+#: src/ui/factories/history_actions.vala:1108
 #, c-format
 msgid ""
 "You have %d uncommitted %s. Temporarily stash them before merging and "
 "restore afterwards?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1119
+#: src/ui/factories/history_actions.vala:1111
 #, c-format
 msgid "Stash and Merge"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1156
+#: src/ui/factories/history_actions.vala:1148
 #, c-format
 msgid "Working Tree Has Uncommitted Changes"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1157
+#: src/ui/factories/history_actions.vala:1149
 #, c-format
 msgid ""
 "Commit or stash your %d uncommitted %s before starting an interactive rebase."
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1166
+#: src/ui/factories/history_actions.vala:1158
 #, c-format
 msgid ""
 "You have %d uncommitted %s. Temporarily stash them before rebasing and "
 "restore afterwards?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1169
+#: src/ui/factories/history_actions.vala:1161
 #, c-format
 msgid "Stash and Rebase"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1193
+#: src/ui/factories/history_actions.vala:1185
 #, c-format
 msgid "Cannot Cherry-Pick"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1211
+#: src/ui/factories/history_actions.vala:1203
 #, c-format
 msgid "Cherry-Pick Merge Commit"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1231
+#: src/ui/factories/history_actions.vala:1223
 #, c-format
 msgid ""
 "You have %d uncommitted %s. Temporarily stash them before cherry-picking and "
 "restore when finished?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1234
+#: src/ui/factories/history_actions.vala:1226
 #, c-format
 msgid "Stash and Cherry-Pick"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1263
+#: src/ui/factories/history_actions.vala:1255
 #, c-format
 msgid "Cannot Revert"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1271
+#: src/ui/factories/history_actions.vala:1263
 #, c-format
 msgid ""
 "You have %d uncommitted %s. Temporarily stash them before reverting and "
 "restore when finished?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1274
+#: src/ui/factories/history_actions.vala:1266
 #, c-format
 msgid "Stash and Revert"
 msgstr ""
@@ -4085,51 +4085,30 @@ msgstr[1] ""
 msgid "Checked-out commit differs from recorded commit"
 msgstr ""
 
-#: src/ui/widgets.vala:812
-#, c-format
-msgid "by %s · %s"
-msgstr ""
-
-#: src/ui/widgets.vala:814 src/viewmodels/panels/commit_details_vm.vala:184
-#, c-format
-msgid "root commit"
-msgstr ""
-
-#: src/ui/widgets.vala:823
-#, c-format
-msgid "parent %s"
-msgstr ""
-
-#: src/ui/widgets.vala:905 src/viewmodels/tools/agent_vm.vala:464
-#: ui/tool_agent_window.ui:479
-#, c-format
-msgid "Tool Uses"
-msgstr ""
-
-#: src/ui/widgets.vala:959 src/viewmodels/tools/agent_vm.vala:220
+#: src/ui/widgets.vala:754 src/viewmodels/tools/agent_vm.vala:220
 #: src/viewmodels/tools/agent_vm.vala:900 ui/main_standard_window.ui:1568
 #: ui/tool_agent_window.ui:352 ui/tool_agent_window.ui:415
 #, c-format
 msgid "Running"
 msgstr ""
 
-#: src/ui/widgets.vala:962 src/viewmodels/tools/agent_vm.vala:240
+#: src/ui/widgets.vala:757 src/viewmodels/tools/agent_vm.vala:240
 #: ui/tool_agent_window.ui:370
 #, c-format
 msgid "Unread"
 msgstr ""
 
-#: src/ui/widgets.vala:964 ui/tool_agent_window.ui:165
+#: src/ui/widgets.vala:759 ui/tool_agent_window.ui:165
 #, c-format
 msgid "Read"
 msgstr ""
 
-#: src/ui/widgets.vala:966 src/viewmodels/tools/agent_vm.vala:243
+#: src/ui/widgets.vala:761 src/viewmodels/tools/agent_vm.vala:243
 #, c-format
 msgid "Done"
 msgstr ""
 
-#: src/ui/widgets.vala:970
+#: src/ui/widgets.vala:765
 #, c-format
 msgid "Paused"
 msgstr ""
@@ -4515,12 +4494,12 @@ msgid "Submodule Operation"
 msgstr ""
 
 #: src/viewmodels/commands/submodule_commands.vala:498
-#: src/viewmodels/commands/submodule_commands.vala:640
+#: src/viewmodels/commands/submodule_commands.vala:629
 #, c-format
 msgid "Repository operations unavailable."
 msgstr ""
 
-#: src/viewmodels/commands/submodule_commands.vala:651
+#: src/viewmodels/commands/submodule_commands.vala:640
 #, c-format
 msgid "Unable to move folder to Trash."
 msgstr ""
@@ -5010,7 +4989,7 @@ msgstr[1] ""
 
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:292
 #: src/viewmodels/main/repository_status_vm.vala:73
-#: src/viewmodels/main/repository_status_vm.vala:452
+#: src/viewmodels/main/repository_status_vm.vala:445
 #: src/viewmodels/tools/agent_vm.vala:688
 #: src/viewmodels/tools/agent_vm.vala:900
 #: src/viewmodels/tools/conflict_solver_vm.vala:117
@@ -5980,7 +5959,7 @@ msgid "Reverting — step %d of %d"
 msgstr ""
 
 #: src/viewmodels/main/operation_banner_vm.vala:482
-#: src/viewmodels/main/repository_status_vm.vala:441
+#: src/viewmodels/main/repository_status_vm.vala:434
 #, c-format
 msgid "Revert in progress"
 msgstr ""
@@ -6060,48 +6039,48 @@ msgid_plural "Resolve %u conflicted files first"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/main/repository_status_vm.vala:369
+#: src/viewmodels/main/repository_status_vm.vala:362
 #, c-format
 msgid "Messages from %s"
 msgstr ""
 
-#: src/viewmodels/main/repository_status_vm.vala:428
+#: src/viewmodels/main/repository_status_vm.vala:421
 #, c-format
 msgid "Working"
 msgstr ""
 
-#: src/viewmodels/main/repository_status_vm.vala:442
+#: src/viewmodels/main/repository_status_vm.vala:435
 #, c-format
 msgid "Unmerged files"
 msgstr ""
 
-#: src/viewmodels/main/repository_status_vm.vala:443
+#: src/viewmodels/main/repository_status_vm.vala:436
 #, c-format
 msgid "Bisecting"
 msgstr ""
 
-#: src/viewmodels/main/repository_status_vm.vala:446
+#: src/viewmodels/main/repository_status_vm.vala:439
 #, c-format
 msgid "Refreshing…"
 msgstr ""
 
-#: src/viewmodels/main/repository_status_vm.vala:534
+#: src/viewmodels/main/repository_status_vm.vala:527
 #, c-format
 msgid " · up to date"
 msgstr ""
 
-#: src/viewmodels/main/repository_status_vm.vala:535
+#: src/viewmodels/main/repository_status_vm.vala:528
 #, c-format
 msgid " · %d ahead, %d behind"
 msgstr ""
 
-#: src/viewmodels/main/repository_status_vm.vala:540
+#: src/viewmodels/main/repository_status_vm.vala:533
 #, c-format
 msgid " · upstream gone"
 msgstr ""
 
 #. TRANSLATORS: Status bar summary: repo name, short HEAD, tracking/bare/sparse/polling suffixes.
-#: src/viewmodels/main/repository_status_vm.vala:544
+#: src/viewmodels/main/repository_status_vm.vala:537
 #, c-format
 msgid "%s · HEAD %s%s%s%s%s"
 msgstr ""
@@ -6196,7 +6175,7 @@ msgstr ""
 msgid "untracked content"
 msgstr ""
 
-#: src/viewmodels/main/working_tree_vm.vala:144
+#: src/viewmodels/main/working_tree_vm.vala:141
 #, c-format
 msgid ""
 "%s still contains conflict markers. Open them in the Conflict Solver to "
@@ -6211,21 +6190,21 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/main/working_tree_vm.vala:150
+#: src/viewmodels/main/working_tree_vm.vala:147
 #, c-format
 msgid "%d file"
 msgid_plural "%d files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/main/working_tree_vm.vala:1023
+#: src/viewmodels/main/working_tree_vm.vala:1020
 #: src/viewmodels/tools/compare_vm.vala:334
 #: src/viewmodels/tools/index_editor_vm.vala:525
 #, c-format
 msgid "No changes"
 msgstr ""
 
-#: src/viewmodels/main/working_tree_vm.vala:1024
+#: src/viewmodels/main/working_tree_vm.vala:1021
 #, c-format
 msgid "%u changed file"
 msgid_plural "%u changed files"
@@ -6377,6 +6356,11 @@ msgstr ""
 #: src/viewmodels/panels/commit_details_vm.vala:161
 #, c-format
 msgid "%u changed (%u unstaged, %u staged)"
+msgstr ""
+
+#: src/viewmodels/panels/commit_details_vm.vala:184
+#, c-format
+msgid "root commit"
 msgstr ""
 
 #: src/viewmodels/panels/commit_details_vm.vala:186
@@ -6792,6 +6776,11 @@ msgstr ""
 #: src/viewmodels/tools/agent_vm.vala:440
 #, c-format
 msgid "Response"
+msgstr ""
+
+#: src/viewmodels/tools/agent_vm.vala:464 ui/tool_agent_window.ui:479
+#, c-format
+msgid "Tool Uses"
 msgstr ""
 
 #: src/viewmodels/tools/agent_vm.vala:504

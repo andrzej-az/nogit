@@ -71,7 +71,7 @@ namespace NoGit.Services {
             this.credentials = new CredentialService ();
             this.auto_fetch = new AutoFetchService (this.settings, this.jobs);
             this.agents = new AgentService (this.settings, this.jobs, config_dir);
-            if (this.raw_backend.get_type ().name ().has_suffix ("FakeGitBackend")) {
+            if (this.raw_backend is InMemoryBackend) {
                 this.agents.use_fake_provider = true;
             }
 
@@ -143,17 +143,6 @@ namespace NoGit.Services {
             if (raw_backend is CliBackend) {
                 ((CliBackend) raw_backend).close_all_batches ();
             }
-        }
-
-        public async GitVersion? check_git_supported (GLib.Cancellable? c = null) throws GLib.Error {
-            if (raw_backend is CliBackend) {
-                var cli = (CliBackend) raw_backend;
-                var ver = yield cli.runner.version (c);
-                cached_git_version = ver.to_string ();
-                yield cli.runner.ensure_supported (c);
-                return ver;
-            }
-            return GitVersion.parse ("2.56.1");
         }
 
         private void apply_git_path (CliBackend cli) {

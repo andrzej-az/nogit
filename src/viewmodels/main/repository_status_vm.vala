@@ -147,13 +147,6 @@ namespace NoGit.ViewModels {
             }
         }
 
-        public void cancel_write_job () {
-            if (tracked_write_job != null) {
-                write_job_cancellable = false;
-                tracked_write_job.cancel ();
-            }
-        }
-
         /**
          * Cancels the currently active cancellable write job (rebase / cherry-pick / revert) and
          * waits until both the job and its post-operation repository refresh settle.

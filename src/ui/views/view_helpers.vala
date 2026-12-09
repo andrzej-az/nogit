@@ -142,45 +142,6 @@ namespace NoGit.UI {
             }
         }
 
-        public static void populate_commit_files_list (
-            Gtk.ListBox? listbox,
-            Gee.List<FileEntry> files,
-            int state_width = 74,
-            int dir_width_chars = 22,
-            bool show_state = true
-        ) {
-            if (listbox == null) {
-                return;
-            }
-            Widgets.clear_listbox (listbox);
-            for (int idx = 0; idx < files.size; idx++) {
-                listbox.append (Widgets.make_file_row (
-                    files.get (idx),
-                    state_width,
-                    dir_width_chars,
-                    -1,
-                    show_state,
-                    false,
-                    false,
-                    (idx % 2 == 1)
-                ));
-            }
-            Widgets.select_row (listbox, 0);
-        }
-
-        public static string prefix_lines (string prefix, string text) {
-            var sb = new StringBuilder ();
-            string[] lines = text.split ("\n");
-            for (int i = 0; i < lines.length; i++) {
-                if (i > 0) {
-                    sb.append_c ('\n');
-                }
-                sb.append (prefix);
-                sb.append (lines[i]);
-            }
-            return sb.str;
-        }
-
         public static void wire_close_button (Gtk.Builder builder, string button_id, Gtk.Window window) {
             var btn = builder.get_object (button_id) as Gtk.Button;
             if (btn != null) {

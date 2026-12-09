@@ -70,7 +70,6 @@ namespace NoGit.Services {
         private GLib.Cancellable loop_cancel = new GLib.Cancellable ();
 
         public signal void worktree_changed ();
-        public signal void status_dir_changed ();
         public signal void mode_changed (WatchMode new_mode);
 
         public DirectoryTreeMonitor (GLib.File work_tree,
