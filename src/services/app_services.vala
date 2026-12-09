@@ -21,6 +21,7 @@ namespace NoGit.Services {
         public AgentService agents { get; private set; }
         public SessionManager sessions { get; private set; }
         public RepositoryRegistry registry { get; private set; }
+        public RepositorySummaryCache summary_cache { get; private set; }
         public string? cached_git_version { get; private set; default = null; }
 
         private ulong git_path_sig = 0;
@@ -90,6 +91,7 @@ namespace NoGit.Services {
                 RepositoryRegistry.DEFAULT_SAVE_DEBOUNCE_MS,
                 !persistent_registry
             );
+            this.summary_cache = new RepositorySummaryCache (this.backend);
         }
 
         /**
@@ -128,6 +130,7 @@ namespace NoGit.Services {
             agents.stop_all_async.begin ();
             registry.flush_save ();
             auto_fetch.shutdown ();
+            summary_cache.dispose_cache ();
             jobs.cancel_all ();
             credentials.shutdown ();
             sessions.close_all ();

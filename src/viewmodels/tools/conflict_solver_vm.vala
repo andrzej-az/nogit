@@ -5,6 +5,34 @@ using NoGit.Services;
 namespace NoGit.ViewModels {
 
     /**
+     * Commit metadata and ancestry hints for resolving a mode-160000 submodule pointer conflict.
+     */
+    public class SubmoduleConflictState : GLib.Object {
+        public string sub_path { get; construct; }
+        public Oid? base_oid { get; private set; }
+        public Oid? ours_oid { get; private set; }
+        public Oid? theirs_oid { get; private set; }
+        public Commit? base_commit { get; set; default = null; }
+        public Commit? ours_commit { get; set; default = null; }
+        public Commit? theirs_commit { get; set; default = null; }
+        public bool current_in_incoming { get; set; default = false; }
+        public bool incoming_in_current { get; set; default = false; }
+        public string contains_hint { get; set; default = ""; }
+        public Gee.ArrayList<Commit> recent_commits { get; private set; default = new Gee.ArrayList<Commit> (); }
+
+        public bool has_base { get { return base_oid != null; } }
+        public bool has_ours { get { return ours_oid != null; } }
+        public bool has_theirs { get { return theirs_oid != null; } }
+
+        public SubmoduleConflictState (string sub_path, Oid? base_oid, Oid? ours_oid, Oid? theirs_oid) {
+            Object (sub_path: sub_path);
+            this.base_oid = base_oid;
+            this.ours_oid = ours_oid;
+            this.theirs_oid = theirs_oid;
+        }
+    }
+
+    /**
      * ViewModel for Conflict Solver (`tool_conflict_solver.ui`):
      * loads conflicted stages & working file off the main loop, maintains a {@link ConflictDocument},
      * classifies file-level conflicts (binary / delete-modify / symlink / submodule / malformed),
@@ -35,6 +63,9 @@ namespace NoGit.ViewModels {
         public bool can_undo { get; private set; default = false; }
         public bool can_redo { get; private set; default = false; }
         public bool file_level_only { get; private set; default = false; }
+        public bool is_submodule_conflict { get; private set; default = false; }
+        public bool submodule_checkout { get; set; default = true; }
+        public SubmoduleConflictState? submodule_state { get; private set; default = null; }
         public bool show_base_changes { get; set; default = false; }
         public bool base_available { get; private set; default = false; }
         public string base_tooltip { get; private set; default = ""; }
@@ -211,6 +242,8 @@ namespace NoGit.ViewModels {
         private void update_empty_state () {
             current_path = "";
             file_level_only = false;
+            is_submodule_conflict = false;
+            submodule_state = null;
             document = null;
             ours_lines = new Gee.ArrayList<string> ();
             theirs_lines = new Gee.ArrayList<string> ();
@@ -359,76 +392,82 @@ namespace NoGit.ViewModels {
                 marker_sz = 7;
             }
 
+            bool is_sub_entry = (entry != null && ((entry.ours != null && entry.ours.mode == "160000")
+                || (entry.base_entry != null && entry.base_entry.mode == "160000")
+                || (entry.theirs != null && entry.theirs.mode == "160000")));
+
             var ours_bytes = new GLib.Bytes ({});
             GLib.Bytes? base_bytes = null;
             var theirs_bytes = new GLib.Bytes ({});
             var working_bytes = new GLib.Bytes ({});
             loaded_snapshot = null;
 
-            // Fetch all 3 index stages and working tree snapshot concurrently.
-            int remaining = 0;
-            bool yielded = false;
-            GLib.SourceFunc resume = load_file.callback;
+            if (!is_sub_entry) {
+                // Fetch all 3 index stages and working tree snapshot concurrently.
+                int remaining = 0;
+                bool yielded = false;
+                GLib.SourceFunc resume = load_file.callback;
 
-            if (entry == null || entry.ours != null) {
-                remaining++;
-                session.backend.read_blob.begin (
-                    session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 2), cancel,
-                    (o, r) => {
-                        try {
-                            ours_bytes = session.backend.read_blob.end (r);
-                        } catch (GLib.Error e) {}
-                        if (--remaining == 0 && yielded) resume ();
-                    }
-                );
-            }
-            if (entry != null && entry.base_entry != null) {
-                remaining++;
-                session.backend.read_blob.begin (
-                    session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 1), cancel,
-                    (o, r) => {
-                        try {
-                            base_bytes = session.backend.read_blob.end (r);
-                        } catch (GLib.Error e) {}
-                        if (--remaining == 0 && yielded) resume ();
-                    }
-                );
-            }
-            if (entry == null || entry.theirs != null) {
-                remaining++;
-                session.backend.read_blob.begin (
-                    session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 3), cancel,
-                    (o, r) => {
-                        try {
-                            theirs_bytes = session.backend.read_blob.end (r);
-                        } catch (GLib.Error e) {}
-                        if (--remaining == 0 && yielded) resume ();
-                    }
-                );
-            }
-            remaining++;
-            writer.read.begin (session.info, path, -1, cancel, (o, r) => {
-                try {
-                    loaded_snapshot = writer.read.end (r);
-                    working_bytes = loaded_snapshot.bytes;
-                    if (--remaining == 0 && yielded) resume ();
-                } catch (GLib.Error e) {
+                if (entry == null || entry.ours != null) {
+                    remaining++;
                     session.backend.read_blob.begin (
-                        session.info, new BlobSpec (BlobKind.WORKTREE, path), cancel,
-                        (o2, r2) => {
+                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 2), cancel,
+                        (o, r) => {
                             try {
-                                working_bytes = session.backend.read_blob.end (r2);
-                            } catch (GLib.Error e2) {
-                                working_bytes = new GLib.Bytes ({});
-                            }
+                                ours_bytes = session.backend.read_blob.end (r);
+                            } catch (GLib.Error e) {}
                             if (--remaining == 0 && yielded) resume ();
                         }
                     );
                 }
-            });
-            if (remaining > 0) {
-                yielded = true;
-                yield;
+                if (entry != null && entry.base_entry != null) {
+                    remaining++;
+                    session.backend.read_blob.begin (
+                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 1), cancel,
+                        (o, r) => {
+                            try {
+                                base_bytes = session.backend.read_blob.end (r);
+                            } catch (GLib.Error e) {}
+                            if (--remaining == 0 && yielded) resume ();
+                        }
+                    );
+                }
+                if (entry == null || entry.theirs != null) {
+                    remaining++;
+                    session.backend.read_blob.begin (
+                        session.info, new BlobSpec (BlobKind.INDEX_STAGE, path, null, 3), cancel,
+                        (o, r) => {
+                            try {
+                                theirs_bytes = session.backend.read_blob.end (r);
+                            } catch (GLib.Error e) {}
+                            if (--remaining == 0 && yielded) resume ();
+                        }
+                    );
+                }
+                remaining++;
+                writer.read.begin (session.info, path, -1, cancel, (o, r) => {
+                    try {
+                        loaded_snapshot = writer.read.end (r);
+                        working_bytes = loaded_snapshot.bytes;
+                        if (--remaining == 0 && yielded) resume ();
+                    } catch (GLib.Error e) {
+                        session.backend.read_blob.begin (
+                            session.info, new BlobSpec (BlobKind.WORKTREE, path), cancel,
+                            (o2, r2) => {
+                                try {
+                                    working_bytes = session.backend.read_blob.end (r2);
+                                } catch (GLib.Error e2) {
+                                    working_bytes = new GLib.Bytes ({});
+                                }
+                                if (--remaining == 0 && yielded) resume ();
+                            }
+                        );
+                    }
+                });
+                if (remaining > 0) {
+                    yielded = true;
+                    yield;
+                }
             }
 
             if (cancel.is_cancelled () || seq != load_seq) {
@@ -456,7 +495,7 @@ namespace NoGit.ViewModels {
                         input.working_bytes,
                         parsed
                     );
-                    if (cls.mode == ConflictFileMode.FILE_LEVEL) {
+                    if (cls.mode == ConflictFileMode.FILE_LEVEL || cls.mode == ConflictFileMode.SUBMODULE) {
                         return new ThreadLoadOutput (
                             cls,
                             null,
@@ -494,6 +533,22 @@ namespace NoGit.ViewModels {
             loaded_base_bytes = base_bytes;
             classification = out_data.classification;
             file_level_only = (classification.mode == ConflictFileMode.FILE_LEVEL);
+            is_submodule_conflict = (classification.mode == ConflictFileMode.SUBMODULE);
+            if (is_submodule_conflict && entry != null) {
+                var st = new SubmoduleConflictState (
+                    path,
+                    entry.base_entry != null ? entry.base_entry.oid : (Oid?) null,
+                    entry.ours != null ? entry.ours.oid : (Oid?) null,
+                    entry.theirs != null ? entry.theirs.oid : (Oid?) null
+                );
+                yield populate_submodule_conflict_state (st, cancel);
+                if (cancel.is_cancelled () || seq != load_seq) {
+                    return;
+                }
+                submodule_state = st;
+            } else {
+                submodule_state = null;
+            }
             document = out_data.document;
             if (document != null) {
                 document.changed.connect (on_document_changed);
@@ -507,17 +562,17 @@ namespace NoGit.ViewModels {
             line_ending = out_data.line_ending;
             dirty = false;
             loading = false;
-            can_save = !file_level_only && (document != null);
+            can_save = !file_level_only && !is_submodule_conflict && (document != null);
 
             update_base_state ();
             update_titles_and_badges ();
             document_loaded ();
-            if (!file_level_only && document != null) {
+            if (!file_level_only && !is_submodule_conflict && document != null) {
                 buffer_loaded (document.render ());
             }
 
             // Load aligned base regions asynchronously without delaying window open
-            if (!file_level_only && entry != null && session.operations != null && document != null
+            if (!file_level_only && !is_submodule_conflict && entry != null && session.operations != null && document != null
                 && document.region_count > 0) {
                 var target_doc = document;
                 try {
@@ -671,6 +726,106 @@ namespace NoGit.ViewModels {
             return true;
         }
 
+        private async void populate_submodule_conflict_state (
+            SubmoduleConflictState st,
+            GLib.Cancellable? cancel
+        ) {
+            try {
+                if (st.base_oid != null) {
+                    var blist = yield session.backend.submodule_commit_log (
+                        session.info, st.sub_path, null, st.base_oid, 1, cancel
+                    );
+                    if (blist.size > 0) {
+                        st.base_commit = blist.get (0);
+                    }
+                }
+                if (cancel != null && cancel.is_cancelled ()) return;
+
+                if (st.ours_oid != null) {
+                    var olist = yield session.backend.submodule_commit_log (
+                        session.info, st.sub_path, null, st.ours_oid, 1, cancel
+                    );
+                    if (olist.size > 0) {
+                        st.ours_commit = olist.get (0);
+                    }
+                }
+                if (cancel != null && cancel.is_cancelled ()) return;
+
+                if (st.theirs_oid != null) {
+                    var tlist = yield session.backend.submodule_commit_log (
+                        session.info, st.sub_path, null, st.theirs_oid, 1, cancel
+                    );
+                    if (tlist.size > 0) {
+                        st.theirs_commit = tlist.get (0);
+                    }
+                }
+                if (cancel != null && cancel.is_cancelled ()) return;
+
+                if (st.ours_oid != null && st.theirs_oid != null) {
+                    if (Oid.equal ((Oid) st.ours_oid, (Oid) st.theirs_oid)) {
+                        st.contains_hint = _("Current and Incoming point to the same commit.");
+                    } else if (st.ours_commit != null && st.theirs_commit != null) {
+                        var in_check = yield session.backend.submodule_commit_log (
+                            session.info, st.sub_path, st.theirs_oid, st.ours_oid, 1, cancel
+                        );
+                        var cur_check = yield session.backend.submodule_commit_log (
+                            session.info, st.sub_path, st.ours_oid, st.theirs_oid, 1, cancel
+                        );
+                        st.current_in_incoming = (in_check.size == 0);
+                        st.incoming_in_current = (cur_check.size == 0);
+                        if (st.current_in_incoming) {
+                            st.contains_hint = _("Incoming contains Current — choosing Incoming fast-forwards cleanly.");
+                        } else if (st.incoming_in_current) {
+                            st.contains_hint = _("Current already contains Incoming.");
+                        } else {
+                            st.contains_hint = _("Current and Incoming diverged — neither commit is an ancestor of the other.");
+                        }
+                    } else {
+                        st.contains_hint = _("One or both commits are not present in the local submodule clone yet.");
+                    }
+                } else if (st.ours_oid == null && st.theirs_oid != null) {
+                    st.contains_hint = _("Submodule was removed in Current and modified in Incoming.");
+                } else if (st.ours_oid != null && st.theirs_oid == null) {
+                    st.contains_hint = _("Submodule was modified in Current and removed in Incoming.");
+                }
+
+                var recent = yield session.backend.submodule_recent_commits (
+                    session.info, st.sub_path, 50, cancel
+                );
+                st.recent_commits.add_all (recent);
+            } catch (GLib.Error e) {
+                GLib.debug ("submodule conflict details unavailable for %s: %s", st.sub_path, e.message);
+            }
+        }
+
+        public async OpOutcome? resolve_submodule_commit (Oid oid, bool checkout_in_submodule) {
+            if (current_path == "" || session.operations == null) {
+                return null;
+            }
+            string resolved_path = current_path;
+            var outcome = yield session.operations.resolve_submodule_conflict (
+                resolved_path, oid, false
+            );
+            if (outcome != null && outcome.ok) {
+                dirty = false;
+                yield advance_after_resolved ();
+                if (checkout_in_submodule) {
+                    var req = new SubmoduleUpdateRequest () {
+                        paths = { resolved_path },
+                        init = false,
+                        recursive = true,
+                        mode = SubmoduleUpdateMode.RECORDED
+                    };
+                    var co_out = yield session.operations.submodule_init_update (req);
+                    if (!co_out.ok) {
+                        string err_msg = co_out.error != null ? co_out.error.message : _("checkout failed");
+                        status_text = _("Conflict resolved in parent index, but submodule checkout failed: %s").printf (err_msg);
+                    }
+                }
+            }
+            return outcome;
+        }
+
         public async void resolve_file_level (ConflictResolutionKind kind) {
             if (current_path == "" || session.operations == null) {
                 return;
@@ -808,13 +963,16 @@ namespace NoGit.ViewModels {
             } else if (file_level_only && current_path != "") {
                 conflict_badge_text = _("File Conflict");
                 summary_text = _("%s · File-level conflict").printf (current_path);
+            } else if (is_submodule_conflict && current_path != "") {
+                conflict_badge_text = _("Submodule Conflict");
+                summary_text = _("%s · Submodule pointer conflict").printf (current_path);
             } else {
                 conflict_badge_text = _("0 Conflicts");
                 summary_text = all_conflicts_resolved ? _("All conflicts resolved") : _("No conflict loaded");
             }
             can_undo = document != null && document.can_undo;
             can_redo = document != null && document.can_redo;
-            can_save = !file_level_only && current_path != "" && !loading;
+            can_save = !file_level_only && !is_submodule_conflict && current_path != "" && !loading;
             status_text = loading ? _("Loading…") : (dirty ? _("Modified") : _("Ready"));
         }
 

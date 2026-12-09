@@ -271,6 +271,65 @@ namespace NoGit.Services {
             return yield inner.submodules (r, c);
         }
 
+        public async Gee.HashMap<string, SubmoduleFlags> submodule_child_flags (
+            RepoInfo r,
+            string parent_sub_path,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.submodule_child_flags (r, parent_sub_path, c);
+        }
+
+        public async Gee.List<SubmoduleRisk> inspect_submodule_risks (
+            RepoInfo r,
+            string[]? paths = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.inspect_submodule_risks (r, paths, c);
+        }
+
+        public async Gee.List<Commit> submodule_commit_log (
+            RepoInfo r,
+            string sub_path,
+            Oid? from_oid,
+            Oid? to_oid,
+            int max_count = 101,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.submodule_commit_log (r, sub_path, from_oid, to_oid, max_count, c);
+        }
+
+        public async Gee.List<Commit> submodule_recent_commits (
+            RepoInfo r,
+            string sub_path,
+            int max_count = 50,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.submodule_recent_commits (r, sub_path, max_count, c);
+        }
+
+        public async Gee.List<string> unpushed_submodule_pointers (
+            RepoInfo r,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.unpushed_submodule_pointers (r, c);
+        }
+
+        public async Gee.List<string> submodule_unpushed_branches (
+            RepoInfo r,
+            string modules_dir_path,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.submodule_unpushed_branches (r, modules_dir_path, c);
+        }
+
+        public async bool is_path_ignored (
+            RepoInfo r,
+            string path,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            return yield inner.is_path_ignored (r, path, c);
+        }
+
         public async Gee.List<Commit> line_history (
             RepoInfo r,
             string revision,

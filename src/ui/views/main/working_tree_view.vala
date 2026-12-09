@@ -18,6 +18,7 @@ namespace NoGit.UI {
         public CommitBoxViewModel? commit_box_vm { get; private set; }
         public RepositoryStatusViewModel? status_vm { get; private set; }
         public OperationBannerViewModel? banner_vm { get; private set; }
+        public SubmoduleSyncBannerViewModel? sync_banner_vm { get; private set; }
 
         protected override void configure () {
             var session = context.session;
@@ -29,9 +30,11 @@ namespace NoGit.UI {
             commit_box_vm = new CommitBoxViewModel (session, context.services.settings);
             status_vm = new RepositoryStatusViewModel (session);
             banner_vm = new OperationBannerViewModel (session);
+            sync_banner_vm = new SubmoduleSyncBannerViewModel (session, context.services.settings);
 
-            PanelRows.bind_repositories (builder.get_object ("wt_repos_list") as Gtk.ListBox,
-                                         repositories_vm, window, screen_id, false);
+            var repos_list = builder.get_object ("wt_repos_list") as Gtk.ListView;
+            PanelRows.bind_repositories (repos_list, repositories_vm, window, screen_id, false,
+                                         builder.get_object ("wt_repos_filter") as Gtk.SearchEntry);
             PanelRows.bind_branches_with_groups (builder.get_object ("wt_branches_list") as Gtk.ListView, branches_vm);
             StatusLists.bind (builder.get_object ("wt_unstaged_list") as Gtk.ListView,
                               builder.get_object ("wt_staged_list") as Gtk.ListView,
@@ -45,11 +48,18 @@ namespace NoGit.UI {
             TagAndStashActions.install (window, repo_actions, session, branches_vm);
             HistoryActions.install (window, repo_actions, view_actions, session, context.services.settings, status_vm, null, null, commit_box_vm);
             RemoteActions.install (window, repo_actions, session, context.services.settings);
+            SubmoduleActions.install (window, repo_actions, context.services, session);
             OperationBanner.attach_before (
                 builder.get_object ("wt_workspace_paned") as Gtk.Widget,
                 window,
                 banner_vm,
                 builder.get_object ("wt_abort_btn") as Gtk.Button
+            );
+            SubmoduleSyncBanner.attach_before (
+                builder.get_object ("wt_workspace_paned") as Gtk.Widget,
+                window,
+                sync_banner_vm,
+                context.services
             );
             NetworkStatusBar.attach_after (builder.get_object ("wt_status_activity_label") as Gtk.Widget, status_vm);
             if (session.operations != null) {
@@ -86,7 +96,8 @@ namespace NoGit.UI {
                 );
             }
 
-            configure_working_tree_window (builder, window);
+            var ws = configure_working_tree_window (builder, window);
+            PanelRows.bind_repos_workspace (repos_list, repositories_vm, ws);
             // After configure: the dock setup renames the changes toolbar title.
             DiffPanes.bind_toolbar (changes_vm,
                                     builder.get_object ("wt_changes_title_label") as Gtk.Label,
@@ -128,6 +139,10 @@ namespace NoGit.UI {
             if (banner_vm != null) {
                 banner_vm.dispose_vm ();
                 banner_vm = null;
+            }
+            if (sync_banner_vm != null) {
+                sync_banner_vm.dispose_vm ();
+                sync_banner_vm = null;
             }
         }
 

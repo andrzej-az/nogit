@@ -166,12 +166,59 @@ namespace NoGit.Services {
             return all;
         }
 
-        public RepositoryGroup create_group (string name, string? id = null) {
+        public RepositoryGroup create_group (string name, string? id = null, string? parent_id = null) {
             string gid = (id != null && id != "") ? id : GLib.Uuid.string_random ();
-            var group = new RepositoryGroup (gid, name);
+            string? pid = (parent_id != null && parent_id != "" && find_group (parent_id) != null) ? parent_id : null;
+            var group = new RepositoryGroup (gid, name, true, pid);
             groups.append (group);
             schedule_save ();
             return group;
+        }
+
+        public bool rename_group (string group_id, string new_name) {
+            var g = find_group (group_id);
+            string trimmed = new_name.strip ();
+            if (g == null || trimmed == "" || g.name == trimmed) {
+                return false;
+            }
+            g.name = trimmed;
+            groups.items_changed (0, 0, 0);
+            schedule_save ();
+            return true;
+        }
+
+        public bool is_group_ancestor (string candidate_ancestor_id, string? target_group_id) {
+            string? cur = target_group_id;
+            var visited = new Gee.HashSet<string> ();
+            while (cur != null && cur != "") {
+                if (cur == candidate_ancestor_id) {
+                    return true;
+                }
+                if (!visited.add (cur)) {
+                    break;
+                }
+                var g = find_group (cur);
+                cur = g != null ? g.parent_id : null;
+            }
+            return false;
+        }
+
+        public Gee.Set<string> group_descendants (string root_id) {
+            var res = new Gee.HashSet<string> ();
+            res.add (root_id);
+            bool added = true;
+            while (added) {
+                added = false;
+                uint n = groups.get_n_items ();
+                for (uint i = 0; i < n; i++) {
+                    var g = (RepositoryGroup) groups.get_item (i);
+                    if (g.parent_id != null && res.contains (g.parent_id) && !res.contains (g.id)) {
+                        res.add (g.id);
+                        added = true;
+                    }
+                }
+            }
+            return res;
         }
 
         public bool remove_group (string group_id) {
@@ -179,12 +226,19 @@ namespace NoGit.Services {
             for (uint i = 0; i < n; i++) {
                 var g = (RepositoryGroup) groups.get_item (i);
                 if (g.id == group_id) {
+                    string? next_parent = g.parent_id;
+                    for (uint k = 0; k < n; k++) {
+                        var child_g = (RepositoryGroup) groups.get_item (k);
+                        if (child_g.parent_id == group_id) {
+                            child_g.parent_id = next_parent;
+                        }
+                    }
                     groups.remove (i);
                     uint m = entries.get_n_items ();
                     for (uint j = 0; j < m; j++) {
                         var e = (RepositoryEntry) entries.get_item (j);
                         if (e.group_id == group_id) {
-                            e.group_id = null;
+                            e.group_id = next_parent;
                         }
                     }
                     schedule_save ();

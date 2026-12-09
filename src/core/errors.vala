@@ -35,6 +35,7 @@ namespace NoGit.Core {
         WORKTREE_DIRTY,       // Stage 8: worktree has uncommitted changes
         CORRUPT,              // Stage 10: corrupt object / index / broken HEAD
         PERMISSION,           // Stage 10: permission denied / read-only repository
+        VALIDATION,           // Stage 9: invalid submodule name / index conflict on add
         PARSE,                // unexpected git output (bug or unsupported format)
         TOO_LARGE,            // output exceeded RunOptions.max_output_bytes
         FAILED                // anything else; message carries stderr

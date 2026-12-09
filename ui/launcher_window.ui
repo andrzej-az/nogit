@@ -804,6 +804,26 @@
                             <layout><property name="column">0</property><property name="row">4</property></layout>
                           </object>
                         </child>
+
+                        <child>
+                          <object class="GtkButton" id="btn_open_add_submodule_dialog">
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">horizontal</property>
+                                <property name="spacing">10</property>
+                                <child><object class="GtkImage"><property name="icon-name">sg-submodule-symbolic</property><property name="pixel-size">18</property><property name="valign">center</property></object></child>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property><property name="spacing">2</property><property name="hexpand">true</property>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Add Submodule</property><property name="xalign">0</property></object></child>
+                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Register external repository URL &amp; branch</property><property name="xalign">0</property><property name="ellipsize">end</property><style><class name="sg-muted"/></style></object></child>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                            <layout><property name="column">1</property><property name="row">4</property></layout>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

@@ -69,6 +69,12 @@ namespace NoGit.Fixtures {
         public string? expected_password { get; set; default = null; }
         public string? push_rejection_reason { get; set; default = null; }
         public bool ignore_sample_unmerged { get; set; default = false; }
+        public Gee.ArrayList<SubmoduleInfo> submodules_list { get; private set; default = new Gee.ArrayList<SubmoduleInfo> (); }
+        public Gee.HashMap<string, SubmoduleRisk> scripted_risks { get; private set; default = new Gee.HashMap<string, SubmoduleRisk> (); }
+        public Gee.HashMap<string, Gee.List<Commit>> scripted_submodule_logs { get; private set; default = new Gee.HashMap<string, Gee.List<Commit>> (); }
+        public Gee.ArrayList<string> unpushed_submodule_warnings { get; private set; default = new Gee.ArrayList<string> (); }
+        public Gee.HashMap<string, Gee.HashMap<string, SubmoduleFlags>> scripted_child_flags { get; private set; default = new Gee.HashMap<string, Gee.HashMap<string, SubmoduleFlags>> (); }
+        public Gee.HashMap<string, FakeRepoState> submodule_states { get; private set; default = new Gee.HashMap<string, FakeRepoState> (); }
         private int commit_seq = 0;
 
         public FakeRepoState.from_sample (SampleRepository sample, RepoInfo? override_info = null) {
@@ -525,6 +531,77 @@ namespace NoGit.Fixtures {
             stage3_files.clear ();
         }
 
+        /** Seeds 4 demo submodules (including 1 nested) for Stage 9 demo mode and tests. */
+        public void seed_demo_submodules () {
+            submodules_list.clear ();
+            submodule_states.clear ();
+            string base_path = info.work_tree != null ? (info.work_tree.get_path () ?? "/demo/features-odyssey") : "/demo/features-odyssey";
+
+            Oid o_core = SampleRepository.expand_oid ("c0re1111");
+            Oid o_nested = SampleRepository.expand_oid ("3rdp2222");
+            Oid o_ui = SampleRepository.expand_oid ("u1333333");
+            Oid o_sdk = SampleRepository.expand_oid ("5dk44444");
+
+            var s_nested = new SubmoduleInfo (
+                "libs/core/third-party",
+                "libs/core/third-party",
+                "https://example.invalid/third-party.git",
+                null,
+                o_nested,
+                o_nested,
+                SubmoduleState.SYNCED
+            );
+            s_nested.parent_key = "libs/core";
+            s_nested.head_label = "v2.8.0";
+
+            var s_core = new SubmoduleInfo (
+                "libs/core",
+                "libs/core",
+                "https://example.invalid/core.git",
+                "develop",
+                o_core,
+                o_core,
+                SubmoduleState.SYNCED
+            );
+            s_core.on_branch = "develop";
+            s_core.head_label = "develop";
+            s_core.flags = new SubmoduleFlags (false, true, false);
+            s_core.children.add (s_nested);
+
+            Oid o_ui_head = SampleRepository.expand_oid ("u1444444");
+            var s_ui = new SubmoduleInfo (
+                "libs/ui",
+                "libs/ui",
+                "https://example.invalid/ui.git",
+                null,
+                o_ui,
+                o_ui_head,
+                SubmoduleState.OUT_OF_DATE
+            );
+            s_ui.head_label = "%s: poky".printf (o_ui_head.short_hex ());
+
+            var s_sdk = new SubmoduleInfo (
+                "vendor/sdk",
+                "vendor/sdk",
+                "https://example.invalid/sdk.git",
+                "scarthgap",
+                o_sdk,
+                null,
+                SubmoduleState.UNINITIALIZED
+            );
+
+            submodules_list.add (s_core);
+            submodules_list.add (s_ui);
+            submodules_list.add (s_sdk);
+
+            var sub_dirs = new string[] { "libs/core", "libs/core/third-party", "libs/ui" };
+            foreach (string sp in sub_dirs) {
+                var s_root = GLib.File.new_for_path (Path.build_filename (base_path, sp));
+                var st = new FakeRepoState.empty_initialized (s_root, sp == "libs/core" ? "develop" : "main");
+                submodule_states[s_root.get_path () ?? sp] = st;
+            }
+        }
+
         private static bool bytes_equal (GLib.Bytes? a, GLib.Bytes? b) {
             if (a == b) {
                 return true;
@@ -547,6 +624,7 @@ namespace NoGit.Fixtures {
             foreach (string p in head_files.keys) { if (seen.add (p)) extra.add (p); }
             foreach (string p in index_files.keys) { if (seen.add (p)) extra.add (p); }
             foreach (string p in worktree_files.keys) { if (seen.add (p)) extra.add (p); }
+            foreach (string p in conflict_by_path.keys) { if (seen.add (p)) extra.add (p); }
             foreach (string p in extra) {
                 path_order.add (p);
                 all_paths.add (p);
@@ -559,7 +637,20 @@ namespace NoGit.Fixtures {
                 bool in_wt = worktree_files.has_key (p);
                 ConflictKind conf = conflict_by_path.has_key (p) ? conflict_by_path.get (p) : ConflictKind.NONE;
                 if (conf != ConflictKind.NONE) {
-                    entries.add (new StatusEntry (p, null, FileStatus.UNMERGED, FileStatus.UNMERGED, conf));
+                    bool is_sub = (file_modes.get (p) == "160000");
+                    if (!is_sub) {
+                        var flat_subs = new Gee.ArrayList<SubmoduleInfo> ();
+                        foreach (var sm in submodules_list) {
+                            sm.collect_recursive (flat_subs);
+                        }
+                        foreach (var sm in flat_subs) {
+                            if (sm.path == p) {
+                                is_sub = true;
+                                break;
+                            }
+                        }
+                    }
+                    entries.add (new StatusEntry (p, null, FileStatus.UNMERGED, FileStatus.UNMERGED, conf, is_sub));
                     continue;
                 }
                 if (!in_head && !in_idx && in_wt) {
@@ -844,6 +935,11 @@ namespace NoGit.Fixtures {
             string dotgit_key = path.get_child (".git").get_path () ?? "";
             if (states_by_key.has_key (dotgit_key)) {
                 return states_by_key.get (dotgit_key).info;
+            }
+            if (primary_state.submodule_states.has_key (direct_key)) {
+                var sub_st = primary_state.submodule_states[direct_key];
+                register_state (sub_st);
+                return sub_st.info;
             }
             var other = secondary_repo (path.get_basename ());
             if (other != null) {
@@ -4884,6 +4980,169 @@ namespace NoGit.Fixtures {
             maintenance_calls.add ("rebuild_index");
         }
 
+        public async Gee.List<SubmoduleInfo> submodules (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("submodules", c);
+            var copy = new Gee.ArrayList<SubmoduleInfo> ();
+            copy.add_all (state_for (r).submodules_list);
+            return copy.read_only_view;
+        }
+
+        public async Gee.HashMap<string, SubmoduleFlags> submodule_child_flags (
+            RepoInfo r,
+            string parent_sub_path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            yield async_hop ("submodule_child_flags", c);
+            var st = state_for (r);
+            if (st.scripted_child_flags.has_key (parent_sub_path)) {
+                return st.scripted_child_flags[parent_sub_path];
+            }
+            var map = new Gee.HashMap<string, SubmoduleFlags> ();
+            var flat = new Gee.ArrayList<SubmoduleInfo> ();
+            foreach (var sm in st.submodules_list) {
+                sm.collect_recursive (flat);
+            }
+            foreach (var sm in flat) {
+                if (sm.parent_key == parent_sub_path) {
+                    map[sm.path] = sm.flags;
+                }
+            }
+            return map;
+        }
+
+        public async Gee.List<SubmoduleRisk> inspect_submodule_risks (
+            RepoInfo r,
+            string[]? paths = null,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            var filter = new Gee.HashSet<string> ();
+            if (paths != null) {
+                foreach (string p in paths) {
+                    if (p != null && p != "") {
+                        filter.add (p);
+                    }
+                }
+            }
+            yield async_hop ("inspect_submodule_risks", c);
+            var st = state_for (r);
+            var res = new Gee.ArrayList<SubmoduleRisk> ();
+            foreach (var entry in st.scripted_risks.entries) {
+                if (filter.size == 0 || filter.contains (entry.key)) {
+                    res.add (entry.value);
+                }
+            }
+            return res.read_only_view;
+        }
+
+        private FakeRepoState? find_submodule_state (FakeRepoState parent, string sub_path) {
+            string? base_path = parent.info.work_tree != null ? parent.info.work_tree.get_path () : null;
+            string full = base_path != null ? Path.build_filename (base_path, sub_path) : sub_path;
+            return parent.submodule_states.get (full) ?? parent.submodule_states.get (sub_path);
+        }
+
+        public async Gee.List<Commit> submodule_commit_log (
+            RepoInfo r,
+            string sub_path,
+            Oid? from_oid,
+            Oid? to_oid,
+            int max_count = 101,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            yield async_hop ("submodule_commit_log", c);
+            var st = state_for (r);
+            string key = "%s:%s..%s".printf (
+                sub_path,
+                from_oid != null ? ((Oid) from_oid).hex : "",
+                to_oid != null ? ((Oid) to_oid).hex : ""
+            );
+            if (st.scripted_submodule_logs.has_key (key)) {
+                return st.scripted_submodule_logs[key].read_only_view;
+            }
+            if (max_count == 1 && from_oid == null && to_oid != null) {
+                var target = new Gee.ArrayList<Commit> ();
+                if (st.scripted_submodule_logs.has_key (sub_path)) {
+                    foreach (var cm in st.scripted_submodule_logs[sub_path]) {
+                        if (Oid.equal (cm.oid, (Oid) to_oid)) {
+                            target.add (cm);
+                            return target.read_only_view;
+                        }
+                    }
+                }
+                var sub_st = find_submodule_state (st, sub_path);
+                if (sub_st != null) {
+                    foreach (var cm in sub_st.commits) {
+                        if (Oid.equal (cm.oid, (Oid) to_oid)) {
+                            target.add (cm);
+                            return target.read_only_view;
+                        }
+                    }
+                }
+                return target.read_only_view;
+            }
+            if (st.scripted_submodule_logs.has_key (sub_path)) {
+                return st.scripted_submodule_logs[sub_path].read_only_view;
+            }
+            return new Gee.ArrayList<Commit> ().read_only_view;
+        }
+
+        public async Gee.List<Commit> submodule_recent_commits (
+            RepoInfo r,
+            string sub_path,
+            int max_count = 50,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            yield async_hop ("submodule_recent_commits", c);
+            var st = state_for (r);
+            if (st.scripted_submodule_logs.has_key (sub_path)) {
+                return st.scripted_submodule_logs[sub_path].read_only_view;
+            }
+            var sub_st = find_submodule_state (st, sub_path);
+            if (sub_st != null) {
+                var out_list = new Gee.ArrayList<Commit> ();
+                for (int i = 0; i < sub_st.commits.size && (max_count <= 0 || i < max_count); i++) {
+                    out_list.add (sub_st.commits.get (i));
+                }
+                return out_list.read_only_view;
+            }
+            return new Gee.ArrayList<Commit> ().read_only_view;
+        }
+
+        public Gee.HashMap<string, Gee.List<string>> fake_module_unpushed_branches = new Gee.HashMap<string, Gee.List<string>> ();
+
+        public async Gee.List<string> unpushed_submodule_pointers (
+            RepoInfo r,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            yield async_hop ("unpushed_submodule_pointers", c);
+            var copy = new Gee.ArrayList<string> ();
+            copy.add_all (state_for (r).unpushed_submodule_warnings);
+            return copy.read_only_view;
+        }
+
+        public Gee.HashSet<string> fake_ignored_paths = new Gee.HashSet<string> ();
+
+        public async Gee.List<string> submodule_unpushed_branches (
+            RepoInfo r,
+            string modules_dir_path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            yield async_hop ("submodule_unpushed_branches", c);
+            var copy = new Gee.ArrayList<string> ();
+            if (fake_module_unpushed_branches.has_key (modules_dir_path)) {
+                copy.add_all (fake_module_unpushed_branches.get (modules_dir_path));
+            }
+            return copy.read_only_view;
+        }
+
+        public async bool is_path_ignored (
+            RepoInfo r,
+            string path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            yield async_hop ("is_path_ignored", c);
+            return fake_ignored_paths.contains (path.strip ());
+        }
+
         public async void submodule_update (
             RepoInfo r,
             string? path = null,
@@ -4893,11 +5152,23 @@ namespace NoGit.Fixtures {
         ) throws GLib.Error {
             yield async_hop ("submodule_update", c);
             maintenance_calls.add ("submodule_update:%s".printf (path ?? "*"));
+            var st = state_for (r);
+            apply_fake_submodule_update (st, path != null && path != "" ? new string[] { path } : null, init, recursive, SubmoduleUpdateMode.RECORDED);
         }
 
         public async void submodule_sync (RepoInfo r, string? path = null, bool recursive = true, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("submodule_sync", c);
             maintenance_calls.add ("submodule_sync:%s".printf (path ?? "*"));
+            var st = state_for (r);
+            var flat = new Gee.ArrayList<SubmoduleInfo> ();
+            foreach (var sm in st.submodules_list) {
+                sm.collect_recursive (flat);
+            }
+            foreach (var sm in flat) {
+                if (path == null || path == "" || sm.path == path) {
+                    sm.active_url = sm.url;
+                }
+            }
         }
 
         public async void submodule_absorbgitdirs (RepoInfo r, string? path = null, GLib.Cancellable? c = null) throws GLib.Error {
@@ -4911,6 +5182,224 @@ namespace NoGit.Fixtures {
                 throw new GitError.FAILED ("Submodule path and URL are required.");
             }
             maintenance_calls.add ("submodule_set_url:%s".printf (path));
+            var st = state_for (r);
+            for (int i = 0; i < st.submodules_list.size; i++) {
+                var sm = st.submodules_list.get (i);
+                if (sm.path == path) {
+                    var updated = new SubmoduleInfo (
+                        sm.name, sm.path, url, sm.branch, sm.recorded_oid, sm.head_oid, sm.state, sm.has_embedded_git_dir
+                    );
+                    updated.parent_key = sm.parent_key;
+                    updated.active_url = url;
+                    updated.head_label = sm.head_label;
+                    updated.on_branch = sm.on_branch;
+                    updated.flags = sm.flags;
+                    updated.children.add_all (sm.children);
+                    st.submodules_list.set (i, updated);
+                    break;
+                }
+            }
+        }
+
+        private static void apply_fake_submodule_update (
+            FakeRepoState st,
+            string[]? paths,
+            bool init,
+            bool recursive,
+            SubmoduleUpdateMode mode
+        ) {
+            var filter = new Gee.HashSet<string> ();
+            if (paths != null) {
+                foreach (string p in paths) {
+                    filter.add (p);
+                }
+            }
+            for (int i = 0; i < st.submodules_list.size; i++) {
+                var sm = st.submodules_list.get (i);
+                if (filter.size > 0 && !filter.contains (sm.path)) {
+                    continue;
+                }
+                if (sm.state == SubmoduleState.UNINITIALIZED && !init) {
+                    continue;
+                }
+                Oid? next_head = sm.recorded_oid ?? sm.head_oid;
+                if (mode != SubmoduleUpdateMode.RECORDED && mode != SubmoduleUpdateMode.INIT_ONLY) {
+                    next_head = SampleRepository.expand_oid ("rem%s".printf (sm.path));
+                }
+                SubmoduleState next_state = (mode == SubmoduleUpdateMode.RECORDED || mode == SubmoduleUpdateMode.INIT_ONLY)
+                    ? SubmoduleState.SYNCED
+                    : SubmoduleState.OUT_OF_DATE;
+                var updated = new SubmoduleInfo (
+                    sm.name, sm.path, sm.url, sm.branch, sm.recorded_oid, next_head, next_state, sm.has_embedded_git_dir
+                );
+                updated.parent_key = sm.parent_key;
+                updated.active_url = sm.active_url;
+                updated.on_branch = (mode != SubmoduleUpdateMode.RECORDED && mode != SubmoduleUpdateMode.INIT_ONLY) ? sm.branch : null;
+                updated.head_label = updated.on_branch ?? (next_head != null ? ((Oid) next_head).short_hex () : "");
+                updated.flags = new SubmoduleFlags (next_state == SubmoduleState.OUT_OF_DATE, sm.flags.modified, sm.flags.untracked);
+                updated.children.add_all (sm.children);
+                st.submodules_list.set (i, updated);
+            }
+        }
+
+        public async void submodule_init_update (
+            RepoInfo r,
+            string[]? paths = null,
+            bool init = true,
+            bool recursive = true,
+            SubmoduleUpdateMode mode = SubmoduleUpdateMode.RECORDED,
+            int jobs = 0,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            var target_paths = new Gee.ArrayList<string> ();
+            if (paths != null) {
+                foreach (string p in paths) {
+                    if (p != null && p != "") {
+                        target_paths.add (p);
+                    }
+                }
+            }
+            yield async_hop ("submodule_init_update", c);
+            string[]? copy_arr = target_paths.size > 0 ? target_paths.to_array () : null;
+            string target = (copy_arr != null) ? string.joinv (",", copy_arr) : "*";
+            string mode_str = "recorded";
+            if (mode == SubmoduleUpdateMode.REMOTE_CHECKOUT) {
+                mode_str = "remote";
+            } else if (mode == SubmoduleUpdateMode.REMOTE_MERGE) {
+                mode_str = "remote_merge";
+            } else if (mode == SubmoduleUpdateMode.REMOTE_REBASE) {
+                mode_str = "remote_rebase";
+            }
+            maintenance_calls.add ("submodule_init_update:%s:init=%s:recursive=%s:mode=%s".printf (
+                target, init.to_string (), recursive.to_string (), mode_str
+            ));
+            var st = state_for (r);
+            apply_fake_submodule_update (st, copy_arr, init, recursive, mode);
+        }
+
+        public async void submodule_add (
+            RepoInfo r,
+            string url,
+            string path,
+            string? branch = null,
+            string? name = null,
+            bool recursive = true,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            yield async_hop ("submodule_add", c);
+            if (url.strip () == "" || path.strip () == "") {
+                throw new GitError.VALIDATION ("Submodule URL and path are required.");
+            }
+            maintenance_calls.add ("submodule_add:%s".printf (path));
+            var st = state_for (r);
+            Oid oid = SampleRepository.expand_oid ("add%s".printf (path));
+            var sm = new SubmoduleInfo (
+                name ?? path, path, url, branch, oid, oid, SubmoduleState.SYNCED
+            );
+            sm.on_branch = branch;
+            sm.head_label = branch ?? oid.short_hex ();
+            st.submodules_list.add (sm);
+        }
+
+        public async void submodule_deinit (
+            RepoInfo r,
+            string path,
+            bool force = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("submodule_deinit", c);
+            maintenance_calls.add ("submodule_deinit:%s".printf (path));
+            var st = state_for (r);
+            for (int i = 0; i < st.submodules_list.size; i++) {
+                var sm = st.submodules_list.get (i);
+                if (sm.path == path) {
+                    var updated = new SubmoduleInfo (
+                        sm.name, sm.path, sm.url, sm.branch, sm.recorded_oid, null, SubmoduleState.UNINITIALIZED, false
+                    );
+                    updated.parent_key = sm.parent_key;
+                    updated.active_url = sm.active_url;
+                    st.submodules_list.set (i, updated);
+                    break;
+                }
+            }
+        }
+
+        public async void submodule_remove (
+            RepoInfo r,
+            string path,
+            bool force = false,
+            bool delete_module_dir = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("submodule_remove", c);
+            maintenance_calls.add ("submodule_remove:%s".printf (path));
+            var st = state_for (r);
+            for (int i = st.submodules_list.size - 1; i >= 0; i--) {
+                if (st.submodules_list.get (i).path == path) {
+                    st.submodules_list.remove_at (i);
+                }
+            }
+        }
+
+        public async void submodule_set_branch (
+            RepoInfo r,
+            string path,
+            string? branch,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("submodule_set_branch", c);
+            maintenance_calls.add ("submodule_set_branch:%s".printf (path));
+            var st = state_for (r);
+            for (int i = 0; i < st.submodules_list.size; i++) {
+                var sm = st.submodules_list.get (i);
+                if (sm.path == path) {
+                    var updated = new SubmoduleInfo (
+                        sm.name, sm.path, sm.url, (branch != null && branch != "") ? branch : null,
+                        sm.recorded_oid, sm.head_oid, sm.state, sm.has_embedded_git_dir
+                    );
+                    updated.parent_key = sm.parent_key;
+                    updated.active_url = sm.active_url;
+                    updated.on_branch = sm.on_branch;
+                    updated.head_label = sm.head_label;
+                    updated.flags = sm.flags;
+                    updated.children.add_all (sm.children);
+                    st.submodules_list.set (i, updated);
+                    break;
+                }
+            }
+        }
+
+        public async void resolve_submodule_conflict (
+            RepoInfo r,
+            string path,
+            Oid oid,
+            bool checkout_in_submodule = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("resolve_submodule_conflict", c);
+            maintenance_calls.add ("resolve_submodule_conflict:%s".printf (path));
+            var st = state_for (r);
+            st.conflict_by_path.unset (path);
+            for (int i = 0; i < st.submodules_list.size; i++) {
+                var sm = st.submodules_list.get (i);
+                if (sm.path == path) {
+                    var updated = new SubmoduleInfo (
+                        sm.name, sm.path, sm.url, sm.branch, oid,
+                        checkout_in_submodule ? oid : sm.head_oid,
+                        checkout_in_submodule ? SubmoduleState.SYNCED : sm.state,
+                        sm.has_embedded_git_dir
+                    );
+                    updated.parent_key = sm.parent_key;
+                    updated.active_url = sm.active_url;
+                    st.submodules_list.set (i, updated);
+                    break;
+                }
+            }
+            st.rebuild_status ();
         }
 
         public async void worktree_add (

@@ -23,6 +23,7 @@ namespace NoGit.UI {
         public JournalPanelViewModel? journal_vm { get; private set; }
         public CommitBoxViewModel? commit_box_vm { get; private set; }
         public OperationBannerViewModel? banner_vm { get; private set; }
+        public SubmoduleSyncBannerViewModel? sync_banner_vm { get; private set; }
         public AgentRepoTabViewModel? agents_tab_vm { get; private set; }
         private AgentPaneWidgets? bound_agent_pane = null;
 
@@ -41,6 +42,7 @@ namespace NoGit.UI {
             journal_vm = new JournalPanelViewModel (session);
             commit_box_vm = new CommitBoxViewModel (session, settings);
             banner_vm = new OperationBannerViewModel (session);
+            sync_banner_vm = new SubmoduleSyncBannerViewModel (session, settings);
             agents_tab_vm = new AgentRepoTabViewModel (session, context.services.agents, settings);
 
             bind_header (builder, window_vm, working_tree_vm);
@@ -54,11 +56,18 @@ namespace NoGit.UI {
             TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
             HistoryActions.install (window, repo_actions, view_actions, session, settings, window_vm, graph_vm, mode_stack, commit_box_vm);
             RemoteActions.install (window, repo_actions, session, settings);
+            SubmoduleActions.install (window, repo_actions, context.services, session);
             OperationBanner.attach_before (
                 mode_stack,
                 window,
                 banner_vm,
                 builder.get_object ("standard_abort_btn") as Gtk.Button
+            );
+            SubmoduleSyncBanner.attach_before (
+                mode_stack,
+                window,
+                sync_banner_vm,
+                context.services
             );
             CommitGraphOfferBanner.attach_before (
                 mode_stack,
@@ -106,7 +115,7 @@ namespace NoGit.UI {
             bound_agent_pane = null;
             ViewModel?[] vms = { window_vm, branches_vm, reflog_vm, graph_vm, details_vm, files_vm,
                                  history_changes_vm, working_tree_vm, local_changes_vm, journal_vm,
-                                 commit_box_vm, banner_vm, agents_tab_vm };
+                                 commit_box_vm, banner_vm, sync_banner_vm, agents_tab_vm };
             foreach (var vm in vms) {
                 if (vm != null) {
                     vm.dispose_vm ();

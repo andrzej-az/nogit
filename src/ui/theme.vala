@@ -42,6 +42,7 @@ namespace NoGit.UI {
             "sg-agents-symbolic",
             "sg-save-symbolic",
             "sg-repo-symbolic",
+            "sg-submodule-symbolic",
             "sg-folder-symbolic",
             "sg-file-modified-symbolic",
             "sg-file-added-symbolic",

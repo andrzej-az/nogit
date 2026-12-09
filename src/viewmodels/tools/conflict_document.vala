@@ -14,7 +14,8 @@ namespace NoGit.ViewModels {
 
     public enum ConflictFileMode {
         TEXT_REGIONS,
-        FILE_LEVEL
+        FILE_LEVEL,
+        SUBMODULE
     }
 
     /**
@@ -65,10 +66,10 @@ namespace NoGit.ViewModels {
                     || (entry.base_entry != null && entry.base_entry.mode == "160000")
                     || (entry.theirs != null && entry.theirs.mode == "160000")) {
                     return new ConflictClassification (
-                        ConflictFileMode.FILE_LEVEL,
-                        "Submodule conflicts require choosing either Current or Incoming commit.",
-                        "Take Current Commit",
-                        "Take Incoming Commit",
+                        ConflictFileMode.SUBMODULE,
+                        "Submodule pointer conflict — choose a target commit or pick from submodule history.",
+                        "Use Current",
+                        "Use Incoming",
                         ConflictResolutionKind.USE_CURRENT,
                         ConflictResolutionKind.USE_INCOMING,
                         false

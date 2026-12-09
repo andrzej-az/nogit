@@ -878,6 +878,223 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_stage9_submodule_reads () {
+        var rb = new RepoBuilder ();
+        try {
+            // Nested submodule + tag/remote-branch/branch/detached/uninit label coverage
+            string nest_bare = rb.new_dir ("nest.git");
+            rb.git (nest_bare, { "init", "--bare" });
+            string nest_seed = rb.build_empty ();
+            rb.commit_file (nest_seed, "n.txt", "n1\n", "Nested one");
+            rb.git (nest_seed, { "push", nest_bare, "HEAD:refs/heads/main" });
+
+            string sub_a_src = rb.build_empty ();
+            rb.commit_file (sub_a_src, "a.txt", "a1\n", "SubA one");
+            rb.git (sub_a_src, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + nest_bare, "nested" });
+            rb.git (sub_a_src, { "commit", "-m", "Add nested" });
+            rb.git (sub_a_src, { "checkout", "-b", "develop" });
+
+            string sub_b_src = rb.build_empty ();
+            rb.commit_file (sub_b_src, "b.txt", "b1\n", "SubB v1");
+            rb.git (sub_b_src, { "tag", "v2.8.0" });
+            rb.commit_file (sub_b_src, "b.txt", "b2\n", "SubB v2");
+
+            string sub_c_src = rb.build_empty ();
+            rb.commit_file (sub_c_src, "c.txt", "c1\n", "SubC c1");
+            rb.git (sub_c_src, { "checkout", "-b", "scarthgap" });
+            rb.commit_file (sub_c_src, "c.txt", "c2\n", "SubC c2");
+            rb.git (sub_c_src, { "checkout", "-b", "poky" });
+            rb.commit_file (sub_c_src, "c.txt", "c3\n", "SubC c3");
+            rb.commit_file (sub_c_src, "c.txt", "c4\n", "SubC c4");
+
+            string sub_c_bare = rb.new_dir ("subc.git");
+            rb.git (sub_c_bare, { "init", "--bare" });
+            rb.git (sub_c_src, { "push", sub_c_bare, "--all" });
+
+            string parent = rb.build_empty ();
+            rb.commit_file (parent, "root.txt", "r\n", "Root");
+            rb.git (parent, { "config", "protocol.file.allow", "always" });
+            rb.git (parent, { "-c", "protocol.file.allow=always", "submodule", "add", "-b", "develop", "file://" + sub_a_src, "libs/a" });
+            rb.git (parent, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + sub_b_src, "libs/tagsub" });
+            rb.git (parent, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + sub_c_bare, "libs/rem" });
+            rb.git (parent, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + sub_c_bare, "libs/detached" });
+            rb.git (parent, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + sub_c_bare, "libs/uninit" });
+            rb.git (parent, { "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive" });
+            rb.git (parent, { "commit", "-m", "Add submodules" });
+
+            // Tune states:
+            // 1. libs/a checked out on branch 'develop', plus dirty nested child
+            string dir_a = Path.build_filename (parent, "libs", "a");
+            rb.git (dir_a, { "checkout", "develop" });
+            rb.write_text (Path.build_filename (dir_a, "nested"), "n.txt", "dirty nested\n");
+
+            // 2. libs/tagsub detached at exact tag v2.8.0 (and ahead/behind vs recorded -> OUT_OF_DATE)
+            string dir_b = Path.build_filename (parent, "libs", "tagsub");
+            string tag_oid = rb.git (dir_b, { "rev-parse", "v2.8.0" }).strip ();
+            rb.git (dir_b, { "checkout", "--detach", tag_oid });
+
+            // 3. libs/rem detached at origin/scarthgap
+            string dir_c = Path.build_filename (parent, "libs", "rem");
+            rb.git (dir_c, { "checkout", "--detach", "origin/scarthgap" });
+
+            // 4. libs/detached detached at poky~1 + local detached-only commit + uncommitted file
+            string dir_d = Path.build_filename (parent, "libs", "detached");
+            rb.git (dir_d, { "checkout", "--detach", "origin/poky~1" });
+
+            // 5. libs/uninit deinitialised
+            rb.git (parent, { "submodule", "deinit", "-f", "libs/uninit" });
+
+            RepoInfo? info = null;
+            TestAsync.run ((done) => {
+                backend.open.begin (File.new_for_path (parent), null, (o, r) => {
+                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (info != null);
+
+            Gee.List<SubmoduleInfo>? subs = null;
+            TestAsync.run ((done) => {
+                backend.submodules.begin (info, null, (o, r) => {
+                    try { subs = backend.submodules.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (subs != null && subs.size == 5);
+            var by_path = new Gee.HashMap<string, SubmoduleInfo> ();
+            foreach (var sm in subs) {
+                by_path[sm.path] = sm;
+            }
+            var sa = by_path["libs/a"];
+            assert (sa.on_branch == "develop" && sa.head_label == "develop");
+            assert (sa.flags.modified && sa.children.size == 1);
+            assert (sa.children.get (0).path == "libs/a/nested" && sa.children.get (0).parent_key == "libs/a");
+
+            var sb = by_path["libs/tagsub"];
+            assert (sb.on_branch == null && sb.head_label == "v2.8.0" && sb.state == SubmoduleState.OUT_OF_DATE);
+
+            var sc = by_path["libs/rem"];
+            assert (sc.on_branch == null && sc.head_label == "origin/scarthgap");
+
+            var sd = by_path["libs/detached"];
+            string sd_short = ((Oid) sd.head_oid).short_hex ();
+            assert (sd.head_label.has_prefix (sd_short + ": "));
+
+            var su = by_path["libs/uninit"];
+            assert (su.state == SubmoduleState.UNINITIALIZED && su.head_label == "not initialised");
+
+            // Lazy nested child flags
+            Gee.HashMap<string, SubmoduleFlags>? child_flags = null;
+            TestAsync.run ((done) => {
+                backend.submodule_child_flags.begin (info, "libs/a", null, (o, r) => {
+                    try { child_flags = backend.submodule_child_flags.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (child_flags != null && child_flags.has_key ("libs/a/nested") && child_flags["libs/a/nested"].modified);
+
+            // Detached-work + dirty risk guard
+            rb.write_text (dir_d, "c.txt", "uncommitted\n");
+            rb.commit_file (dir_d, "d_local.txt", "d\n", "Detached local commit");
+            Gee.List<SubmoduleRisk>? risks = null;
+            TestAsync.run ((done) => {
+                backend.inspect_submodule_risks.begin (info, { "libs/detached" }, null, (o, r) => {
+                    try { risks = backend.inspect_submodule_risks.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (risks != null && risks.size == 1);
+            var rk = risks.get (0);
+            assert (rk.has_uncommitted && rk.modified_count >= 1);
+            assert (rk.has_detached_commits && rk.detached_commit_count == 1);
+            assert (rk.detached_commits.size == 1 && "Detached local commit" in rk.detached_commits.get (0));
+
+            // Submodule commit log between old and new OIDs
+            Gee.List<Commit>? sm_log = null;
+            TestAsync.run ((done) => {
+                backend.submodule_commit_log.begin (info, "libs/detached", sd.recorded_oid, sd.head_oid, 10, null, (o, r) => {
+                    try { sm_log = backend.submodule_commit_log.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sm_log != null && sm_log.size >= 2);
+
+            // Detached at remote default branch when origin/HEAD points at origin/main -> label is origin/main (not origin/HEAD)
+            rb.git (dir_c, { "remote", "set-head", "origin", "-a" });
+            string rem_def_oid = rb.git (dir_c, { "rev-parse", "origin/HEAD" }).strip ();
+            rb.git (dir_c, { "checkout", "--detach", rem_def_oid });
+            Gee.List<SubmoduleInfo>? subs2 = null;
+            TestAsync.run ((done) => {
+                backend.submodules.begin (info, null, (o, r) => {
+                    try { subs2 = backend.submodules.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (subs2 != null);
+            SubmoduleInfo? sc2 = null;
+            foreach (var sm in subs2) {
+                if (sm.path == "libs/rem") {
+                    sc2 = sm;
+                    break;
+                }
+            }
+            assert (sc2 != null && sc2.head_label != "origin/HEAD" && sc2.head_label.has_prefix ("origin/"));
+
+            // Unpushed branch commits in .git/modules/<name>
+            rb.git (dir_d, { "checkout", "-b", "local-wip" });
+            rb.commit_file (dir_d, "wip.txt", "wip\n", "Unpushed branch commit in module dir");
+            string d_mod_dir = Path.build_filename (parent, ".git", "modules", "libs", "detached");
+            Gee.List<string>? mod_unpushed = null;
+            TestAsync.run ((done) => {
+                backend.submodule_unpushed_branches.begin (info, d_mod_dir, null, (o, r) => {
+                    try { mod_unpushed = backend.submodule_unpushed_branches.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (mod_unpushed != null && mod_unpushed.size >= 1);
+            bool saw_local_wip = false;
+            foreach (string entry in mod_unpushed) {
+                if ("local-wip" in entry) saw_local_wip = true;
+            }
+            assert (saw_local_wip);
+
+            // .gitignore check helper
+            rb.write_text (parent, ".gitignore", "ignored-mods/\n");
+            bool ignored_hit = false;
+            bool ignored_miss = true;
+            TestAsync.run ((done) => {
+                backend.is_path_ignored.begin (info, "ignored-mods/libX", null, (o, r) => {
+                    try { ignored_hit = backend.is_path_ignored.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                backend.is_path_ignored.begin (info, "libs/fresh", null, (o, r) => {
+                    try { ignored_miss = backend.is_path_ignored.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (ignored_hit && !ignored_miss);
+
+            // ErrorMapper cases (§5.1 + Git 2.56 P5)
+            var e1 = ErrorMapper.map (128, "fatal: 'bad..name' is not a valid submodule name", { "submodule", "add" });
+            assert (e1 is GitError.VALIDATION);
+            var e2 = ErrorMapper.map (128, "fatal: 'libs/a' already exists in the index", { "submodule", "add" });
+            assert (e2 is GitError.VALIDATION);
+            var e3 = ErrorMapper.map (1, "fatal: Unable to checkout 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' in submodule path 'libs/a'", { "submodule", "update" });
+            assert ("libs/a" in e3.message);
+            var e4 = ErrorMapper.map (1, "fatal: Server does not allow request for unadvertised object 1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b", { "submodule", "update" });
+            assert (e4 is GitError.NOT_FOUND && "Was it pushed?" in e4.message && "1a2b3c4" in e4.message);
+            var e5 = ErrorMapper.map (1,
+                "fatal: upload-pack: not our ref 1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b\n"
+                + "Fetched in submodule path 'libB', but it did not contain 1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b. Direct fetching of that commit failed.",
+                { "submodule", "update", "--init", "--recursive" });
+            assert (e5 is GitError.NOT_FOUND && "Was it pushed?" in e5.message && "libB" in e5.message && "1a2b3c4" in e5.message);
+            // Real git 2.56 stderr starts with unrelated lines; the detail must be the explanatory one.
+            var e6 = ErrorMapper.map (1,
+                "Submodule 'libB' (file:///tmp/r/libB.git) registered for path 'libB'\n"
+                + "Cloning into '/tmp/w/libB'...\n"
+                + "error: upload-pack: not our ref 1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b\n"
+                + "fatal: Fetched in submodule path 'libB', but it did not contain 1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b. Direct fetching of that commit failed.",
+                { "submodule", "update", "--init", "--recursive" });
+            assert (e6 is GitError.NOT_FOUND && "Was it pushed?" in e6.message);
+            assert (!("registered for path" in e6.message) && "did not contain" in e6.message && !("fatal:" in e6.message));
+        } finally {
+            rb.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         builder = new RepoBuilder ();
         Environment.set_variable ("HOME", builder.home_dir, true);
@@ -896,6 +1113,7 @@ namespace NoGitTests {
         Test.add_func ("/cli/detect_operation_real_git_states", test_detect_operation_real_git_states);
         Test.add_func ("/cli/bare_worktree_sub_sha256_blame", test_bare_worktree_submodule_sha256_blame_config);
         Test.add_func ("/cli/stage8_reads", test_stage8_cli_reads);
+        Test.add_func ("/cli/stage9_submodule_reads", test_stage9_submodule_reads);
 
         int rc = Test.run ();
         backend.close_all_batches ();

@@ -17,7 +17,7 @@ fixtures --------/ (sample data for --demo and unit tests; never linked into cor
 - **`src/services/` (`NoGit.Services`):**
   - `AppServices`, `SettingsService` (`dev.nogit.NoGit.gschema.xml`), `SessionManager`, `RepositorySession` (live repository state owner).
   - `CachedGitBackend` (`src/services/cache/cached_git_backend.vala`): commit/status/diff/graph caching over `GitBackend`.
-  - `DirectoryTreeMonitor` & `RepositoryWatcher` (`src/services/watch/`): GLib `inotify` watching with automatic fallback to interval polling on network filesystems (`cifs`, `nfs`, `sshfs`, `fuse.*`, configurable via `NOGIT_TEST_FS_TYPE`).
+  - `DirectoryTreeMonitor` & `RepositoryWatcher` (`src/services/watch/`): GLib `inotify` watching with automatic fallback to interval polling on network filesystems (`cifs`, `nfs`, `sshfs`, `fuse.*`, configurable via `NOGIT_TEST_FS_TYPE`), plus targeted `.git/modules/<name>/` monitoring (`RefreshScope.SUBMODULES`) skipping `objects/` and `logs/`.
   - `AskpassServer`, `CredentialService` (`libsecret`), `AutoFetchService`, `JobQueue`, `RepositoryOperations`.
   - `AgentService`, `ClaudeCodeProvider`, `CodexProvider`, `AgentProcess` (`src/services/agents/`).
 - **`src/fixtures/` (`NoGit.Fixtures`):** In-memory `FakeGitBackend` and deterministic fixture repositories used by `--demo` and unit tests.

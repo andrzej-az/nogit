@@ -1,3 +1,5 @@
+using NoGit.Core;
+using NoGit.Git;
 using NoGit.ViewModels;
 
 namespace NoGit.UI {
@@ -19,6 +21,8 @@ namespace NoGit.UI {
         private GLib.WeakRef ribbon_ref;
         private GLib.WeakRef vm_ref;
         private GLib.WeakRef rich_box_ref;
+        private GLib.WeakRef diff_row_ref;
+        private GLib.WeakRef sub_card_ref;
         private GLib.WeakRef preview_pic_ref;
         private GLib.WeakRef large_lbl_ref;
         private GLib.WeakRef show_anyway_btn_ref;
@@ -61,7 +65,7 @@ namespace NoGit.UI {
             left.set_data<WeakObjectRef> ("nogit-diff-panes-weak", dp_weak);
             right.set_data<WeakObjectRef> ("nogit-diff-panes-weak", dp_weak);
             prevalidate_on_frame (left, new Gtk.TextView[] { left, right });
-            dp.attach_rich_bar (left, vm);
+            attach_rich_bar (dp, left, vm);
 
             // Keep each ScrolledWindow's own vadjustment and mirror vertical scroll without clamping
             // left to a shorter editing right pane (proportional while editing, 1:1 while aligned).
@@ -110,9 +114,19 @@ namespace NoGit.UI {
                 });
                 ribbon.add_controller (click);
             }
-            vm.diff_changed.connect (dp.on_diff_changed);
-            vm.notify["unified"].connect (dp.on_diff_changed);
-            vm.scroll_to_row.connect (dp.on_scroll_to_row);
+            var dp_sig_ref = new WeakObjectRef (dp);
+            vm.diff_changed.connect (() => {
+                var d = dp_sig_ref.get_obj () as DiffPanes;
+                if (d != null) d.on_diff_changed ();
+            });
+            vm.notify["unified"].connect (() => {
+                var d = dp_sig_ref.get_obj () as DiffPanes;
+                if (d != null) d.on_diff_changed ();
+            });
+            vm.scroll_to_row.connect ((r) => {
+                var d = dp_sig_ref.get_obj () as DiffPanes;
+                if (d != null) d.on_scroll_to_row (r);
+            });
             dp.on_diff_changed ();
             if (register_view_actions) {
                 var win = left.get_root () as Gtk.Window;
@@ -235,6 +249,25 @@ namespace NoGit.UI {
                     }
                 });
             }
+
+            var sb_ref = stage_btn != null ? new WeakObjectRef (stage_btn) : null;
+            var ub_ref = unstage_btn != null ? new WeakObjectRef (unstage_btn) : null;
+            var rb_ref = revert_btn != null ? new WeakObjectRef (revert_btn) : null;
+            vm.notify["is-submodule-change"].connect (() => {
+                var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                if (v == null) {
+                    return;
+                }
+                string? tip = v.is_submodule_change
+                    ? _("Submodule pointers are staged, unstaged, or updated as a whole entry (line/hunk patching does not apply)")
+                    : null;
+                var sb = sb_ref != null ? (sb_ref.get_obj () as Gtk.Button) : null;
+                var ub = ub_ref != null ? (ub_ref.get_obj () as Gtk.Button) : null;
+                var rb = rb_ref != null ? (rb_ref.get_obj () as Gtk.Button) : null;
+                if (sb != null) sb.set_tooltip_text (tip);
+                if (ub != null) ub.set_tooltip_text (tip);
+                if (rb != null) rb.set_tooltip_text (tip);
+            });
         }
 
         /* what: 0 stage, 1 unstage, 2 revert (asks first). */
@@ -507,7 +540,7 @@ namespace NoGit.UI {
             sync_rich_bar (vm);
         }
 
-        private void attach_rich_bar (Gtk.TextView left, ChangesPanelViewModel vm) {
+        private static void attach_rich_bar (DiffPanes dp, Gtk.TextView left, ChangesPanelViewModel vm) {
             var left_sw = left.get_ancestor (typeof (Gtk.ScrolledWindow)) as Gtk.Widget;
             var diff_row = left_sw != null ? left_sw.get_parent () : null;
             var pane_vbox = (diff_row != null) ? (diff_row.get_parent () as Gtk.Box) : null;
@@ -576,15 +609,28 @@ namespace NoGit.UI {
             box.append (btn_row);
 
             pane_vbox.insert_child_after (box, diff_row.get_prev_sibling ());
-            rich_box_ref = GLib.WeakRef (box);
-            preview_pic_ref = GLib.WeakRef (pic);
-            large_lbl_ref = GLib.WeakRef (large_lbl);
-            show_anyway_btn_ref = GLib.WeakRef (show_btn);
-            open_compare_btn_ref = GLib.WeakRef (cmp_btn);
-            cancel_btn_ref = GLib.WeakRef (cancel_btn);
+            dp.rich_box_ref = GLib.WeakRef (box);
+            dp.diff_row_ref = GLib.WeakRef (diff_row);
+            dp.preview_pic_ref = GLib.WeakRef (pic);
+            dp.large_lbl_ref = GLib.WeakRef (large_lbl);
+            dp.show_anyway_btn_ref = GLib.WeakRef (show_btn);
+            dp.open_compare_btn_ref = GLib.WeakRef (cmp_btn);
+            dp.cancel_btn_ref = GLib.WeakRef (cancel_btn);
 
-            var dp_ref = new WeakObjectRef (this);
+            var sub_card = new SubmoduleChangeCard (left);
+            sub_card.set_visible (false);
+            box.append (sub_card);
+            dp.sub_card_ref = GLib.WeakRef (sub_card);
+
+            var dp_ref = new WeakObjectRef (dp);
             vm.notify["busy"].connect (() => {
+                var d = dp_ref.get_obj () as DiffPanes;
+                var v = vm_ref.get_obj () as ChangesPanelViewModel;
+                if (d != null && v != null) {
+                    d.sync_rich_bar (v);
+                }
+            });
+            vm.notify["submodule-change"].connect (() => {
                 var d = dp_ref.get_obj () as DiffPanes;
                 var v = vm_ref.get_obj () as ChangesPanelViewModel;
                 if (d != null && v != null) {
@@ -595,12 +641,31 @@ namespace NoGit.UI {
 
         private void sync_rich_bar (ChangesPanelViewModel vm) {
             var box = rich_box_ref.get () as Gtk.Box;
+            var diff_row = diff_row_ref.get () as Gtk.Widget;
+            var sub_card = sub_card_ref.get () as SubmoduleChangeCard;
             var pic = preview_pic_ref.get () as Gtk.Picture;
             var large_lbl = large_lbl_ref.get () as Gtk.Label;
             var show_btn = show_anyway_btn_ref.get () as Gtk.Button;
             var cmp_btn = open_compare_btn_ref.get () as Gtk.Button;
             var cancel_btn = cancel_btn_ref.get () as Gtk.Button;
             if (box == null) {
+                return;
+            }
+            bool has_sub = vm.submodule_change != null;
+            if (diff_row != null) {
+                diff_row.set_visible (!has_sub);
+            }
+            if (sub_card != null) {
+                sub_card.bind_vm (vm.submodule_change);
+                sub_card.set_visible (has_sub);
+            }
+            if (has_sub) {
+                if (pic != null) pic.set_visible (false);
+                if (large_lbl != null) large_lbl.set_visible (false);
+                if (show_btn != null) show_btn.set_visible (false);
+                if (cmp_btn != null) cmp_btn.set_visible (false);
+                if (cancel_btn != null) cancel_btn.set_visible (false);
+                box.set_visible (true);
                 return;
             }
             bool has_img = false;
@@ -630,6 +695,314 @@ namespace NoGit.UI {
             if (cmp_btn != null) cmp_btn.set_visible (cmp_act);
             if (cancel_btn != null) cancel_btn.set_visible (cancel_act);
             box.set_visible (has_img || has_notice || show_act || cmp_act || cancel_act);
+        }
+
+        private class SubmoduleChangeCard : Gtk.Box {
+            private GLib.WeakRef host_ref;
+            private SubmoduleChangeViewModel? current_vm = null;
+            private ulong updated_sig = 0;
+
+            private Gtk.Label header_lbl;
+            private Gtk.Label detail_lbl;
+            private Gtk.Label hint_lbl;
+            private Gtk.Button open_btn;
+            private Gtk.Button init_btn;
+            private Gtk.Button update_btn;
+            private Gtk.Button fetch_btn;
+            private Gtk.Button copy_btn;
+            private Gtk.Box brings_section;
+            private Gtk.Label brings_title;
+            private Gtk.ListBox brings_list;
+            private Gtk.Label brings_more;
+            private Gtk.Box drops_section;
+            private Gtk.Label drops_title;
+            private Gtk.ListBox drops_list;
+            private Gtk.Label drops_more;
+
+            public SubmoduleChangeCard (Gtk.Widget host) {
+                Object (orientation: Gtk.Orientation.VERTICAL, spacing: 10);
+                host_ref = GLib.WeakRef (host);
+                set_margin_start (8);
+                set_margin_end (8);
+                set_margin_top (8);
+                set_margin_bottom (8);
+
+                var top = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                var icon = new Gtk.Image.from_icon_name ("sg-submodule-symbolic");
+                icon.set_pixel_size (16);
+                top.append (icon);
+                header_lbl = Widgets.make_label ("", "heading", 0.0f, true, Pango.EllipsizeMode.END);
+                top.append (header_lbl);
+                append (top);
+
+                detail_lbl = Widgets.make_label ("", "sg-muted", 0.0f, true, Pango.EllipsizeMode.END);
+                append (detail_lbl);
+
+                hint_lbl = Widgets.make_label ("", "sg-secondary", 0.0f, true);
+                hint_lbl.set_wrap (true);
+                hint_lbl.set_visible (false);
+                append (hint_lbl);
+
+                var btn_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                open_btn = new Gtk.Button.with_label (_("Open Submodule"));
+                open_btn.set_tooltip_text (_("Open this submodule repository in a window"));
+                open_btn.clicked.connect (on_open_clicked);
+                btn_row.append (open_btn);
+
+                init_btn = new Gtk.Button.with_label (_("Initialise"));
+                init_btn.set_tooltip_text (_("Initialise and check out the recorded commit (`git submodule update --init`)"));
+                init_btn.clicked.connect (on_init_clicked);
+                btn_row.append (init_btn);
+
+                update_btn = new Gtk.Button.with_label (_("Update to Recorded Commit"));
+                update_btn.set_tooltip_text (_("Check out the commit recorded by the parent repository"));
+                update_btn.clicked.connect (on_update_clicked);
+                btn_row.append (update_btn);
+
+                fetch_btn = new Gtk.Button.with_label (_("Fetch in Submodule"));
+                fetch_btn.set_tooltip_text (_("Fetch remotes in the submodule so commit history is available locally"));
+                fetch_btn.clicked.connect (on_fetch_clicked);
+                btn_row.append (fetch_btn);
+
+                copy_btn = new Gtk.Button.with_label (_("Copy Commit Range"));
+                copy_btn.set_tooltip_text (_("Copy submodule commit ID or range to the clipboard"));
+                copy_btn.clicked.connect (on_copy_clicked);
+                btn_row.append (copy_btn);
+                append (btn_row);
+
+                brings_section = build_commit_section (out brings_title, out brings_list, out brings_more);
+                append (brings_section);
+                drops_section = build_commit_section (out drops_title, out drops_list, out drops_more);
+                append (drops_section);
+            }
+
+            private static Gtk.Box build_commit_section (
+                out Gtk.Label title_lbl,
+                out Gtk.ListBox list,
+                out Gtk.Label more_lbl
+            ) {
+                var sec = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
+                sec.set_visible (false);
+                title_lbl = Widgets.make_label ("", "sg-section-label", 0.0f, true);
+                sec.append (title_lbl);
+
+                var sw = new Gtk.ScrolledWindow ();
+                sw.set_policy (Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
+                sw.set_max_content_height (180);
+                sw.set_propagate_natural_height (true);
+                list = new Gtk.ListBox ();
+                list.set_selection_mode (Gtk.SelectionMode.NONE);
+                list.add_css_class ("boxed-list");
+                sw.set_child (list);
+                sec.append (sw);
+
+                more_lbl = Widgets.make_label ("", "sg-muted", 0.0f, true);
+                more_lbl.set_visible (false);
+                sec.append (more_lbl);
+                return sec;
+            }
+
+            public void bind_vm (SubmoduleChangeViewModel? vm) {
+                if (current_vm == vm) {
+                    refresh ();
+                    return;
+                }
+                if (current_vm != null && updated_sig != 0) {
+                    current_vm.disconnect (updated_sig);
+                    updated_sig = 0;
+                }
+                current_vm = vm;
+                if (current_vm != null) {
+                    var self_ref = new WeakObjectRef (this);
+                    updated_sig = current_vm.updated.connect (() => {
+                        var s = self_ref.get_obj () as SubmoduleChangeCard;
+                        if (s != null) {
+                            s.refresh ();
+                        }
+                    });
+                }
+                refresh ();
+            }
+
+            private void refresh () {
+                var vm = current_vm;
+                if (vm == null) {
+                    return;
+                }
+                header_lbl.set_label (vm.header_text);
+                detail_lbl.set_label (vm.detail_text);
+                detail_lbl.set_visible (vm.detail_text != "");
+                if (vm.missing_hint != null && vm.missing_hint != "") {
+                    hint_lbl.set_label (vm.missing_hint);
+                    hint_lbl.set_visible (true);
+                } else {
+                    hint_lbl.set_visible (false);
+                }
+
+                open_btn.set_visible (vm.can_open);
+                init_btn.set_visible (vm.can_initialise);
+                update_btn.set_visible (vm.can_update_to_recorded);
+                fetch_btn.set_visible (vm.can_fetch);
+                copy_btn.set_visible (vm.range_spec != "");
+
+                bind_commit_list (
+                    brings_section,
+                    brings_title,
+                    brings_list,
+                    brings_more,
+                    vm.brings_in,
+                    vm.brings_in_count,
+                    vm.brings_in_capped,
+                    _("Brings in")
+                );
+                bind_commit_list (
+                    drops_section,
+                    drops_title,
+                    drops_list,
+                    drops_more,
+                    vm.drops,
+                    vm.drops_count,
+                    vm.drops_capped,
+                    _("Drops")
+                );
+            }
+
+            private static void bind_commit_list (
+                Gtk.Box section,
+                Gtk.Label title_lbl,
+                Gtk.ListBox list,
+                Gtk.Label more_lbl,
+                GLib.ListStore store,
+                int count,
+                bool capped,
+                string verb
+            ) {
+                if (count == 0) {
+                    list.bind_model (null, null);
+                    section.set_visible (false);
+                    return;
+                }
+                title_lbl.set_label (capped ? "%s (100+)".printf (verb) : "%s (%d)".printf (verb, count));
+                list.bind_model (store, (obj) => {
+                    var cr = (SubmoduleCommitRow) obj;
+                    var row = new Gtk.ListBoxRow ();
+                    var h = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                    h.set_margin_start (6);
+                    h.set_margin_end (6);
+                    h.set_margin_top (3);
+                    h.set_margin_bottom (3);
+                    var oid_lbl = Widgets.make_label (cr.short_id, "sg-mono");
+                    oid_lbl.set_width_chars (8);
+                    h.append (oid_lbl);
+                    var subj_lbl = Widgets.make_label (cr.subject, null, 0.0f, true, Pango.EllipsizeMode.END);
+                    h.append (subj_lbl);
+                    var meta_lbl = Widgets.make_label (cr.author_date, "sg-muted", 1.0f, false, Pango.EllipsizeMode.END);
+                    h.append (meta_lbl);
+                    row.set_child (h);
+                    return row;
+                });
+                more_lbl.set_visible (capped);
+                if (capped) {
+                    more_lbl.set_label (_("+ more commits beyond the first 100"));
+                }
+                section.set_visible (true);
+            }
+
+            private Gtk.Window? parent_window () {
+                var h = host_ref.get () as Gtk.Widget;
+                return h != null ? (h.get_root () as Gtk.Window) : null;
+            }
+
+            private void on_open_clicked () {
+                if (current_vm == null || current_vm.submodule_worktree_path == null) {
+                    return;
+                }
+                var win = parent_window ();
+                var view = win != null ? View.for_window (win) : null;
+                ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : View.default_navigator;
+                if (win == null || nav == null) {
+                    return;
+                }
+                string sid = (view != null && view.screen_id != "") ? view.screen_id : "working_tree_window";
+                nav.open_repository_window.begin (
+                    sid,
+                    GLib.File.new_for_path (current_vm.submodule_worktree_path),
+                    win.get_application (),
+                    (o, r) => {
+                        try {
+                            var w = nav.open_repository_window.end (r);
+                            w.present ();
+                        } catch (GLib.Error e) {
+                        }
+                    }
+                );
+            }
+
+            private void on_init_clicked () {
+                if (current_vm != null && current_vm.session.operations != null) {
+                    current_vm.init_submodule.begin ();
+                }
+            }
+
+            private void on_update_clicked () {
+                if (current_vm == null || current_vm.session.operations == null) {
+                    return;
+                }
+                var vm = current_vm;
+                var win = parent_window ();
+                update_guarded.begin (win, vm);
+            }
+
+            private static async void update_guarded (Gtk.Window? win, SubmoduleChangeViewModel vm) {
+                var view = win != null ? View.for_window (win) : null;
+                var srv = view != null && view.context != null ? view.context.services : null;
+                var req = new SubmoduleUpdateRequest () {
+                    paths = { vm.path },
+                    init = false,
+                    recursive = true,
+                    mode = SubmoduleUpdateMode.RECORDED
+                };
+                yield SubmoduleActions.update_with_guard (win, srv, vm.session, req);
+            }
+
+            private void on_fetch_clicked () {
+                if (current_vm == null || current_vm.submodule_worktree_path == null) {
+                    return;
+                }
+                var sm_path = current_vm.submodule_worktree_path;
+                var vm = current_vm;
+                var services = (parent_window () != null && View.for_window (parent_window ()) != null)
+                    ? View.for_window (parent_window ()).context.services
+                    : null;
+                if (services != null) {
+                    fetch_submodule_async.begin (services, vm, sm_path);
+                }
+            }
+
+            private static async void fetch_submodule_async (
+                NoGit.Services.AppServices services,
+                SubmoduleChangeViewModel vm,
+                string sm_path
+            ) {
+                try {
+                    var sub_session = yield services.open_repository (GLib.File.new_for_path (sm_path));
+                    if (sub_session.operations != null) {
+                        yield sub_session.operations.fetch (new NoGit.Git.FetchRequest ());
+                    }
+                    yield vm.session.refresh_now (NoGit.Services.RefreshScope.SUBMODULES);
+                } catch (GLib.Error e) {
+                }
+            }
+
+            private void on_copy_clicked () {
+                if (current_vm == null || current_vm.range_spec == "") {
+                    return;
+                }
+                var disp = Gdk.Display.get_default ();
+                if (disp != null) {
+                    disp.get_clipboard ().set_text (current_vm.range_spec);
+                }
+            }
         }
 
         private void sync_vadj (Gtk.Adjustment src, Gtk.Adjustment dst, bool proportional) {

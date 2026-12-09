@@ -14,10 +14,12 @@ src/ui/factories/history_actions.vala
 src/ui/factories/operation_feedback.vala
 src/ui/factories/panel_rows.vala
 src/ui/factories/remote_actions.vala
+src/ui/factories/submodule_actions.vala
 src/ui/factories/tag_stash_actions.vala
 src/ui/factories/working_tree_actions.vala
 src/ui/shortcut_registry.vala
 src/ui/views/dialogs/add_branch_dialog_view.vala
+src/ui/views/dialogs/add_submodule_dialog_view.vala
 src/ui/views/dialogs/clone_dialog_view.vala
 src/ui/views/dialogs/commit_dialog_view.vala
 src/ui/views/dialogs/input_dialog_view.vala
@@ -45,10 +47,14 @@ src/ui/widgets/diff_panes.vala
 src/ui/widgets/graph_canvas.vala
 src/ui/widgets/journal_canvas.vala
 src/ui/widgets/operation_banner.vala
+src/ui/widgets/submodule_sync_banner.vala
 src/viewmodels/commands/branch_commands.vala
+src/viewmodels/commands/git_flow_commands.vala
 src/viewmodels/commands/history_commands.vala
 src/viewmodels/commands/remote_commands.vala
+src/viewmodels/commands/submodule_commands.vala
 src/viewmodels/dialogs/add_branch_vm.vala
+src/viewmodels/dialogs/add_submodule_vm.vala
 src/viewmodels/dialogs/clone_vm.vala
 src/viewmodels/dialogs/commit_dialog_vm.vala
 src/viewmodels/dialogs/credential_vm.vala
@@ -64,6 +70,7 @@ src/viewmodels/format.vala
 src/viewmodels/large_file_guard.vala
 src/viewmodels/main/operation_banner_vm.vala
 src/viewmodels/main/repository_status_vm.vala
+src/viewmodels/main/submodule_sync_banner_vm.vala
 src/viewmodels/main/working_tree_vm.vala
 src/viewmodels/panels/branches_panel_vm.vala
 src/viewmodels/panels/changes_panel_vm.vala
@@ -71,6 +78,8 @@ src/viewmodels/panels/commit_details_vm.vala
 src/viewmodels/panels/files_panel_vm.vala
 src/viewmodels/panels/graph_panel_vm.vala
 src/viewmodels/panels/journal_panel_vm.vala
+src/viewmodels/panels/repositories_panel_vm.vala
+src/viewmodels/panels/submodule_change_vm.vala
 src/viewmodels/setup/prefs_vm.vala
 src/viewmodels/setup/repo_selection_vm.vala
 src/viewmodels/setup/welcome_wizard_vm.vala

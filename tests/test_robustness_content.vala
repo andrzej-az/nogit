@@ -145,16 +145,11 @@ namespace NoGitTests {
             assert (wv != null);
             win.present ();
 
-            bool found_missing_row = false;
-            for (uint i = 0; i < wv.repositories_vm.repositories.get_n_items (); i++) {
-                var row = (RepoListRow) wv.repositories_vm.repositories.get_item (i);
-                if (row.is_submodule && row.submodule_path == "libs/sub") {
-                    assert (row.status_badge == "MISSING");
-                    assert (row.can_restore);
-                    found_missing_row = true;
-                }
-            }
-            assert (found_missing_row);
+            var missing_row = wv.repositories_vm.find_submodule_row ("libs/sub");
+            assert (missing_row != null);
+            assert (missing_row.missing);
+            assert (missing_row.can_restore);
+            assert (missing_row.label == _("missing"));
 
             // Restore (`git submodule update -- libs/sub`) recreates folder without needing remote URL if cached in .git/modules/.
             OpOutcome? upd_out = null;
@@ -298,10 +293,7 @@ namespace NoGitTests {
             assert (session.submodules.get (0).state == SubmoduleState.SPARSE_EXCLUDED);
 
             var rvm = new RepositoriesPanelViewModel (services, session);
-            for (uint i = 0; i < rvm.repositories.get_n_items (); i++) {
-                var row = (RepoListRow) rvm.repositories.get_item (i);
-                assert (!row.is_submodule);
-            }
+            assert (rvm.find_submodule_row ("libs/emb") == null);
             rvm.dispose_vm ();
             services.sessions.release (session);
         } catch (GLib.Error e) {

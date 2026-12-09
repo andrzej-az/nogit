@@ -9,9 +9,10 @@ namespace NoGit.Services {
         REFS    = 1 << 1,
         STATUS  = 1 << 2,
         STATE   = 1 << 3,
-        CONFIG  = 1 << 4,
-        STASHES = 1 << 5,
-        ALL     = HEAD | REFS | STATUS | STATE | CONFIG | STASHES;
+        CONFIG     = 1 << 4,
+        STASHES    = 1 << 5,
+        SUBMODULES = 1 << 6,
+        ALL        = HEAD | REFS | STATUS | STATE | CONFIG | STASHES | SUBMODULES;
 
         /**
          * Maps a path relative to the git directory (e.g. ".git/index" -> "index")
@@ -31,6 +32,9 @@ namespace NoGit.Services {
             }
             if (rel == "logs/refs/stash" || rel == "refs/stash") {
                 return STASHES | REFS;
+            }
+            if (rel == "modules" || rel.has_prefix ("modules/")) {
+                return classify_module_path (rel);
             }
             if (rel == "objects" || rel.has_prefix ("objects/") ||
                 rel == "logs" || rel.has_prefix ("logs/") ||
@@ -61,6 +65,29 @@ namespace NoGit.Services {
             }
             if (rel == "config" || rel.has_prefix ("config.")) {
                 return CONFIG | REFS;
+            }
+            return NONE;
+        }
+
+        private static RefreshScope classify_module_path (string rel) {
+            if (rel == "modules") {
+                return NONE;
+            }
+            if ("/objects/" in rel || rel.has_suffix ("/objects") ||
+                "/logs/" in rel || rel.has_suffix ("/logs") ||
+                "/hooks/" in rel || rel.has_suffix ("/hooks") ||
+                "/info/" in rel || rel.has_suffix ("/info") ||
+                "/fsmonitor--daemon/" in rel ||
+                rel.has_suffix ("/COMMIT_EDITMSG") || rel.has_suffix ("/MERGE_MSG") ||
+                rel.has_suffix ("/TAG_EDITMSG") || rel.has_suffix ("/gc.log")) {
+                return NONE;
+            }
+            if (rel.has_suffix ("/index")) {
+                return SUBMODULES | STATUS;
+            }
+            if (rel.has_suffix ("/HEAD") || rel.has_suffix ("/packed-refs") ||
+                rel.has_suffix ("/config") || "/refs/" in rel) {
+                return SUBMODULES;
             }
             return NONE;
         }

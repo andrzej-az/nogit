@@ -114,12 +114,13 @@ namespace NoGit.Git {
             FileStatus idx_st;
             FileStatus wt_st;
             parse_xy (parts[1], out idx_st, out wt_st);
-            bool is_sub = parse_sub (parts[2]);
+            SubmoduleFlags? sub_flags;
+            bool is_sub = parse_sub (parts[2], out sub_flags);
 
             GLib.Bytes? path_bytes;
             string path = PathUtil.decode_bytes (parts[8].data, out path_bytes);
             return new StatusEntry (
-                path, null, idx_st, wt_st, ConflictKind.NONE, is_sub, -1, path_bytes, null
+                path, null, idx_st, wt_st, ConflictKind.NONE, is_sub, -1, path_bytes, null, sub_flags
             );
         }
 
@@ -132,7 +133,8 @@ namespace NoGit.Git {
             FileStatus idx_st;
             FileStatus wt_st;
             parse_xy (parts[1], out idx_st, out wt_st);
-            bool is_sub = parse_sub (parts[2]);
+            SubmoduleFlags? sub_flags;
+            bool is_sub = parse_sub (parts[2], out sub_flags);
 
             string score_str = parts[8];
             if (score_str.length < 2 || (score_str[0] != 'R' && score_str[0] != 'C')) {
@@ -146,7 +148,7 @@ namespace NoGit.Git {
             string orig_path = PathUtil.decode_bytes (orig_rec.data, out orig_bytes);
 
             return new StatusEntry (
-                path, orig_path, idx_st, wt_st, ConflictKind.NONE, is_sub, similarity, path_bytes, orig_bytes
+                path, orig_path, idx_st, wt_st, ConflictKind.NONE, is_sub, similarity, path_bytes, orig_bytes, sub_flags
             );
         }
 
@@ -157,12 +159,13 @@ namespace NoGit.Git {
                 throw new GitError.PARSE ("Malformed unmerged status record: '%s'", rec);
             }
             ConflictKind conflict = parse_conflict_xy (parts[1]);
-            bool is_sub = parse_sub (parts[2]);
+            SubmoduleFlags? sub_flags;
+            bool is_sub = parse_sub (parts[2], out sub_flags);
 
             GLib.Bytes? path_bytes;
             string path = PathUtil.decode_bytes (parts[10].data, out path_bytes);
             return new StatusEntry (
-                path, null, FileStatus.UNMERGED, FileStatus.UNMERGED, conflict, is_sub, -1, path_bytes, null
+                path, null, FileStatus.UNMERGED, FileStatus.UNMERGED, conflict, is_sub, -1, path_bytes, null, sub_flags
             );
         }
 
@@ -215,11 +218,24 @@ namespace NoGit.Git {
             }
         }
 
-        private static bool parse_sub (string sub) throws GitError {
+        private static bool parse_sub (string sub, out SubmoduleFlags? flags) throws GitError {
+            flags = null;
             if (sub.length != 4 || (sub[0] != 'N' && sub[0] != 'S')) {
                 throw new GitError.PARSE ("Invalid submodule state '%s'", sub);
             }
-            return sub[0] == 'S';
+            if (sub[0] == 'N') {
+                return false;
+            }
+            bool new_commits = (sub[1] == 'C');
+            bool modified = (sub[2] == 'M');
+            bool untracked = (sub[3] == 'U');
+            if ((sub[1] != '.' && !new_commits)
+                || (sub[2] != '.' && !modified)
+                || (sub[3] != '.' && !untracked)) {
+                throw new GitError.PARSE ("Invalid submodule flags '%s'", sub);
+            }
+            flags = new SubmoduleFlags (new_commits, modified, untracked);
+            return true;
         }
     }
 }

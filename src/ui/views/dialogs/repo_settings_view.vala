@@ -1,4 +1,5 @@
 using NoGit.Core;
+using NoGit.Git;
 using NoGit.ViewModels;
 
 namespace NoGit.UI {
@@ -597,7 +598,51 @@ namespace NoGit.UI {
             page.set_margin_end (12);
 
             var toolbar = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-            var sync_all_btn = new Gtk.Button.with_label (_("Sync URLs (git submodule sync)"));
+            var add_sub_btn = new Gtk.Button.with_label (_("Add Submodule…"));
+            add_sub_btn.set_tooltip_text (_("Clone and register a new submodule"));
+            add_sub_btn.clicked.connect (() => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                if (w != null) {
+                    var add_win = View.open_from (w, "add_submodule_dialog", true);
+                    if (add_win != null && v != null) {
+                        var vv_ref = new WeakObjectRef (v);
+                        add_win.close_request.connect (() => {
+                            var rv = vv_ref.get_obj () as RepoSettingsViewModel;
+                            if (rv != null) {
+                                rv.load_submodules_async.begin ();
+                            }
+                            return false;
+                        });
+                    }
+                }
+            });
+            toolbar.append (add_sub_btn);
+
+            var init_all_btn = new Gtk.Button.with_label (_("Initialise All"));
+            init_all_btn.set_tooltip_text (_("Initialise and update all submodules (`git submodule update --init --recursive`)"));
+            init_all_btn.clicked.connect (() => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                if (v != null) {
+                    var view = w != null ? View.for_window (w) : null;
+                    var srv = view != null && view.context != null ? view.context.services : null;
+                    var req = new SubmoduleUpdateRequest () {
+                        init = true,
+                        recursive = true,
+                        mode = SubmoduleUpdateMode.RECORDED
+                    };
+                    SubmoduleActions.update_with_guard.begin (w, srv, v.session, req, (o, r) => {
+                        if (SubmoduleActions.update_with_guard.end (r)) {
+                            v.load_submodules_async.begin ();
+                        }
+                    });
+                }
+            });
+            toolbar.append (init_all_btn);
+
+            var sync_all_btn = new Gtk.Button.with_label (_("Sync URLs"));
+            sync_all_btn.set_tooltip_text (_("Copy URLs from .gitmodules into .git/config (`git submodule sync`)"));
             sync_all_btn.clicked.connect (() => {
                 var v = vm_ref.get_obj () as RepoSettingsViewModel;
                 if (v != null) v.submodule_sync_async.begin ();
@@ -611,45 +656,159 @@ namespace NoGit.UI {
             list.bind_model (vm.submodules, (obj) => {
                 var row_vm = (SubmoduleConfigRow) obj;
                 var r = new Gtk.ListBoxRow ();
-                var hbox = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-                hbox.set_margin_top (6);
-                hbox.set_margin_bottom (6);
-                hbox.set_margin_start (8);
-                hbox.set_margin_end (8);
+                var vbox = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+                vbox.set_margin_top (8);
+                vbox.set_margin_bottom (8);
+                vbox.set_margin_start (10);
+                vbox.set_margin_end (10);
 
-                var info_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
-                info_box.set_hexpand (true);
-                info_box.append (Widgets.make_label ("%s (%s)".printf (row_vm.path, row_vm.state_label)));
-                var url_entry = new Gtk.Entry ();
-                url_entry.set_text (row_vm.url);
-                url_entry.set_hexpand (true);
-                info_box.append (url_entry);
-                hbox.append (info_box);
+                var header = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                string title_str = (row_vm.name != "" && row_vm.name != row_vm.path)
+                    ? "%s (%s)".printf (row_vm.name, row_vm.path)
+                    : row_vm.path;
+                header.append (Widgets.make_label (title_str, "heading", 0.0f, true, Pango.EllipsizeMode.END));
+                header.append (Widgets.make_pill (row_vm.state_label, "sg-muted"));
+                if (row_vm.url_out_of_sync) {
+                    header.append (Widgets.make_pill (_("URLs out of sync"), "sg-badge-behind"));
+                }
+                vbox.append (header);
 
                 string sm_path = row_vm.path;
+                var url_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                var url_entry = new Gtk.Entry ();
+                url_entry.set_text (row_vm.url);
+                url_entry.set_placeholder_text (_(".gitmodules URL"));
+                url_entry.set_hexpand (true);
+                url_row.append (url_entry);
                 var save_url_btn = new Gtk.Button.with_label (_("Set URL"));
+                save_url_btn.set_tooltip_text (_("Update submodule URL in .gitmodules and sync"));
                 save_url_btn.clicked.connect (() => {
                     var v = vm_ref.get_obj () as RepoSettingsViewModel;
                     if (v != null) {
                         v.submodule_set_url_async.begin (sm_path, url_entry.get_text ().strip ());
                     }
                 });
-                hbox.append (save_url_btn);
+                url_row.append (save_url_btn);
+                vbox.append (url_row);
 
-                var upd_btn = new Gtk.Button.with_label (_("Update"));
-                upd_btn.clicked.connect (() => {
+                if (row_vm.url_out_of_sync) {
+                    var active_lbl = Widgets.make_label (
+                        _("Active URL (.git/config): %s").printf (row_vm.active_url),
+                        "sg-muted", 0.0f, true, Pango.EllipsizeMode.END
+                    );
+                    vbox.append (active_lbl);
+                }
+
+                var br_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                var br_entry = new Gtk.Entry ();
+                br_entry.set_text (row_vm.branch);
+                br_entry.set_placeholder_text (_("Tracked branch (leave blank for pinned commit)"));
+                br_entry.set_hexpand (true);
+                br_row.append (br_entry);
+                var save_br_btn = new Gtk.Button.with_label (_("Set Branch"));
+                save_br_btn.set_tooltip_text (_("Set or clear `branch` in .gitmodules"));
+                save_br_btn.clicked.connect (() => {
                     var v = vm_ref.get_obj () as RepoSettingsViewModel;
-                    if (v != null) v.submodule_update_async.begin (sm_path);
+                    if (v != null) {
+                        v.submodule_set_branch_async.begin (sm_path, br_entry.get_text ().strip ());
+                    }
                 });
-                hbox.append (upd_btn);
+                br_row.append (save_br_btn);
+                vbox.append (br_row);
 
-                r.set_child (hbox);
+                var act_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                var upd_btn = new Gtk.Button.with_label (_("Update"));
+                upd_btn.set_tooltip_text (_("Check out the commit recorded by the parent"));
+                upd_btn.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null) {
+                        var view = w != null ? View.for_window (w) : null;
+                        var srv = view != null && view.context != null ? view.context.services : null;
+                        var req = new SubmoduleUpdateRequest () {
+                            paths = { sm_path },
+                            init = true,
+                            recursive = true,
+                            mode = SubmoduleUpdateMode.RECORDED
+                        };
+                        SubmoduleActions.update_with_guard.begin (w, srv, v.session, req, (o, res) => {
+                            if (SubmoduleActions.update_with_guard.end (res)) {
+                                v.load_submodules_async.begin ();
+                            }
+                        });
+                    }
+                });
+                act_row.append (upd_btn);
+
+                var rem_upd_btn = new Gtk.Button.with_label (_("Update Remote"));
+                rem_upd_btn.set_tooltip_text (_("Fetch and update submodule to its tracked remote branch (`--remote`)"));
+                rem_upd_btn.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null) {
+                        var view = w != null ? View.for_window (w) : null;
+                        var srv = view != null && view.context != null ? view.context.services : null;
+                        var req = new SubmoduleUpdateRequest () {
+                            paths = { sm_path },
+                            init = true,
+                            recursive = true,
+                            mode = SubmoduleUpdateMode.REMOTE_CHECKOUT
+                        };
+                        SubmoduleActions.update_with_guard.begin (w, srv, v.session, req, (o, res) => {
+                            if (SubmoduleActions.update_with_guard.end (res)) {
+                                v.load_submodules_async.begin ();
+                            }
+                        });
+                    }
+                });
+                act_row.append (rem_upd_btn);
+
+                if (row_vm.has_embedded_git_dir) {
+                    var absorb_btn = new Gtk.Button.with_label (_("Absorb .git…"));
+                    absorb_btn.set_tooltip_text (_("Move embedded .git directory into parent .git/modules/"));
+                    absorb_btn.clicked.connect (() => {
+                        var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                        if (v != null) v.submodule_absorb_async.begin (sm_path);
+                    });
+                    act_row.append (absorb_btn);
+                }
+
+                var spacer = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+                spacer.set_hexpand (true);
+                act_row.append (spacer);
+
+                var rm_btn = new Gtk.Button.with_label (_("Remove…"));
+                rm_btn.set_tooltip_text (_("Deinitialise and remove this submodule"));
+                rm_btn.clicked.connect (() => {
+                    var w = win_ref.get_window ();
+                    var v = vm_ref.get_obj () as RepoSettingsViewModel;
+                    if (v != null) {
+                        var view = w != null ? View.for_window (w) : null;
+                        var srv = view != null && view.context != null ? view.context.services : null;
+                        SubmoduleActions.remove_two_step.begin (w, srv, v.session, sm_path, (o, res) => {
+                            if (SubmoduleActions.remove_two_step.end (res)) {
+                                v.load_submodules_async.begin ();
+                            }
+                        });
+                    }
+                });
+                act_row.append (rm_btn);
+                vbox.append (act_row);
+
+                r.set_child (vbox);
                 return r;
             });
             var sc = new Gtk.ScrolledWindow ();
             sc.set_vexpand (true);
             sc.set_child (list);
             page.append (sc);
+
+            var gitdir_note = Widgets.make_label (
+                _("Git stores submodule repositories under .git/modules/ in the parent so switching branches doesn't lose them."),
+                "sg-muted", 0.0f, true
+            );
+            gitdir_note.set_wrap (true);
+            page.append (gitdir_note);
 
             var msg_lbl = Widgets.make_label ("", "sg-secondary", 0.0f, true);
             vm.bind_property ("submodule-message", msg_lbl, "label", GLib.BindingFlags.SYNC_CREATE);

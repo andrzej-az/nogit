@@ -379,11 +379,11 @@ needs 9.3's card pieces. 9.7, then 9.8 last.
 
 | Step | Status | Notes |
 |---|---|---|
-| 9.1 Foundations | not started | |
-| 9.2 Repositories panel tree | not started | |
-| 9.3 Pointer changes in the parent | not started | |
-| 9.4 Operations and dialogs | not started | |
-| 9.5 Staying in sync | not started | |
-| 9.6 Conflicts | not started | |
-| 9.7 Watcher, refresh, performance | not started | |
-| 9.8 Integration, end-to-end, baselines, docs, manual checklist | not started | |
+| 9.1 Foundations | Done | SCMU flags, `SubmoduleStatusParser`, `SubmoduleInfo` tree + labels, `SubmoduleRisk`, Stage 9 backend/ops + `FakeGitBackend` + `ErrorMapper` |
+| 9.2 Repositories panel tree | Done | Nested groups, `RepositorySummaryCache` (max 4), recursive submodules, labels/bold/out-of-sync/filter/expansion/lazy status, context menus, focus-if-open |
+| 9.3 Pointer changes in the parent | Done | Working Tree submodule state/icon/out-of-sync indicator, `SubmoduleChangeViewModel` + `DiffPanes.SubmoduleChangeCard` (100-commit cap, Initialise/Fetch/Open/Update/Copy Range), disabled hunk tooltip, Discard routing |
+| 9.4 Operations and dialogs | Done | `SubmoduleCommands`, Guard dialog (`Confirm.choose` with "Create Branch…"), `AddSubmoduleViewModel`/Dialog, upgraded Submodules tab (URL drift, Set Branch, Guarded Update, 2-step Remove), menu + panel + presenter entry points |
+| 9.5 Staying in sync | Done | `SubmoduleAutoUpdate` pref (Ask/Always/Never), `SubmoduleSyncBannerViewModel` + `SubmoduleSyncBanner`, Pull/Fetch `recurse_submodules` + Pull dialog `"Include submodules"` checkbox |
+| 9.6 Conflicts | Done | `ConflictFileMode.SUBMODULE`, `SubmoduleConflictState` (Base/Current/Incoming cards, ancestry hints, recent commits), `ConflictSolverView` submodule page + guarded checkout + Commit Picker popover, `ConflictedFileRow.is_submodule` banner icon |
+| 9.7 Watcher, refresh, performance | Done | `RefreshScope.for_git_path` `.git/modules/<name>/{HEAD,index,refs/**,packed-refs}` classification (ignoring `objects/`/`logs/`), `RepositoryWatcher.watch_modules_tree`, push warning (`branch -r --contains`) for unpushed submodule pointers |
+| 9.8 Integration, end-to-end, baselines, docs, manual checklist | Done | `AgentSession.init_submodules` + `SubmoduleInitWorktreeJob`, selection-screen submodule nesting + add-existing parent registration, `nogit:submodule_workflow` (4/4 E2E including watcher & 30-submodule perf), Stage 9 visual baselines updated (`add_submodule_dialog.png` + 7 affected views), `README.md` & `docs/architecture.md` updated; §7 live-host SSH/HTTPS manual smoke deferred to host QA (all core workflows covered in `test_submodule_workflow.vala`) |

@@ -2835,6 +2835,12 @@
                 <property name="active">false</property>
               </object>
             </child>
+            <child>
+              <object class="GtkCheckButton" id="pull_submodules_check">
+                <property name="label" translatable="yes">Include submodules</property>
+                <property name="active">false</property>
+              </object>
+            </child>
           </object>
         </child>
 
@@ -4215,6 +4221,124 @@
             <child>
               <object class="GtkButton" id="gf_save_btn">
                 <property name="label" translatable="yes">Save</property>
+                <style><class name="sg-primary-btn"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+
+  <!-- Add Submodule Dialog -->
+  <object class="GtkWindow" id="dialog_add_submodule">
+    <property name="title" translatable="yes">Add Submodule</property>
+    <property name="default-width">520</property>
+    <property name="default-height">340</property>
+    <property name="modal">true</property>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <property name="margin-top">18</property>
+        <property name="margin-bottom">18</property>
+        <property name="margin-start">20</property>
+        <property name="margin-end">20</property>
+
+        <child>
+          <object class="GtkLabel">
+            <property name="label" translatable="yes">Clone an external git repository into a subdirectory and register it in .gitmodules.</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <style><class name="sg-secondary"/></style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkGrid">
+            <property name="row-spacing">10</property>
+            <property name="column-spacing">12</property>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Repository URL:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">0</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="add_sub_url_entry">
+                <property name="placeholder-text">https://example.com/org/repo.git</property>
+                <property name="hexpand">true</property>
+                <layout><property name="column">1</property><property name="row">0</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Destination Path:</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">1</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="add_sub_path_entry">
+                <property name="placeholder-text" translatable="yes">libs/my-submodule</property>
+                <property name="hexpand">true</property>
+                <layout><property name="column">1</property><property name="row">1</property></layout>
+              </object>
+            </child>
+
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Branch (optional):</property>
+                <property name="xalign">0</property>
+                <layout><property name="column">0</property><property name="row">2</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="add_sub_branch_entry">
+                <property name="placeholder-text" translatable="yes">Default HEAD</property>
+                <property name="hexpand">true</property>
+                <layout><property name="column">1</property><property name="row">2</property></layout>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkLabel" id="add_sub_error_label">
+            <property name="label"></property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="visible">false</property>
+            <style><class name="sg-badge-conflict"/></style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox">
+            <property name="vexpand">true</property>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkBox">
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="add_sub_cancel_btn">
+                <property name="label" translatable="yes">Cancel</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="add_sub_add_btn">
+                <property name="label" translatable="yes">Add Submodule</property>
                 <style><class name="sg-primary-btn"/></style>
               </object>
             </child>

@@ -1,87 +1,348 @@
 using NoGit.Core;
+using NoGit.Git;
 using NoGit.Services;
 
 namespace NoGit.ViewModels {
 
-    /** One repository in a window's repositories panel. */
-    public class RepoListRow : GLib.Object {
+    public enum RepoTreeRowKind {
+        GROUP,
+        REPOSITORY,
+        SUBMODULE
+    }
+
+    /**
+     * One node in the Repositories panel tree: a registry group, a repository, or a (possibly
+     * nested) submodule.
+     */
+    public class RepoTreeRow : GLib.Object {
+        public RepoTreeRowKind kind { get; construct; }
+        public string node_key { get; construct; }
         public string name { get; construct; }
         public string path { get; construct; }
-        public bool is_current { get; construct; }
-        public bool is_submodule { get; construct; default = false; }
+        public bool is_current { get; construct; default = false; }
+        public string? group_id { get; construct; default = null; }
         public string? submodule_path { get; construct; default = null; }
-        public string? submodule_url { get; construct; default = null; }
-        public SubmoduleState submodule_state { get; construct; default = SubmoduleState.SYNCED; }
-        public bool has_embedded_git_dir { get; construct; default = false; }
-        public string status_badge { get; construct; default = ""; }
-        public bool can_restore { get { return is_submodule && submodule_state == SubmoduleState.MISSING; } }
-        public string branch { get; set; default = ""; }
+        public string? parent_repo_path { get; construct; default = null; }
+        public bool is_placeholder { get; construct; default = false; }
 
-        public RepoListRow (string name, string path, bool is_current, string branch) {
-            Object (name: name, path: path, is_current: is_current, branch: branch);
+        public string? submodule_url { get; set; default = null; }
+        public string? submodule_active_url { get; set; default = null; }
+        public string? submodule_branch { get; set; default = null; }
+        public Oid? recorded_oid { get; set; default = null; }
+        public Oid? checked_out_oid { get; set; default = null; }
+        public SubmoduleState submodule_state { get; set; default = SubmoduleState.SYNCED; }
+        public bool has_embedded_git_dir { get; set; default = false; }
+
+        public bool bold { get; set; default = false; }
+        public bool stale { get; set; default = false; }
+        public bool out_of_sync { get; set; default = false; }
+        public string out_of_sync_tooltip { get; set; default = ""; }
+        public bool uninitialised { get; set; default = false; }
+        public bool missing { get; set; default = false; }
+        public string label { get; set; default = ""; }
+        public bool expanded { get; set; default = false; }
+        public bool submodules_requested { get; set; default = false; }
+        public bool child_flags_requested { get; set; default = false; }
+
+        public bool is_submodule { get { return kind == RepoTreeRowKind.SUBMODULE; } }
+        public bool can_restore { get { return is_submodule && missing; } }
+
+        public GLib.ListStore children { get; private set; }
+
+        public RepoTreeRow (
+            RepoTreeRowKind kind,
+            string node_key,
+            string name,
+            string path,
+            bool is_current = false,
+            string? group_id = null,
+            string? submodule_path = null,
+            string? parent_repo_path = null,
+            bool is_placeholder = false
+        ) {
+            Object (
+                kind: kind,
+                node_key: node_key,
+                name: name,
+                path: path,
+                is_current: is_current,
+                group_id: group_id,
+                submodule_path: submodule_path,
+                parent_repo_path: parent_repo_path,
+                is_placeholder: is_placeholder
+            );
+            this.children = new GLib.ListStore (typeof (RepoTreeRow));
         }
 
-        public RepoListRow.for_submodule (SubmoduleInfo sub, string full_path) {
-            Object (
-                name: sub.path,
-                path: full_path,
-                is_current: false,
-                is_submodule: true,
-                submodule_path: sub.path,
-                submodule_url: sub.url,
-                submodule_state: sub.state,
-                has_embedded_git_dir: sub.has_embedded_git_dir,
-                status_badge: sub.state_label (),
-                branch: sub.branch ?? (sub.recorded_oid != null ? sub.recorded_oid.short_hex () : "")
+        public static RepoTreeRow new_placeholder (string key_prefix) {
+            return new RepoTreeRow (
+                RepoTreeRowKind.SUBMODULE,
+                "%s::placeholder".printf (key_prefix),
+                _("Loading submodules…"),
+                "",
+                false, null, null, null, true
             );
+        }
+
+        public static RepoTreeRow for_submodule (
+            SubmoduleInfo sub,
+            string parent_canon_root,
+            string? parent_raw_root = null
+        ) {
+            string root_base = (parent_raw_root != null && parent_raw_root != "") ? parent_raw_root : parent_canon_root;
+            string full_path = GLib.Path.build_filename (root_base, sub.path);
+            string base_name = GLib.Path.get_basename (sub.path);
+            string display_name = (base_name != "" && sub.parent_key != "") ? base_name : sub.path;
+            string key = "sub:%s::%s".printf (parent_canon_root, sub.path);
+
+            var row = new RepoTreeRow (
+                RepoTreeRowKind.SUBMODULE,
+                key,
+                display_name,
+                full_path,
+                false,
+                null,
+                sub.path,
+                parent_canon_root
+            );
+            row.apply_submodule_info (sub, parent_canon_root, root_base);
+            return row;
+        }
+
+        internal void apply_submodule_info (SubmoduleInfo sub, string parent_canon_root, string root_base) {
+            submodule_url = sub.url;
+            submodule_active_url = sub.active_url;
+            submodule_branch = sub.branch;
+            recorded_oid = sub.recorded_oid;
+            checked_out_oid = sub.head_oid;
+            submodule_state = sub.state;
+            has_embedded_git_dir = sub.has_embedded_git_dir;
+            uninitialised = (sub.state == SubmoduleState.UNINITIALIZED);
+            missing = (sub.state == SubmoduleState.MISSING);
+            out_of_sync = (sub.state == SubmoduleState.OUT_OF_DATE);
+            if (out_of_sync && sub.head_oid != null && sub.recorded_oid != null) {
+                Oid ho = (Oid) sub.head_oid;
+                Oid ro = (Oid) sub.recorded_oid;
+                out_of_sync_tooltip = _("Checked out %s, parent records %s").printf (
+                    ho.short_hex (7),
+                    ro.short_hex (7)
+                );
+            } else {
+                out_of_sync_tooltip = "";
+            }
+            bold = sub.dirty;
+
+            if (sub.state == SubmoduleState.UNINITIALIZED) {
+                label = _("not initialised");
+            } else if (sub.state == SubmoduleState.MISSING) {
+                label = _("missing");
+            } else if (sub.state == SubmoduleState.CONFLICT) {
+                label = _("conflict");
+            } else if (sub.state == SubmoduleState.SPARSE_EXCLUDED) {
+                label = _("sparse-excluded");
+            } else if (sub.head_label != "") {
+                label = sub.head_label;
+            } else if (sub.on_branch != null && sub.on_branch != "") {
+                label = sub.on_branch;
+            } else if (sub.branch != null && sub.branch != "") {
+                label = sub.branch;
+            } else if (sub.head_oid != null) {
+                label = ((Oid) sub.head_oid).short_hex ();
+            } else if (sub.recorded_oid != null) {
+                label = ((Oid) sub.recorded_oid).short_hex ();
+            } else {
+                label = "";
+            }
+
+            if (sub.children.size > 0) {
+                var child_rows = new Gee.ArrayList<GLib.Object> ();
+                foreach (var ch in sub.children) {
+                    if (ch.state == SubmoduleState.SPARSE_EXCLUDED) {
+                        continue;
+                    }
+                    child_rows.add (RepoTreeRow.for_submodule (ch, parent_canon_root, root_base));
+                }
+                children.splice (0, children.get_n_items (), child_rows.to_array ());
+            } else if (children.get_n_items () > 0) {
+                children.remove_all ();
+            }
         }
     }
 
     /**
-     * Repositories panel of a repository window: this window's repository first (with its current
-     * branch, kept up to date), then the other known repositories, most recently opened first.
-     * Activating another repository emits open_requested (the view opens it in a new window).
+     * Repositories panel tree of nested registry groups, all registered repositories, and recursive
+     * submodules. Live session data drives the current window's repository; other repositories load
+     * summaries and submodule trees lazily via {@link RepositorySummaryCache} (max 4 in parallel).
      */
     public class RepositoriesPanelViewModel : RepositoryViewModel {
-        public const uint MAX_OTHERS = 10;
+        public const int MAX_PARALLEL_CHILD_FLAGS = 4;
 
         public AppServices services { get; construct; }
-        public GLib.ListStore repositories { get; private set; }
+        public GLib.ListStore root_items { get; private set; }
+        public string filter_text { get; set; default = ""; }
+        public Gee.HashSet<string> expanded_keys { get; private set; default = new Gee.HashSet<string> (); }
 
         public signal void open_requested (string path);
+        public signal void expansion_state_changed ();
+        public signal void tree_rebuilt ();
 
-        private RepoListRow? current_row = null;
+        private string current_canon = "";
+        private string current_raw = "";
+        private RepoTreeRow? current_repo_row = null;
+        private Gee.HashMap<string, RepoTreeRow> rows_by_key = new Gee.HashMap<string, RepoTreeRow> ();
+        private Gee.ArrayList<RepoTreeRow> all_roots = new Gee.ArrayList<RepoTreeRow> ();
+        private Gee.HashMap<string, Gee.HashMap<string, SubmoduleFlags>> lazy_child_flags = new Gee.HashMap<string, Gee.HashMap<string, SubmoduleFlags>> ();
+        private Gee.ArrayList<RepoTreeRow> child_flag_queue = new Gee.ArrayList<RepoTreeRow> ();
+        private Gee.HashSet<string> child_flag_queued = new Gee.HashSet<string> ();
+        private int child_flags_in_flight = 0;
+        private bool suppress_expand_save = false;
 
         public RepositoriesPanelViewModel (AppServices services, RepositorySession session) {
             Object (services: services, session: session);
         }
 
         construct {
-            repositories = new GLib.ListStore (typeof (RepoListRow));
+            root_items = new GLib.ListStore (typeof (RepoTreeRow));
+
+            var root = session.info.work_tree ?? session.info.git_dir;
+            current_raw = root.get_path () ?? "";
+            current_canon = PathUtil.canonical_path (current_raw);
+            expanded_keys.add ("repo:%s".printf (current_canon));
+
             services.registry.entries.items_changed.connect (on_registry_changed);
+            services.registry.groups.items_changed.connect (on_registry_changed);
+            services.summary_cache.summary_updated.connect (on_summary_updated);
+            services.summary_cache.submodules_updated.connect (on_cached_submodules_updated);
             session.submodules_changed.connect (on_submodules_changed);
+            notify["filter-text"].connect (on_filter_changed);
+
             rebuild ();
             sync_from_session ();
+            refresh_live_status_and_cache ();
         }
 
         public override void dispose_vm () {
             services.registry.entries.items_changed.disconnect (on_registry_changed);
+            services.registry.groups.items_changed.disconnect (on_registry_changed);
+            services.summary_cache.summary_updated.disconnect (on_summary_updated);
+            services.summary_cache.submodules_updated.disconnect (on_cached_submodules_updated);
             session.submodules_changed.disconnect (on_submodules_changed);
+            child_flag_queue.clear ();
+            child_flag_queued.clear ();
             base.dispose_vm ();
         }
 
-        /** Opens the repository at `position` unless it is this window's own or MISSING. */
-        public void activate (uint position) {
-            var row = repositories.get_item (position) as RepoListRow;
-            if (row != null && !row.is_current && !(row.is_submodule && row.can_restore)) {
-                open_requested (row.path);
+        /** Applies saved per-window expansion keys (union with auto-expanded current ancestors). */
+        public void apply_saved_expanded_keys (Gee.Collection<string>? saved) {
+            suppress_expand_save = true;
+            if (saved != null && saved.size > 0) {
+                foreach (string k in saved) {
+                    if (k != "") {
+                        expanded_keys.add (k);
+                    }
+                }
+            }
+            ensure_current_ancestors_expanded ();
+            apply_expanded_to_nodes (all_roots);
+            suppress_expand_save = false;
+            apply_filter ();
+        }
+
+        /** Marks closed registered repositories stale and kicks off max-4 summary refreshes. */
+        public void refresh_summaries () {
+            var paths = new Gee.ArrayList<string> ();
+            uint n = services.registry.entries.get_n_items ();
+            for (uint i = 0; i < n; i++) {
+                var e = (RepositoryEntry) services.registry.entries.get_item (i);
+                paths.add (e.path);
+            }
+            services.summary_cache.refresh_paths (paths, current_canon);
+            refresh_tree_labels_from_cache ();
+        }
+
+        /** Opens or focuses the repository/submodule if selectable and initialised. */
+        public void activate_row (RepoTreeRow? row) {
+            if (row == null || row.is_placeholder || row.kind == RepoTreeRowKind.GROUP) {
+                return;
+            }
+            if (row.is_current || row.missing || row.uninitialised || row.path == "") {
+                return;
+            }
+            open_requested (row.path);
+        }
+
+        /** Called by the view when a tree row is expanded or collapsed. */
+        public void set_row_expanded (RepoTreeRow row, bool is_expanded) {
+            if (row.expanded == is_expanded && filter_text.strip () == "") {
+                if (is_expanded) {
+                    trigger_lazy_expand_loads (row);
+                }
+                return;
+            }
+            row.expanded = is_expanded;
+            if (filter_text.strip () == "") {
+                if (is_expanded) {
+                    expanded_keys.add (row.node_key);
+                } else {
+                    expanded_keys.remove (row.node_key);
+                }
+                if (row.kind == RepoTreeRowKind.GROUP && row.group_id != null) {
+                    var grp = services.registry.find_group (row.group_id);
+                    if (grp != null && grp.expanded != is_expanded) {
+                        grp.expanded = is_expanded;
+                        services.registry.flush_save ();
+                    }
+                }
+                if (!suppress_expand_save) {
+                    expansion_state_changed ();
+                }
+            }
+            if (is_expanded) {
+                trigger_lazy_expand_loads (row);
             }
         }
 
-        protected override void on_head_changed () {
-            if (current_row != null && session.head != null) {
-                current_row.branch = branch_label (session.head);
+        public RepoTreeRow? find_row (string node_key) {
+            return rows_by_key.get (node_key);
+        }
+
+        public RepoTreeRow? find_submodule_row (string sub_path, string? owner_canon = null) {
+            string owner = owner_canon ?? current_canon;
+            return rows_by_key.get ("sub:%s::%s".printf (owner, sub_path));
+        }
+
+        /** Creates a group (optionally nested inside {@link parent_id}). */
+        public RepositoryGroup create_group (string name, string? parent_id = null) {
+            var grp = services.registry.create_group (name.strip (), null, parent_id);
+            if (parent_id != null && parent_id != "") {
+                expanded_keys.add ("grp:%s".printf (parent_id));
             }
+            expanded_keys.add ("grp:%s".printf (grp.id));
+            return grp;
+        }
+
+        public bool rename_group (string group_id, string new_name) {
+            return services.registry.rename_group (group_id, new_name);
+        }
+
+        public bool remove_group (string group_id) {
+            expanded_keys.remove ("grp:%s".printf (group_id));
+            return services.registry.remove_group (group_id);
+        }
+
+        public bool remove_repository (string path) {
+            return services.registry.remove (path);
+        }
+
+        protected override void on_head_changed () {
+            if (current_repo_row != null && session.head != null) {
+                current_repo_row.label = branch_label (session.head);
+            }
+            services.summary_cache.update_from_session (session);
+        }
+
+        protected override void on_status_changed () {
+            refresh_live_status_and_cache ();
         }
 
         private void on_registry_changed () {
@@ -92,37 +353,421 @@ namespace NoGit.ViewModels {
             rebuild ();
         }
 
-        private void rebuild () {
-            var root = session.info.work_tree ?? session.info.git_dir;
-            string raw_root = root.get_path () ?? "";
-            string current_path = PathUtil.canonical_path (raw_root);
-            string current_branch = session.head != null ? branch_label (session.head) : "";
-            current_row = new RepoListRow (repository_name, current_path, true, current_branch);
+        private void on_filter_changed () {
+            apply_filter ();
+        }
 
-            var items = new Gee.ArrayList<GLib.Object> ();
-            items.add (current_row);
-            if (session.submodules != null) {
-                foreach (var sub in session.submodules) {
-                    if (sub.state == SubmoduleState.SPARSE_EXCLUDED) {
-                        continue;
+        private void on_summary_updated (string canon) {
+            if (canon == current_canon) {
+                return;
+            }
+            var row = rows_by_key.get ("repo:%s".printf (canon));
+            if (row == null) {
+                return;
+            }
+            var sum = services.summary_cache.peek (canon);
+            if (sum != null) {
+                apply_summary_to_row (row, sum);
+            }
+        }
+
+        private void on_cached_submodules_updated (string canon) {
+            if (canon == current_canon) {
+                return;
+            }
+            var row = rows_by_key.get ("repo:%s".printf (canon));
+            if (row == null) {
+                return;
+            }
+            var sum = services.summary_cache.peek (canon);
+            if (sum != null && sum.submodules != null) {
+                populate_repo_submodules (row, sum.submodules, canon, row.path);
+            }
+        }
+
+        private void trigger_lazy_expand_loads (RepoTreeRow row) {
+            if (row.kind == RepoTreeRowKind.REPOSITORY && !row.is_current && !row.submodules_requested) {
+                var sum = services.summary_cache.peek (row.path);
+                if (sum == null || !sum.submodules_loaded) {
+                    row.submodules_requested = true;
+                    services.summary_cache.enqueue_submodules (row.path);
+                }
+            } else if (row.kind == RepoTreeRowKind.SUBMODULE
+                && !row.child_flags_requested
+                && !row.uninitialised
+                && !row.missing
+                && row.parent_repo_path == current_canon
+                && row.children.get_n_items () > 0) {
+                row.child_flags_requested = true;
+                enqueue_child_flags (row);
+            }
+        }
+
+        private void enqueue_child_flags (RepoTreeRow row) {
+            if (row.submodule_path == null || child_flag_queued.contains (row.node_key)) {
+                return;
+            }
+            child_flag_queued.add (row.node_key);
+            child_flag_queue.add (row);
+            pump_child_flags ();
+        }
+
+        private void pump_child_flags () {
+            while (child_flags_in_flight < MAX_PARALLEL_CHILD_FLAGS && child_flag_queue.size > 0 && !lifetime.is_cancelled ()) {
+                var row = child_flag_queue.remove_at (0);
+                child_flag_queued.remove (row.node_key);
+                child_flags_in_flight++;
+                load_child_flags_async.begin (row, (o, r) => {
+                    load_child_flags_async.end (r);
+                    child_flags_in_flight--;
+                    pump_child_flags ();
+                });
+            }
+        }
+
+        private async void load_child_flags_async (RepoTreeRow parent_row) {
+            if (parent_row.submodule_path == null) {
+                return;
+            }
+            try {
+                var map = yield session.backend.submodule_child_flags (session.info, parent_row.submodule_path, lifetime);
+                lazy_child_flags.set (parent_row.submodule_path, map);
+                for (uint i = 0; i < parent_row.children.get_n_items (); i++) {
+                    var ch = parent_row.children.get_item (i) as RepoTreeRow;
+                    if (ch != null && ch.submodule_path != null && map.has_key (ch.submodule_path)) {
+                        ch.bold = map.get (ch.submodule_path).dirty;
                     }
-                    items.add (new RepoListRow.for_submodule (sub, Path.build_filename (raw_root, sub.path)));
+                }
+            } catch (GLib.Error e) {
+                // best-effort lazy child status
+            }
+        }
+
+        private void rebuild () {
+            all_roots.clear ();
+            rows_by_key.clear ();
+            current_repo_row = null;
+
+            var group_rows_by_id = new Gee.HashMap<string, RepoTreeRow> ();
+            var ordered_groups = new Gee.ArrayList<RepositoryGroup> ();
+            for (uint i = 0; i < services.registry.groups.get_n_items (); i++) {
+                var g = (RepositoryGroup) services.registry.groups.get_item (i);
+                ordered_groups.add (g);
+                string gkey = "grp:%s".printf (g.id);
+                var grow = new RepoTreeRow (RepoTreeRowKind.GROUP, gkey, g.name, g.id, false, g.id);
+                if (g.expanded) {
+                    expanded_keys.add (gkey);
+                }
+                grow.expanded = expanded_keys.contains (gkey);
+                group_rows_by_id.set (g.id, grow);
+                rows_by_key.set (gkey, grow);
+            }
+
+            foreach (var g in ordered_groups) {
+                var grow = group_rows_by_id.get (g.id);
+                if (g.parent_id != null && group_rows_by_id.has_key (g.parent_id)) {
+                    group_rows_by_id.get (g.parent_id).children.append (grow);
+                } else {
+                    all_roots.add (grow);
                 }
             }
-            foreach (var entry in services.registry.recent (MAX_OTHERS + 1)) {
-                if (PathUtil.canonical_path (entry.path) == current_path || items.size > MAX_OTHERS + 20) {
+
+            bool seen_current = false;
+            for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
+                var entry = (RepositoryEntry) services.registry.entries.get_item (i);
+                string canon = PathUtil.canonical_path (entry.path);
+                bool is_cur = (canon == current_canon);
+                if (is_cur) {
+                    seen_current = true;
+                }
+                var rrow = build_repo_row (entry.name, entry.path, canon, is_cur, entry.group_id);
+                rows_by_key.set (rrow.node_key, rrow);
+                if (entry.group_id != null && group_rows_by_id.has_key (entry.group_id)) {
+                    group_rows_by_id.get (entry.group_id).children.append (rrow);
+                } else {
+                    all_roots.add (rrow);
+                }
+            }
+
+            if (!seen_current) {
+                var cur_row = build_repo_row (repository_name, current_raw, current_canon, true, null);
+                rows_by_key.set (cur_row.node_key, cur_row);
+                all_roots.insert (0, cur_row);
+            }
+
+            ensure_current_ancestors_expanded ();
+            apply_expanded_to_nodes (all_roots);
+            apply_filter ();
+            refresh_live_status_and_cache ();
+            tree_rebuilt ();
+        }
+
+        private RepoTreeRow build_repo_row (
+            string name,
+            string raw_path,
+            string canon_path,
+            bool is_cur,
+            string? group_id
+        ) {
+            string rkey = "repo:%s".printf (canon_path);
+            var row = new RepoTreeRow (RepoTreeRowKind.REPOSITORY, rkey, name, is_cur ? current_raw : raw_path, is_cur, group_id);
+            if (is_cur) {
+                current_repo_row = row;
+                row.label = session.head != null ? branch_label (session.head) : "";
+                expanded_keys.add (rkey);
+                row.expanded = true;
+                if (session.submodules != null) {
+                    populate_repo_submodules (row, session.submodules, canon_path, current_raw);
+                }
+            } else {
+                var sum = services.summary_cache.peek (canon_path);
+                if (sum != null) {
+                    apply_summary_to_row (row, sum);
+                    if (sum.submodules != null) {
+                        populate_repo_submodules (row, sum.submodules, canon_path, raw_path);
+                    } else if (!sum.submodules_loaded && has_disk_gitmodules (canon_path)) {
+                        row.children.append (RepoTreeRow.new_placeholder (rkey));
+                    }
+                } else {
+                    row.stale = true;
+                    services.summary_cache.enqueue_summary (canon_path);
+                    if (has_disk_gitmodules (canon_path)) {
+                        row.children.append (RepoTreeRow.new_placeholder (rkey));
+                    }
+                }
+                row.expanded = expanded_keys.contains (rkey);
+                if (row.expanded && has_disk_gitmodules (canon_path)) {
+                    trigger_lazy_expand_loads (row);
+                }
+            }
+            return row;
+        }
+
+        private static bool has_disk_gitmodules (string canon_path) {
+            return GLib.FileUtils.test (GLib.Path.build_filename (canon_path, ".gitmodules"), GLib.FileTest.EXISTS);
+        }
+
+        private void apply_summary_to_row (RepoTreeRow row, RepositorySummaryInfo sum) {
+            row.label = sum.branch;
+            row.bold = sum.dirty;
+            row.stale = !sum.loaded || sum.stale;
+            row.missing = sum.missing;
+        }
+
+        private void populate_repo_submodules (
+            RepoTreeRow repo_row,
+            Gee.List<SubmoduleInfo> subs,
+            string canon_root,
+            string raw_root
+        ) {
+            var child_rows = new Gee.ArrayList<GLib.Object> ();
+            foreach (var sub in subs) {
+                if (sub.state == SubmoduleState.SPARSE_EXCLUDED) {
                     continue;
                 }
-                items.add (new RepoListRow (entry.name, entry.path, false, entry.last_branch ?? ""));
+                var srow = RepoTreeRow.for_submodule (sub, canon_root, raw_root);
+                register_submodule_row_recursive (srow);
+                child_rows.add (srow);
             }
-            repositories.splice (0, repositories.get_n_items (), items.to_array ());
+            repo_row.children.splice (0, repo_row.children.get_n_items (), child_rows.to_array ());
+        }
+
+        private void register_submodule_row_recursive (RepoTreeRow row) {
+            if (!row.is_placeholder) {
+                rows_by_key.set (row.node_key, row);
+                row.expanded = expanded_keys.contains (row.node_key);
+                if (row.submodule_path != null && lazy_child_flags.has_key (row.submodule_path)) {
+                    var map = lazy_child_flags.get (row.submodule_path);
+                    for (uint i = 0; i < row.children.get_n_items (); i++) {
+                        var ch = row.children.get_item (i) as RepoTreeRow;
+                        if (ch != null && ch.submodule_path != null && map.has_key (ch.submodule_path)) {
+                            ch.bold = map.get (ch.submodule_path).dirty;
+                        }
+                    }
+                }
+            }
+            for (uint i = 0; i < row.children.get_n_items (); i++) {
+                var ch = row.children.get_item (i) as RepoTreeRow;
+                if (ch != null) {
+                    register_submodule_row_recursive (ch);
+                }
+            }
+        }
+
+        private void refresh_live_status_and_cache () {
+            bool cur_dirty = false;
+            var status_flags_by_path = new Gee.HashMap<string, SubmoduleFlags> ();
+            if (session.status != null) {
+                foreach (var e in session.status.entries) {
+                    if (e.worktree_status != FileStatus.IGNORED) {
+                        cur_dirty = true;
+                    }
+                    if (e.is_submodule && e.submodule_flags != null) {
+                        status_flags_by_path.set (e.path, e.submodule_flags);
+                    }
+                }
+            }
+            if (current_repo_row != null) {
+                current_repo_row.bold = cur_dirty;
+                current_repo_row.stale = false;
+                if (session.head != null) {
+                    current_repo_row.label = branch_label (session.head);
+                }
+                for (uint i = 0; i < current_repo_row.children.get_n_items (); i++) {
+                    var srow = current_repo_row.children.get_item (i) as RepoTreeRow;
+                    if (srow == null || srow.submodule_path == null) {
+                        continue;
+                    }
+                    if (status_flags_by_path.has_key (srow.submodule_path)) {
+                        srow.bold = status_flags_by_path.get (srow.submodule_path).dirty;
+                    } else if (session.submodules != null) {
+                        foreach (var sm in session.submodules) {
+                            if (sm.path == srow.submodule_path) {
+                                srow.bold = sm.dirty;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            services.summary_cache.update_from_session (session);
+        }
+
+        private void refresh_tree_labels_from_cache () {
+            foreach (var row in rows_by_key.values) {
+                if (row.kind == RepoTreeRowKind.REPOSITORY && !row.is_current) {
+                    var sum = services.summary_cache.peek (row.path);
+                    if (sum != null) {
+                        apply_summary_to_row (row, sum);
+                    }
+                }
+            }
+        }
+
+        private void ensure_current_ancestors_expanded () {
+            expanded_keys.add ("repo:%s".printf (current_canon));
+            var entry = services.registry.find_by_path (current_canon);
+            string? gid = entry != null ? entry.group_id : null;
+            var visited = new Gee.HashSet<string> ();
+            while (gid != null && gid != "" && visited.add (gid)) {
+                expanded_keys.add ("grp:%s".printf (gid));
+                var g = services.registry.find_group (gid);
+                gid = g != null ? g.parent_id : null;
+            }
+        }
+
+        private void apply_expanded_to_nodes (Gee.List<RepoTreeRow> nodes) {
+            foreach (var node in nodes) {
+                apply_expanded_recursive (node);
+            }
+        }
+
+        private void apply_expanded_recursive (RepoTreeRow node) {
+            node.expanded = expanded_keys.contains (node.node_key) || node.is_current;
+            for (uint i = 0; i < node.children.get_n_items (); i++) {
+                var ch = node.children.get_item (i) as RepoTreeRow;
+                if (ch != null && !ch.is_placeholder) {
+                    apply_expanded_recursive (ch);
+                }
+            }
+        }
+
+        private void apply_filter () {
+            string needle = filter_text.strip ().casefold ();
+            if (needle == "") {
+                apply_expanded_to_nodes (all_roots);
+                root_items.splice (0, root_items.get_n_items (), all_roots.to_array ());
+                return;
+            }
+            var filtered = new Gee.ArrayList<GLib.Object> ();
+            foreach (var node in all_roots) {
+                var fnode = filter_clone_recursive (node, needle);
+                if (fnode != null) {
+                    filtered.add (fnode);
+                }
+            }
+            root_items.splice (0, root_items.get_n_items (), filtered.to_array ());
+        }
+
+        private static bool node_matches_needle (RepoTreeRow node, string needle) {
+            if (node.is_placeholder) {
+                return false;
+            }
+            if (needle in node.name.casefold ()) {
+                return true;
+            }
+            if (needle in node.path.casefold ()) {
+                return true;
+            }
+            if (node.submodule_path != null && (needle in node.submodule_path.casefold ())) {
+                return true;
+            }
+            if (node.label != "" && (needle in node.label.casefold ())) {
+                return true;
+            }
+            return false;
+        }
+
+        private RepoTreeRow? filter_clone_recursive (RepoTreeRow node, string needle) {
+            if (node.is_placeholder) {
+                return null;
+            }
+            bool self_match = node_matches_needle (node, needle);
+            var matched_children = new Gee.ArrayList<GLib.Object> ();
+            for (uint i = 0; i < node.children.get_n_items (); i++) {
+                var ch = node.children.get_item (i) as RepoTreeRow;
+                if (ch == null) {
+                    continue;
+                }
+                if (self_match && !ch.is_placeholder) {
+                    // Self matches: keep descendants (still expand matching branch if needed)
+                    var full_ch = filter_clone_recursive (ch, "") ?? ch;
+                    matched_children.add (full_ch);
+                } else {
+                    var sub = filter_clone_recursive (ch, needle);
+                    if (sub != null) {
+                        matched_children.add (sub);
+                    }
+                }
+            }
+            if (!self_match && matched_children.size == 0) {
+                return null;
+            }
+            var clone = new RepoTreeRow (
+                node.kind,
+                node.node_key,
+                node.name,
+                node.path,
+                node.is_current,
+                node.group_id,
+                node.submodule_path,
+                node.parent_repo_path,
+                node.is_placeholder
+            );
+            clone.submodule_url = node.submodule_url;
+            clone.submodule_active_url = node.submodule_active_url;
+            clone.submodule_branch = node.submodule_branch;
+            clone.recorded_oid = node.recorded_oid;
+            clone.checked_out_oid = node.checked_out_oid;
+            clone.submodule_state = node.submodule_state;
+            clone.has_embedded_git_dir = node.has_embedded_git_dir;
+            clone.bold = node.bold;
+            clone.stale = node.stale;
+            clone.out_of_sync = node.out_of_sync;
+            clone.out_of_sync_tooltip = node.out_of_sync_tooltip;
+            clone.uninitialised = node.uninitialised;
+            clone.missing = node.missing;
+            clone.label = node.label;
+            clone.expanded = matched_children.size > 0;
+            clone.children.splice (0, 0, matched_children.to_array ());
+            return clone;
         }
 
         private static string branch_label (HeadInfo head) {
             if (head.branch != null) {
                 return head.branch;
             }
-            return head.oid != null ? head.oid.short_hex () : "";
+            return head.oid != null ? ((Oid) head.oid).short_hex () : "";
         }
     }
 }

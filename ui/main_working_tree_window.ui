@@ -9,6 +9,15 @@
       <item><attribute name="label" translatable="yes">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
       <item><attribute name="label" translatable="yes">Repository Settings...</attribute><attribute name="action">repo.repo_settings</attribute></item>
       <item><attribute name="label" translatable="yes">Refresh</attribute><attribute name="action">repo.refresh</attribute></item>
+      <submenu>
+        <attribute name="label" translatable="yes">Submodules</attribute>
+        <item><attribute name="label" translatable="yes">Add Submodule...</attribute><attribute name="action">repo.submodule_add</attribute></item>
+        <item><attribute name="label" translatable="yes">Initialise All Submodules</attribute><attribute name="action">repo.submodule_init_all</attribute></item>
+        <item><attribute name="label" translatable="yes">Update All Submodules</attribute><attribute name="action">repo.submodule_update_all</attribute></item>
+        <item><attribute name="label" translatable="yes">Update All to Remote Branch</attribute><attribute name="action">repo.submodule_update_remote</attribute></item>
+        <item><attribute name="label" translatable="yes">Sync Submodule URLs</attribute><attribute name="action">repo.submodule_sync</attribute></item>
+        <item><attribute name="label" translatable="yes">Manage Submodules...</attribute><attribute name="action">repo.manage_submodules</attribute></item>
+      </submenu>
     </submenu>
     <submenu>
       <attribute name="label" translatable="yes">Edit</attribute>
@@ -399,44 +408,20 @@
                       </object>
                     </child>
                     <child>
+                      <object class="GtkSearchEntry" id="wt_repos_filter">
+                        <property name="placeholder-text" translatable="yes">Filter repositories…</property>
+                        <property name="margin-start">6</property>
+                        <property name="margin-end">6</property>
+                        <property name="margin-top">4</property>
+                        <property name="margin-bottom">4</property>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkScrolledWindow">
                         <property name="vexpand">true</property>
                         <property name="child">
-                          <object class="GtkListBox" id="wt_repos_list">
-                            <property name="selection-mode">single</property>
-                            <child>
-                              <object class="GtkListBoxRow">
-                                <property name="child">
-                                  <object class="GtkBox">
-                                    <property name="orientation">horizontal</property><property name="spacing">6</property>
-                                    <child><object class="GtkImage"><property name="icon-name">sg-repo-symbolic</property><property name="pixel-size">14</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">working-tree-odyssey</property><property name="xalign">0</property></object></child>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkListBoxRow">
-                                <property name="child">
-                                  <object class="GtkBox">
-                                    <property name="orientation">horizontal</property><property name="spacing">6</property>
-                                    <child><object class="GtkImage"><property name="icon-name">sg-repo-symbolic</property><property name="pixel-size">14</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">features-odyssey</property><property name="xalign">0</property></object></child>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkListBoxRow">
-                                <property name="child">
-                                  <object class="GtkBox">
-                                    <property name="orientation">horizontal</property><property name="spacing">6</property>
-                                    <child><object class="GtkImage"><property name="icon-name">sg-repo-symbolic</property><property name="pixel-size">14</property></object></child>
-                                    <child><object class="GtkLabel"><property name="label">odyssey</property><property name="xalign">0</property></object></child>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
+                          <object class="GtkListView" id="wt_repos_list">
+                            <style><class name="sg-repos-tree"/></style>
                           </object>
                         </property>
                       </object>

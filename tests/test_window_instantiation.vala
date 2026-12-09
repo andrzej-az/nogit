@@ -218,19 +218,20 @@ namespace NoGitTests {
             "input_dialog",
             "push_dialog",
             "pull_dialog",
-            "git_flow"
+            "git_flow",
+            "add_submodule_dialog"
         };
 
         var reg = ScreenRegistry.SPECS;
-        assert (reg.size == 27);
-        assert (ScreenRegistry.SCREEN_ORDER.length == 27);
+        assert (reg.size == 28);
+        assert (ScreenRegistry.SCREEN_ORDER.length == 28);
         assert (ScreenRegistry.LAUNCHER_SPEC.root_id == "launcher_window");
 
         var seen = new Gee.HashSet<string> ();
         foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
             seen.add (sid);
         }
-        assert (seen.size == 27);
+        assert (seen.size == 28);
 
         foreach (string sid in expected_ids) {
             assert (reg.has_key (sid));
@@ -406,7 +407,7 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_panel_changes", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("log_repos_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("log_repos_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("log_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("log_graph_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("log_graph_canvas", typeof (Gtk.DrawingArea)),
@@ -437,7 +438,7 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("wt_panel_journal", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("wt_repos_list", typeof (Gtk.ListBox)),
+            ExpectedWidgetSpec ("wt_repos_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_file_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("wt_unstaged_list", typeof (Gtk.ListView)),
@@ -711,7 +712,7 @@ namespace NoGitTests {
                 all_ids.add (sid);
             }
             all_ids.add ("launcher");
-            assert (all_ids.size == 28);
+            assert (all_ids.size == 29);
 
             foreach (string sid in all_ids) {
                 var win = Navigator.build_window (sid, make_test_app ());
@@ -996,7 +997,7 @@ namespace NoGitTests {
                 btn.clicked ();
             }
 
-            assert (opened.size == 27);
+            assert (opened.size == 28);
             foreach (var win in opened) {
                 win.close ();
             }
@@ -1081,7 +1082,7 @@ namespace NoGitTests {
             assert_non_blank_png (Path.build_filename (render_dir, "launcher.png"), 500, 350);
             foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 string png = Path.build_filename (render_dir, "%s.png".printf (sid));
-                if (sid == "add_branch_dialog" || sid == "input_dialog") {
+                if (sid == "add_branch_dialog" || sid == "input_dialog" || sid == "add_submodule_dialog") {
                     assert_non_blank_png (png, 380, 180);
                 } else {
                     assert_non_blank_png (png, 500, 350);

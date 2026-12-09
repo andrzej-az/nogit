@@ -81,6 +81,7 @@ namespace NoGit.App {
             NoGit.ViewModels.Format.fixed_now = SampleRepository.reference_now ();
             var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var backend = new FakeGitBackend (new SampleRepository (main_repository_path ()));
+            backend.primary_state.seed_demo_submodules ();
             var services = new AppServices (
                 backend,
                 settings,

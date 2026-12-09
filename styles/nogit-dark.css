@@ -990,3 +990,26 @@ button.sg-dock-tab-close:hover {
     min-width: 26px;
     padding: 0 6px;
 }
+
+/* Repositories Tree Panel */
+.sg-repo-dirty {
+    font-weight: 700;
+}
+
+.sg-repo-sublabel {
+    font-style: italic;
+    color: @sg_text_muted;
+}
+
+.sg-repo-stale {
+    opacity: 0.65;
+}
+
+.sg-repo-current {
+    color: @sg_accent_border;
+}
+
+.sg-sync-arrow {
+    color: @sg_status_ahead;
+    font-weight: 700;
+}

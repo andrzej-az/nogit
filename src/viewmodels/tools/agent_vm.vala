@@ -664,6 +664,8 @@ namespace NoGit.ViewModels {
 
         public bool claude_enabled { get; private set; default = false; }
         public bool codex_enabled { get; private set; default = false; }
+        public bool init_submodules_on_start { get; set; default = true; }
+        public bool has_submodules { get; private set; default = false; }
         public string new_claude_tooltip { get; private set; default = ""; }
         public string new_codex_tooltip { get; private set; default = ""; }
 
@@ -671,6 +673,7 @@ namespace NoGit.ViewModels {
         private ulong rem_sig = 0;
         private ulong upd_sig = 0;
         private ulong set_sig = 0;
+        private ulong sub_sig = 0;
 
         public AgentRepoTabViewModel (
             RepositorySession repo,
@@ -691,6 +694,10 @@ namespace NoGit.ViewModels {
 
             sync_sessions ();
             refresh_provider_availability ();
+            has_submodules = (repo.submodules != null && repo.submodules.size > 0);
+            sub_sig = repo.submodules_changed.connect (() => {
+                has_submodules = (repo.submodules != null && repo.submodules.size > 0);
+            });
 
             add_sig = agent_service.session_added.connect ((rk, s) => {
                 if (rk == repo.repo_key) {
@@ -735,6 +742,7 @@ namespace NoGit.ViewModels {
             if (rem_sig != 0) { agent_service.disconnect (rem_sig); rem_sig = 0; }
             if (upd_sig != 0) { agent_service.disconnect (upd_sig); upd_sig = 0; }
             if (set_sig != 0) { settings.disconnect (set_sig); set_sig = 0; }
+            if (sub_sig != 0) { repo.disconnect (sub_sig); sub_sig = 0; }
             base.dispose_vm ();
         }
 
@@ -793,6 +801,7 @@ namespace NoGit.ViewModels {
             if (vm.is_running) {
                 yield agent_service.steer_session_async (repo, vm.session, p);
             } else if (vm.session.worktree_path == null || vm.session.worktree_path == "") {
+                vm.session.init_submodules = init_submodules_on_start;
                 yield agent_service.start_session_async (repo, vm.session, p, true);
             } else {
                 yield agent_service.resume_session_async (repo, vm.session, p);

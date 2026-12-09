@@ -24,15 +24,30 @@ namespace NoGit.ViewModels {
     }
 
     public class SubmoduleConfigRow : GLib.Object {
+        public string name { get; construct; }
         public string path { get; construct; }
         public string url { get; set; }
+        public string active_url { get; set; }
+        public string branch { get; set; }
         public string state_label { get; set; }
+        public bool url_out_of_sync { get { return active_url != "" && url != "" && active_url != url; } }
         public bool has_embedded_git_dir { get; construct; default = false; }
 
-        public SubmoduleConfigRow (string path, string url, string state_label, bool has_embedded_git_dir) {
+        public SubmoduleConfigRow (
+            string name,
+            string path,
+            string url,
+            string active_url,
+            string branch,
+            string state_label,
+            bool has_embedded_git_dir
+        ) {
             Object (
+                name: name,
                 path: path,
                 url: url,
+                active_url: active_url,
+                branch: branch,
                 state_label: state_label,
                 has_embedded_git_dir: has_embedded_git_dir
             );
@@ -792,13 +807,45 @@ namespace NoGit.ViewModels {
         public async void load_submodules_async () {
             try {
                 var list = yield session.backend.submodules (session.info, null);
-                var rows = new Gee.ArrayList<GLib.Object> ();
+                var flat = new Gee.ArrayList<SubmoduleInfo> ();
                 foreach (var sm in list) {
-                    rows.add (new SubmoduleConfigRow (sm.path, sm.url, sm.state_label (), sm.has_embedded_git_dir));
+                    sm.collect_recursive (flat);
+                }
+                var rows = new Gee.ArrayList<GLib.Object> ();
+                foreach (var sm in flat) {
+                    rows.add (new SubmoduleConfigRow (
+                        sm.name,
+                        sm.path,
+                        sm.url,
+                        sm.active_url,
+                        sm.branch ?? "",
+                        localized_state_label (sm),
+                        sm.has_embedded_git_dir
+                    ));
                 }
                 submodules.splice (0, submodules.get_n_items (), rows.to_array ());
             } catch (GLib.Error e) {
                 submodule_message = e.message;
+            }
+        }
+
+        private static string localized_state_label (SubmoduleInfo sm) {
+            switch (sm.state) {
+                case SubmoduleState.MISSING:
+                    return _("Missing");
+                case SubmoduleState.UNINITIALIZED:
+                    return _("Not initialised");
+                case SubmoduleState.OUT_OF_DATE:
+                    return _("Out of date");
+                case SubmoduleState.MODIFIED:
+                    return _("Modified");
+                case SubmoduleState.CONFLICT:
+                    return _("Conflict");
+                case SubmoduleState.SPARSE_EXCLUDED:
+                    return _("Sparse-excluded");
+                case SubmoduleState.SYNCED:
+                default:
+                    return sm.has_embedded_git_dir ? _("Embedded .git") : _("In sync");
             }
         }
 
@@ -815,16 +862,22 @@ namespace NoGit.ViewModels {
             return true;
         }
 
-        public async bool submodule_update_async (string? path = null) {
+        public async bool submodule_update_async (string? path = null, bool remote = false) {
             if (ops == null) return false;
             submodule_message = null;
-            var outcome = yield ops.submodule_update (path, true, false);
+            var req = new SubmoduleUpdateRequest () {
+                paths = path != null ? new string[] { path } : null,
+                init = true,
+                recursive = true,
+                mode = remote ? SubmoduleUpdateMode.REMOTE_CHECKOUT : SubmoduleUpdateMode.RECORDED
+            };
+            var outcome = yield ops.submodule_init_update (req);
             if (!outcome.ok) {
                 submodule_message = outcome.error != null ? outcome.error.message : "Submodule update failed.";
                 return false;
             }
             yield load_submodules_async ();
-            submodule_message = _("Updated submodule.");
+            submodule_message = remote ? _("Updated submodule from remote branch.") : _("Updated submodule.");
             return true;
         }
 
@@ -838,6 +891,21 @@ namespace NoGit.ViewModels {
             }
             yield load_submodules_async ();
             submodule_message = _("Updated submodule URL for %s.").printf (path);
+            return true;
+        }
+
+        public async bool submodule_set_branch_async (string path, string? branch) {
+            if (ops == null) return false;
+            submodule_message = null;
+            var outcome = yield ops.submodule_set_branch (path, branch);
+            if (!outcome.ok) {
+                submodule_message = outcome.error != null ? outcome.error.message : _("Failed to set submodule branch.");
+                return false;
+            }
+            yield load_submodules_async ();
+            submodule_message = (branch != null && branch.strip () != "")
+                ? _("Set branch '%s' for %s.").printf (branch.strip (), path)
+                : _("Cleared branch tracking for %s (tracks recorded commit).").printf (path);
             return true;
         }
 

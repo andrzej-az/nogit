@@ -341,7 +341,7 @@ namespace NoGit.Services {
             }
 
             if (create_worktree && (session.worktree_path == null || session.worktree_path == "")) {
-                yield prepare_worktree_async (repo, session, c);
+                yield prepare_worktree_async (repo, session, session.init_submodules, c);
             }
 
             var req = build_run_request (repo, session, prompt, false);
@@ -1019,6 +1019,7 @@ namespace NoGit.Services {
         private async void prepare_worktree_async (
             RepositorySession repo,
             AgentSession session,
+            bool init_submodules,
             GLib.Cancellable? c
         ) throws GLib.Error {
             var refs = yield repo.backend.refs (repo.info, c);
@@ -1049,6 +1050,15 @@ namespace NoGit.Services {
             } catch (GLib.Error e) {
                 session.worktree_path = null;
                 throw e;
+            }
+            bool has_subs = (repo.submodules != null && repo.submodules.size > 0)
+                || GLib.FileUtils.test (Path.build_filename (wt_path, ".gitmodules"), GLib.FileTest.IS_REGULAR);
+            if (init_submodules && has_subs && repo.git_operations != null) {
+                var sub_job = new SubmoduleInitWorktreeJob (repo, wt_file);
+                JobState sub_st = yield jobs.submit_and_wait (sub_job, repo, c);
+                if (sub_st == JobState.CANCELLED) {
+                    throw new GLib.IOError.CANCELLED ("Cancelled");
+                }
             }
             save_session (repo.repo_key, session);
         }
@@ -1310,6 +1320,52 @@ namespace NoGit.Services {
                     GLib.DirUtils.create_with_parents (GLib.Path.get_dirname (p), 0755);
                 }
                 yield repo.git_operations.worktree_add (repo.info, path, branch, start_point, true, ctx.cancellable);
+            }
+        }
+
+        private class WorktreeProgressSink : GLib.Object, ProgressSink {
+            private JobContext ctx;
+            public WorktreeProgressSink (JobContext ctx) { this.ctx = ctx; }
+            public void report (string phase, double fraction, string detail) {
+                ctx.report_progress (fraction, detail != "" ? "%s (%s)".printf (phase, detail) : phase);
+            }
+            public void server_message (string line) {}
+        }
+
+        private class SubmoduleInitWorktreeJob : Job {
+            private RepositorySession repo;
+            private GLib.File worktree_dir;
+
+            public SubmoduleInitWorktreeJob (RepositorySession repo, GLib.File worktree_dir) {
+                base ("Initialising submodules in agent worktree", JobKind.NETWORK, repo.repo_key, true);
+                this.repo = repo;
+                this.worktree_dir = worktree_dir;
+            }
+
+            public override async void run (JobContext ctx) throws GLib.Error {
+                var wt_info = yield repo.backend.open (worktree_dir, ctx.cancellable);
+                string? issued_tok = null;
+                NetworkEnv? env = repo.credentials != null
+                    ? repo.credentials.prepare_network_env (true, repo.repo_key, ctx.cancellable, out issued_tok)
+                    : new NetworkEnv () { interactive = true };
+                try {
+                    yield repo.git_operations.submodule_init_update (
+                        wt_info,
+                        null,
+                        true,
+                        true,
+                        SubmoduleUpdateMode.RECORDED,
+                        0,
+                        new WorktreeProgressSink (ctx),
+                        ctx.cancellable,
+                        env
+                    );
+                } finally {
+                    if (issued_tok != null && repo.credentials != null) {
+                        repo.credentials.askpass.revoke_token (issued_tok);
+                    }
+                    repo.backend.close (wt_info);
+                }
             }
         }
 

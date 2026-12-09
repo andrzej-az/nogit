@@ -170,6 +170,17 @@ namespace NoGit.Git {
                 || "no such path" in lower) {
                 return new GitError.NOT_FOUND ("%s", msg);
             }
+            if ("not a valid submodule name" in lower || "already exists in the index" in lower) {
+                return new GitError.VALIDATION ("%s", msg);
+            }
+            if ("unable to checkout" in lower && "in submodule path" in lower) {
+                return new GitError.FAILED ("%s", format_submodule_checkout_error (stderr_text, lower, msg));
+            }
+            if ("server does not allow request for unadvertised object" in lower
+                || ("did not contain" in lower && "direct fetching of that commit failed" in lower)
+                || "upload-pack: not our ref" in lower) {
+                return new GitError.NOT_FOUND ("%s", format_submodule_unadvertised_error (stderr_text, msg));
+            }
             if ("not possible to fast-forward" in lower
                 || "non-fast-forward updates were rejected" in lower) {
                 return new GitError.NOT_FAST_FORWARD ("%s", msg);
@@ -304,6 +315,101 @@ namespace NoGit.Git {
             return cmd != "" ? "%s %s".printf (summary, cmd) : summary;
         }
 
+        private static string format_submodule_checkout_error (string stderr_text, string lower, string fallback) {
+            string marker = "in submodule path '";
+            int idx = lower.index_of (marker);
+            if (idx >= 0) {
+                int p0 = idx + marker.length;
+                int p1 = stderr_text.index_of_char ('\'', p0);
+                if (p1 > p0) {
+                    string sub_path = stderr_text.substring (p0, p1 - p0);
+                    string? oid = extract_short_oid_token (stderr_text);
+                    if (oid != null) {
+                        return "Unable to check out commit %s in submodule '%s'. %s".printf (oid, sub_path, fallback);
+                    }
+                    return "Unable to check out commit in submodule '%s'. %s".printf (sub_path, fallback);
+                }
+            }
+            return fallback;
+        }
+
+        private static string format_submodule_unadvertised_error (string stderr_text, string fallback_msg) {
+            string fallback = unadvertised_detail_line (stderr_text) ?? fallback_msg;
+            string? oid = extract_short_oid_token (stderr_text);
+            string? sub_path = extract_single_quoted_after (stderr_text, "submodule path '");
+            if (oid != null && sub_path != null) {
+                return "The parent records commit %s for '%s', which the submodule's remote doesn't have. Was it pushed? %s".printf (oid, sub_path, fallback);
+            }
+            if (oid != null) {
+                return "The parent records commit %s, which the submodule's remote doesn't have. Was it pushed? %s".printf (oid, fallback);
+            }
+            if (sub_path != null) {
+                return "The parent records a commit for '%s', which the submodule's remote doesn't have. Was it pushed? %s".printf (sub_path, fallback);
+            }
+            return "The parent records a commit which the submodule's remote doesn't have. Was it pushed? %s".printf (fallback);
+        }
+
+        /**
+         * Picks the stderr line that explains the missing commit, rather than whatever git printed
+         * first (often "Submodule 'x' (url) registered for path 'x'").
+         */
+        private static string? unadvertised_detail_line (string stderr_text) {
+            string[] needles = { "did not contain", "unadvertised object", "not our ref" };
+            foreach (string needle in needles) {
+                foreach (unowned string raw in stderr_text.split ("\n")) {
+                    string line = raw.strip ();
+                    if (needle in line.ascii_down ()) {
+                        foreach (string pfx in new string[] { "fatal: ", "error: ", "remote error: " }) {
+                            if (line.ascii_down ().has_prefix (pfx)) {
+                                line = line.substring (pfx.length).strip ();
+                                break;
+                            }
+                        }
+                        return line != "" ? line : null;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static string? extract_single_quoted_after (string text, string marker) {
+            int idx = text.ascii_down ().index_of (marker.ascii_down ());
+            if (idx < 0) {
+                return null;
+            }
+            int p0 = idx + marker.length;
+            int p1 = text.index_of_char ('\'', p0);
+            if (p1 > p0) {
+                return text.substring (p0, p1 - p0);
+            }
+            return null;
+        }
+
+        private static string? extract_short_oid_token (string text) {
+            foreach (unowned string raw in text.split ("\n")) {
+                string line = raw.chomp ();
+                int start = -1;
+                for (int i = 0; i <= line.length; i++) {
+                    bool is_hex = (i < line.length)
+                        && ((line[i] >= '0' && line[i] <= '9')
+                            || (line[i] >= 'a' && line[i] <= 'f')
+                            || (line[i] >= 'A' && line[i] <= 'F'));
+                    if (is_hex) {
+                        if (start < 0) {
+                            start = i;
+                        }
+                    } else if (start >= 0) {
+                        int len = i - start;
+                        if (len == 40 || len == 64) {
+                            return line.substring (start, 7);
+                        }
+                        start = -1;
+                    }
+                }
+            }
+            return null;
+        }
+
         private static string format_cmd_suffix (string[] args) {
             if (args.length == 0) {
                 return "";
@@ -311,7 +417,11 @@ namespace NoGit.Git {
             var sb = new GLib.StringBuilder ("(git");
             for (int i = 0; i < args.length; i++) {
                 sb.append_c (' ');
-                sb.append (redact_arg (args[i]));
+                if (args[i] != null) {
+                    sb.append (redact_arg (args[i]));
+                } else {
+                    sb.append ("<null>");
+                }
             }
             sb.append_c (')');
             return sb.str;

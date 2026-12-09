@@ -10,6 +10,15 @@
       <item><attribute name="label" translatable="yes">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
       <item><attribute name="label" translatable="yes">Repository Settings...</attribute><attribute name="action">repo.repo_settings</attribute></item>
       <item><attribute name="label" translatable="yes">Refresh</attribute><attribute name="action">repo.refresh</attribute></item>
+      <submenu>
+        <attribute name="label" translatable="yes">Submodules</attribute>
+        <item><attribute name="label" translatable="yes">Add Submodule...</attribute><attribute name="action">repo.submodule_add</attribute></item>
+        <item><attribute name="label" translatable="yes">Initialise All Submodules</attribute><attribute name="action">repo.submodule_init_all</attribute></item>
+        <item><attribute name="label" translatable="yes">Update All Submodules</attribute><attribute name="action">repo.submodule_update_all</attribute></item>
+        <item><attribute name="label" translatable="yes">Update All to Remote Branch</attribute><attribute name="action">repo.submodule_update_remote</attribute></item>
+        <item><attribute name="label" translatable="yes">Sync Submodule URLs</attribute><attribute name="action">repo.submodule_sync</attribute></item>
+        <item><attribute name="label" translatable="yes">Manage Submodules...</attribute><attribute name="action">repo.manage_submodules</attribute></item>
+      </submenu>
     </submenu>
     <submenu>
       <attribute name="label" translatable="yes">Edit</attribute>
@@ -1789,7 +1798,7 @@
                                             <property name="hexpand">true</property>
                                             <property name="child">
                                               <object class="GtkScrolledWindow" id="std_agents_prompt_scroll">
-                                                <property name="height-request">56</property>
+                                                <property name="height-request">40</property>
                                                 <property name="child">
                                                   <object class="GtkTextView" id="standard_agents_prompt_view">
                                                     <property name="wrap-mode">word-char</property>

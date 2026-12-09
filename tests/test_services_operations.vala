@@ -404,6 +404,85 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static void test_stage9_submodule_fake_ops () {
+        var fake = new FakeGitBackend ();
+        fake.primary_state.seed_demo_submodules ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (session != null);
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.ALL, (o, r) => {
+                session.refresh_now.end (r);
+                done ();
+            });
+        });
+        assert (session.submodules != null && session.submodules.size == 3);
+        assert (session.submodules.get (0).children.size == 1); // total 4 submodules, 1 nested
+
+        var ops = session.operations;
+        OpOutcome? res = null;
+        TestAsync.run ((done) => {
+            ops.submodule_add.begin ("https://example.invalid/new.git", "libs/new", "main", true, true, (o, r) => {
+                res = ops.submodule_add.end (r); done ();
+            });
+        });
+        assert (res.ok && session.submodules.size == 4);
+
+        TestAsync.run ((done) => {
+            ops.submodule_set_branch.begin ("libs/new", "next", (o, r) => {
+                res = ops.submodule_set_branch.end (r); done ();
+            });
+        });
+        assert (res.ok);
+
+        TestAsync.run ((done) => {
+            var req = new SubmoduleUpdateRequest () {
+                paths = { "vendor/sdk" },
+                init = true,
+                recursive = true,
+                mode = SubmoduleUpdateMode.RECORDED,
+                jobs = 4,
+                interactive = true
+            };
+            ops.submodule_init_update.begin (req, (o, r) => {
+                res = ops.submodule_init_update.end (r); done ();
+            });
+        });
+        assert (res.ok);
+        TestAsync.run ((done) => {
+            ops.submodule_deinit.begin ("libs/new", false, (o, r) => {
+                res = ops.submodule_deinit.end (r); done ();
+            });
+        });
+        assert (res.ok);
+        TestAsync.run ((done) => {
+            ops.submodule_remove.begin ("libs/new", true, true, (o, r) => {
+                res = ops.submodule_remove.end (r); done ();
+            });
+        });
+        assert (res.ok && session.submodules.size == 3);
+        TestAsync.run ((done) => {
+            ops.resolve_submodule_conflict.begin ("libs/ui", session.submodules.get (1).recorded_oid, true, (o, r) => {
+                res = ops.resolve_submodule_conflict.end (r); done ();
+            });
+        });
+        assert (res.ok);
+        string calls = string.joinv (",", fake.maintenance_calls.to_array ());
+        assert ("submodule_add:libs/new" in calls);
+        assert ("submodule_set_branch:libs/new" in calls);
+        assert ("submodule_init_update:vendor/sdk" in calls);
+        assert ("submodule_deinit:libs/new" in calls);
+        assert ("submodule_remove:libs/new" in calls);
+        assert ("resolve_submodule_conflict:libs/ui" in calls);
+        services.shutdown ();
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -412,6 +491,7 @@ namespace NoGitTests {
         Test.add_func ("/services/auto_fetch_and_auth_note", test_auto_fetch_service_and_auth_failure);
         Test.add_func ("/services/maintenance_ops_on_fake", test_maintenance_ops_on_fake);
         Test.add_func ("/services/auto_fetch_cli_never_prompts", test_auto_fetch_cli_never_prompts_on_unreachable_ssh);
+        Test.add_func ("/services/stage9_submodule_fake_ops", test_stage9_submodule_fake_ops);
 
         return Test.run ();
     }

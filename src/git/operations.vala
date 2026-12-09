@@ -91,6 +91,7 @@ namespace NoGit.Git {
         public string? remote { get; set; default = null; }
         public bool prune { get; set; default = false; }
         public bool tags { get; set; default = false; }
+        public bool recurse_submodules { get; set; default = false; }
     }
 
     public enum PushRefFlag {
@@ -205,6 +206,7 @@ namespace NoGit.Git {
         public string branch { get; set; default = ""; }
         public PullMode mode { get; set; default = PullMode.MERGE; }
         public bool autostash { get; set; default = false; }
+        public bool recurse_submodules { get; set; default = false; }
     }
 
     public class PullResult : GLib.Object {
@@ -331,6 +333,15 @@ namespace NoGit.Git {
             );
             this.stopped_at = stopped_at;
         }
+    }
+
+    public class SubmoduleUpdateRequest : GLib.Object {
+        public string[]? paths { get; set; default = null; }
+        public bool init { get; set; default = true; }
+        public bool recursive { get; set; default = true; }
+        public SubmoduleUpdateMode mode { get; set; default = SubmoduleUpdateMode.RECORDED; }
+        public int jobs { get; set; default = 0; }
+        public bool interactive { get; set; default = true; }
     }
 
     public enum ConflictResolutionKind {

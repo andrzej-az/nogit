@@ -8,6 +8,7 @@ namespace NoGit.ViewModels {
     public class ConflictedFileRow : GLib.Object {
         public string path { get; construct; }
         public ConflictKind kind { get; construct; }
+        public bool is_submodule { get; construct; default = false; }
 
         public string kind_label {
             owned get {
@@ -24,8 +25,8 @@ namespace NoGit.ViewModels {
             }
         }
 
-        public ConflictedFileRow (string path, ConflictKind kind) {
-            Object (path: path, kind: kind);
+        public ConflictedFileRow (string path, ConflictKind kind, bool is_submodule = false) {
+            Object (path: path, kind: kind, is_submodule: is_submodule);
         }
     }
 
@@ -562,23 +563,36 @@ namespace NoGit.ViewModels {
 
         private void rebuild_conflicted_list (OperationState op) {
             var kind_by_path = new Gee.HashMap<string, ConflictKind> ();
+            var sub_paths = new Gee.HashSet<string> ();
             if (session.status != null) {
                 foreach (var e in session.status.entries) {
+                    if (e.is_submodule) {
+                        sub_paths.add (e.path);
+                    }
                     if (e.conflict != ConflictKind.NONE) {
                         kind_by_path.set (e.path, e.conflict);
                     }
                 }
             }
+            if (session.submodules != null) {
+                var flat = new Gee.ArrayList<SubmoduleInfo> ();
+                foreach (var sm in session.submodules) {
+                    sm.collect_recursive (flat);
+                }
+                foreach (var sm in flat) {
+                    sub_paths.add (sm.path);
+                }
+            }
             var rows = new Gee.ArrayList<GLib.Object> ();
             foreach (string p in op.conflicted_paths) {
                 ConflictKind ck = kind_by_path.has_key (p) ? kind_by_path.get (p) : ConflictKind.BOTH_MODIFIED;
-                rows.add (new ConflictedFileRow (p, ck));
+                rows.add (new ConflictedFileRow (p, ck, sub_paths.contains (p)));
             }
             bool same = rows.size == conflicted.get_n_items ();
             for (int i = 0; same && i < rows.size; i++) {
                 var a = (ConflictedFileRow) rows.get (i);
                 var b = (ConflictedFileRow) conflicted.get_item (i);
-                same = (a.path == b.path && a.kind == b.kind);
+                same = (a.path == b.path && a.kind == b.kind && a.is_submodule == b.is_submodule);
             }
             if (!same) {
                 conflicted.splice (0, conflicted.get_n_items (), rows.to_array ());

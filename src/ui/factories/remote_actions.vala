@@ -37,7 +37,10 @@ namespace NoGit.UI {
                 act.activate.connect (() => {
                     var s = sess_ref.get_obj () as RepositorySession;
                     if (s != null && s.operations != null) {
-                        s.operations.fetch.begin (new FetchRequest () { prune = true });
+                        s.operations.fetch.begin (new FetchRequest () {
+                            prune = true,
+                            recurse_submodules = RemoteCommands.should_recurse_submodules (s, false)
+                        });
                     }
                 });
                 group.add_action (act);
@@ -196,6 +199,7 @@ namespace NoGit.UI {
                 use_autostash = true;
             }
 
+            var before_recorded = SubmoduleCommands.snapshot_recorded_oids (session);
             var req = plan.to_request (use_autostash);
             var out_res = yield session.operations.pull (req, false, true);
             if (!out_res.ok && out_res.error is GitError.NOT_FAST_FORWARD) {
@@ -238,6 +242,22 @@ namespace NoGit.UI {
                     }
                 }
                 return false;
+            }
+            if (out_res.ok && req.recurse_submodules) {
+                string[] changed_subs = SubmoduleCommands.changed_submodules_after_pull (session, before_recorded);
+                if (changed_subs.length > 0) {
+                    var v = win != null ? View.for_window (win) : null;
+                    AppServices? srv = (v != null && v.context != null) ? v.context.services : null;
+                    var upd_req = new SubmoduleUpdateRequest () {
+                        paths = changed_subs,
+                        init = false,
+                        recursive = true,
+                        mode = SubmoduleUpdateMode.RECORDED
+                    };
+                    yield SubmoduleActions.update_with_guard_kind (
+                        win, srv, session, upd_req, SubmoduleGuardActionKind.SWITCH_OR_PULL
+                    );
+                }
             }
             return out_res.ok;
         }
@@ -295,6 +315,24 @@ namespace NoGit.UI {
             run_push_default.begin (parent, session, note);
         }
 
+        public static async bool confirm_unpushed_submodules (
+            Gtk.Window? win,
+            RepositorySession session
+        ) {
+            var warnings = yield RemoteCommands.check_unpushed_submodule_pointers (session);
+            if (warnings.size == 0 || win == null) {
+                return true;
+            }
+            string list = string.joinv ("\n• ", warnings.to_array ());
+            return yield Confirm.ask (
+                win,
+                _("Unpushed Submodule Commits"),
+                _("The parent repository records submodule commit(s) that are not on any remote branch:\n\n• %s\n\nPushing the parent now may break checkouts for others. Push anyway?").printf (list),
+                _("Push Anyway"),
+                _("Cancel")
+            );
+        }
+
         private static async void run_push_default (
             Gtk.Window? win,
             RepositorySession session,
@@ -328,6 +366,10 @@ namespace NoGit.UI {
                     }
                     return;
                 case PushPlanKind.READY:
+                    bool push_ok = yield confirm_unpushed_submodules (win, session);
+                    if (!push_ok) {
+                        return;
+                    }
                     yield RemoteCommands.execute_push (
                         session, plan, PushTagMode.FOLLOW_TAGS, null, post_commit_note
                     );

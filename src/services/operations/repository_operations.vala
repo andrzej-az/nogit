@@ -80,6 +80,8 @@ namespace NoGit.Services {
             public NetworkEnv? network_env = null;
             public int index = 0;
             public Oid? oid = null;
+            public string[]? str_arr = null;
+            public SubmoduleUpdateMode sm_mode = SubmoduleUpdateMode.RECORDED;
         }
 
         private enum OpKind {
@@ -128,7 +130,14 @@ namespace NoGit.Services {
             SUBMODULE_UPDATE,
             SUBMODULE_SYNC,
             SUBMODULE_ABSORB,
-            SUBMODULE_SET_URL
+            SUBMODULE_SET_URL,
+            SUBMODULE_INIT_UPDATE,
+            SUBMODULE_ADD,
+            SUBMODULE_DEINIT,
+            SUBMODULE_REMOVE,
+            SUBMODULE_SET_BRANCH,
+            RESOLVE_SUBMODULE_CONFLICT,
+            DELETE_SUBMODULE_MODULES_DIR
         }
 
         private class JobProgressSink : GLib.Object, ProgressSink {
@@ -379,6 +388,52 @@ namespace NoGit.Services {
                     case OpKind.SUBMODULE_SET_URL:
                         yield b.submodule_set_url (s.info, params.str_a, params.str_b, ctx.cancellable);
                         break;
+                    case OpKind.SUBMODULE_INIT_UPDATE:
+                        var sm_sink = new JobProgressSink (ctx);
+                        yield b.submodule_init_update (
+                            s.info, params.str_arr, params.flag_a, params.flag_b,
+                            params.sm_mode, params.index, sm_sink, ctx.cancellable, params.network_env
+                        );
+                        break;
+                    case OpKind.SUBMODULE_ADD:
+                        var add_sink = new JobProgressSink (ctx);
+                        yield b.submodule_add (
+                            s.info, params.str_a, params.str_b, params.str_c, null,
+                            params.flag_a, add_sink, ctx.cancellable, params.network_env
+                        );
+                        break;
+                    case OpKind.SUBMODULE_DEINIT:
+                        yield b.submodule_deinit (s.info, params.str_a, params.flag_a, ctx.cancellable);
+                        break;
+                    case OpKind.SUBMODULE_REMOVE:
+                        yield b.submodule_remove (s.info, params.str_a, params.flag_a, params.flag_b, ctx.cancellable);
+                        break;
+                    case OpKind.SUBMODULE_SET_BRANCH:
+                        yield b.submodule_set_branch (s.info, params.str_a, params.str_b, ctx.cancellable);
+                        break;
+                    case OpKind.RESOLVE_SUBMODULE_CONFLICT:
+                        yield b.resolve_submodule_conflict (s.info, params.str_a, params.oid, params.flag_a, ctx.cancellable);
+                        break;
+                    case OpKind.DELETE_SUBMODULE_MODULES_DIR: {
+                        string? common_path = s.info.common_dir.get_path ();
+                        if (common_path == null || params.str_a == null || params.str_a.strip () == "") {
+                            throw new GitError.VALIDATION ("Invalid .git/modules path.");
+                        }
+                        string canon_root = PathUtil.canonical_path (GLib.Path.build_filename (common_path, "modules"));
+                        string canon_target = PathUtil.canonical_path (params.str_a);
+                        string root_prefix = canon_root.has_suffix ("/") ? canon_root : canon_root + "/";
+                        if (!canon_target.has_prefix (root_prefix) || canon_target == canon_root) {
+                            throw new GitError.VALIDATION ("Refusing to delete path outside .git/modules/: %s", canon_target);
+                        }
+                        var mod_file = GLib.File.new_for_path (canon_target);
+                        var trash = s.trash_service ?? new GioTrashService ();
+                        if (params.flag_a) {
+                            yield trash.delete_permanently (mod_file, ctx.cancellable);
+                        } else {
+                            yield trash.trash (mod_file, ctx.cancellable);
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -1054,6 +1109,119 @@ namespace NoGit.Services {
             );
         }
 
+        public async OpOutcome submodule_init_update (SubmoduleUpdateRequest req) {
+            var p = new OpParams ();
+            p.str_arr = req.paths;
+            p.flag_a = req.init;
+            p.flag_b = req.recursive;
+            p.sm_mode = req.mode;
+            p.index = req.jobs;
+            p.network_env = new NetworkEnv () { interactive = req.interactive };
+            string label = (req.paths != null && req.paths.length == 1)
+                ? "Updating submodule %s".printf (req.paths[0])
+                : "Updating submodules";
+            return yield run_op (
+                label,
+                RefreshScope.ALL,
+                OpKind.SUBMODULE_INIT_UPDATE,
+                p,
+                "Updated submodules",
+                false, -1, false,
+                JobKind.NETWORK
+            );
+        }
+
+        public async OpOutcome submodule_add (
+            string url,
+            string path,
+            string? branch = null,
+            bool recursive = true,
+            bool interactive = true
+        ) {
+            var p = new OpParams ();
+            p.str_a = url;
+            p.str_b = path;
+            p.str_c = branch;
+            p.flag_a = recursive;
+            p.network_env = new NetworkEnv () { interactive = interactive };
+            return yield run_op (
+                "Adding submodule %s".printf (path),
+                RefreshScope.ALL,
+                OpKind.SUBMODULE_ADD,
+                p,
+                "Added submodule %s".printf (path),
+                false, -1, false,
+                JobKind.NETWORK
+            );
+        }
+
+        public async OpOutcome submodule_deinit (string path, bool force = false) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.flag_a = force;
+            return yield run_op (
+                "Deinitialising submodule %s".printf (path),
+                RefreshScope.ALL,
+                OpKind.SUBMODULE_DEINIT,
+                p,
+                "Deinitialised submodule %s".printf (path)
+            );
+        }
+
+        public async OpOutcome submodule_remove (string path, bool force = false, bool delete_module_dir = false) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.flag_a = force;
+            p.flag_b = delete_module_dir;
+            return yield run_op (
+                "Removing submodule %s".printf (path),
+                RefreshScope.ALL,
+                OpKind.SUBMODULE_REMOVE,
+                p,
+                "Removed submodule %s".printf (path)
+            );
+        }
+
+        public async OpOutcome submodule_set_branch (string path, string? branch) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.str_b = branch;
+            return yield run_op (
+                "Updating submodule branch",
+                RefreshScope.ALL,
+                OpKind.SUBMODULE_SET_BRANCH,
+                p,
+                "Updated submodule branch"
+            );
+        }
+
+        public async OpOutcome delete_submodule_modules_dir (string modules_dir_path, bool allow_permanent = false) {
+            var p = new OpParams ();
+            p.str_a = modules_dir_path;
+            p.flag_a = allow_permanent;
+            return yield run_op (
+                "Deleting submodule cache",
+                RefreshScope.SUBMODULES,
+                OpKind.DELETE_SUBMODULE_MODULES_DIR,
+                p,
+                allow_permanent ? "Deleted .git/modules cache" : "Moved .git/modules cache to Trash"
+            );
+        }
+
+        public async OpOutcome resolve_submodule_conflict (string path, Oid oid, bool checkout_in_submodule = true) {
+            var p = new OpParams ();
+            p.str_a = path;
+            p.oid = oid;
+            p.flag_a = checkout_in_submodule;
+            return yield run_op (
+                "Resolving submodule %s".printf (path),
+                RefreshScope.ALL,
+                OpKind.RESOLVE_SUBMODULE_CONFLICT,
+                p,
+                "Resolved submodule %s".printf (path)
+            );
+        }
+
         public async OpOutcome remote_add (string name, string url) {
             var p = new OpParams ();
             p.str_a = name;
@@ -1191,7 +1359,8 @@ namespace NoGit.Services {
             bool suppress_not_ff = false
         ) {
             var fetch_req = new FetchRequest () {
-                remote = (req.remote.strip () != "") ? req.remote.strip () : null
+                remote = (req.remote.strip () != "") ? req.remote.strip () : null,
+                recurse_submodules = req.recurse_submodules
             };
             var fetch_out = yield fetch (fetch_req, null, true, suppress_all_errors, true);
             if (!fetch_out.ok) {
@@ -1205,7 +1374,7 @@ namespace NoGit.Services {
             string label = "%s/%s".printf (req.remote, req.branch);
             var int_out = yield run_op (
                 "Pulling %s".printf (label),
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
+                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
                 OpKind.PULL_INTEGRATE,
                 p,
                 null,

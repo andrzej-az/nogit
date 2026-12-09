@@ -91,6 +91,58 @@ namespace NoGit.Git {
         public virtual async Gee.List<SubmoduleInfo> submodules (RepoInfo r, GLib.Cancellable? c = null) throws Error {
             return new Gee.ArrayList<SubmoduleInfo> ().read_only_view;
         }
+        public virtual async Gee.HashMap<string, SubmoduleFlags> submodule_child_flags (
+            RepoInfo r,
+            string parent_sub_path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            return new Gee.HashMap<string, SubmoduleFlags> ();
+        }
+        public virtual async Gee.List<SubmoduleRisk> inspect_submodule_risks (
+            RepoInfo r,
+            string[]? paths = null,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            return new Gee.ArrayList<SubmoduleRisk> ().read_only_view;
+        }
+        public virtual async Gee.List<Commit> submodule_commit_log (
+            RepoInfo r,
+            string sub_path,
+            Oid? from_oid,
+            Oid? to_oid,
+            int max_count = 101,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            return new Gee.ArrayList<Commit> ().read_only_view;
+        }
+        public virtual async Gee.List<Commit> submodule_recent_commits (
+            RepoInfo r,
+            string sub_path,
+            int max_count = 50,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            return new Gee.ArrayList<Commit> ().read_only_view;
+        }
+        public virtual async Gee.List<string> unpushed_submodule_pointers (
+            RepoInfo r,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            return new Gee.ArrayList<string> ().read_only_view;
+        }
+        public virtual async Gee.List<string> submodule_unpushed_branches (
+            RepoInfo r,
+            string modules_dir_path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            return new Gee.ArrayList<string> ().read_only_view;
+        }
+        public virtual async bool is_path_ignored (
+            RepoInfo r,
+            string path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            return false;
+        }
         public abstract async string? index_entry_oid (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<ReflogEntry> reflog (RepoInfo r, string refname, int max, GLib.Cancellable? c = null) throws Error;
@@ -185,5 +237,53 @@ namespace NoGit.Git {
         public virtual async void submodule_sync (RepoInfo r, string? path = null, bool recursive = true, GLib.Cancellable? c = null) throws GLib.Error {}
         public virtual async void submodule_absorbgitdirs (RepoInfo r, string? path = null, GLib.Cancellable? c = null) throws GLib.Error {}
         public virtual async void submodule_set_url (RepoInfo r, string path, string url, GLib.Cancellable? c = null) throws GLib.Error {}
+        public virtual async void submodule_init_update (
+            RepoInfo r,
+            string[]? paths = null,
+            bool init = true,
+            bool recursive = true,
+            SubmoduleUpdateMode mode = SubmoduleUpdateMode.RECORDED,
+            int jobs = 0,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {}
+        public virtual async void submodule_add (
+            RepoInfo r,
+            string url,
+            string path,
+            string? branch = null,
+            string? name = null,
+            bool recursive = true,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {}
+        public virtual async void submodule_deinit (
+            RepoInfo r,
+            string path,
+            bool force = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {}
+        public virtual async void submodule_remove (
+            RepoInfo r,
+            string path,
+            bool force = false,
+            bool delete_module_dir = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {}
+        public virtual async void submodule_set_branch (
+            RepoInfo r,
+            string path,
+            string? branch,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {}
+        public virtual async void resolve_submodule_conflict (
+            RepoInfo r,
+            string path,
+            Oid oid,
+            bool checkout_in_submodule = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {}
     }
 }

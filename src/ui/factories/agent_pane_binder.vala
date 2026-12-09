@@ -25,6 +25,7 @@ namespace NoGit.UI {
         public Gtk.DropDown? model_drop = null;
         public Gtk.DropDown? effort_drop = null;
         public Gtk.DropDown? sandbox_drop = null;
+        public Gtk.CheckButton? init_submodules_check = null;
         public Gtk.TextView? prompt_view = null;
         public Gtk.Button? mic_btn = null;
         public Gtk.Button? steer_btn = null;
@@ -597,6 +598,16 @@ namespace NoGit.UI {
                 });
             }
             if (w.sandbox_drop != null) {
+                var ctrl_box = w.sandbox_drop.get_parent () as Gtk.Box;
+                if (ctrl_box != null) {
+                    var sub_cb = new Gtk.CheckButton.with_label (_("Initialise submodules in agent worktree"));
+                    sub_cb.set_tooltip_text (_("Run recursive submodule initialisation inside newly created agent worktrees"));
+                    tab.bind_property ("init-submodules-on-start", sub_cb, "active",
+                                       GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+                    tab.bind_property ("has-submodules", sub_cb, "visible", GLib.BindingFlags.SYNC_CREATE);
+                    ctrl_box.insert_child_after (sub_cb, w.sandbox_drop);
+                    w.init_submodules_check = sub_cb;
+                }
                 w.sandbox_drop.notify["selected"].connect ((obj, pspec) => {
                     var wg = w_ref.get_obj () as AgentPaneWidgets;
                     if (wg != null && wg.get_data<bool> ("nogit-syncing")) {

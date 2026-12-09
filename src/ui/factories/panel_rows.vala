@@ -1,3 +1,5 @@
+using NoGit.Core;
+using NoGit.Git;
 using NoGit.ViewModels;
 
 namespace NoGit.UI {
@@ -10,29 +12,796 @@ namespace NoGit.UI {
 
         // ---- repositories panel ------------------------------------------------------------------
 
-        public static void bind_repositories (Gtk.ListBox? list, RepositoriesPanelViewModel vm,
-                                              Gtk.Window window, string screen_id, bool show_branch = true) {
+        public static void bind_repositories (Gtk.ListView? list, RepositoriesPanelViewModel vm,
+                                              Gtk.Window window, string screen_id, bool show_branch = true,
+                                              Gtk.SearchEntry? filter_entry = null) {
             if (list == null) {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
+            list.set_single_click_activate (false);
+
+            var tree = new Gtk.TreeListModel (vm.root_items, false, false, (item) => {
+                var r = item as RepoTreeRow;
+                if (r == null || r.is_placeholder) {
+                    return null;
+                }
+                return r.children;
+            });
+            list.set_data<Gtk.TreeListModel> ("nogit-repo-tree-model", tree);
+
+            var sel = new Gtk.SingleSelection (tree);
+            sel.autoselect = false;
+            sel.can_unselect = true;
+
             var vm_ref = new WeakObjectRef (vm);
             var win_ref = new WeakWindowRef (window);
-            list.bind_model (vm.repositories, (obj) => {
-                return create_repo_row_widget ((RepoListRow) obj, show_branch, vm_ref, win_ref);
+            var tree_ref = new WeakObjectRef (tree);
+
+            var factory = new Gtk.SignalListItemFactory ();
+            factory.setup.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var exp = new Gtk.TreeExpander ();
+                var slot = new RepoTreeRowSlot (show_branch, vm_ref, win_ref);
+                exp.set_child (slot.box);
+                exp.set_data<Gtk.ListItem> ("nogit-list-item", item);
+                exp.set_data<RepoTreeRowSlot> ("nogit-repo-slot", slot);
+                item.set_child (exp);
             });
-            Widgets.select_row (list, 0);
-            list.row_activated.connect ((row) => {
-                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
-                if (v != null) {
-                    v.activate ((uint) row.get_index ());
+            factory.bind.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var exp = item.get_child () as Gtk.TreeExpander;
+                var slot = exp != null ? exp.get_data<RepoTreeRowSlot> ("nogit-repo-slot") : null;
+                var trow = item.get_item () as Gtk.TreeListRow;
+                if (exp == null || slot == null || trow == null) {
+                    return;
+                }
+                var data = trow.get_item () as RepoTreeRow;
+                if (data == null) {
+                    return;
+                }
+                exp.set_list_row (trow);
+                slot.bind_row (data, trow, exp, vm_ref);
+            });
+            factory.unbind.connect ((f, obj) => {
+                var item = (Gtk.ListItem) obj;
+                var exp = item.get_child () as Gtk.TreeExpander;
+                if (exp != null) {
+                    var slot = exp.get_data<RepoTreeRowSlot> ("nogit-repo-slot");
+                    if (slot != null) {
+                        slot.unbind ();
+                    }
+                    exp.set_list_row (null);
                 }
             });
-            var list_ref = new WeakObjectRef (list);
-            vm.repositories.items_changed.connect (() => {
-                Widgets.select_row (list_ref.get_obj () as Gtk.ListBox, 0);
+
+            list.set_factory (factory);
+            list.set_model (sel);
+
+            sync_repo_tree_expansion (tree);
+            select_current_repo_row (tree, sel);
+
+            vm.tree_rebuilt.connect (() => {
+                var t = tree_ref.get_obj () as Gtk.TreeListModel;
+                if (t != null) {
+                    sync_repo_tree_expansion (t);
+                    select_current_repo_row (t, sel);
+                }
             });
+
+            if (filter_entry != null) {
+                var filter_ref = new WeakObjectRef (filter_entry);
+                filter_entry.search_changed.connect (() => {
+                    var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                    var fe = filter_ref.get_obj () as Gtk.SearchEntry;
+                    if (v != null && fe != null) {
+                        v.filter_text = fe.get_text ();
+                    }
+                });
+            }
+
+            vm.notify["filter-text"].connect (() => {
+                var t = tree_ref.get_obj () as Gtk.TreeListModel;
+                if (t == null) {
+                    return;
+                }
+                var tr = new WeakObjectRef (t);
+                GLib.Idle.add (() => {
+                    var tm = tr.get_obj () as Gtk.TreeListModel;
+                    if (tm != null) {
+                        sync_repo_tree_expansion (tm);
+                    }
+                    return GLib.Source.REMOVE;
+                });
+            });
+
+            list.activate.connect ((pos) => {
+                var t = tree_ref.get_obj () as Gtk.TreeListModel;
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                if (t == null || v == null || pos >= t.get_n_items ()) {
+                    return;
+                }
+                var trow = t.get_item (pos) as Gtk.TreeListRow;
+                if (trow == null) {
+                    return;
+                }
+                var r = trow.get_item () as RepoTreeRow;
+                if (r == null || r.is_placeholder) {
+                    return;
+                }
+                if (r.kind == RepoTreeRowKind.GROUP) {
+                    trow.set_expanded (!trow.get_expanded ());
+                } else {
+                    v.activate_row (r);
+                }
+            });
+
+            install_repo_panel_actions (list, vm, window);
+            attach_repo_panel_context_menu (list, tree, vm);
             connect_open_repository (vm, window, screen_id);
+            connect_window_focus_refresh (vm, window);
+        }
+
+        public static void bind_repos_workspace (Gtk.ListView? list, RepositoriesPanelViewModel vm,
+                                                 DockWorkspace? workspace) {
+            if (list == null || workspace == null) {
+                return;
+            }
+            if (workspace.state.expanded_repos.size > 0) {
+                vm.apply_saved_expanded_keys (workspace.state.expanded_repos);
+                var tree = list.get_data<Gtk.TreeListModel> ("nogit-repo-tree-model");
+                if (tree != null) {
+                    sync_repo_tree_expansion (tree);
+                }
+            }
+            var vm_ref = new WeakObjectRef (vm);
+            var ws_ref = new WeakObjectRef (workspace);
+            vm.expansion_state_changed.connect (() => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var ws = ws_ref.get_obj () as DockWorkspace;
+                if (v == null || ws == null) {
+                    return;
+                }
+                ws.state.expanded_repos.clear ();
+                foreach (string k in v.expanded_keys) {
+                    ws.state.expanded_repos.add (k);
+                }
+                ws.schedule_save ();
+            });
+        }
+
+        private static void sync_repo_tree_expansion (Gtk.TreeListModel tree) {
+            if (tree.get_data<bool> ("nogit-syncing-exp")) {
+                return;
+            }
+            tree.set_data<bool> ("nogit-syncing-exp", true);
+            uint i = 0;
+            while (i < tree.get_n_items ()) {
+                var trow = tree.get_item (i) as Gtk.TreeListRow;
+                if (trow != null) {
+                    var row = trow.get_item () as RepoTreeRow;
+                    if (row != null && !row.is_placeholder && row.expanded != trow.get_expanded ()) {
+                        trow.set_expanded (row.expanded);
+                    }
+                }
+                i++;
+            }
+            tree.set_data<bool> ("nogit-syncing-exp", false);
+        }
+
+        private static void select_current_repo_row (Gtk.TreeListModel tree, Gtk.SingleSelection sel) {
+            for (uint i = 0; i < tree.get_n_items (); i++) {
+                var trow = tree.get_item (i) as Gtk.TreeListRow;
+                var row = trow != null ? (trow.get_item () as RepoTreeRow) : null;
+                if (row != null && row.kind == RepoTreeRowKind.REPOSITORY && row.is_current) {
+                    sel.set_selected (i);
+                    return;
+                }
+            }
+        }
+
+        private static void connect_window_focus_refresh (RepositoriesPanelViewModel vm, Gtk.Window window) {
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+            int64 last_refresh_us = 0;
+            window.notify["is-active"].connect (() => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                if (w == null || v == null || !w.is_active) {
+                    return;
+                }
+                int64 now = GLib.get_monotonic_time ();
+                if (now - last_refresh_us < 1000000) {
+                    return;
+                }
+                last_refresh_us = now;
+                v.refresh_summaries ();
+            });
+        }
+
+        private static void install_repo_panel_actions (Gtk.ListView list, RepositoriesPanelViewModel vm,
+                                                        Gtk.Window window) {
+            var group = new GLib.SimpleActionGroup ();
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+
+            var open_row = new GLib.SimpleAction ("open_row", GLib.VariantType.STRING);
+            open_row.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                if (v != null && p != null) {
+                    v.activate_row (v.find_row (p.get_string ()));
+                }
+            });
+            group.add_action (open_row);
+
+            var new_group = new GLib.SimpleAction ("new_group", GLib.VariantType.STRING);
+            new_group.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v == null) {
+                    return;
+                }
+                string? parent_id = (p != null && p.get_string () != "") ? p.get_string () : null;
+                prompt_new_group.begin (w, vm_ref, parent_id);
+            });
+            group.add_action (new_group);
+
+            var rename_group = new GLib.SimpleAction ("rename_group", GLib.VariantType.STRING);
+            rename_group.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v == null || p == null) {
+                    return;
+                }
+                prompt_rename_group.begin (w, vm_ref, p.get_string ());
+            });
+            group.add_action (rename_group);
+
+            var delete_group = new GLib.SimpleAction ("delete_group", GLib.VariantType.STRING);
+            delete_group.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v == null || p == null) {
+                    return;
+                }
+                string gid = p.get_string ();
+                Confirm.ask.begin (
+                    w,
+                    _("Delete Group?"),
+                    _("Repositories inside this group will move to its parent group or top level."),
+                    _("Delete Group"),
+                    _("Cancel"),
+                    (co, cr) => {
+                        if (Confirm.ask.end (cr)) {
+                            var cur = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                            if (cur != null) {
+                                cur.remove_group (gid);
+                            }
+                        }
+                    }
+                );
+            });
+            group.add_action (delete_group);
+
+            var remove_repo = new GLib.SimpleAction ("remove_repo", GLib.VariantType.STRING);
+            remove_repo.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                if (v != null && p != null) {
+                    v.remove_repository (p.get_string ());
+                }
+            });
+            group.add_action (remove_repo);
+
+            var refresh_act = new GLib.SimpleAction ("refresh_summaries", null);
+            refresh_act.activate.connect (() => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                if (v != null) {
+                    v.refresh_summaries ();
+                }
+            });
+            group.add_action (refresh_act);
+
+            var init_sub = new GLib.SimpleAction ("restore_submodule", GLib.VariantType.STRING);
+            init_sub.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v == null || p == null || v.session.operations == null) {
+                    return;
+                }
+                var row = v.find_row (p.get_string ());
+                if (row != null && row.submodule_path != null) {
+                    var req = new SubmoduleUpdateRequest () {
+                        paths = { row.submodule_path },
+                        init = true,
+                        recursive = true,
+                        mode = SubmoduleUpdateMode.RECORDED
+                    };
+                    SubmoduleActions.update_with_guard.begin (w, v.services, v.session, req);
+                }
+            });
+            group.add_action (init_sub);
+
+            var rem_upd_sub = new GLib.SimpleAction ("update_submodule_remote", GLib.VariantType.STRING);
+            rem_upd_sub.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v == null || p == null) {
+                    return;
+                }
+                var row = v.find_row (p.get_string ());
+                if (row != null && row.submodule_path != null) {
+                    var req = new SubmoduleUpdateRequest () {
+                        paths = { row.submodule_path },
+                        init = true,
+                        recursive = true,
+                        mode = SubmoduleUpdateMode.REMOTE_CHECKOUT
+                    };
+                    SubmoduleActions.update_with_guard.begin (w, v.services, v.session, req);
+                }
+            });
+            group.add_action (rem_upd_sub);
+
+            var deinit_sub = new GLib.SimpleAction ("deinit_submodule", GLib.VariantType.STRING);
+            deinit_sub.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v == null || p == null) {
+                    return;
+                }
+                var row = v.find_row (p.get_string ());
+                if (row != null && row.submodule_path != null) {
+                    SubmoduleActions.deinit_with_guard.begin (w, v.services, v.session, row.submodule_path);
+                }
+            });
+            group.add_action (deinit_sub);
+
+            var remove_sub = new GLib.SimpleAction ("remove_submodule", GLib.VariantType.STRING);
+            remove_sub.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v == null || p == null) {
+                    return;
+                }
+                var row = v.find_row (p.get_string ());
+                if (row != null && row.submodule_path != null) {
+                    SubmoduleActions.remove_two_step.begin (w, v.services, v.session, row.submodule_path);
+                }
+            });
+            group.add_action (remove_sub);
+
+            var init_all = new GLib.SimpleAction ("init_all_submodules", null);
+            init_all.activate.connect (() => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v != null && v.session.operations != null) {
+                    var req = new SubmoduleUpdateRequest () {
+                        init = true,
+                        recursive = true,
+                        mode = SubmoduleUpdateMode.RECORDED
+                    };
+                    SubmoduleActions.update_with_guard.begin (w, v.services, v.session, req);
+                }
+            });
+            group.add_action (init_all);
+
+            var absorb_sub = new GLib.SimpleAction ("absorb_submodule", GLib.VariantType.STRING);
+            absorb_sub.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                var w = win_ref.get_window ();
+                if (v == null || p == null || v.session.operations == null) {
+                    return;
+                }
+                var row = v.find_row (p.get_string ());
+                if (row == null || row.submodule_path == null) {
+                    return;
+                }
+                string sm_path = row.submodule_path;
+                Confirm.ask.begin (
+                    w,
+                    _("Absorb Embedded .git Directory?"),
+                    _("Run `git submodule absorbgitdirs -- %s` to move its embedded .git folder into the parent repository's .git/modules/?").printf (sm_path),
+                    _("Absorb .git"),
+                    _("Cancel"),
+                    (co, cr) => {
+                        if (Confirm.ask.end (cr)) {
+                            var cur = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                            if (cur != null && cur.session.operations != null) {
+                                cur.session.operations.submodule_absorbgitdirs.begin (sm_path);
+                            }
+                        }
+                    }
+                );
+            });
+            group.add_action (absorb_sub);
+
+            var open_folder = new GLib.SimpleAction ("open_folder", GLib.VariantType.STRING);
+            open_folder.activate.connect ((p) => {
+                var w = win_ref.get_window ();
+                if (w != null && p != null && p.get_string () != "") {
+                    var launcher = new Gtk.FileLauncher (GLib.File.new_for_path (p.get_string ()));
+                    launcher.open_containing_folder.begin (w, null, (o, r) => {
+                        try {
+                            launcher.open_containing_folder.end (r);
+                        } catch (GLib.Error e) {
+                        }
+                    });
+                }
+            });
+            group.add_action (open_folder);
+
+            var copy_text = new GLib.SimpleAction ("copy_text", GLib.VariantType.STRING);
+            copy_text.activate.connect ((p) => {
+                if (p != null) {
+                    var disp = Gdk.Display.get_default ();
+                    if (disp != null) {
+                        disp.get_clipboard ().set_text (p.get_string ());
+                    }
+                }
+            });
+            group.add_action (copy_text);
+
+            list.insert_action_group ("repopanel", group);
+        }
+
+        private static async void prompt_new_group (Gtk.Window? window, WeakObjectRef vm_ref, string? parent_id) {
+            var ivm = new InputDialogViewModel (
+                _("New Repository Group"),
+                _("Group name:"),
+                "",
+                _("Create")
+            );
+            bool ok = yield InputDialogView.ask (window, ivm);
+            var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+            if (ok && v != null && ivm.value.strip () != "") {
+                v.create_group (ivm.value.strip (), parent_id);
+            }
+        }
+
+        private static async void prompt_rename_group (Gtk.Window? window, WeakObjectRef vm_ref, string group_id) {
+            var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+            if (v == null) {
+                return;
+            }
+            var grp = v.services.registry.find_group (group_id);
+            string initial = grp != null ? grp.name : "";
+            var ivm = new InputDialogViewModel (
+                _("Rename Group"),
+                _("Group name:"),
+                initial,
+                _("Rename")
+            );
+            bool ok = yield InputDialogView.ask (window, ivm);
+            var cur = vm_ref.get_obj () as RepositoriesPanelViewModel;
+            if (ok && cur != null && ivm.value.strip () != "") {
+                cur.rename_group (group_id, ivm.value.strip ());
+            }
+        }
+
+        private static void attach_repo_panel_context_menu (Gtk.ListView list, Gtk.TreeListModel tree,
+                                                            RepositoriesPanelViewModel vm) {
+            var menu = new GLib.Menu ();
+            list.set_data<GLib.Menu> ("nogit-repos-menu", menu);
+            var menu_ref = new WeakObjectRef (menu);
+            var tree_ref = new WeakObjectRef (tree);
+            var vm_ref = new WeakObjectRef (vm);
+            ContextMenu.attach_to_listview (list, menu, (pos) => {
+                var m = tree_ref.get_obj () as Gtk.TreeListModel;
+                var pop = menu_ref.get_obj () as GLib.Menu;
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                if (m == null || pop == null || v == null) {
+                    return;
+                }
+                pop.remove_all ();
+                if (pos >= m.get_n_items ()) {
+                    return;
+                }
+                var trow = m.get_item (pos) as Gtk.TreeListRow;
+                var row = trow != null ? (trow.get_item () as RepoTreeRow) : null;
+                if (row == null || row.is_placeholder) {
+                    return;
+                }
+                var sec1 = new GLib.Menu ();
+                var sec2 = new GLib.Menu ();
+                switch (row.kind) {
+                    case RepoTreeRowKind.GROUP:
+                        if (row.group_id != null) {
+                            sec1.append_item (make_menu_item (_("New Subgroup…"), "repopanel.new_group", row.group_id));
+                            sec1.append_item (make_menu_item (_("Rename Group…"), "repopanel.rename_group", row.group_id));
+                            sec2.append_item (make_menu_item (_("Delete Group…"), "repopanel.delete_group", row.group_id));
+                        }
+                        break;
+                    case RepoTreeRowKind.REPOSITORY:
+                        if (!row.is_current && !row.missing) {
+                            sec1.append_item (make_menu_item (_("Open"), "repopanel.open_row", row.node_key));
+                        }
+                        if (row.is_current) {
+                            sec1.append_item (new GLib.MenuItem (_("Add Submodule…"), "repo.submodule_add"));
+                            if (v.session.submodules != null && v.session.submodules.size > 0) {
+                                sec1.append_item (new GLib.MenuItem (_("Initialise / Update Submodules"), "repopanel.init_all_submodules"));
+                                sec1.append_item (new GLib.MenuItem (_("Update Submodules to Remote Branch"), "repo.submodule_update_remote"));
+                                sec1.append_item (new GLib.MenuItem (_("Sync Submodule URLs"), "repo.submodule_sync"));
+                                sec1.append_item (new GLib.MenuItem (_("Manage Submodules…"), "repo.manage_submodules"));
+                            }
+                        }
+                        var ref_item = new GLib.MenuItem (_("Refresh Summaries"), "repopanel.refresh_summaries");
+                        sec1.append_item (ref_item);
+                        sec1.append_item (make_menu_item (_("New Group…"), "repopanel.new_group", ""));
+                        if (row.path != "") {
+                            sec2.append_item (make_menu_item (_("Open Containing Folder"), "repopanel.open_folder", row.path));
+                        }
+                        if (!row.is_current) {
+                            sec2.append_item (make_menu_item (_("Remove from List"), "repopanel.remove_repo", row.path));
+                        }
+                        break;
+                    case RepoTreeRowKind.SUBMODULE:
+                        if (!row.uninitialised && !row.missing) {
+                            sec1.append_item (make_menu_item (_("Open Submodule"), "repopanel.open_row", row.node_key));
+                        }
+                        if (row.submodule_path != null) {
+                            if (row.uninitialised || row.missing || row.out_of_sync) {
+                                string lbl = (row.uninitialised || row.missing) ? _("Initialise / Restore") : _("Update to Recorded Commit");
+                                sec1.append_item (make_menu_item (lbl, "repopanel.restore_submodule", row.node_key));
+                            }
+                            if (!row.uninitialised && !row.missing) {
+                                sec1.append_item (make_menu_item (_("Update to Remote Branch"), "repopanel.update_submodule_remote", row.node_key));
+                                sec1.append_item (make_menu_item (_("Deinitialise…"), "repopanel.deinit_submodule", row.node_key));
+                            }
+                            sec1.append_item (make_menu_item (_("Remove Submodule…"), "repopanel.remove_submodule", row.node_key));
+                        }
+                        if (row.has_embedded_git_dir) {
+                            sec1.append_item (make_menu_item (_("Absorb Embedded .git…"), "repopanel.absorb_submodule", row.node_key));
+                        }
+                        if (row.path != "") {
+                            sec2.append_item (make_menu_item (_("Open Containing Folder"), "repopanel.open_folder", row.path));
+                        }
+                        if (row.submodule_path != null) {
+                            sec2.append_item (make_menu_item (_("Copy Path"), "repopanel.copy_text", row.submodule_path));
+                        }
+                        break;
+                }
+                if (sec1.get_n_items () > 0) {
+                    pop.append_section (null, sec1);
+                }
+                if (sec2.get_n_items () > 0) {
+                    pop.append_section (null, sec2);
+                }
+            });
+        }
+
+        private class RepoTreeRowSlot : GLib.Object {
+            public Gtk.Box box { get; private set; }
+            public Gtk.Image icon { get; private set; }
+            public Gtk.Label name_lbl { get; private set; }
+            public Gtk.Label sub_lbl { get; private set; }
+            public Gtk.Label sync_lbl { get; private set; }
+            public Gtk.Button action_btn { get; private set; }
+
+            private bool show_branch;
+            private WeakObjectRef vm_ref;
+            private WeakWindowRef win_ref;
+
+            private ulong row_notify_id = 0;
+            private ulong children_changed_id = 0;
+            private ulong exp_notify_id = 0;
+            private ulong action_click_id = 0;
+            private unowned RepoTreeRow? bound_row = null;
+            private unowned Gtk.TreeListRow? bound_trow = null;
+            private WeakObjectRef? row_weak = null;
+            private WeakObjectRef? trow_weak = null;
+            private WeakObjectRef? exp_weak = null;
+
+            public RepoTreeRowSlot (bool show_branch, WeakObjectRef vm_ref, WeakWindowRef win_ref) {
+                this.show_branch = show_branch;
+                this.vm_ref = vm_ref;
+                this.win_ref = win_ref;
+
+                box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+                icon = new Gtk.Image ();
+                icon.set_pixel_size (14);
+                box.append (icon);
+
+                name_lbl = Widgets.make_label ("", null, 0.0f, false, Pango.EllipsizeMode.END);
+                box.append (name_lbl);
+
+                sub_lbl = Widgets.make_label ("", "sg-muted", 0.0f, true, Pango.EllipsizeMode.END);
+                box.append (sub_lbl);
+
+                sync_lbl = new Gtk.Label ("↕");
+                sync_lbl.add_css_class ("sg-sync-arrow");
+                sync_lbl.set_visible (false);
+                box.append (sync_lbl);
+
+                action_btn = new Gtk.Button ();
+                action_btn.add_css_class ("sg-compact-btn");
+                action_btn.set_tooltip_text (_("Submodule action"));
+                action_btn.set_visible (false);
+                box.append (action_btn);
+            }
+
+            public void bind_row (RepoTreeRow row, Gtk.TreeListRow trow, Gtk.TreeExpander exp, WeakObjectRef vm_ref) {
+                unbind ();
+                bound_row = row;
+                bound_trow = trow;
+                row_weak = new WeakObjectRef (row);
+                trow_weak = new WeakObjectRef (trow);
+                exp_weak = new WeakObjectRef (exp);
+
+                if (row.is_placeholder) {
+                    exp.set_hide_expander (true);
+                    exp.set_indent_for_icon (true);
+                    icon.set_visible (false);
+                    name_lbl.remove_css_class ("sg-repo-dirty");
+                    name_lbl.remove_css_class ("sg-repo-current");
+                    name_lbl.add_css_class ("sg-repo-sublabel");
+                    name_lbl.set_label (row.name);
+                    sub_lbl.set_visible (false);
+                    sync_lbl.set_visible (false);
+                    action_btn.set_visible (false);
+                    box.set_tooltip_text (null);
+                    return;
+                }
+
+                icon.set_visible (true);
+                name_lbl.remove_css_class ("sg-repo-sublabel");
+                exp.set_indent_for_icon (row.kind == RepoTreeRowKind.SUBMODULE || trow.get_depth () > 0);
+                exp.set_hide_expander (row.children.get_n_items () == 0);
+
+                update_visuals (row, vm_ref);
+
+                row_notify_id = row.notify.connect ((pspec) => {
+                    var r = row_weak != null ? (row_weak.get_obj () as RepoTreeRow) : null;
+                    if (r != null) {
+                        update_visuals (r, vm_ref);
+                    }
+                });
+                children_changed_id = row.children.items_changed.connect (() => {
+                    var r = row_weak != null ? (row_weak.get_obj () as RepoTreeRow) : null;
+                    var e = exp_weak != null ? (exp_weak.get_obj () as Gtk.TreeExpander) : null;
+                    if (r != null && e != null) {
+                        e.set_hide_expander (r.children.get_n_items () == 0);
+                    }
+                });
+                exp_notify_id = trow.notify["expanded"].connect (() => {
+                    var t = trow_weak != null ? (trow_weak.get_obj () as Gtk.TreeListRow) : null;
+                    var r = row_weak != null ? (row_weak.get_obj () as RepoTreeRow) : null;
+                    var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                    if (t != null && r != null && v != null) {
+                        v.set_row_expanded (r, t.get_expanded ());
+                    }
+                });
+            }
+
+            private void update_visuals (RepoTreeRow row, WeakObjectRef vm_ref) {
+                if (row.kind == RepoTreeRowKind.GROUP) {
+                    icon.set_from_icon_name ("folder-symbolic");
+                } else if (row.kind == RepoTreeRowKind.SUBMODULE) {
+                    icon.set_from_icon_name ("sg-submodule-symbolic");
+                } else {
+                    icon.set_from_icon_name ("sg-repo-symbolic");
+                }
+
+                name_lbl.set_label (row.name);
+                set_css_flag (name_lbl, "sg-repo-dirty", row.bold);
+                set_css_flag (name_lbl, "sg-repo-current", row.is_current);
+                set_css_flag (name_lbl, "sg-repo-stale", row.stale);
+
+                string? sub_text = null;
+                if (row.kind == RepoTreeRowKind.SUBMODULE) {
+                    if (row.label != "") {
+                        sub_text = "(%s)".printf (row.label);
+                    }
+                } else if (row.kind == RepoTreeRowKind.REPOSITORY) {
+                    if (row.missing) {
+                        sub_text = "(%s)".printf (_("missing"));
+                    } else if (show_branch && row.label != "") {
+                        sub_text = "(%s)".printf (row.label);
+                    }
+                }
+                if (sub_text != null && sub_text != "") {
+                    sub_lbl.set_label (sub_text);
+                    sub_lbl.set_visible (true);
+                    bool italic = row.uninitialised || row.missing || (row.is_submodule && (":" in row.label));
+                    set_css_flag (sub_lbl, "sg-repo-sublabel", italic);
+                    set_css_flag (sub_lbl, "sg-muted", !italic);
+                } else {
+                    sub_lbl.set_visible (false);
+                }
+
+                sync_lbl.set_visible (row.out_of_sync);
+                sync_lbl.set_tooltip_text (row.out_of_sync && row.out_of_sync_tooltip != "" ? row.out_of_sync_tooltip : null);
+
+                if (action_click_id != 0) {
+                    action_btn.disconnect (action_click_id);
+                    action_click_id = 0;
+                }
+                if (row.is_submodule && row.can_restore && row.submodule_path != null) {
+                    string sm_path = row.submodule_path;
+                    action_btn.set_label (_("Restore"));
+                    action_btn.set_tooltip_text (_("Restore submodule (`git submodule update -- %s`)").printf (sm_path));
+                    action_btn.set_visible (true);
+                    action_click_id = action_btn.clicked.connect (() => {
+                        var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                        if (v != null && v.session.operations != null) {
+                            v.session.operations.submodule_update.begin (sm_path, true, false);
+                        }
+                    });
+                } else if (row.is_submodule && row.has_embedded_git_dir && row.submodule_path != null) {
+                    string sm_path = row.submodule_path;
+                    action_btn.set_label (_("Absorb .git…"));
+                    action_btn.set_tooltip_text (_("Move embedded .git directory into parent .git/modules/ (`git submodule absorbgitdirs`)"));
+                    action_btn.set_visible (true);
+                    action_click_id = action_btn.clicked.connect (() => {
+                        var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                        var w = win_ref.get_window ();
+                        if (v != null && v.session.operations != null) {
+                            Confirm.ask.begin (
+                                w,
+                                _("Absorb Embedded .git Directory?"),
+                                _("Run `git submodule absorbgitdirs -- %s` to move its embedded .git folder into the parent repository's .git/modules/?").printf (sm_path),
+                                _("Absorb .git"),
+                                _("Cancel"),
+                                (co, cr) => {
+                                    if (Confirm.ask.end (cr)) {
+                                        v.session.operations.submodule_absorbgitdirs.begin (sm_path);
+                                    }
+                                }
+                            );
+                        }
+                    });
+                } else {
+                    action_btn.set_tooltip_text (_("Submodule action"));
+                    action_btn.set_visible (false);
+                }
+
+                if (row.out_of_sync && row.out_of_sync_tooltip != "") {
+                    box.set_tooltip_text (row.out_of_sync_tooltip);
+                } else if (row.kind != RepoTreeRowKind.GROUP && row.path != "") {
+                    box.set_tooltip_text (row.path);
+                } else {
+                    box.set_tooltip_text (null);
+                }
+            }
+
+            private static void set_css_flag (Gtk.Widget w, string cls, bool on) {
+                if (on) {
+                    w.add_css_class (cls);
+                } else {
+                    w.remove_css_class (cls);
+                }
+            }
+
+            public void unbind () {
+                if (row_notify_id != 0 && row_weak != null) {
+                    var r = row_weak.get_obj () as RepoTreeRow;
+                    if (r != null) {
+                        r.disconnect (row_notify_id);
+                    }
+                    row_notify_id = 0;
+                }
+                if (children_changed_id != 0 && row_weak != null) {
+                    var r = row_weak.get_obj () as RepoTreeRow;
+                    if (r != null) {
+                        r.children.disconnect (children_changed_id);
+                    }
+                    children_changed_id = 0;
+                }
+                if (exp_notify_id != 0 && trow_weak != null) {
+                    var t = trow_weak.get_obj () as Gtk.TreeListRow;
+                    if (t != null) {
+                        t.disconnect (exp_notify_id);
+                    }
+                    exp_notify_id = 0;
+                }
+                if (action_click_id != 0) {
+                    action_btn.disconnect (action_click_id);
+                    action_click_id = 0;
+                }
+                bound_row = null;
+                bound_trow = null;
+                row_weak = null;
+                trow_weak = null;
+                exp_weak = null;
+            }
         }
 
         /* Another repository of the panel opens in a new window of the same kind. */
@@ -63,71 +832,6 @@ namespace NoGit.UI {
                     v.report_error (e.message);
                 }
             }
-        }
-
-        private static Gtk.Widget create_repo_row_widget (
-            RepoListRow repo,
-            bool show_branch,
-            WeakObjectRef vm_ref,
-            WeakWindowRef win_ref
-        ) {
-            var row = new Gtk.ListBoxRow ();
-            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-            if (repo.is_submodule) {
-                box.set_margin_start (14);
-            }
-            var img = new Gtk.Image.from_icon_name ("sg-repo-symbolic");
-            img.set_pixel_size (14);
-            box.append (img);
-            box.append (Widgets.make_label (repo.name));
-            if (show_branch) {
-                var branch = Widgets.make_label ("", "sg-muted", 0.0f, true, Pango.EllipsizeMode.END);
-                repo.bind_property ("branch", branch, "label", GLib.BindingFlags.SYNC_CREATE, in_parentheses);
-                box.append (branch);
-            }
-            if (repo.is_submodule && repo.status_badge != "" && repo.status_badge != _("In sync")) {
-                string badge_css = repo.can_restore ? "sg-badge-behind" : "sg-pill-local";
-                box.append (Widgets.make_pill (repo.status_badge, badge_css));
-            }
-            if (repo.can_restore && repo.submodule_path != null) {
-                string sm_path = repo.submodule_path;
-                var restore_btn = new Gtk.Button.with_label (_("Restore"));
-                restore_btn.add_css_class ("sg-compact-btn");
-                restore_btn.set_tooltip_text (_("Restore submodule (`git submodule update -- %s`)").printf (sm_path));
-                restore_btn.clicked.connect (() => {
-                    var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
-                    if (v != null && v.session.operations != null) {
-                        v.session.operations.submodule_update.begin (sm_path, true, false);
-                    }
-                });
-                box.append (restore_btn);
-            } else if (repo.has_embedded_git_dir && repo.submodule_path != null) {
-                string sm_path = repo.submodule_path;
-                var absorb_btn = new Gtk.Button.with_label (_("Absorb .git…"));
-                absorb_btn.add_css_class ("sg-compact-btn");
-                absorb_btn.set_tooltip_text (_("Move embedded .git directory into parent .git/modules/ (`git submodule absorbgitdirs`)"));
-                absorb_btn.clicked.connect (() => {
-                    var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
-                    var w = win_ref.get_window ();
-                    if (v != null && v.session.operations != null) {
-                        Confirm.ask.begin (
-                            w,
-                            _("Absorb Embedded .git Directory?"),
-                            _("Run `git submodule absorbgitdirs -- %s` to move its embedded .git folder into the parent repository's .git/modules/?").printf (sm_path),
-                            _("Absorb .git"),
-                            _("Cancel"),
-                            (co, cr) => {
-                                if (Confirm.ask.end (cr)) {
-                                    v.session.operations.submodule_absorbgitdirs.begin (sm_path);
-                                }
-                            }
-                        );
-                    }
-                });
-                box.append (absorb_btn);
-            }
-            row.set_child (box);
-            return row;
         }
 
         // ---- branches panel ----------------------------------------------------------------------
@@ -939,10 +1643,5 @@ namespace NoGit.UI {
             pop.append_section (null, sec2);
         }
 
-        private static bool in_parentheses (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
-            unowned string? text = src.get_string ();
-            dst.set_string (text != null && text != "" ? "(%s)".printf (text) : "");
-            return true;
-        }
     }
 }

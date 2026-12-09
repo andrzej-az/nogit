@@ -159,6 +159,18 @@ namespace NoGit.UI {
                                           RepoSelectionViewModel vm, AppServices services) {
             window.insert_action_group ("repo-selection", vm.actions);
 
+            var add_grp_act = new GLib.SimpleAction ("add_group", null);
+            var win_ref_g = new WeakWindowRef (window);
+            var vm_ref_g = new WeakObjectRef (vm);
+            add_grp_act.activate.connect (() => {
+                var w = win_ref_g.get_window ();
+                var v = vm_ref_g.get_obj () as RepoSelectionViewModel;
+                if (w != null && v != null) {
+                    prompt_add_group.begin (w, v);
+                }
+            });
+            view.view_actions.add_action (add_grp_act);
+
             var groups_list = builder.get_object ("repo_selection_groups_list") as Gtk.ListBox;
             if (groups_list != null) {
                 groups_list.bind_model (vm.groups, create_group_row);
@@ -558,10 +570,28 @@ namespace NoGit.UI {
 
         // ---- rows ------------------------------------------------------------------------------
 
+        private static async void prompt_add_group (Gtk.Window window, RepoSelectionViewModel vm) {
+            string? pid = vm.selected_group_id ();
+            var ivm = new InputDialogViewModel (
+                _("New Group"),
+                pid != null ? _("Create a subgroup inside the selected group:") : _("Group name:"),
+                "",
+                _("Create"),
+                (val) => val.strip () != "" ? null : _("Enter a group name.")
+            );
+            bool ok = yield InputDialogView.ask (window, ivm);
+            if (ok && ivm.value.strip () != "") {
+                vm.create_group (ivm.value.strip (), pid);
+            }
+        }
+
         private static Gtk.Widget create_group_row (GLib.Object obj) {
             var group = (RepoGroupRow) obj;
             var row = new Gtk.ListBoxRow ();
             var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            if (group.depth > 0) {
+                box.set_margin_start (group.depth * 14);
+            }
             switch (group.kind) {
                 case RepoGroupKind.FAVORITES:
                     box.append (Widgets.make_label ("*", "sg-secondary"));
@@ -589,12 +619,17 @@ namespace NoGit.UI {
                 row.add_css_class ("sg-row-alt");
             }
             var hbox = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 10);
+            if (repo.depth > 0) {
+                hbox.set_margin_start (repo.depth * 24);
+            }
             var star = Widgets.make_label (" ", null, 0.5f, false, null, false, 14);
             star.set_valign (Gtk.Align.CENTER);
             repo.bind_property ("favorite", star, "label", GLib.BindingFlags.SYNC_CREATE, star_text);
             hbox.append (star);
 
-            var img = new Gtk.Image.from_icon_name ("sg-repo-symbolic");
+            var img = new Gtk.Image.from_icon_name (
+                repo.is_submodule ? "sg-submodule-symbolic" : "sg-repo-symbolic"
+            );
             img.set_pixel_size (16);
             img.set_valign (Gtk.Align.CENTER);
             hbox.append (img);

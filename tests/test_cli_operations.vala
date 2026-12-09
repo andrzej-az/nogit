@@ -3655,6 +3655,184 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_stage9_submodule_operations_cli () {
+        var builder = new RepoBuilder ();
+        try {
+            string sub_src = builder.build_empty ();
+            builder.commit_file (sub_src, "s.txt", "s1\n", "Sub v1");
+            builder.git (sub_src, { "checkout", "-b", "develop" });
+            string sub_v1 = builder.git (sub_src, { "rev-parse", "HEAD" }).strip ();
+            string sub_bare = builder.new_dir ("sub.git");
+            builder.git (sub_bare, { "init", "--bare" });
+            builder.git (sub_src, { "push", sub_bare, "develop:refs/heads/develop" });
+            builder.git (sub_bare, { "symbolic-ref", "HEAD", "refs/heads/develop" });
+
+            string parent = builder.build_empty ();
+            builder.commit_file (parent, "p.txt", "p1\n", "Parent init");
+            builder.git (parent, { "config", "protocol.file.allow", "always" });
+
+            var cli = new CliBackend ();
+            var ops = new CliOperations (cli);
+            var info = open_info (cli, parent);
+
+            // 1. Add submodule with branch
+            TestAsync.run ((done) => {
+                ops.submodule_add.begin (info, "file://" + sub_bare, "libs/mod", "develop", null, true, null, null, null, (o, r) => {
+                    try { ops.submodule_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            builder.git (parent, { "commit", "-m", "Add libs/mod" });
+            assert (FileUtils.test (Path.build_filename (parent, "libs", "mod", "s.txt"), FileTest.EXISTS));
+
+            // 2. Push new commit to bare remote -> submodule_init_update REMOTE_CHECKOUT updates to it
+            builder.commit_file (sub_src, "s.txt", "s2\n", "Sub v2");
+            string sub_v2 = builder.git (sub_src, { "rev-parse", "HEAD" }).strip ();
+            builder.git (sub_src, { "push", sub_bare, "develop:refs/heads/develop" });
+
+            TestAsync.run ((done) => {
+                ops.submodule_init_update.begin (info, { "libs/mod" }, true, true, SubmoduleUpdateMode.REMOTE_CHECKOUT, 2, null, null, null, (o, r) => {
+                    try { ops.submodule_init_update.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            string checked_hex = builder.git (Path.build_filename (parent, "libs", "mod"), { "rev-parse", "HEAD" }).strip ();
+            assert (checked_hex == sub_v2);
+
+            // 3. Update back to recorded commit
+            TestAsync.run ((done) => {
+                ops.submodule_init_update.begin (info, { "libs/mod" }, false, true, SubmoduleUpdateMode.RECORDED, 2, null, null, null, (o, r) => {
+                    try { ops.submodule_init_update.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            checked_hex = builder.git (Path.build_filename (parent, "libs", "mod"), { "rev-parse", "HEAD" }).strip ();
+            assert (checked_hex == sub_v1);
+
+            // 4. Set branch + default, set URL + sync
+            TestAsync.run ((done) => {
+                ops.submodule_set_branch.begin (info, "libs/mod", "release", null, (o, r) => {
+                    try { ops.submodule_set_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (parent, { "config", "-f", ".gitmodules", "--get", "submodule.libs/mod.branch" }).strip () == "release");
+
+            TestAsync.run ((done) => {
+                ops.submodule_set_branch.begin (info, "libs/mod", null, null, (o, r) => {
+                    try { ops.submodule_set_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                ops.submodule_set_url.begin (info, "libs/mod", "file://" + sub_bare, null, (o, r) => {
+                    try { ops.submodule_set_url.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                ops.submodule_sync.begin (info, "libs/mod", true, null, (o, r) => {
+                    try { ops.submodule_sync.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            builder.git (parent, { "commit", "-am", "Sync config" });
+
+            // 5. Deinit cleanly -> UNINITIALIZED
+            TestAsync.run ((done) => {
+                ops.submodule_deinit.begin (info, "libs/mod", false, null, (o, r) => {
+                    try { ops.submodule_deinit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (!FileUtils.test (Path.build_filename (parent, "libs", "mod", "s.txt"), FileTest.EXISTS));
+            string mod_git_dir = Path.build_filename (parent, ".git", "modules", "libs", "mod");
+            assert (FileUtils.test (mod_git_dir, FileTest.IS_DIR));
+
+            // 6. Re-init, create pointer conflict via merge, and resolve_submodule_conflict
+            TestAsync.run ((done) => {
+                ops.submodule_init_update.begin (info, { "libs/mod" }, true, true, SubmoduleUpdateMode.RECORDED, 2, null, null, null, (o, r) => {
+                    try { ops.submodule_init_update.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            string mod_wt = Path.build_filename (parent, "libs", "mod");
+            builder.git (parent, { "checkout", "-b", "branch-b" });
+            builder.commit_file (mod_wt, "b.txt", "b\n", "Commit B");
+            string oid_b = builder.git (mod_wt, { "rev-parse", "HEAD" }).strip ();
+            builder.git (parent, { "add", "libs/mod" });
+            builder.git (parent, { "commit", "-m", "Move mod B" });
+
+            builder.git (parent, { "checkout", "main" });
+            builder.git (mod_wt, { "checkout", sub_v1 });
+            builder.commit_file (mod_wt, "a.txt", "a\n", "Commit A");
+            builder.git (parent, { "add", "libs/mod" });
+            builder.git (parent, { "commit", "-m", "Move mod A" });
+
+            SequenceResult? m_res = null;
+            TestAsync.run ((done) => {
+                ops.merge.begin (info, new MergeRequest () { target = "branch-b" }, null, (o, r) => {
+                    try { m_res = ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (m_res != null && m_res.status == SequenceStatus.CONFLICTS);
+            assert (builder.git (parent, { "ls-files", "-u", "libs/mod" }).strip () != "");
+
+            TestAsync.run ((done) => {
+                ops.resolve_submodule_conflict.begin (info, "libs/mod", Oid (oid_b), true, null, (o, r) => {
+                    try { ops.resolve_submodule_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (builder.git (parent, { "ls-files", "-u", "libs/mod" }).strip () == "");
+            assert (builder.git (mod_wt, { "rev-parse", "HEAD" }).strip () == oid_b);
+            builder.git (parent, { "commit", "--no-edit" });
+
+            // 7. Fetch with recurse_submodules = true
+            var f_req = new FetchRequest () { recurse_submodules = true };
+            // Ensure origin exists on parent cleanly using parent itself or a bare clone
+            string p_bare = builder.new_dir ("p.git");
+            builder.git (p_bare, { "init", "--bare" });
+            builder.git (parent, { "remote", "add", "origin", "file://" + p_bare });
+            builder.git (parent, { "push", "origin", "main" });
+            TestAsync.run ((done) => {
+                ops.fetch.begin (info, f_req, null, null, null, (o, r) => {
+                    try { ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 8. Remove keeping .git/modules vs deleting .git/modules
+            TestAsync.run ((done) => {
+                ops.submodule_remove.begin (info, "libs/mod", true, false, null, (o, r) => {
+                    try { ops.submodule_remove.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (!FileUtils.test (mod_wt, FileTest.EXISTS));
+            assert (FileUtils.test (mod_git_dir, FileTest.IS_DIR));
+
+            // Add another submodule and remove WITH delete_module_dir=true:
+            // On /tmp (no Trash support), trash fails safely instead of permanently deleting .git/modules!
+            TestAsync.run ((done) => {
+                ops.submodule_add.begin (info, "file://" + sub_bare, "libs/mod2", "develop", null, true, null, null, null, (o, r) => {
+                    try { ops.submodule_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            builder.git (parent, { "commit", "-m", "Add mod2" });
+            string mod2_git_dir = Path.build_filename (parent, ".git", "modules", "libs", "mod2");
+            assert (FileUtils.test (mod2_git_dir, FileTest.IS_DIR));
+            bool trash_failed = false;
+            TestAsync.run ((done) => {
+                ops.submodule_remove.begin (info, "libs/mod2", true, true, null, (o, r) => {
+                    try {
+                        ops.submodule_remove.end (r);
+                        done ();
+                    } catch (GLib.Error e) {
+                        trash_failed = (e is GitError.FAILED);
+                        done ();
+                    }
+                });
+            });
+            if (trash_failed) {
+                assert (FileUtils.test (mod2_git_dir, FileTest.IS_DIR));
+            } else {
+                assert (!FileUtils.test (mod2_git_dir, FileTest.EXISTS));
+            }
+            cli.close_all_batches ();
+        } finally {
+            builder.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -3702,6 +3880,8 @@ namespace NoGitTests {
             test_stage8_worktree_and_global_config_cli);
         Test.add_func ("/cli_ops/commit_graph_and_ancestor_cli",
             test_commit_graph_and_ancestor_cli);
+        Test.add_func ("/cli_ops/stage9_submodule_operations",
+            test_stage9_submodule_operations_cli);
 
         return Test.run ();
     }

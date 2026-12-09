@@ -66,6 +66,7 @@ namespace NoGit.ViewModels {
         public uint pull_strategy_index { get; set; default = 0; }
         public int auto_fetch_minutes { get; set; default = 0; }
         public bool confirm_destructive { get; set; default = true; }
+        public uint submodule_auto_update_index { get; set; default = 0; }
         public uint log_order_index { get; set; default = 0; }
         public uint untracked_mode_index { get; set; default = 0; }
 
@@ -212,6 +213,7 @@ namespace NoGit.ViewModels {
             auto_fetch_enabled = (s.auto_fetch_minutes > 0);
             syncing_fetch = false;
             confirm_destructive = s.confirm_destructive;
+            submodule_auto_update_index = (uint) s.submodule_auto_update;
             log_order_index = (s.log_order == LogOrder.DATE) ? 1 : 0;
             untracked_mode_index = (uint) s.show_untracked;
 
@@ -416,6 +418,7 @@ namespace NoGit.ViewModels {
                 case "pull-strategy": s.pull_strategy = PullStrategy.MERGE; break;
                 case "auto-fetch-minutes": s.auto_fetch_minutes = 0; break;
                 case "confirm-destructive": s.confirm_destructive = true; break;
+                case "submodule-auto-update": s.submodule_auto_update = SubmoduleAutoUpdate.ASK; break;
                 case "log-order": s.log_order = LogOrder.TOPO; break;
                 case "show-untracked": s.show_untracked = UntrackedMode.ALL; break;
                 case "ai-default-provider": s.ai_default_provider = "claude"; break;
@@ -446,6 +449,9 @@ namespace NoGit.ViewModels {
             list.add (new LowLevelPrefRow ("max-diff-bytes", s.max_diff_bytes.to_string (), "16777216"));
             list.add (new LowLevelPrefRow ("auto-fetch-minutes", s.auto_fetch_minutes.to_string (), "0"));
             list.add (new LowLevelPrefRow ("confirm-destructive", s.confirm_destructive.to_string (), "true"));
+            string sub_upd_str = s.submodule_auto_update == SubmoduleAutoUpdate.ALWAYS ? "always"
+                : (s.submodule_auto_update == SubmoduleAutoUpdate.NEVER ? "never" : "ask");
+            list.add (new LowLevelPrefRow ("submodule-auto-update", sub_upd_str, "ask"));
             list.add (new LowLevelPrefRow ("git-path", s.git_path, ""));
             list.add (new LowLevelPrefRow ("ai-providers-enabled", string.joinv (",", s.get_strv_setting ("ai-providers-enabled")), ""));
             list.add (new LowLevelPrefRow ("ai-default-provider", s.ai_default_provider, "claude"));
@@ -576,6 +582,7 @@ namespace NoGit.ViewModels {
                 s.pull_strategy = (PullStrategy) pull_strategy_index;
                 s.auto_fetch_minutes = auto_fetch_minutes;
                 s.confirm_destructive = confirm_destructive;
+                s.submodule_auto_update = (SubmoduleAutoUpdate) submodule_auto_update_index;
                 s.log_order = (log_order_index == 1) ? LogOrder.DATE : LogOrder.TOPO;
                 s.show_untracked = (UntrackedMode) untracked_mode_index;
 

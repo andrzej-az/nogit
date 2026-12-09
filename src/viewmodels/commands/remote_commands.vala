@@ -29,6 +29,7 @@ namespace NoGit.ViewModels {
         public string? remote_branch { get; set; default = null; }
         public PullMode mode { get; set; default = PullMode.MERGE; }
         public bool autostash { get; set; default = false; }
+        public bool recurse_submodules { get; set; default = false; }
         public bool needs_autostash_confirm { get; set; default = false; }
         public string? message { get; set; default = null; }
 
@@ -37,7 +38,8 @@ namespace NoGit.ViewModels {
                 remote = remote ?? "origin",
                 branch = remote_branch ?? "",
                 mode = mode_override ?? mode,
-                autostash = autostash_override ?? autostash
+                autostash = autostash_override ?? autostash,
+                recurse_submodules = recurse_submodules
             };
         }
     }
@@ -178,11 +180,41 @@ namespace NoGit.ViewModels {
             return RemoteSummaries.summarize_fetch (before, after, remote);
         }
 
+        public static bool should_recurse_submodules (RepositorySession session, bool is_pull = false) {
+            if (session.config == null) {
+                return false;
+            }
+            string? rec = session.config.get_string ("submodule.recurse");
+            if (rec != null && (rec.ascii_down () == "true" || rec == "1")) {
+                return true;
+            }
+            if (!is_pull) {
+                string? fr = session.config.get_string ("fetch.recurseSubmodules");
+                if (fr != null) {
+                    string low = fr.ascii_down ();
+                    if (low == "true" || low == "1" || low == "on-demand") {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         public static async OpOutcome? fetch (
             RepositorySession session,
             string? remote = null,
             bool prune = false,
             bool tags = false
+        ) {
+            return yield fetch_with_options (session, remote, prune, tags, null);
+        }
+
+        public static async OpOutcome? fetch_with_options (
+            RepositorySession session,
+            string? remote = null,
+            bool prune = false,
+            bool tags = false,
+            bool? recurse_submodules_override = null
         ) {
             var ops = session.operations;
             if (ops == null) {
@@ -194,7 +226,8 @@ namespace NoGit.ViewModels {
             var req = new FetchRequest () {
                 remote = target,
                 prune = prune,
-                tags = tags
+                tags = tags,
+                recurse_submodules = recurse_submodules_override ?? should_recurse_submodules (session, false)
             };
             return yield ops.fetch (req);
         }
@@ -406,6 +439,23 @@ namespace NoGit.ViewModels {
             return info;
         }
 
+        public static async Gee.List<string> check_unpushed_submodule_pointers (
+            RepositorySession session,
+            GLib.Cancellable? c = null
+        ) {
+            var res = new Gee.ArrayList<string> ();
+            if (session.submodules == null || session.submodules.size == 0) {
+                return res;
+            }
+            try {
+                var items = yield session.backend.unpushed_submodule_pointers (session.info, c);
+                res.add_all (items);
+            } catch (GLib.Error e) {
+                GLib.debug ("unpushed submodule pointer check skipped: %s", e.message);
+            }
+            return res;
+        }
+
         public static async OpOutcome? execute_push (
             RepositorySession session,
             PushPlan plan,
@@ -550,9 +600,11 @@ namespace NoGit.ViewModels {
             string? remote_override = null,
             string? branch_override = null,
             PullMode? mode_override = null,
-            bool? autostash_override = null
+            bool? autostash_override = null,
+            bool? recurse_submodules_override = null
         ) {
             var plan = new PullPlan ();
+            plan.recurse_submodules = recurse_submodules_override ?? should_recurse_submodules (session, true);
             if (session.head == null || session.head.detached || session.head.unborn || session.head.branch == null) {
                 plan.kind = PullPlanKind.DETACHED_HEAD;
                 plan.message = _("Create a branch first");
@@ -608,6 +660,7 @@ namespace NoGit.ViewModels {
             plan.remote_branch = rbranch;
             plan.mode = mode;
             plan.autostash = autostash;
+            plan.recurse_submodules = recurse_submodules_override ?? should_recurse_submodules (session, true);
             plan.needs_autostash_confirm = (!autostash && has_uncommitted_changes (session));
             return plan;
         }
@@ -631,9 +684,16 @@ namespace NoGit.ViewModels {
                 }
                 return new OpOutcome (OpOutcomeKind.FAILED, "Sync", OpStatus.OK, err);
             }
+            var before_recorded = SubmoduleCommands.snapshot_recorded_oids (session);
             var pull_out = yield ops.pull (pull_plan.to_request (), false, suppress_not_ff);
             if (!pull_out.ok || pull_out.status == OpStatus.CONFLICTS) {
                 return pull_out;
+            }
+            if (pull_plan.recurse_submodules) {
+                var sub_out = yield SubmoduleCommands.update_after_pull_unattended (session, before_recorded);
+                if (sub_out != null && !sub_out.ok) {
+                    return sub_out;
+                }
             }
             var push_plan = plan_push (session);
             if (push_plan.kind != PushPlanKind.READY) {

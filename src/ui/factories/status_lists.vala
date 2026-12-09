@@ -103,7 +103,14 @@ namespace NoGit.UI {
                 var slot = Widgets.file_row_slot_of (item);
                 var row = item.get_item () as WorkingFileRow;
                 if (slot != null && row != null) {
-                    slot.bind_values (row.name, row.state_text, row.relative_dir, null, row.position % 2 == 1);
+                    slot.bind_values (
+                        row.name,
+                        row.state_text,
+                        row.relative_dir,
+                        row.is_submodule ? "sg-submodule-symbolic" : null,
+                        row.position % 2 == 1,
+                        row.is_out_of_sync
+                    );
                 }
             });
             list.set_factory (factory);

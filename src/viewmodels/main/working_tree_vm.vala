@@ -23,6 +23,10 @@ namespace NoGit.ViewModels {
         public FileStatus status { get { return staged ? entry.index_status : entry.worktree_status; } }
         public bool is_conflict { get { return entry.conflict != ConflictKind.NONE; } }
         public bool is_untracked { get { return entry.worktree_status == FileStatus.UNTRACKED; } }
+        public bool is_submodule { get { return entry.is_submodule; } }
+        public bool is_out_of_sync {
+            get { return entry.is_submodule && !staged && entry.submodule_flags != null && entry.submodule_flags.new_commits; }
+        }
 
         /** "Modified", "Conflict", "Untracked", "Deleted", ... for unstaged rows; "Staged" for staged rows. */
         public string state_text {
@@ -32,6 +36,27 @@ namespace NoGit.ViewModels {
                 }
                 if (is_conflict) {
                     return _("Conflict");
+                }
+                if (entry.is_submodule) {
+                    if (entry.worktree_status == FileStatus.UNTRACKED) {
+                        return _("Untracked");
+                    }
+                    if (entry.worktree_status == FileStatus.DELETED) {
+                        return _("Deleted");
+                    }
+                    if (entry.submodule_flags != null && entry.submodule_flags.any) {
+                        var parts = new Gee.ArrayList<string> ();
+                        if (entry.submodule_flags.new_commits) {
+                            parts.add (_("new commits"));
+                        }
+                        if (entry.submodule_flags.modified) {
+                            parts.add (_("modified content"));
+                        }
+                        if (entry.submodule_flags.untracked) {
+                            parts.add (_("untracked content"));
+                        }
+                        return string.joinv (", ", parts.to_array ());
+                    }
                 }
                 switch (entry.worktree_status) {
                     case FileStatus.UNTRACKED: return _("Untracked");
@@ -152,15 +177,25 @@ namespace NoGit.ViewModels {
         public const int MAX_LISTED_PATHS = 10;
 
         public Gee.List<string> paths { get; private set; }
+        public Gee.List<string> submodule_paths { get; private set; }
         public bool has_tracked { get; private set; }
         public bool has_untracked { get; private set; }
         public bool has_staged { get; private set; }
+        public bool has_submodules { get { return submodule_paths.size > 0; } }
+        public bool has_regular_files { get { return paths.size > submodule_paths.size; } }
 
-        public DiscardPreview (Gee.List<string> paths, bool has_tracked, bool has_untracked, bool has_staged) {
+        public DiscardPreview (
+            Gee.List<string> paths,
+            bool has_tracked,
+            bool has_untracked,
+            bool has_staged,
+            Gee.List<string>? submodule_paths = null
+        ) {
             this.paths = paths;
             this.has_tracked = has_tracked;
             this.has_untracked = has_untracked;
             this.has_staged = has_staged;
+            this.submodule_paths = submodule_paths ?? new Gee.ArrayList<string> ();
         }
 
         public string summary_body () {
@@ -675,13 +710,18 @@ namespace NoGit.ViewModels {
                 return null;
             }
             var paths = new Gee.ArrayList<string> ();
+            var sub_paths = new Gee.ArrayList<string> ();
             var seen = new Gee.HashSet<string> ();
+            var seen_subs = new Gee.HashSet<string> ();
             bool has_tracked = false;
             bool has_untracked = false;
             bool has_staged = false;
             foreach (var r in rows) {
                 if (seen.add (r.path)) {
                     paths.add (r.path);
+                }
+                if (r.is_submodule && seen_subs.add (r.path)) {
+                    sub_paths.add (r.path);
                 }
                 if (r.is_untracked) {
                     has_untracked = true;
@@ -692,7 +732,7 @@ namespace NoGit.ViewModels {
                     has_staged = true;
                 }
             }
-            return new DiscardPreview (paths, has_tracked, has_untracked, has_staged);
+            return new DiscardPreview (paths, has_tracked, has_untracked, has_staged, sub_paths);
         }
 
         /**

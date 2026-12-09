@@ -92,6 +92,11 @@ namespace NoGit.Services {
                 if (logs_refs_dir.query_exists (null)) {
                     watch_single_git_dir (logs_refs_dir);
                 }
+
+                var modules_dir = info.common_dir.get_child ("modules");
+                if (modules_dir.query_exists (null)) {
+                    watch_modules_tree (modules_dir);
+                }
             }
 
             if (!info.is_bare && info.work_tree != null && info.work_tree.query_exists (null)) {
@@ -166,6 +171,39 @@ namespace NoGit.Services {
             }
         }
 
+        private Gee.ArrayList<GLib.File> embedded_git_dirs = new Gee.ArrayList<GLib.File> ();
+
+        /**
+         * Watches `.git` directories embedded in submodule working trees (not absorbed into
+         * `.git/modules/`). The work-tree monitor skips nested repositories, so without this a
+         * commit inside such a submodule raises no refresh. Events map like
+         * `.git/modules/<name>/…`: HEAD, refs and config → SUBMODULES; index → SUBMODULES | STATUS.
+         */
+        public void watch_embedded_git_dirs (Gee.Collection<string> git_dir_paths) {
+            if (stopped || is_network_polling) {
+                return;
+            }
+            foreach (string path in git_dir_paths) {
+                var dir = GLib.File.new_for_path (path);
+                bool known = false;
+                foreach (var d in embedded_git_dirs) {
+                    if (d.equal (dir)) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (known || !GLib.FileUtils.test (path, GLib.FileTest.IS_DIR)) {
+                    continue;
+                }
+                embedded_git_dirs.add (dir);
+                watch_single_git_dir (dir);
+                var refs_dir = dir.get_child ("refs");
+                if (refs_dir.query_exists (null)) {
+                    watch_refs_tree (refs_dir);
+                }
+            }
+        }
+
         private void watch_refs_tree (GLib.File root_dir) {
             watch_single_git_dir (root_dir);
             try {
@@ -182,6 +220,50 @@ namespace NoGit.Services {
                 }
             } catch (GLib.Error e) {
                 GLib.debug ("refs subtree scan skipped for %s: %s", root_dir.get_path () ?? "", e.message);
+            }
+        }
+
+        private void watch_modules_tree (GLib.File root_dir) {
+            if (stopped) {
+                return;
+            }
+            watch_single_git_dir (root_dir);
+            try {
+                var en = root_dir.enumerate_children (
+                    GLib.FileAttribute.STANDARD_NAME + "," + GLib.FileAttribute.STANDARD_TYPE,
+                    GLib.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+                    loop_cancel
+                );
+                GLib.FileInfo? fi;
+                while ((fi = en.next_file (loop_cancel)) != null) {
+                    if (fi.get_file_type () != GLib.FileType.DIRECTORY) {
+                        continue;
+                    }
+                    string name = fi.get_name ();
+                    if (name == "objects" || name == "logs" || name == "hooks"
+                        || name == "info" || name == "fsmonitor--daemon"
+                        || name == "rr-cache" || name == "svn") {
+                        continue;
+                    }
+                    var child = root_dir.get_child (name);
+                    if (child.get_child ("HEAD").query_exists (loop_cancel)) {
+                        watch_single_git_dir (child);
+                        var refs_sub = child.get_child ("refs");
+                        if (refs_sub.query_exists (loop_cancel)) {
+                            watch_refs_tree (refs_sub);
+                        }
+                        var nested_mods = child.get_child ("modules");
+                        if (nested_mods.query_exists (loop_cancel)) {
+                            watch_modules_tree (nested_mods);
+                        }
+                    } else if (name == "refs" && root_dir.get_child ("HEAD").query_exists (loop_cancel)) {
+                        watch_refs_tree (child);
+                    } else {
+                        watch_modules_tree (child);
+                    }
+                }
+            } catch (GLib.Error e) {
+                GLib.debug ("modules subtree scan skipped for %s: %s", root_dir.get_path () ?? "", e.message);
             }
         }
 
@@ -232,9 +314,22 @@ namespace NoGit.Services {
 
         private void maybe_attach_dynamic_git_subdir (GLib.File dir) {
             string? rel_common = info.common_dir.get_relative_path (dir);
+            if (rel_common == null) {
+                foreach (var d in embedded_git_dirs) {
+                    string? sub_rel = d.get_relative_path (dir);
+                    if (sub_rel != null && (sub_rel == "refs" || sub_rel.has_prefix ("refs/"))) {
+                        watch_refs_tree (dir);
+                        return;
+                    }
+                }
+            }
             if (rel_common != null) {
                 string norm = rel_common.replace ("\\", "/");
-                if (norm == "refs" || norm.has_prefix ("refs/")) {
+                if (norm == "modules" || norm.has_prefix ("modules/")) {
+                    if (!("/objects" in norm || "/logs" in norm || "/hooks" in norm || "/info" in norm)) {
+                        watch_modules_tree (dir);
+                    }
+                } else if (norm == "refs" || norm.has_prefix ("refs/")) {
                     watch_refs_tree (dir);
                 } else if (norm == "logs" || norm == "logs/refs") {
                     watch_single_git_dir (dir);
@@ -245,12 +340,21 @@ namespace NoGit.Services {
             }
         }
 
-        private RefreshScope classify_git_file (GLib.File file) {
+        public RefreshScope classify_git_file (GLib.File file) {
             string? rel = info.git_dir.get_relative_path (file);
             if (rel == null) {
                 rel = info.common_dir.get_relative_path (file);
             }
             if (rel == null) {
+                foreach (var d in embedded_git_dirs) {
+                    string? sub_rel = d.get_relative_path (file);
+                    if (sub_rel != null) {
+                        return RefreshScope.for_git_path ("modules/embedded/" + sub_rel);
+                    }
+                    if (d.equal (file)) {
+                        return RefreshScope.NONE;
+                    }
+                }
                 return RefreshScope.NONE;
             }
             return RefreshScope.for_git_path (rel);

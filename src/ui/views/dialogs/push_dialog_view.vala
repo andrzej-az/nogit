@@ -238,6 +238,9 @@ namespace NoGit.UI {
                     return;
                 }
             }
+            if (!(yield RemoteActions.confirm_unpushed_submodules (win, vm.session))) {
+                return;
+            }
             // Start async push and close the dialog cleanly (progress shows in status bar).
             vm.push_with_lease_oid.begin (captured_lease_oid);
             win.close ();

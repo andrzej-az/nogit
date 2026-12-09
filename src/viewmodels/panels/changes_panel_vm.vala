@@ -246,6 +246,8 @@ namespace NoGit.ViewModels {
         public GLib.Bytes? image_preview_bytes { get; private set; default = null; }
         public LfsPointerInfo? lfs_pointer { get; private set; default = null; }
         public LfsPointerInfo? lfs_old_pointer { get; private set; default = null; }
+        public bool is_submodule_change { get; private set; default = false; }
+        public SubmoduleChangeViewModel? submodule_change { get; private set; default = null; }
         public bool unified { get; set; default = false; }
         public bool ignore_whitespace { get; set; default = false; }
         public int current_block { get; private set; default = -1; }
@@ -448,6 +450,8 @@ namespace NoGit.ViewModels {
             image_preview_bytes = null;
             lfs_pointer = null;
             lfs_old_pointer = null;
+            is_submodule_change = false;
+            submodule_change = null;
         }
 
         public async void reload () {
@@ -725,6 +729,28 @@ namespace NoGit.ViewModels {
             }
             if (fd == null && diffs.size > 0) {
                 fd = diffs.get (0);
+            }
+            bool is_sub = (fd != null && (fd.old_mode == "160000" || fd.new_mode == "160000"))
+                || (source == Source.WORKING && working != null && working.is_submodule)
+                || (source == Source.COMMIT && file != null && file.is_submodule);
+            if (is_sub) {
+                current_diff = fd;
+                is_submodule_change = true;
+                var sc = new SubmoduleChangeViewModel (
+                    session,
+                    file_path,
+                    source == Source.WORKING,
+                    source == Source.WORKING && working != null && working.staged
+                );
+                submodule_change = sc;
+                yield sc.load (fd, working, file, cancel);
+                if (cancel.is_cancelled ()) {
+                    return;
+                }
+                notice = null;
+                unified_line_refs = new Gee.ArrayList<LineRef?> ();
+                replace_rows (new Gee.ArrayList<DiffRow> (), new Gee.ArrayList<DiffBlock> (), "");
+                return;
             }
             truncated = fd != null && fd.truncated;
             if (fd != null && fd.truncated && !allow_large_for_current) {

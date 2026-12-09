@@ -43,6 +43,7 @@ namespace NoGit.UI {
             var branch_dd = builder.get_object ("pull_branch_dropdown") as Gtk.DropDown;
             var mode_dd = builder.get_object ("pull_mode_dropdown") as Gtk.DropDown;
             var autostash_chk = builder.get_object ("pull_autostash_check") as Gtk.CheckButton;
+            var sub_chk = builder.get_object ("pull_submodules_check") as Gtk.CheckButton;
             var val_lbl = builder.get_object ("pull_validation_label") as Gtk.Label;
             var ok_btn = builder.get_object ("pull_ok_btn") as Gtk.Button;
 
@@ -60,6 +61,10 @@ namespace NoGit.UI {
             }
             if (autostash_chk != null) {
                 vm.bind_property ("autostash", autostash_chk, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            if (sub_chk != null) {
+                vm.bind_property ("include-submodules", sub_chk, "active",
                     GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             }
             if (mode_dd != null) {

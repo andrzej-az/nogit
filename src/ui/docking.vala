@@ -106,6 +106,7 @@ namespace NoGit.UI {
         public Gee.ArrayList<string> hidden_ids { get; set; }
         public int version { get; set; default = 1; }
         public Gee.Map<string, Gee.ArrayList<string>> last_known_group { get; set; }
+        public Gee.HashSet<string> expanded_repos { get; private set; }
         public DockProfile profile { get; private set; }
 
         public DockLayoutState (
@@ -121,6 +122,7 @@ namespace NoGit.UI {
             }
             this.version = version;
             this.last_known_group = new Gee.HashMap<string, Gee.ArrayList<string>> ();
+            this.expanded_repos = new Gee.HashSet<string> ();
             this.profile = (profile != null) ? profile : Docking.LOG_PROFILE;
         }
 
@@ -1994,6 +1996,14 @@ namespace NoGit.UI {
                 builder.add_string_value (pid);
             }
             builder.end_array ();
+            if (state.expanded_repos.size > 0) {
+                builder.set_member_name ("expanded_repos");
+                builder.begin_array ();
+                foreach (string ek in state.expanded_repos) {
+                    builder.add_string_value (ek);
+                }
+                builder.end_array ();
+            }
             builder.end_object ();
             return builder.get_root ();
         }
@@ -2169,7 +2179,24 @@ namespace NoGit.UI {
                     }
                 }
 
-                return new DockLayoutState (parsed_root, hidden, 1, profile);
+                var layout = new DockLayoutState (parsed_root, hidden, 1, profile);
+                if (obj.has_member ("expanded_repos")) {
+                    var exp_node = obj.get_member ("expanded_repos");
+                    if (exp_node.get_node_type () == Json.NodeType.ARRAY) {
+                        var arr = exp_node.get_array ();
+                        for (uint i = 0; i < arr.get_length (); i++) {
+                            var elem = arr.get_element (i);
+                            if (elem.get_node_type () == Json.NodeType.VALUE
+                                && elem.get_value_type () == typeof (string)) {
+                                string ek = elem.get_string ();
+                                if (ek != "") {
+                                    layout.expanded_repos.add (ek);
+                                }
+                            }
+                        }
+                    }
+                }
+                return layout;
             } catch (GLib.Error e) {
                 GLib.debug ("Invalid %s layout data (%s); falling back to default.", profile.screen_id, e.message);
                 return default_layout_state (profile);

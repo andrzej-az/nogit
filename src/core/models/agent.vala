@@ -387,6 +387,7 @@ namespace NoGit.Core {
         public int changed_files_count { get; set; default = 0; }
         public int ahead_count { get; set; default = 0; }
         public bool unread { get; set; default = false; }
+        public bool init_submodules { get; set; default = true; }
 
         public AgentSession (string? session_id = null) {
             Object (session_id: session_id ?? GLib.Uuid.string_random ());

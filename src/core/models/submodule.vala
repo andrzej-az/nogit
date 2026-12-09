@@ -10,18 +10,42 @@ namespace NoGit.Core {
         SPARSE_EXCLUDED
     }
 
+    public enum SubmoduleUpdateMode {
+        RECORDED,
+        REMOTE_CHECKOUT,
+        REMOTE_MERGE,
+        REMOTE_REBASE,
+        INIT_ONLY
+    }
+
     /**
      * Metadata and working-tree status for one registered git submodule in a repository.
      */
     public class SubmoduleInfo : GLib.Object {
         public string name { get; construct; }
         public string path { get; construct; }
+        public string parent_key { get; set; default = ""; }
         public string url { get; construct; default = ""; }
+        public string active_url { get; set; default = ""; }
         public string? branch { get; construct; default = null; }
         public Oid? recorded_oid { get; private set; default = null; }
         public Oid? head_oid { get; private set; default = null; }
+        public Oid? checked_out_oid { get { return head_oid; } }
         public SubmoduleState state { get; construct; default = SubmoduleState.SYNCED; }
         public bool has_embedded_git_dir { get; construct; default = false; }
+        public SubmoduleFlags flags { get; set; default = new SubmoduleFlags (); }
+        public string head_label { get; set; default = ""; }
+        public string? on_branch { get; set; default = null; }
+        public string? describe_label { get; set; default = null; }
+        public Gee.List<SubmoduleInfo> children { get; private set; default = new Gee.ArrayList<SubmoduleInfo> (); }
+
+        public bool dirty {
+            get { return flags.dirty || children_dirty (); }
+        }
+
+        public bool url_out_of_sync {
+            get { return active_url != "" && url != "" && active_url != url; }
+        }
 
         public SubmoduleInfo (
             string name,
@@ -43,6 +67,35 @@ namespace NoGit.Core {
             );
             this.recorded_oid = recorded_oid;
             this.head_oid = head_oid;
+            this.active_url = url;
+            if (head_label == "") {
+                if (state == SubmoduleState.UNINITIALIZED) {
+                    head_label = "not initialised";
+                } else if (state == SubmoduleState.MISSING) {
+                    head_label = "missing";
+                } else if (state == SubmoduleState.SPARSE_EXCLUDED) {
+                    head_label = "sparse-excluded";
+                } else if (head_oid != null) {
+                    head_label = head_oid.short_hex ();
+                }
+            }
+        }
+
+        public bool children_dirty () {
+            foreach (var child in children) {
+                if (child.dirty) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Flattens this submodule and all nested descendants into {@link out_list} depth-first. */
+        public void collect_recursive (Gee.List<SubmoduleInfo> out_list) {
+            out_list.add (this);
+            foreach (var child in children) {
+                child.collect_recursive (out_list);
+            }
         }
 
         public string state_label () {
@@ -62,6 +115,46 @@ namespace NoGit.Core {
                 case SubmoduleState.SYNCED:
                 default:
                     return has_embedded_git_dir ? "Embedded .git" : "In sync";
+            }
+        }
+    }
+
+    /**
+     * Uncommitted work or commits only reachable from a detached HEAD found before moving or
+     * removing a submodule.
+     */
+    public class SubmoduleRisk : GLib.Object {
+        public string name { get; construct; }
+        public string path { get; construct; }
+        public string? work_tree_path { get; construct; default = null; }
+        public uint modified_count { get; construct; default = 0; }
+        public uint untracked_count { get; construct; default = 0; }
+        public Gee.List<string> detached_commits { get; private set; default = new Gee.ArrayList<string> (); }
+        public uint detached_commit_count { get; set; default = 0; }
+
+        public bool has_uncommitted { get { return modified_count > 0 || untracked_count > 0; } }
+        public bool has_detached_commits { get { return detached_commit_count > 0 || detached_commits.size > 0; } }
+        public bool has_risk { get { return has_uncommitted || has_detached_commits; } }
+
+        public SubmoduleRisk (
+            string name,
+            string path,
+            string? work_tree_path,
+            uint modified_count = 0,
+            uint untracked_count = 0,
+            uint detached_commit_count = 0,
+            Gee.List<string>? detached_commits = null
+        ) {
+            Object (
+                name: name,
+                path: path,
+                work_tree_path: work_tree_path,
+                modified_count: modified_count,
+                untracked_count: untracked_count
+            );
+            this.detached_commit_count = detached_commit_count;
+            if (detached_commits != null) {
+                this.detached_commits.add_all (detached_commits);
             }
         }
     }

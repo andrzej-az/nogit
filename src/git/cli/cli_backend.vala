@@ -767,76 +767,78 @@ namespace NoGit.Git {
             return -1;
         }
 
-        public async Gee.List<SubmoduleInfo> submodules (RepoInfo r, GLib.Cancellable? c = null) throws Error {
-            var list = new Gee.ArrayList<SubmoduleInfo> ();
-            if (r.is_bare || r.work_tree == null) {
-                return list.read_only_view;
-            }
-            string? wt = r.work_tree.get_path ();
-            if (wt == null) {
-                return list.read_only_view;
-            }
-            string gitmodules_path = Path.build_filename (wt, ".gitmodules");
-            if (!GLib.FileUtils.test (gitmodules_path, GLib.FileTest.EXISTS)) {
-                return list.read_only_view;
-            }
+        private class GitmodulesMap : GLib.Object {
+            public Gee.ArrayList<string> ordered_names = new Gee.ArrayList<string> ();
+            public Gee.HashMap<string, string> path_by_name = new Gee.HashMap<string, string> ();
+            public Gee.HashMap<string, string> name_by_path = new Gee.HashMap<string, string> ();
+            public Gee.HashMap<string, string> url_by_name = new Gee.HashMap<string, string> ();
+            public Gee.HashMap<string, string> active_url_by_name = new Gee.HashMap<string, string> ();
+            public Gee.HashMap<string, string> branch_by_name = new Gee.HashMap<string, string> ();
+        }
 
-            // Parse .gitmodules config entries cleanly via git config.
+        private async GitmodulesMap? read_gitmodules_meta (
+            GLib.File repo_dir,
+            bool fallback_head_blob,
+            GLib.Cancellable? c
+        ) throws Error {
+            string? dir_path = repo_dir.get_path ();
+            if (dir_path == null) {
+                return null;
+            }
+            string gm_file = Path.build_filename (dir_path, ".gitmodules");
+            bool has_disk = GLib.FileUtils.test (gm_file, GLib.FileTest.EXISTS);
+            if (!has_disk && !fallback_head_blob) {
+                return null;
+            }
+            string[] argv = has_disk
+                ? new string[] { "config", "--file", ".gitmodules", "-z", "--list" }
+                : new string[] { "config", "--blob", "HEAD:.gitmodules", "-z", "--list" };
             var cfg_opts = new RunOptions ();
-            cfg_opts.ok_exit_codes = { 0, 1 };
-            var cfg_res = yield runner.run (
-                r.work_tree,
-                { "config", "--file", ".gitmodules", "-z", "--list" },
-                cfg_opts,
-                c
-            );
-            var paths_by_name = new Gee.HashMap<string, string> ();
-            var name_by_path = new Gee.HashMap<string, string> ();
-            var url_by_name = new Gee.HashMap<string, string> ();
-            var branch_by_name = new Gee.HashMap<string, string> ();
-            var ordered_names = new Gee.ArrayList<string> ();
-            if (cfg_res.exit_status == 0) {
-                foreach (string rec in PathUtil.split_nul (cfg_res.stdout_bytes)) {
-                    int nl = rec.index_of_char ('\n');
-                    if (nl <= 0) {
-                        continue;
-                    }
-                    string k = rec.substring (0, nl);
-                    string v = rec.substring (nl + 1);
-                    if (!k.has_prefix ("submodule.")) {
-                        continue;
-                    }
-                    string tail = k.substring ("submodule.".length);
-                    int dot = tail.last_index_of_char ('.');
-                    if (dot <= 0) {
-                        continue;
-                    }
-                    string name = tail.substring (0, dot);
-                    string field = tail.substring (dot + 1).ascii_down ();
-                    if (!ordered_names.contains (name)) {
-                        ordered_names.add (name);
-                    }
-                    if (field == "path") {
-                        paths_by_name[name] = v;
-                        name_by_path[v] = name;
-                    } else if (field == "url") {
-                        url_by_name[name] = v;
-                    } else if (field == "branch") {
-                        branch_by_name[name] = v;
-                    }
+            cfg_opts.ok_exit_codes = has_disk ? new int[] { 0, 1 } : new int[] { 0, 1, 128 };
+            var cfg_res = yield runner.run (repo_dir, argv, cfg_opts, c);
+            if (cfg_res.exit_status != 0) {
+                return null;
+            }
+            var map = new GitmodulesMap ();
+            foreach (string rec in PathUtil.split_nul (cfg_res.stdout_bytes)) {
+                int nl = rec.index_of_char ('\n');
+                if (nl <= 0) {
+                    continue;
+                }
+                string k = rec.substring (0, nl);
+                string v = rec.substring (nl + 1);
+                if (!k.has_prefix ("submodule.")) {
+                    continue;
+                }
+                string tail = k.substring ("submodule.".length);
+                int dot = tail.last_index_of_char ('.');
+                if (dot <= 0) {
+                    continue;
+                }
+                string name = tail.substring (0, dot);
+                string field = tail.substring (dot + 1).ascii_down ();
+                if (!map.ordered_names.contains (name)) {
+                    map.ordered_names.add (name);
+                }
+                if (field == "path") {
+                    map.path_by_name[name] = v;
+                    map.name_by_path[v] = name;
+                } else if (field == "url") {
+                    map.url_by_name[name] = v;
+                } else if (field == "branch") {
+                    map.branch_by_name[name] = v;
                 }
             }
-            if (ordered_names.size == 0) {
-                return list.read_only_view;
+            if (map.ordered_names.size == 0) {
+                return null;
             }
 
-            // Active URL overrides in .git/config (after init/sync).
-            var local_cfg = new RunOptions ();
-            local_cfg.ok_exit_codes = { 0, 1 };
+            var local_opts = new RunOptions ();
+            local_opts.ok_exit_codes = { 0, 1 };
             var local_res = yield runner.run (
-                r.work_tree,
+                repo_dir,
                 { "config", "--local", "-z", "--get-regexp", "^submodule\\..*\\.url$" },
-                local_cfg,
+                local_opts,
                 c
             );
             if (local_res.exit_status == 0) {
@@ -850,103 +852,245 @@ namespace NoGit.Git {
                     if (k.has_prefix ("submodule.") && k.has_suffix (".url")) {
                         string name = k.substring ("submodule.".length, k.length - "submodule..url".length);
                         if (v != "") {
-                            url_by_name[name] = v;
+                            map.active_url_by_name[name] = v;
                         }
                     }
                 }
             }
+            return map;
+        }
 
-            // Detect sparse-checkout skip-worktree bit AND recorded stage-0 gitlink OIDs via `git ls-files -v -s -z`.
-            // Format per NUL record: "<tag> <mode> <oid> <stage>\t<path>"
-            var sparse_excluded = new Gee.HashSet<string> ();
-            var recorded_by_path = new Gee.HashMap<string, Oid?> ();
+        private class IndexGitlinks : GLib.Object {
+            public Gee.HashSet<string> sparse_excluded = new Gee.HashSet<string> ();
+            public Gee.HashMap<string, Oid?> recorded_by_path = new Gee.HashMap<string, Oid?> ();
+        }
+
+        private async IndexGitlinks read_index_gitlinks (
+            GLib.File repo_dir,
+            Gee.Set<string> known_paths,
+            GLib.Cancellable? c
+        ) throws Error {
+            var res_obj = new IndexGitlinks ();
             var ls_opts = new RunOptions ();
             ls_opts.ok_exit_codes = { 0, 1 };
-            var ls_res = yield runner.run (r.work_tree, { "ls-files", "-v", "-s", "-z" }, ls_opts, c);
-            if (ls_res.exit_status == 0) {
-                foreach (string rec in PathUtil.split_nul (ls_res.stdout_bytes)) {
-                    int tab = rec.index_of_char ('\t');
-                    if (tab <= 2) {
-                        continue;
-                    }
-                    string p = rec.substring (tab + 1);
-                    if (!name_by_path.has_key (p)) {
-                        continue;
-                    }
-                    char tag = rec[0];
-                    if (tag == 'S') {
-                        sparse_excluded.add (p);
-                    }
-                    string meta = rec.substring (2, tab - 2).strip ();
-                    string[] parts = meta.split (" ");
-                    if (parts.length >= 2 && parts[0] == "160000") {
-                        Oid? rec_oid = Oid.parse (parts[1]);
-                        if (rec_oid != null) {
-                            recorded_by_path[p] = rec_oid;
+            var ls_res = yield runner.run (repo_dir, { "ls-files", "-v", "-s", "-z" }, ls_opts, c);
+            if (ls_res.exit_status != 0) {
+                return res_obj;
+            }
+            var stage_by_path = new Gee.HashMap<string, int> ();
+            foreach (string rec in PathUtil.split_nul (ls_res.stdout_bytes)) {
+                int tab = rec.index_of_char ('\t');
+                if (tab <= 2) {
+                    continue;
+                }
+                string p = rec.substring (tab + 1);
+                if (!known_paths.contains (p)) {
+                    continue;
+                }
+                if (rec[0] == 'S') {
+                    res_obj.sparse_excluded.add (p);
+                }
+                string meta = rec.substring (2, tab - 2).strip ();
+                string[] parts = meta.split (" ");
+                if (parts.length >= 2 && parts[0] == "160000") {
+                    Oid? rec_oid = Oid.parse (parts[1]);
+                    int stage = (parts.length >= 3) ? int.parse (parts[2]) : 0;
+                    if (rec_oid != null) {
+                        int prev_stage = stage_by_path.has_key (p) ? stage_by_path[p] : -1;
+                        // Prefer normal stage 0, then stage 2 (ours), then stage 1 (base), never stage 3 over stage 2.
+                        bool prefer = (prev_stage < 0)
+                            || (stage == 0)
+                            || (stage == 2 && prev_stage != 0)
+                            || (stage == 1 && prev_stage != 0 && prev_stage != 2);
+                        if (prefer) {
+                            res_obj.recorded_by_path[p] = rec_oid;
+                            stage_by_path[p] = stage;
                         }
                     }
                 }
             }
+            return res_obj;
+        }
 
-            // Inspect `git submodule status` (gives `<prefix><head_oid> <path> (<describe>)`).
-            var st_by_path = new Gee.HashMap<string, char> ();
-            var status_oid_by_path = new Gee.HashMap<string, Oid?> ();
-            var sm_opts = new RunOptions ();
-            sm_opts.ok_exit_codes = { 0, 1, 128 };
-            var sm_res = yield runner.run (r.work_tree, { "submodule", "status" }, sm_opts, c);
-            if (sm_res.exit_status == 0) {
-                foreach (unowned string raw in sm_res.stdout_text.split ("\n")) {
-                    string line = raw.chomp ();
-                    if (line.length < 2) {
-                        continue;
-                    }
-                    char prefix = line[0];
-                    string rest = line.substring (1).strip ();
-                    int sp = rest.index_of_char (' ');
-                    if (sp <= 0) {
-                        continue;
-                    }
-                    string oid_hex = rest.substring (0, sp);
-                    string tail = rest.substring (sp + 1);
-                    string sm_path;
-                    if (name_by_path.has_key (tail)) {
-                        sm_path = tail;
-                    } else if (tail.has_suffix (")")) {
-                        int lp = tail.last_index_of (" (");
-                        sm_path = (lp > 0) ? tail.substring (0, lp) : tail;
-                    } else {
-                        sm_path = tail;
-                    }
-                    st_by_path[sm_path] = prefix;
-                    Oid? parsed = Oid.parse (oid_hex);
-                    if (parsed != null) {
-                        status_oid_by_path[sm_path] = parsed;
-                    }
-                }
+        private static string? resolve_git_dir_of (string sub_dir, out bool has_embedded_git) {
+            string dot_git = Path.build_filename (sub_dir, ".git");
+            if (GLib.FileUtils.test (dot_git, GLib.FileTest.IS_DIR)) {
+                has_embedded_git = true;
+                return dot_git;
             }
+            has_embedded_git = false;
+            if (!GLib.FileUtils.test (dot_git, GLib.FileTest.IS_REGULAR)) {
+                return null;
+            }
+            try {
+                string contents;
+                GLib.FileUtils.get_contents (dot_git, out contents);
+                string first = contents.split ("\n")[0].strip ();
+                if (first.has_prefix ("gitdir:")) {
+                    string rel = first.substring ("gitdir:".length).strip ();
+                    if (rel == "") {
+                        return null;
+                    }
+                    if (Path.is_absolute (rel)) {
+                        return rel;
+                    }
+                    return GLib.File.new_for_path (sub_dir).resolve_relative_path (rel).get_path ();
+                }
+            } catch (GLib.FileError e) {
+                // ignore unreadable pointer file
+            }
+            return null;
+        }
 
-            foreach (string name in ordered_names) {
-                string? sm_path = paths_by_name[name];
-                if (sm_path == null || sm_path == "") {
+        private static void read_head_file_info (string git_dir, out string? on_branch, out Oid? head_oid) {
+            on_branch = null;
+            head_oid = null;
+            string head_file = Path.build_filename (git_dir, "HEAD");
+            if (!GLib.FileUtils.test (head_file, GLib.FileTest.EXISTS)) {
+                return;
+            }
+            try {
+                string contents;
+                GLib.FileUtils.get_contents (head_file, out contents);
+                string line = contents.split ("\n")[0].strip ();
+                if (line.has_prefix ("ref: refs/heads/")) {
+                    on_branch = line.substring ("ref: refs/heads/".length);
+                } else {
+                    head_oid = Oid.parse (line);
+                }
+            } catch (GLib.FileError e) {
+                // ignore
+            }
+        }
+
+        private async string resolve_detached_label (string sub_dir, Oid head_oid, GLib.Cancellable? c) {
+            string short_id = head_oid.short_hex ();
+            var sub_file = GLib.File.new_for_path (sub_dir);
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1, 128 };
+            try {
+                var res = yield runner.run (
+                    sub_file,
+                    { "for-each-ref", "--points-at", head_oid.hex, "--format=%(refname)%09%(symref)" },
+                    opts,
+                    c
+                );
+                if (res.exit_status == 0) {
+                    string? tag_match = null;
+                    string? remote_match = null;
+                    foreach (unowned string raw in res.stdout_text.split ("\n")) {
+                        string line = raw.chomp ();
+                        if (line == "") {
+                            continue;
+                        }
+                        int tab = line.index_of_char ('\t');
+                        string rname = (tab >= 0) ? line.substring (0, tab).strip () : line.strip ();
+                        string symref = (tab >= 0) ? line.substring (tab + 1).strip () : "";
+                        if (rname == "" || symref != "") {
+                            continue;
+                        }
+                        if (rname.has_prefix ("refs/tags/")) {
+                            tag_match = rname.substring ("refs/tags/".length);
+                            break;
+                        } else if (remote_match == null && rname.has_prefix ("refs/remotes/") && !rname.has_suffix ("/HEAD")) {
+                            remote_match = rname.substring ("refs/remotes/".length);
+                        }
+                    }
+                    if (tag_match != null && tag_match != "") {
+                        return tag_match;
+                    }
+                    if (remote_match != null && remote_match != "") {
+                        return remote_match;
+                    }
+                }
+                var dres = yield runner.run (
+                    sub_file,
+                    { "describe", "--all", "--always" },
+                    opts,
+                    c
+                );
+                if (dres.exit_status == 0) {
+                    string desc = dres.stdout_text.strip ();
+                    if (desc.has_prefix ("heads/")) {
+                        desc = desc.substring ("heads/".length);
+                    } else if (desc.has_prefix ("tags/")) {
+                        desc = desc.substring ("tags/".length);
+                    } else if (desc.has_prefix ("remotes/")) {
+                        desc = desc.substring ("remotes/".length);
+                    }
+                    if (desc != "" && !desc.has_prefix (short_id) && !head_oid.hex.has_prefix (desc)) {
+                        return "%s: %s".printf (short_id, desc);
+                    }
+                }
+            } catch (GLib.Error e) {
+                // fallback to short_id
+            }
+            return short_id;
+        }
+
+        private class DetachedLabelJob : GLib.Object {
+            public SubmoduleInfo info;
+            public string sub_dir;
+            public Oid head_oid;
+
+            public DetachedLabelJob (SubmoduleInfo info, string sub_dir, Oid head_oid) {
+                this.info = info;
+                this.sub_dir = sub_dir;
+                this.head_oid = head_oid;
+            }
+        }
+
+        private async void populate_submodules_tree_level (
+            string wt_root,
+            GLib.File level_dir,
+            string prefix,
+            Gee.HashMap<string, SubmoduleStatusEntry> sm_status_by_path,
+            Gee.HashMap<string, SubmoduleInfo> by_full_path,
+            Gee.List<SubmoduleInfo> ordered_flat,
+            Gee.List<DetachedLabelJob> detached_jobs,
+            GLib.Cancellable? c
+        ) throws Error {
+            var meta = yield read_gitmodules_meta (level_dir, prefix == "", c);
+            if (meta == null) {
+                return;
+            }
+            var gitlinks = yield read_index_gitlinks (level_dir, meta.name_by_path.keys, c);
+            var sparse_excluded = gitlinks.sparse_excluded;
+            var recorded_by_path = gitlinks.recorded_by_path;
+
+            var sub_dirs_to_recurse = new Gee.ArrayList<string> ();
+            foreach (string name in meta.ordered_names) {
+                string? rel_path = meta.path_by_name[name];
+                if (rel_path == null || rel_path == "") {
                     continue;
                 }
-                string url = url_by_name[name] ?? "";
-                string? branch = branch_by_name[name];
-                Oid? rec_oid = recorded_by_path.has_key (sm_path)
-                    ? recorded_by_path[sm_path]
-                    : status_oid_by_path[sm_path];
-                Oid? status_oid = status_oid_by_path[sm_path];
-                if (sparse_excluded.contains (sm_path)) {
-                    list.add (new SubmoduleInfo (name, sm_path, url, branch, rec_oid, null, SubmoduleState.SPARSE_EXCLUDED, false));
+                string full_rel_path = (prefix == "") ? rel_path : "%s/%s".printf (prefix, rel_path);
+                string url = meta.url_by_name[name] ?? "";
+                string active_url = meta.active_url_by_name.has_key (name) ? meta.active_url_by_name[name] : url;
+                string? branch = meta.branch_by_name[name];
+
+                var st_entry = sm_status_by_path[full_rel_path];
+                Oid? rec_oid = recorded_by_path.has_key (rel_path)
+                    ? recorded_by_path[rel_path]
+                    : ((st_entry != null) ? (Oid?) st_entry.oid : null);
+                Oid? status_oid = (st_entry != null) ? (Oid?) st_entry.oid : null;
+
+                if (sparse_excluded.contains (rel_path)) {
+                    var s_info = new SubmoduleInfo (name, full_rel_path, url, branch, rec_oid, null, SubmoduleState.SPARSE_EXCLUDED, false);
+                    s_info.active_url = active_url;
+                    s_info.parent_key = prefix;
+                    by_full_path[full_rel_path] = s_info;
+                    ordered_flat.add (s_info);
                     continue;
                 }
-                string full_dir = Path.build_filename (wt, sm_path);
+
+                string full_dir = Path.build_filename (wt_root, full_rel_path);
                 bool dir_exists = GLib.FileUtils.test (full_dir, GLib.FileTest.IS_DIR);
-                bool has_embedded_git = dir_exists
-                    && GLib.FileUtils.test (Path.build_filename (full_dir, ".git"), GLib.FileTest.IS_DIR);
+                bool has_embedded_git = false;
+                string? sub_git_dir = dir_exists ? resolve_git_dir_of (full_dir, out has_embedded_git) : null;
 
                 SubmoduleState st = SubmoduleState.SYNCED;
-                char pfx = st_by_path.has_key (sm_path) ? st_by_path[sm_path] : ' ';
+                char pfx = (st_entry != null) ? st_entry.prefix : ' ';
                 Oid? head_oid = status_oid;
                 if (!dir_exists) {
                     st = SubmoduleState.MISSING;
@@ -959,9 +1103,577 @@ namespace NoGit.Git {
                 } else if (pfx == '+') {
                     st = SubmoduleState.OUT_OF_DATE;
                 }
-                list.add (new SubmoduleInfo (name, sm_path, url, branch, rec_oid, head_oid, st, has_embedded_git));
+
+                string? on_branch = null;
+                Oid? file_head_oid = null;
+                if (sub_git_dir != null && st != SubmoduleState.UNINITIALIZED && st != SubmoduleState.MISSING) {
+                    read_head_file_info (sub_git_dir, out on_branch, out file_head_oid);
+                    if (head_oid == null && file_head_oid != null) {
+                        head_oid = file_head_oid;
+                    }
+                }
+
+                var info = new SubmoduleInfo (name, full_rel_path, url, branch, rec_oid, head_oid, st, has_embedded_git);
+                info.active_url = active_url;
+                info.parent_key = prefix;
+                info.on_branch = on_branch;
+                info.describe_label = (st_entry != null) ? st_entry.describe_label : null;
+                if (st == SubmoduleState.MISSING) {
+                    info.head_label = "missing";
+                } else if (st == SubmoduleState.UNINITIALIZED) {
+                    info.head_label = "not initialised";
+                } else if (on_branch != null && on_branch != "") {
+                    info.head_label = on_branch;
+                } else if (st == SubmoduleState.CONFLICT && head_oid == null) {
+                    info.head_label = "conflict";
+                } else if (head_oid != null && !((Oid) head_oid).is_null ()) {
+                    detached_jobs.add (new DetachedLabelJob (info, full_dir, (Oid) head_oid));
+                }
+
+                by_full_path[full_rel_path] = info;
+                ordered_flat.add (info);
+
+                if (sub_git_dir != null && st != SubmoduleState.UNINITIALIZED && st != SubmoduleState.MISSING) {
+                    if (GLib.FileUtils.test (Path.build_filename (full_dir, ".gitmodules"), GLib.FileTest.EXISTS)) {
+                        sub_dirs_to_recurse.add (full_rel_path);
+                    }
+                }
+            }
+
+            foreach (string child_prefix in sub_dirs_to_recurse) {
+                var child_dir = GLib.File.new_for_path (Path.build_filename (wt_root, child_prefix));
+                yield populate_submodules_tree_level (
+                    wt_root,
+                    child_dir,
+                    child_prefix,
+                    sm_status_by_path,
+                    by_full_path,
+                    ordered_flat,
+                    detached_jobs,
+                    c
+                );
+            }
+        }
+
+        public int submodule_read_count { get; private set; default = 0; }
+
+        public async Gee.List<SubmoduleInfo> submodules (RepoInfo r, GLib.Cancellable? c = null) throws Error {
+            submodule_read_count++;
+            var list = new Gee.ArrayList<SubmoduleInfo> ();
+            if (r.is_bare || r.work_tree == null) {
+                return list.read_only_view;
+            }
+            string? wt = r.work_tree.get_path ();
+            if (wt == null) {
+                return list.read_only_view;
+            }
+
+            var root_meta = yield read_gitmodules_meta (r.work_tree, true, c);
+            if (root_meta == null) {
+                return list.read_only_view;
+            }
+
+            // `git submodule status --recursive` returns top-level + nested submodule lines.
+            var sm_opts = new RunOptions ();
+            sm_opts.ok_exit_codes = { 0, 1, 128 };
+            var sm_res = yield runner.run (r.work_tree, { "submodule", "status", "--recursive" }, sm_opts, c);
+            var sm_status_by_path = new Gee.HashMap<string, SubmoduleStatusEntry> ();
+            if (sm_res.exit_status == 0) {
+                var parsed_entries = SubmoduleStatusParser.parse_text (sm_res.stdout_text, root_meta.name_by_path.keys);
+                foreach (var entry in parsed_entries) {
+                    sm_status_by_path[entry.path] = entry;
+                }
+            }
+
+            var by_full_path = new Gee.HashMap<string, SubmoduleInfo> ();
+            var ordered_flat = new Gee.ArrayList<SubmoduleInfo> ();
+            var detached_jobs = new Gee.ArrayList<DetachedLabelJob> ();
+            yield populate_submodules_tree_level (
+                wt,
+                r.work_tree,
+                "",
+                sm_status_by_path,
+                by_full_path,
+                ordered_flat,
+                detached_jobs,
+                c
+            );
+
+            // Attach top-level porcelain v2 flags (SCMU) cleanly without scanning non-submodule paths.
+            var top_paths = new Gee.ArrayList<string> ();
+            foreach (var s in ordered_flat) {
+                if (s.parent_key == "" && s.state != SubmoduleState.SPARSE_EXCLUDED && s.state != SubmoduleState.MISSING) {
+                    top_paths.add (s.path);
+                }
+            }
+            if (top_paths.size > 0) {
+                var st_args = new Gee.ArrayList<string> ();
+                st_args.add ("status");
+                st_args.add ("--porcelain=v2");
+                st_args.add ("-z");
+                st_args.add ("--");
+                foreach (string tp in top_paths) {
+                    st_args.add (tp);
+                }
+                var st_opts = new RunOptions ();
+                st_opts.ok_exit_codes = { 0, 1, 128 };
+                try {
+                    var st_res = yield runner.run (r.work_tree, st_args.to_array (), st_opts, c);
+                    if (st_res.exit_status == 0) {
+                        var snap = StatusV2Parser.parse_bytes (st_res.stdout_bytes);
+                        foreach (var e in snap.entries) {
+                            var sm = by_full_path[e.path];
+                            if (sm != null && e.is_submodule && e.submodule_flags != null) {
+                                sm.flags = e.submodule_flags;
+                            }
+                        }
+                    }
+                } catch (GLib.Error e) {
+                    // best-effort flags merge
+                }
+            }
+
+            // Resolve detached labels concurrently, capped at 4 subprocesses in flight.
+            if (detached_jobs.size > 0) {
+                int idx = 0;
+                int workers = int.min (4, detached_jobs.size);
+                int remaining = workers;
+                GLib.SourceFunc? resume = null;
+                for (int w = 0; w < workers; w++) {
+                    run_detached_worker.begin (detached_jobs, () => idx < detached_jobs.size ? detached_jobs.get (idx++) : null, c, () => {
+                        remaining--;
+                        if (remaining == 0 && resume != null) {
+                            var fn = (owned) resume;
+                            resume = null;
+                            fn ();
+                        }
+                    });
+                }
+                if (remaining > 0) {
+                    resume = submodules.callback;
+                    yield;
+                }
+            }
+
+            // Build top-level list with nested submodules linked via `children`.
+            foreach (var sm in ordered_flat) {
+                if (sm.parent_key != "" && by_full_path.has_key (sm.parent_key)) {
+                    by_full_path[sm.parent_key].children.add (sm);
+                } else {
+                    list.add (sm);
+                }
             }
             return list.read_only_view;
+        }
+
+        private delegate DetachedLabelJob? NextDetachedJob ();
+        private delegate void WorkerDone ();
+
+        private async void run_detached_worker (
+            Gee.List<DetachedLabelJob> _jobs,
+            NextDetachedJob next_fn,
+            GLib.Cancellable? c,
+            WorkerDone on_done
+        ) {
+            DetachedLabelJob? job;
+            while ((job = next_fn ()) != null) {
+                if (c != null && c.is_cancelled ()) {
+                    break;
+                }
+                job.info.head_label = yield resolve_detached_label (job.sub_dir, job.head_oid, c);
+            }
+            on_done ();
+        }
+
+        public async Gee.HashMap<string, SubmoduleFlags> submodule_child_flags (
+            RepoInfo r,
+            string parent_sub_path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            var map = new Gee.HashMap<string, SubmoduleFlags> ();
+            if (r.is_bare || r.work_tree == null || parent_sub_path == "") {
+                return map;
+            }
+            string? wt = r.work_tree.get_path ();
+            if (wt == null) {
+                return map;
+            }
+            string sub_dir = Path.build_filename (wt, parent_sub_path);
+            if (!GLib.FileUtils.test (sub_dir, GLib.FileTest.IS_DIR)) {
+                return map;
+            }
+            var sub_file = GLib.File.new_for_path (sub_dir);
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1, 128 };
+            var res = yield runner.run (
+                sub_file,
+                { "status", "--porcelain=v2", "-z", "--ignore-submodules=none" },
+                opts,
+                c
+            );
+            if (res.exit_status != 0) {
+                return map;
+            }
+            try {
+                var snap = StatusV2Parser.parse_bytes (res.stdout_bytes);
+                foreach (var e in snap.entries) {
+                    if (e.is_submodule && e.submodule_flags != null) {
+                        string full_child = "%s/%s".printf (parent_sub_path, e.path);
+                        map[full_child] = e.submodule_flags;
+                    }
+                }
+            } catch (GitError e) {
+                // ignore parse fallback
+            }
+            return map;
+        }
+
+        public async Gee.List<SubmoduleRisk> inspect_submodule_risks (
+            RepoInfo r,
+            string[]? paths = null,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            // Capture unowned array parameter before the first `yield`.
+            var requested_paths = new Gee.ArrayList<string> ();
+            var filter = new Gee.HashSet<string> ();
+            if (paths != null && paths.length > 0) {
+                foreach (string p in paths) {
+                    if (p != null && p != "") {
+                        requested_paths.add (p);
+                        filter.add (p);
+                    }
+                }
+            }
+
+            var risks = new Gee.ArrayList<SubmoduleRisk> ();
+            if (r.is_bare || r.work_tree == null) {
+                return risks.read_only_view;
+            }
+            string? wt = r.work_tree.get_path ();
+            if (wt == null) {
+                return risks.read_only_view;
+            }
+
+            var target_paths = new Gee.ArrayList<string> ();
+            var name_by_path = new Gee.HashMap<string, string> ();
+            var all_subs = yield submodules (r, c);
+            var flat = new Gee.ArrayList<SubmoduleInfo> ();
+            foreach (var sm in all_subs) {
+                sm.collect_recursive (flat);
+            }
+            foreach (var sm in flat) {
+                if (sm.state == SubmoduleState.UNINITIALIZED
+                    || sm.state == SubmoduleState.MISSING
+                    || sm.state == SubmoduleState.SPARSE_EXCLUDED) {
+                    continue;
+                }
+                name_by_path[sm.path] = sm.name;
+                if (filter.size == 0 || filter.contains (sm.path)) {
+                    target_paths.add (sm.path);
+                }
+            }
+            // Fallback for synthetic paths passed directly before submodules list refreshed:
+            foreach (string p in requested_paths) {
+                if (!target_paths.contains (p) && GLib.FileUtils.test (Path.build_filename (wt, p, ".git"), GLib.FileTest.EXISTS)) {
+                    target_paths.add (p);
+                }
+            }
+
+            foreach (string sm_path in target_paths) {
+                string sub_dir = Path.build_filename (wt, sm_path);
+                bool dummy_emb;
+                string? git_dir = resolve_git_dir_of (sub_dir, out dummy_emb);
+                if (git_dir == null) {
+                    continue;
+                }
+                var sub_file = GLib.File.new_for_path (sub_dir);
+
+                uint modified_count = 0;
+                uint untracked_count = 0;
+                var st_opts = new RunOptions ();
+                st_opts.ok_exit_codes = { 0, 1, 128 };
+                var st_res = yield runner.run (sub_file, { "status", "--porcelain=v2", "-z" }, st_opts, c);
+                if (st_res.exit_status == 0) {
+                    try {
+                        var snap = StatusV2Parser.parse_bytes (st_res.stdout_bytes);
+                        foreach (var e in snap.entries) {
+                            if (e.worktree_status == FileStatus.IGNORED) {
+                                continue;
+                            }
+                            if (e.worktree_status == FileStatus.UNTRACKED) {
+                                untracked_count++;
+                            } else {
+                                modified_count++;
+                            }
+                        }
+                    } catch (GitError e) {
+                        // ignore parse error
+                    }
+                }
+
+                uint detached_count = 0;
+                var detached_list = new Gee.ArrayList<string> ();
+                string? on_branch;
+                Oid? head_oid;
+                read_head_file_info (git_dir, out on_branch, out head_oid);
+                if (on_branch == null) {
+                    var cnt_opts = new RunOptions ();
+                    cnt_opts.ok_exit_codes = { 0, 1, 128 };
+                    var cnt_res = yield runner.run (
+                        sub_file,
+                        { "rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes" },
+                        cnt_opts,
+                        c
+                    );
+                    if (cnt_res.exit_status == 0) {
+                        uint64 parsed_cnt = 0;
+                        if (uint64.try_parse (cnt_res.stdout_text.strip (), out parsed_cnt)) {
+                            detached_count = (uint) parsed_cnt;
+                        }
+                    }
+                    if (detached_count > 0) {
+                        var log_res = yield runner.run (
+                            sub_file,
+                            { "log", "--format=%h %s", "-n", "20", "HEAD", "--not", "--branches", "--tags", "--remotes" },
+                            cnt_opts,
+                            c
+                        );
+                        if (log_res.exit_status == 0) {
+                            foreach (unowned string raw in log_res.stdout_text.split ("\n")) {
+                                string l = raw.chomp ().strip ();
+                                if (l != "") {
+                                    detached_list.add (l);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (modified_count > 0 || untracked_count > 0 || detached_count > 0) {
+                    string sm_name = name_by_path.has_key (sm_path) ? name_by_path[sm_path] : sm_path;
+                    risks.add (new SubmoduleRisk (
+                        sm_name,
+                        sm_path,
+                        sub_dir,
+                        modified_count,
+                        untracked_count,
+                        detached_count,
+                        detached_list
+                    ));
+                }
+            }
+            return risks.read_only_view;
+        }
+
+        public async Gee.List<Commit> submodule_commit_log (
+            RepoInfo r,
+            string sub_path,
+            Oid? from_oid,
+            Oid? to_oid,
+            int max_count = 101,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            var empty = new Gee.ArrayList<Commit> ();
+            if (r.is_bare || r.work_tree == null || to_oid == null) {
+                return empty.read_only_view;
+            }
+            string? wt = r.work_tree.get_path ();
+            if (wt == null) {
+                return empty.read_only_view;
+            }
+            string sub_dir = Path.build_filename (wt, sub_path);
+            bool dummy;
+            if (resolve_git_dir_of (sub_dir, out dummy) == null) {
+                return empty.read_only_view;
+            }
+            string range = (from_oid != null && !((Oid) from_oid).is_null ())
+                ? "%s..%s".printf (((Oid) from_oid).hex, ((Oid) to_oid).hex)
+                : ((Oid) to_oid).hex;
+            var args = new Gee.ArrayList<string> ();
+            args.add ("log");
+            args.add ("-z");
+            args.add ("--encoding=UTF-8");
+            args.add ("--format=" + LogParser.LOG_FORMAT);
+            args.add ("--date=iso-strict");
+            if (max_count > 0) {
+                args.add ("--max-count=%d".printf (max_count));
+            }
+            args.add (range);
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 128 };
+            var res = yield runner.run (GLib.File.new_for_path (sub_dir), args.to_array (), opts, c);
+            if (res.exit_status != 0) {
+                return empty.read_only_view;
+            }
+            try {
+                return LogParser.parse_bytes (res.stdout_bytes);
+            } catch (GitError e) {
+                return empty.read_only_view;
+            }
+        }
+
+        public async Gee.List<Commit> submodule_recent_commits (
+            RepoInfo r,
+            string sub_path,
+            int max_count = 50,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            var empty = new Gee.ArrayList<Commit> ();
+            if (r.is_bare || r.work_tree == null) {
+                return empty.read_only_view;
+            }
+            string? wt = r.work_tree.get_path ();
+            if (wt == null) {
+                return empty.read_only_view;
+            }
+            string sub_dir = Path.build_filename (wt, sub_path);
+            bool dummy;
+            if (resolve_git_dir_of (sub_dir, out dummy) == null) {
+                return empty.read_only_view;
+            }
+            var args = new Gee.ArrayList<string> ();
+            args.add ("log");
+            args.add ("--all");
+            args.add ("-z");
+            args.add ("--encoding=UTF-8");
+            args.add ("--format=" + LogParser.LOG_FORMAT);
+            args.add ("--date=iso-strict");
+            if (max_count > 0) {
+                args.add ("--max-count=%d".printf (max_count));
+            }
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 128 };
+            var res = yield runner.run (GLib.File.new_for_path (sub_dir), args.to_array (), opts, c);
+            if (res.exit_status != 0) {
+                return empty.read_only_view;
+            }
+            try {
+                return LogParser.parse_bytes (res.stdout_bytes);
+            } catch (GitError e) {
+                return empty.read_only_view;
+            }
+        }
+
+        public async Gee.List<string> unpushed_submodule_pointers (
+            RepoInfo r,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            var warnings = new Gee.ArrayList<string> ();
+            if (r.is_bare || r.work_tree == null) {
+                return warnings.read_only_view;
+            }
+            string? wt = r.work_tree.get_path ();
+            if (wt == null) {
+                return warnings.read_only_view;
+            }
+            var top = yield submodules (r, c);
+            var flat = new Gee.ArrayList<SubmoduleInfo> ();
+            foreach (var sm in top) {
+                sm.collect_recursive (flat);
+            }
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1, 128, 129 };
+            foreach (var sm in flat) {
+                if (c != null && c.is_cancelled ()) {
+                    break;
+                }
+                if (sm.state == SubmoduleState.UNINITIALIZED || sm.state == SubmoduleState.MISSING
+                    || sm.recorded_oid == null) {
+                    continue;
+                }
+                string sub_dir = Path.build_filename (wt, sm.path);
+                bool dummy;
+                if (resolve_git_dir_of (sub_dir, out dummy) == null) {
+                    continue;
+                }
+                var sub_file = GLib.File.new_for_path (sub_dir);
+                var rres = yield runner.run (
+                    sub_file,
+                    { "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes/" },
+                    opts,
+                    c
+                );
+                if (rres.exit_status != 0 || rres.stdout_text.strip () == "") {
+                    continue;
+                }
+                var bres = yield runner.run (
+                    sub_file,
+                    { "branch", "-r", "--contains", ((Oid) sm.recorded_oid).hex },
+                    opts,
+                    c
+                );
+                if (bres.exit_status == 0 && bres.stdout_text.strip () == "") {
+                    warnings.add ("%s (%s)".printf (sm.path, ((Oid) sm.recorded_oid).short_hex ()));
+                }
+            }
+            return warnings.read_only_view;
+        }
+
+        public async Gee.List<string> submodule_unpushed_branches (
+            RepoInfo r,
+            string modules_dir_path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            var unpushed = new Gee.ArrayList<string> ();
+            string? common_path = r.common_dir.get_path ();
+            if (common_path == null || modules_dir_path.strip () == "") {
+                return unpushed.read_only_view;
+            }
+            string canon_root = PathUtil.canonical_path (Path.build_filename (common_path, "modules"));
+            string canon_target = PathUtil.canonical_path (modules_dir_path);
+            string root_prefix = canon_root.has_suffix ("/") ? canon_root : canon_root + "/";
+            if (!canon_target.has_prefix (root_prefix) || canon_target == canon_root
+                || !GLib.FileUtils.test (canon_target, GLib.FileTest.IS_DIR)) {
+                return unpushed.read_only_view;
+            }
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1, 128 };
+            var refs_res = yield runner.run (
+                r.common_dir,
+                { "--git-dir", canon_target, "for-each-ref", "--format=%(refname:short)", "refs/heads/" },
+                opts,
+                c
+            );
+            if (refs_res.exit_status != 0) {
+                return unpushed.read_only_view;
+            }
+            foreach (unowned string raw in refs_res.stdout_text.split ("\n")) {
+                string br = raw.chomp ().strip ();
+                if (br == "") {
+                    continue;
+                }
+                if (c != null && c.is_cancelled ()) {
+                    break;
+                }
+                var cnt_res = yield runner.run (
+                    r.common_dir,
+                    { "--git-dir", canon_target, "rev-list", "--count", br, "--not", "--remotes" },
+                    opts,
+                    c
+                );
+                if (cnt_res.exit_status == 0) {
+                    int cnt = 0;
+                    if (int.try_parse (cnt_res.stdout_text.strip (), out cnt) && cnt > 0) {
+                        unpushed.add ("%s (%d)".printf (br, cnt));
+                    }
+                }
+            }
+            return unpushed.read_only_view;
+        }
+
+        public async bool is_path_ignored (
+            RepoInfo r,
+            string path,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            string p = path.strip ();
+            if (p == "" || r.is_bare || r.work_tree == null) {
+                return false;
+            }
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1, 128 };
+            var res = yield runner.run (r.work_tree, { "check-ignore", "-q", "--no-index", "--", p }, opts, c);
+            return res.exit_status == 0;
         }
 
         public async string? index_entry_oid (RepoInfo r, string path, GLib.Cancellable? c = null) throws Error {

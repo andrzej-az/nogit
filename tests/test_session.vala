@@ -32,6 +32,17 @@ namespace NoGitTests {
         assert (RefreshScope.for_git_path ("rebase-merge/git-rebase-todo") == (RefreshScope.STATE | RefreshScope.STATUS));
         assert (RefreshScope.for_git_path ("config") == (RefreshScope.CONFIG | RefreshScope.REFS));
         assert (RefreshScope.for_git_path ("config.worktree") == (RefreshScope.CONFIG | RefreshScope.REFS));
+
+        // Submodule gitdirs under .git/modules/<name>/
+        assert (RefreshScope.for_git_path ("modules/libs/ui/HEAD") == RefreshScope.SUBMODULES);
+        assert (RefreshScope.for_git_path ("modules/libs/ui/index") == (RefreshScope.SUBMODULES | RefreshScope.STATUS));
+        assert (RefreshScope.for_git_path ("modules/libs/ui/refs/heads/main") == RefreshScope.SUBMODULES);
+        assert (RefreshScope.for_git_path ("modules/libs/ui/packed-refs") == RefreshScope.SUBMODULES);
+        assert (RefreshScope.for_git_path ("modules/libs/core/modules/third-party/HEAD") == RefreshScope.SUBMODULES);
+        assert (RefreshScope.for_git_path ("modules/libs/ui/objects/ab/cdef") == RefreshScope.NONE);
+        assert (RefreshScope.for_git_path ("modules/libs/ui/logs/HEAD") == RefreshScope.NONE);
+        assert (RefreshScope.for_git_path ("modules/libs/ui/logs/refs/heads/main") == RefreshScope.NONE);
+        assert (RefreshScope.for_git_path ("modules/libs/ui/hooks/pre-commit") == RefreshScope.NONE);
     }
 
     private static void test_session_selective_signals_and_coalescing () {

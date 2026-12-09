@@ -1983,6 +1983,10 @@ namespace NoGit.Git {
             var args = new Gee.ArrayList<string> ();
             ThrottledProgressSink line_sink;
             var opts = build_network_options (env, ProgressOpKind.FETCH, progress, out line_sink, args);
+            if (req.recurse_submodules && (yield repo_allows_file_protocol (r, c))) {
+                args.add ("-c");
+                args.add ("protocol.file.allow=always");
+            }
             args.add ("fetch");
             args.add ("--progress");
             if (req.prune) {
@@ -1990,6 +1994,9 @@ namespace NoGit.Git {
             }
             if (req.tags) {
                 args.add ("--tags");
+            }
+            if (req.recurse_submodules) {
+                args.add ("--recurse-submodules=on-demand");
             }
             string? remote = (req.remote != null && req.remote.strip () != "") ? req.remote.strip () : null;
             if (remote != null) {
@@ -2241,7 +2248,8 @@ namespace NoGit.Git {
             NetworkEnv? env = null
         ) throws GLib.Error {
             var fetch_req = new FetchRequest () {
-                remote = (req.remote.strip () != "") ? req.remote.strip () : null
+                remote = (req.remote.strip () != "") ? req.remote.strip () : null,
+                recurse_submodules = req.recurse_submodules
             };
             yield fetch (r, fetch_req, progress, c, env);
             return yield pull_integrate (r, req, c);
@@ -2525,7 +2533,12 @@ namespace NoGit.Git {
             bool recursive = true,
             GLib.Cancellable? c = null
         ) throws GLib.Error {
+            bool allow_file = yield repo_allows_file_protocol (r, c);
             var args = new Gee.ArrayList<string> ();
+            if (allow_file) {
+                args.add ("-c");
+                args.add ("protocol.file.allow=always");
+            }
             args.add ("submodule");
             args.add ("update");
             if (init) {
@@ -2646,6 +2659,383 @@ namespace NoGit.Git {
             var res = yield run_write (r, argv, null, { 0 }, c);
             if (res.exit_status != 0) {
                 throw ErrorMapper.map (res.exit_status, res.stderr_text, argv);
+            }
+        }
+
+        private async int resolve_submodule_jobs (RepoInfo r, int requested_jobs, GLib.Cancellable? c) {
+            if (requested_jobs > 0) {
+                return requested_jobs;
+            }
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1 };
+            try {
+                var res = yield runner.run (repo_cwd (r), { "config", "--get", "submodule.fetchJobs" }, opts, c);
+                if (res.exit_status == 0) {
+                    int parsed = 0;
+                    if (int.try_parse (res.stdout_text.strip (), out parsed) && parsed > 0) {
+                        return parsed;
+                    }
+                }
+            } catch (GLib.Error e) {
+                // fallback to default 4
+            }
+            return 4;
+        }
+
+        private async string? find_submodule_name_for_path (RepoInfo r, string path, GLib.Cancellable? c) {
+            if (r.work_tree == null) {
+                return null;
+            }
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1 };
+            try {
+                var res = yield runner.run (
+                    r.work_tree,
+                    { "config", "--file", ".gitmodules", "-z", "--list" },
+                    opts,
+                    c
+                );
+                if (res.exit_status != 0) {
+                    return null;
+                }
+                foreach (string rec in PathUtil.split_nul (res.stdout_bytes)) {
+                    int nl = rec.index_of_char ('\n');
+                    if (nl <= 0) {
+                        continue;
+                    }
+                    string k = rec.substring (0, nl);
+                    string v = rec.substring (nl + 1);
+                    if (k.has_prefix ("submodule.") && k.has_suffix (".path") && v == path) {
+                        return k.substring ("submodule.".length, k.length - "submodule..path".length);
+                    }
+                }
+            } catch (GLib.Error e) {
+                // ignore
+            }
+            return null;
+        }
+
+        private async bool repo_allows_file_protocol (RepoInfo r, GLib.Cancellable? c) {
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1 };
+            try {
+                var res = yield runner.run (repo_cwd (r), { "config", "--get", "protocol.file.allow" }, opts, c);
+                return res.exit_status == 0 && res.stdout_text.strip () == "always";
+            } catch (GLib.Error e) {
+                return false;
+            }
+        }
+
+        public async void submodule_init_update (
+            RepoInfo r,
+            string[]? paths = null,
+            bool init = true,
+            bool recursive = true,
+            SubmoduleUpdateMode mode = SubmoduleUpdateMode.RECORDED,
+            int jobs = 0,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            // Capture unowned array parameter before the first `yield`.
+            var target_paths = new Gee.ArrayList<string> ();
+            if (paths != null) {
+                foreach (string p in paths) {
+                    if (p != null && p != "") {
+                        target_paths.add (p);
+                    }
+                }
+            }
+            int n_jobs = yield resolve_submodule_jobs (r, jobs, c);
+            bool allow_file = yield repo_allows_file_protocol (r, c);
+            var args = new Gee.ArrayList<string> ();
+            ThrottledProgressSink line_sink;
+            var opts = build_network_options (env, ProgressOpKind.FETCH, progress, out line_sink, args);
+            opts.ok_exit_codes = { 0 };
+
+            if (allow_file) {
+                args.add ("-c");
+                args.add ("protocol.file.allow=always");
+            }
+            args.add ("submodule");
+            args.add ("update");
+            if (init) {
+                args.add ("--init");
+            }
+            if (recursive) {
+                args.add ("--recursive");
+            }
+            if (mode == SubmoduleUpdateMode.REMOTE_CHECKOUT) {
+                args.add ("--remote");
+            } else if (mode == SubmoduleUpdateMode.REMOTE_MERGE) {
+                args.add ("--remote");
+                args.add ("--merge");
+            } else if (mode == SubmoduleUpdateMode.REMOTE_REBASE) {
+                args.add ("--remote");
+                args.add ("--rebase");
+            }
+            args.add ("--jobs");
+            args.add (n_jobs.to_string ());
+            if (target_paths.size > 0) {
+                args.add ("--");
+                foreach (string p in target_paths) {
+                    args.add (p);
+                }
+            }
+            string[] argv = args.to_array ();
+            GitResult? res = null;
+            try {
+                res = yield run_write (r, argv, null, { 0 }, c, opts);
+            } finally {
+                line_sink.flush ();
+            }
+            if (res.exit_status != 0) {
+                string err_text = res.stderr_text;
+                string? single_path = (target_paths.size == 1) ? target_paths.get (0) : null;
+                string? sub_url = yield find_submodule_url (r, single_path, c);
+                if (sub_url != null && sub_url != "" && !(sub_url in err_text)) {
+                    err_text = "%s\nSubmodule URL: %s".printf (err_text.chomp (), sub_url);
+                }
+                throw ErrorMapper.map (res.exit_status, err_text, argv);
+            }
+        }
+
+        public async void submodule_add (
+            RepoInfo r,
+            string url,
+            string path,
+            string? branch = null,
+            string? name = null,
+            bool recursive = true,
+            ProgressSink? progress = null,
+            GLib.Cancellable? c = null,
+            NetworkEnv? env = null
+        ) throws GLib.Error {
+            string u = url.strip ();
+            string p = path.strip ();
+            if (u == "" || p == "") {
+                throw new GitError.VALIDATION ("Submodule URL and path are required.");
+            }
+            reject_option_like (p);
+            if (name != null && name.strip () != "") {
+                reject_option_like (name.strip ());
+            }
+
+            var args = new Gee.ArrayList<string> ();
+            ThrottledProgressSink line_sink;
+            var opts = build_network_options (env, ProgressOpKind.CLONE, progress, out line_sink, args);
+            opts.ok_exit_codes = { 0 };
+            bool is_local_url = u.has_prefix ("file://") || u.has_prefix ("/");
+            if (is_local_url) {
+                args.add ("-c");
+                args.add ("protocol.file.allow=always");
+            }
+            args.add ("submodule");
+            args.add ("add");
+            if (branch != null && branch.strip () != "") {
+                string br = branch.strip ();
+                reject_option_like (br);
+                args.add ("-b");
+                args.add (br);
+            }
+            if (name != null && name.strip () != "") {
+                args.add ("--name");
+                args.add (name.strip ());
+            }
+            args.add ("--");
+            args.add (u);
+            args.add (p);
+
+            string[] argv = args.to_array ();
+            GitResult? res = null;
+            try {
+                res = yield run_write (r, argv, null, { 0 }, c, opts);
+            } finally {
+                line_sink.flush ();
+            }
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, argv);
+            }
+            if (recursive) {
+                bool allow_file_rec = yield repo_allows_file_protocol (r, c);
+                var rec_args = new Gee.ArrayList<string> ();
+                ThrottledProgressSink rec_sink;
+                var rec_opts = build_network_options (env, ProgressOpKind.FETCH, progress, out rec_sink, rec_args);
+                rec_opts.ok_exit_codes = { 0 };
+                if (allow_file_rec) {
+                    rec_args.add ("-c");
+                    rec_args.add ("protocol.file.allow=always");
+                }
+                rec_args.add ("submodule");
+                rec_args.add ("update");
+                rec_args.add ("--init");
+                rec_args.add ("--recursive");
+                rec_args.add ("--");
+                rec_args.add (p);
+                string[] rec_argv = rec_args.to_array ();
+                GitResult? rec_res = null;
+                try {
+                    rec_res = yield run_write (r, rec_argv, null, { 0 }, c, rec_opts);
+                } finally {
+                    rec_sink.flush ();
+                }
+                if (rec_res.exit_status != 0) {
+                    throw ErrorMapper.map (rec_res.exit_status, rec_res.stderr_text, rec_argv);
+                }
+            }
+        }
+
+        public async void submodule_deinit (
+            RepoInfo r,
+            string path,
+            bool force = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string p = path.strip ();
+            if (p == "") {
+                throw new GitError.VALIDATION ("Submodule path is required.");
+            }
+            reject_option_like (p);
+            var args = new Gee.ArrayList<string> ();
+            args.add ("submodule");
+            args.add ("deinit");
+            if (force) {
+                args.add ("-f");
+            }
+            args.add ("--");
+            args.add (p);
+            string[] argv = args.to_array ();
+            var res = yield run_write (r, argv, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, argv);
+            }
+        }
+
+        public async void submodule_remove (
+            RepoInfo r,
+            string path,
+            bool force = false,
+            bool delete_module_dir = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string p = path.strip ();
+            if (p == "") {
+                throw new GitError.VALIDATION ("Submodule path is required.");
+            }
+            reject_option_like (p);
+            string? sm_name = yield find_submodule_name_for_path (r, p, c);
+            string? module_dir_path = null;
+            string? modules_root_path = null;
+            if (delete_module_dir && sm_name != null && sm_name != "") {
+                string? common_path = r.common_dir.get_path ();
+                if (common_path != null) {
+                    modules_root_path = Path.build_filename (common_path, "modules");
+                    module_dir_path = Path.build_filename (modules_root_path, sm_name);
+                }
+            }
+
+            var deinit_args = new Gee.ArrayList<string> ();
+            deinit_args.add ("submodule");
+            deinit_args.add ("deinit");
+            if (force) {
+                deinit_args.add ("-f");
+            }
+            deinit_args.add ("--");
+            deinit_args.add (p);
+            var deinit_res = yield run_write (r, deinit_args.to_array (), null, { 0, 1 }, c);
+            if (deinit_res.exit_status != 0) {
+                string low = deinit_res.stderr_text.ascii_down ();
+                if (!("is not initialized" in low) && !("did not match any file" in low)) {
+                    throw ErrorMapper.map (deinit_res.exit_status, deinit_res.stderr_text, deinit_args.to_array ());
+                }
+            }
+
+            var rm_args = new Gee.ArrayList<string> ();
+            rm_args.add ("rm");
+            if (force) {
+                rm_args.add ("-f");
+            }
+            rm_args.add ("--");
+            rm_args.add (p);
+            string[] rm_argv = rm_args.to_array ();
+            var rm_res = yield run_write (r, rm_argv, null, { 0 }, c);
+            if (rm_res.exit_status != 0) {
+                throw ErrorMapper.map (rm_res.exit_status, rm_res.stderr_text, rm_argv);
+            }
+
+            if (delete_module_dir && module_dir_path != null && modules_root_path != null
+                && GLib.FileUtils.test (module_dir_path, GLib.FileTest.EXISTS)) {
+                // Enforce canonical containment strictly inside `<common dir>/modules/`.
+                string canon_root = PathUtil.canonical_path (modules_root_path);
+                string canon_target = PathUtil.canonical_path (module_dir_path);
+                string root_prefix = canon_root.has_suffix ("/") ? canon_root : canon_root + "/";
+                if (canon_target.has_prefix (root_prefix) && canon_target != canon_root) {
+                    var mod_file = GLib.File.new_for_path (canon_target);
+                    try {
+                        yield mod_file.trash_async (GLib.Priority.DEFAULT, c);
+                    } catch (GLib.IOError.CANCELLED ce) {
+                        throw ce;
+                    } catch (GLib.Error e) {
+                        throw new GitError.FAILED ("Could not move '%s' to Trash: %s", canon_target, e.message);
+                    }
+                }
+            }
+        }
+
+        public async void submodule_set_branch (
+            RepoInfo r,
+            string path,
+            string? branch,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string p = path.strip ();
+            if (p == "") {
+                throw new GitError.VALIDATION ("Submodule path is required.");
+            }
+            reject_option_like (p);
+            string[] argv;
+            if (branch == null || branch.strip () == "") {
+                argv = { "submodule", "set-branch", "--default", "--", p };
+            } else {
+                string br = branch.strip ();
+                reject_option_like (br);
+                argv = { "submodule", "set-branch", "--branch", br, "--", p };
+            }
+            var res = yield run_write (r, argv, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, argv);
+            }
+        }
+
+        public async void resolve_submodule_conflict (
+            RepoInfo r,
+            string path,
+            Oid oid,
+            bool checkout_in_submodule = false,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string p = path.strip ();
+            if (p == "") {
+                throw new GitError.VALIDATION ("Submodule path is required.");
+            }
+            string cache_info = "160000,%s,%s".printf (oid.hex, p);
+            string[] argv = { "update-index", "--cacheinfo", cache_info };
+            var res = yield run_write (r, argv, null, { 0 }, c);
+            if (res.exit_status != 0) {
+                throw ErrorMapper.map (res.exit_status, res.stderr_text, argv);
+            }
+            if (checkout_in_submodule && r.work_tree != null) {
+                string? wt = r.work_tree.get_path ();
+                if (wt != null) {
+                    string sub_dir = Path.build_filename (wt, p);
+                    if (GLib.FileUtils.test (Path.build_filename (sub_dir, ".git"), GLib.FileTest.EXISTS)) {
+                        string[] co_argv = { "checkout", "--detach", oid.hex };
+                        var co_res = yield runner.run (GLib.File.new_for_path (sub_dir), co_argv, null, c);
+                        if (co_res.exit_status != 0) {
+                            throw ErrorMapper.map (co_res.exit_status, co_res.stderr_text, co_argv);
+                        }
+                    }
+                }
             }
         }
     }

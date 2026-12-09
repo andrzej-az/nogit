@@ -11,6 +11,16 @@ namespace NoGit.ViewModels {
         public string path { owned get { return change.path; } }
         public string row_key { owned get { return working_row != null ? working_row.row_key : path; } }
         public string name { owned get { return GLib.Path.get_basename (change.path); } }
+        public bool is_submodule {
+            get {
+                return (working_row != null && working_row.is_submodule)
+                    || change.old_mode == "160000"
+                    || change.new_mode == "160000";
+            }
+        }
+        public bool is_out_of_sync {
+            get { return working_row != null && working_row.is_out_of_sync; }
+        }
         public string relative_dir {
             owned get {
                 string dir = GLib.Path.get_dirname (change.path);

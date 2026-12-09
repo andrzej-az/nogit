@@ -20,6 +20,20 @@ namespace NoGit.App {
         private AppServices? _demo_services = null;
         private RepositorySession? _demo_session = null;
 
+        private class OpenWindowRecord : GLib.Object {
+            public GLib.WeakRef win_ref;
+            public string canon_path;
+            public string screen_id;
+
+            public OpenWindowRecord (Gtk.Window w, string canon_path, string screen_id) {
+                this.win_ref = GLib.WeakRef (w);
+                this.canon_path = canon_path;
+                this.screen_id = screen_id;
+            }
+        }
+
+        private Gee.ArrayList<OpenWindowRecord> open_windows = new Gee.ArrayList<OpenWindowRecord> ();
+
         /** The shared navigator; also installed as View.default_navigator. */
         public static Navigator get_default () {
             if (_default == null) {
@@ -124,7 +138,40 @@ namespace NoGit.App {
         public async Gtk.Window open_repository_window (string screen_id,
                                                         GLib.File repository,
                                                         Gtk.Application? app) throws GLib.Error {
-            return yield open_repository (screen_id, repository, app);
+            string canon = NoGit.Core.PathUtil.canonical_path (repository.get_path () ?? repository.get_uri ());
+            var existing = find_open_window (canon, screen_id, app);
+            if (existing != null) {
+                existing.present ();
+                return existing;
+            }
+            var win = yield open_repository (screen_id, repository, app);
+            track_open_window (win, canon, screen_id);
+            return win;
+        }
+
+        private Gtk.Window? find_open_window (string canon_path, string screen_id, Gtk.Application? app) {
+            for (int i = open_windows.size - 1; i >= 0; i--) {
+                var rec = open_windows.get (i);
+                var w = rec.win_ref.get () as Gtk.Window;
+                if (w == null) {
+                    open_windows.remove_at (i);
+                    continue;
+                }
+                if (!w.get_visible ()) {
+                    continue;
+                }
+                if (app != null && w.get_application () != app) {
+                    continue;
+                }
+                if (rec.canon_path == canon_path && rec.screen_id == screen_id) {
+                    return w;
+                }
+            }
+            return null;
+        }
+
+        private void track_open_window (Gtk.Window win, string canon_path, string screen_id) {
+            open_windows.add (new OpenWindowRecord (win, canon_path, screen_id));
         }
 
         /**

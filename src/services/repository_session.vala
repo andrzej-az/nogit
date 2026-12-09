@@ -59,6 +59,8 @@ namespace NoGit.Services {
         private int watcher_suspend_depth = 0;
         private RepositoryWatcher? watcher = null;
         private Gee.ArrayList<Waiter> refresh_waiters = new Gee.ArrayList<Waiter> ();
+        private bool last_gitmodules_exists = false;
+        private int64 last_gitmodules_mtime_usec = -1;
 
         public signal void state_changed (RepoState state);
         public signal void operation_changed (OperationState operation);
@@ -447,6 +449,25 @@ namespace NoGit.Services {
             bool emit_submodules = batch.new_submodules != null;
             if (emit_submodules) {
                 submodules = batch.new_submodules;
+                watch_embedded_submodule_git_dirs ();
+            } else if (submodules == null && (scope & RefreshScope.SUBMODULES) != 0) {
+                submodules = new Gee.ArrayList<SubmoduleInfo> ().read_only_view;
+            } else if (batch.new_status != null && submodules != null && (scope & RefreshScope.STATUS) != 0) {
+                var flags_by_path = new Gee.HashMap<string, SubmoduleFlags> ();
+                foreach (var entry in batch.new_status.entries) {
+                    if (entry.is_submodule) {
+                        flags_by_path[entry.path] = entry.submodule_flags ?? new SubmoduleFlags ();
+                    }
+                }
+                foreach (var sm in submodules) {
+                    var next_flags = flags_by_path.has_key (sm.path)
+                        ? flags_by_path[sm.path]
+                        : new SubmoduleFlags ();
+                    if (!sm.flags.equal_to (next_flags)) {
+                        sm.flags = next_flags;
+                        emit_submodules = true;
+                    }
+                }
             }
 
             if (emit_state) {
@@ -478,6 +499,55 @@ namespace NoGit.Services {
                 refresh_failed (batch.fatal_error);
             }
             refreshed (scope);
+        }
+
+        private void watch_embedded_submodule_git_dirs () {
+            string? wt_path = info.work_tree != null ? info.work_tree.get_path () : null;
+            if (watcher == null || submodules == null || wt_path == null) {
+                return;
+            }
+            var all = new Gee.ArrayList<SubmoduleInfo> ();
+            foreach (var sm in submodules) {
+                sm.collect_recursive (all);
+            }
+            var dirs = new Gee.ArrayList<string> ();
+            foreach (var sm in all) {
+                if (sm.has_embedded_git_dir) {
+                    dirs.add (Path.build_filename (wt_path, sm.path, ".git"));
+                }
+            }
+            if (dirs.size > 0) {
+                watcher.watch_embedded_git_dirs (dirs);
+            }
+        }
+
+        private bool read_gitmodules_stat (string? wt_path, out bool exists, out int64 mtime_usec) {
+            exists = false;
+            mtime_usec = -1;
+            if (wt_path == null) {
+                return false;
+            }
+            string gm_path = Path.build_filename (wt_path, ".gitmodules");
+            try {
+                var fi = GLib.File.new_for_path (gm_path).query_info (
+                    GLib.FileAttribute.TIME_MODIFIED + "," + GLib.FileAttribute.TIME_MODIFIED_USEC,
+                    GLib.FileQueryInfoFlags.NONE,
+                    null
+                );
+                exists = true;
+                int64 sec = (int64) fi.get_attribute_uint64 (GLib.FileAttribute.TIME_MODIFIED);
+                int64 usec = (int64) fi.get_attribute_uint32 (GLib.FileAttribute.TIME_MODIFIED_USEC);
+                mtime_usec = sec * 1000000 + usec;
+            } catch (GLib.Error e) {
+                exists = GLib.FileUtils.test (gm_path, GLib.FileTest.EXISTS);
+                mtime_usec = exists ? 0 : -1;
+            }
+            return (exists != last_gitmodules_exists || mtime_usec != last_gitmodules_mtime_usec);
+        }
+
+        private void record_gitmodules_stat (bool exists, int64 mtime_usec) {
+            last_gitmodules_exists = exists;
+            last_gitmodules_mtime_usec = mtime_usec;
         }
 
         private void cleanup_stale_operation_files () {
@@ -548,10 +618,17 @@ namespace NoGit.Services {
 
             public async void run_all () {
                 string? wt_path = session.info.work_tree != null ? session.info.work_tree.get_path () : null;
-                bool check_submodules = (scope & (RefreshScope.STATUS | RefreshScope.CONFIG)) != 0
-                    && wt_path != null
-                    && (GLib.FileUtils.test (Path.build_filename (wt_path, ".gitmodules"), GLib.FileTest.EXISTS)
-                        || (session.submodules != null && session.submodules.size > 0));
+                bool has_work_tree = session.info.work_tree != null && !session.info.is_bare;
+                bool is_virtual_wt = wt_path == null || !GLib.FileUtils.test (wt_path, GLib.FileTest.IS_DIR);
+                bool has_disk_gm = false;
+                int64 gm_mtime = -1;
+                bool gm_changed = has_work_tree && !is_virtual_wt && session.read_gitmodules_stat (wt_path, out has_disk_gm, out gm_mtime);
+                bool had_subs = session.submodules != null && session.submodules.size > 0;
+                bool wants_sub_check = gm_changed || ((scope & (RefreshScope.SUBMODULES | RefreshScope.HEAD | RefreshScope.CONFIG)) != 0);
+                bool check_submodules = has_work_tree && wants_sub_check && (has_disk_gm || had_subs || is_virtual_wt);
+                if (check_submodules && !is_virtual_wt) {
+                    session.record_gitmodules_stat (has_disk_gm, gm_mtime);
+                }
                 if ((scope & RefreshScope.HEAD) != 0) remaining++;
                 if ((scope & RefreshScope.REFS) != 0) remaining++;
                 if ((scope & RefreshScope.STASHES) != 0) remaining++;

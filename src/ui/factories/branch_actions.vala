@@ -378,6 +378,25 @@ namespace NoGit.UI {
             return res.status == StashRetryStatus.DONE;
         }
 
+        private static async bool confirm_recursive_switch (
+            Gtk.Window win,
+            RepositorySession session,
+            SwitchTarget target
+        ) {
+            if (!SubmoduleCommands.is_recursive_switch_active (session)) {
+                return true;
+            }
+            var win_ref = new WeakWindowRef (win);
+            var plan = yield SubmoduleCommands.plan_recursive_switch_guard (session, target);
+            if (!plan.has_risk) {
+                return true;
+            }
+            var w = win_ref.get_window ();
+            var view = w != null ? View.for_window (w) : null;
+            AppServices? srv = (view != null && view.context != null) ? view.context.services : null;
+            return yield SubmoduleActions.confirm_guard_plan (w, srv, plan);
+        }
+
         private static async void run_switch_target (
             Gtk.Window win,
             RepositorySession session,
@@ -388,6 +407,9 @@ namespace NoGit.UI {
                 return;
             }
             var win_ref = new WeakWindowRef (win);
+            if (!(yield confirm_recursive_switch (win, session, target))) {
+                return;
+            }
             var outcome = yield ops.switch_to (target, true);
             if (!outcome.ok && outcome.error is GitError.WOULD_OVERWRITE) {
                 var w = win_ref.get_window ();
@@ -399,6 +421,9 @@ namespace NoGit.UI {
 
         private static async void run_switch_local (Gtk.Window win, RepositorySession session, string name) {
             var win_ref = new WeakWindowRef (win);
+            if (!(yield confirm_recursive_switch (win, session, new SwitchTarget.local (name)))) {
+                return;
+            }
             var outcome = yield BranchCommands.switch_local_branch (session, name);
             if (outcome != null && !outcome.ok && outcome.error is GitError.WOULD_OVERWRITE) {
                 var w = win_ref.get_window ();

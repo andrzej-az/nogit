@@ -464,6 +464,19 @@ namespace NoGit.ViewModels {
                     bool already_merged = yield is_branch_merged_into (session, st.branch, target);
                     string? cur_br = session.head != null ? session.head.branch : null;
                     if (cur_br != target) {
+                        if (SubmoduleCommands.is_recursive_switch_active (session)) {
+                            var guard = yield SubmoduleCommands.plan_recursive_switch_guard (
+                                session, new SwitchTarget.local (target)
+                            );
+                            if (guard.has_risk) {
+                                return new GitFlowFinishResult (
+                                    GitFlowFinishStatus.FAILED,
+                                    _("Switching to '%s' would update submodules that have local work.\n\n%s\n\nCommit or branch that work inside the submodule, then resume the finish.").printf (
+                                        target, guard.summary_body ()
+                                    )
+                                );
+                            }
+                        }
                         var sw = yield ops.switch_to (new SwitchTarget.local (target));
                         if (!sw.ok) {
                             return new GitFlowFinishResult (

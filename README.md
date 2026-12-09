@@ -24,6 +24,12 @@ Current status: **0.9.0 beta** — full local, remote, conflict, submodule, hard
 - **Worktree isolation & cleanup:** Sessions always execute inside their own linked git worktree on a `nogit/agent/<slug>-<id>` branch rather than the user's main working tree. Deleting a session refuses to force-remove dirty worktrees or unmerged branches without a separate explicit confirmation naming them.
 - **Scrubbed environment:** Provider subprocesses strip `NOGIT_*`, `GIT_ASKPASS`, `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE`, `GIT_EDITOR`, and `GIT_SEQUENCE_EDITOR` and set `GIT_TERMINAL_PROMPT=0` (while preserving normal SSH agent variables such as `SSH_AUTH_SOCK` so authorized pushes work), and clear `agent_transcripts` on demand in **Preferences → Privacy**.
 
+### Submodules
+
+- **Recursive panel & lazy status:** The Repositories panel displays nested repository groups, registered repositories, and recursive submodules with branch/tag/describe/uninitialised labels, bold dirty indicators (lazy-loaded in parallel for nested trees), and one-click open/focus.
+- **Safety & sync:** Head-moving submodule operations run a detached-work guard (`status` + unreachable commits with one-click branch creation); out-of-sync pointers after switch, pull, or watcher updates show an inline banner governed by **Preferences → Commands → Submodules**; pushing warns before pushing pointers to submodule commits not yet on any remote-tracking branch.
+- **Diffs, conflicts, settings, and agents:** Mode-`160000` pointer changes render structured commit cards ("Brings in" / "Drops") and a dedicated **Conflict Solver** submodule resolution page with a Commit Picker; **Repository Settings → Submodules** manages URLs, tracked branches, sync, and two-step removal; **Add Submodule** clones with Stage 6 credentials; AI agent worktrees optionally initialise submodules recursively on creation.
+
 ## System Requirements
 
 - Vala ≥ 0.56, Meson ≥ 0.62, a C compiler

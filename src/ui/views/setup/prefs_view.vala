@@ -367,6 +367,9 @@ namespace NoGit.UI {
             var conf_chk = new Gtk.CheckButton.with_label (_("Confirm destructive operations (discard, reset, force-delete)"));
             vm.bind_property ("confirm-destructive", conf_chk, "active",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var sub_upd_drop = new Gtk.DropDown (new Gtk.StringList ({ _("Ask"), _("Always"), _("Never") }), null);
+            vm.bind_property ("submodule-auto-update-index", sub_upd_drop, "selected",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
 
             g.attach (field_lbl (_("Pull Strategy:")), 0, 0, 1, 1);
             g.attach (pull_drop, 1, 0, 1, 1);
@@ -376,6 +379,8 @@ namespace NoGit.UI {
             g.attach (ord_drop, 1, 2, 1, 1);
             g.attach (field_lbl (_("Untracked Files:")), 0, 3, 1, 1);
             g.attach (unt_drop, 1, 3, 1, 1);
+            g.attach (field_lbl (_("Update Submodules After Switch/Pull:")), 0, 4, 1, 1);
+            g.attach (sub_upd_drop, 1, 4, 1, 1);
             box.append (g);
             box.append (conf_chk);
             return box;

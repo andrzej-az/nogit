@@ -24,6 +24,12 @@ namespace NoGit.Services {
         FF_ONLY
     }
 
+    public enum SubmoduleAutoUpdate {
+        ASK,
+        ALWAYS,
+        NEVER
+    }
+
     /**
      * Application settings backed by GSettings (`dev.nogit.NoGit`), with safe fallback
      * to in-memory defaults when the schema is not installed or unavailable.
@@ -42,6 +48,7 @@ namespace NoGit.Services {
         public PullStrategy pull_strategy { get; set; default = PullStrategy.MERGE; }
         public int auto_fetch_minutes { get; set; default = 0; }
         public bool confirm_destructive { get; set; default = true; }
+        public SubmoduleAutoUpdate submodule_auto_update { get; set; default = SubmoduleAutoUpdate.ASK; }
         public bool reopen_last_repositories { get; set; default = true; }
         public string window_theme { get; set; default = "dark"; }
         public bool first_run_completed { get; set; default = false; }
@@ -142,6 +149,7 @@ namespace NoGit.Services {
             gsettings.bind ("pull-strategy", this, "pull-strategy", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("auto-fetch-minutes", this, "auto-fetch-minutes", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("confirm-destructive", this, "confirm-destructive", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("submodule-auto-update", this, "submodule-auto-update", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("reopen-last-repositories", this, "reopen-last-repositories", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("window-theme", this, "window-theme", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("first-run-completed", this, "first-run-completed", GLib.SettingsBindFlags.DEFAULT);

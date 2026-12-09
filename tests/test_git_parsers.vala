@@ -783,6 +783,78 @@ namespace NoGitTests {
         assert (RefNameRules.validate_branch_name (bname) == null);
     }
 
+    private static void test_stage9_submodule_parsers () {
+        // Real git 2.56.1 porcelain v2 fixtures for S.M., S..U, SC.., SCMU, and u UU S...
+        string h1 = "baa00378fc790b8eab6d0366f2e42ce37679a7a0";
+        string h2 = "9916cc5a7e08ed54522146a0edc42e72f8f8ade3";
+        string h3 = "dc6ca7df54e87f42f5764236bccf2a37f8353559";
+        string h4 = "ddb83f2cfbe4c370fae79d478e7925a768fc6103";
+        string[] st_recs = {
+            "# branch.oid " + h1,
+            "# branch.head main",
+            "1 .M S.M. 160000 160000 160000 " + h1 + " " + h1 + " libs/mod",
+            "1 .M S..U 160000 160000 160000 " + h1 + " " + h1 + " libs/untr",
+            "1 .M SC.. 160000 160000 160000 " + h1 + " " + h1 + " libs/newc",
+            "1 .M SCMU 160000 160000 160000 " + h1 + " " + h1 + " libs/sub one",
+            "u UU S... 160000 160000 160000 160000 " + h2 + " " + h3 + " " + h4 + " sub",
+            "u UU SC.. 160000 160000 160000 160000 " + h2 + " " + h3 + " " + h4 + " sub2"
+        };
+        try {
+            var snap = StatusV2Parser.parse_records (st_recs);
+            assert (snap.entries.size == 6);
+            var sm0 = snap.entries.get (0);
+            assert (sm0.is_submodule && sm0.submodule_flags != null);
+            assert (!sm0.submodule_flags.new_commits && sm0.submodule_flags.modified && !sm0.submodule_flags.untracked);
+            assert (sm0.submodule_flags.dirty);
+
+            var sm1 = snap.entries.get (1);
+            assert (!sm1.submodule_flags.new_commits && !sm1.submodule_flags.modified && sm1.submodule_flags.untracked);
+
+            var sm2 = snap.entries.get (2);
+            assert (sm2.submodule_flags.new_commits && !sm2.submodule_flags.modified && !sm2.submodule_flags.untracked);
+            assert (!sm2.submodule_flags.dirty);
+
+            var sm3 = snap.entries.get (3);
+            assert (sm3.path == "libs/sub one");
+            assert (sm3.submodule_flags.new_commits && sm3.submodule_flags.modified && sm3.submodule_flags.untracked);
+
+            var sm5 = snap.entries.get (5);
+            assert (sm5.conflict == ConflictKind.BOTH_MODIFIED && sm5.is_submodule && sm5.submodule_flags.new_commits);
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+
+        // SubmoduleStatusParser: real git 2.56.1 lines (' ', '+', '-', 'U'), spaces/parens, and SHA-256
+        string sha256_hex = string.nfill (64, 'a');
+        string raw_sm =
+            " %s libs/sub one (heads/main)\n".printf (h1) +
+            " %s libs/sub one/nested (v2.8.0)\n".printf (h2) +
+            "+%s vendor/my lib\n".printf (h3) +
+            "-0000000000000000000000000000000000000000 vendor/uninit\n" +
+            "U0000000000000000000000000000000000000000 sub\n" +
+            " %s vendor/my (special) lib (tags/v1)\n".printf (sha256_hex);
+        var known = new Gee.HashSet<string> ();
+        known.add ("vendor/my lib");
+        try {
+            var list = SubmoduleStatusParser.parse_text (raw_sm, known);
+            assert (list.size == 6);
+            assert (list.get (0).prefix == ' ' && list.get (0).path == "libs/sub one" && list.get (0).describe_label == "heads/main");
+            assert (list.get (1).prefix == ' ' && list.get (1).path == "libs/sub one/nested" && list.get (1).describe_label == "v2.8.0");
+            assert (list.get (2).prefix == '+' && list.get (2).path == "vendor/my lib" && list.get (2).describe_label == null);
+            assert (list.get (3).prefix == '-' && list.get (3).path == "vendor/uninit" && list.get (3).oid.is_null ());
+            assert (list.get (4).prefix == 'U' && list.get (4).path == "sub" && list.get (4).oid.is_null ());
+            assert (list.get (5).oid.hex == sha256_hex && list.get (5).path == "vendor/my (special) lib" && list.get (5).describe_label == "tags/v1");
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+        try {
+            SubmoduleStatusParser.parse_text ("?1234 invalid");
+            assert_not_reached ();
+        } catch (GitError e) {
+            assert (e is GitError.PARSE);
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -797,6 +869,7 @@ namespace NoGitTests {
         Test.add_func ("/parsers/conflict_region", test_conflict_region_parser);
         Test.add_func ("/parsers/stage7_review_parsers", test_stage7_review_parsers);
         Test.add_func ("/parsers/stage8_parsers", test_stage8_parsers);
+        Test.add_func ("/parsers/stage9_submodule_parsers", test_stage9_submodule_parsers);
 
         return Test.run ();
     }

@@ -24,6 +24,39 @@ namespace NoGit.Core {
         BOTH_MODIFIED    // UU
     }
 
+    /**
+     * Submodule state flags reported by `git status --porcelain=v2` (`S<c><m><u>`).
+     */
+    public class SubmoduleFlags : GLib.Object {
+        public bool new_commits { get; construct; default = false; }
+        public bool modified { get; construct; default = false; }
+        public bool untracked { get; construct; default = false; }
+
+        public bool dirty { get { return modified || untracked; } }
+        public bool any { get { return new_commits || modified || untracked; } }
+
+        public SubmoduleFlags (
+            bool new_commits = false,
+            bool modified = false,
+            bool untracked = false
+        ) {
+            Object (
+                new_commits: new_commits,
+                modified: modified,
+                untracked: untracked
+            );
+        }
+
+        public bool equal_to (SubmoduleFlags? other) {
+            if (other == null) {
+                return false;
+            }
+            return new_commits == other.new_commits
+                && modified == other.modified
+                && untracked == other.untracked;
+        }
+    }
+
     public class StatusEntry : GLib.Object {
         public string path { get; construct; }
         public string? orig_path { get; construct; }
@@ -31,6 +64,7 @@ namespace NoGit.Core {
         public FileStatus worktree_status { get; construct; }
         public ConflictKind conflict { get; construct; }
         public bool is_submodule { get; construct; }
+        public SubmoduleFlags? submodule_flags { get; construct; default = null; }
         public int similarity { get; construct; }
         public GLib.Bytes? path_bytes { get; construct; }
         public GLib.Bytes? orig_path_bytes { get; construct; }
@@ -60,7 +94,8 @@ namespace NoGit.Core {
             bool is_submodule = false,
             int similarity = -1,
             GLib.Bytes? path_bytes = null,
-            GLib.Bytes? orig_path_bytes = null
+            GLib.Bytes? orig_path_bytes = null,
+            SubmoduleFlags? submodule_flags = null
         ) {
             Object (
                 path: path,
@@ -69,6 +104,7 @@ namespace NoGit.Core {
                 worktree_status: worktree_status,
                 conflict: conflict,
                 is_submodule: is_submodule,
+                submodule_flags: submodule_flags ?? (is_submodule ? new SubmoduleFlags () : null),
                 similarity: similarity,
                 path_bytes: path_bytes,
                 orig_path_bytes: orig_path_bytes
@@ -85,6 +121,16 @@ namespace NoGit.Core {
             return a.compare (b) == 0;
         }
 
+        private static bool flags_equal (SubmoduleFlags? a, SubmoduleFlags? b) {
+            if (a == b) {
+                return true;
+            }
+            if (a == null || b == null) {
+                return false;
+            }
+            return a.equal_to (b);
+        }
+
         public bool equal_to (StatusEntry? other) {
             if (other == null) {
                 return false;
@@ -95,6 +141,7 @@ namespace NoGit.Core {
                 && worktree_status == other.worktree_status
                 && conflict == other.conflict
                 && is_submodule == other.is_submodule
+                && flags_equal (submodule_flags, other.submodule_flags)
                 && similarity == other.similarity
                 && bytes_equal (path_bytes, other.path_bytes)
                 && bytes_equal (orig_path_bytes, other.orig_path_bytes);

@@ -5,14 +5,16 @@ namespace NoGit.Services {
     public class RepositoryGroup : GLib.Object {
         public string id { get; set; }
         public string name { get; set; }
+        public string? parent_id { get; set; default = null; }
         public bool expanded { get; set; default = true; }
         public Gee.ArrayList<string> extra_keys = new Gee.ArrayList<string> ();
         internal Json.Object? extra_json = null;
 
-        public RepositoryGroup (string id, string name, bool expanded = true) {
+        public RepositoryGroup (string id, string name, bool expanded = true, string? parent_id = null) {
             this.id = id;
             this.name = name;
             this.expanded = expanded;
+            this.parent_id = (parent_id != null && parent_id != "") ? parent_id : null;
         }
 
         public Json.Node to_json_node () {
@@ -24,6 +26,9 @@ namespace NoGit.Services {
             }
             obj.set_string_member ("id", id);
             obj.set_string_member ("name", name);
+            if (parent_id != null && parent_id != "") {
+                obj.set_string_member ("parent_id", parent_id);
+            }
             obj.set_boolean_member ("expanded", expanded);
             var n = new Json.Node (Json.NodeType.OBJECT);
             n.take_object (obj);
@@ -39,11 +44,12 @@ namespace NoGit.Services {
             if (id == "") {
                 return null;
             }
+            string? pid = obj.has_member ("parent_id") ? obj.get_string_member ("parent_id") : null;
             bool expanded = obj.has_member ("expanded") ? obj.get_boolean_member ("expanded") : true;
-            var group = new RepositoryGroup (id, name, expanded);
+            var group = new RepositoryGroup (id, name, expanded, pid);
             var extras = new Json.Object ();
             obj.foreach_member ((o, k, node) => {
-                if (k != "id" && k != "name" && k != "expanded") {
+                if (k != "id" && k != "name" && k != "expanded" && k != "parent_id") {
                     extras.set_member (k, node.copy ());
                 }
             });

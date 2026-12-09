@@ -19,6 +19,7 @@ namespace NoGit.UI {
         public Gtk.Button? file_inc_btn { get; private set; }
         public Gtk.Button? file_del_btn { get; private set; }
         public Gtk.Button? file_restart_btn { get; private set; }
+        public Gtk.Widget? sub_page { get; private set; }
         public Gtk.Box? all_resolved_bar { get; private set; }
 
         protected override bool owns_title {
@@ -50,6 +51,7 @@ namespace NoGit.UI {
             file_inc_btn = null;
             file_del_btn = null;
             file_restart_btn = null;
+            sub_page = null;
             all_resolved_bar = null;
         }
 
@@ -372,7 +374,10 @@ namespace NoGit.UI {
             resolved_bar.set_visible (false);
             view.all_resolved_bar = resolved_bar;
 
+            var win_ref = new WeakWindowRef (window);
             var file_page = build_file_level_page (view, vm);
+            var sm_page = build_submodule_page (view, vm, win_ref);
+            view.sub_page = sm_page;
             if (vpaned != null) {
                 var main_vbox = vpaned.get_parent () as Gtk.Box;
                 if (main_vbox != null) {
@@ -380,6 +385,7 @@ namespace NoGit.UI {
                     main_vbox.remove (vpaned);
                     stack.add_named (vpaned, "editor");
                     stack.add_named (file_page, "file_level");
+                    stack.add_named (sm_page, "submodule");
                     stack.set_visible_child_name ("editor");
                     if (prev != null) {
                         main_vbox.insert_child_after (resolved_bar, prev);
@@ -440,7 +446,6 @@ namespace NoGit.UI {
             ensure_conflict_tags (theirs_tv);
 
             var vm_ref = new WeakObjectRef (vm);
-            var win_ref = new WeakWindowRef (window);
             var ours_ref = new WeakObjectRef (ours_tv);
             var working_ref = new WeakObjectRef (working_tv);
             var theirs_ref = new WeakObjectRef (theirs_tv);
@@ -679,10 +684,16 @@ namespace NoGit.UI {
                     return;
                 }
                 if (stk != null) {
-                    stk.set_visible_child_name (v.file_level_only ? "file_level" : "editor");
+                    stk.set_visible_child_name (
+                        v.is_submodule_conflict ? "submodule" : (v.file_level_only ? "file_level" : "editor")
+                    );
                 }
-                if (v.file_level_only && vv != null) {
-                    update_file_level_page (vv, v);
+                if ((v.file_level_only || v.is_submodule_conflict) && vv != null) {
+                    if (v.is_submodule_conflict) {
+                        update_submodule_page (vv, v);
+                    } else {
+                        update_file_level_page (vv, v);
+                    }
                     ours_fill.cancel ();
                     working_fill.cancel ();
                     theirs_fill.cancel ();
@@ -1154,6 +1165,353 @@ namespace NoGit.UI {
                     }
                 }
                 if (view.file_del_btn != null) view.file_del_btn.set_visible (vm.classification.show_delete_button);
+            }
+        }
+
+        private static Gtk.Box build_submodule_commit_card (string heading, out Gtk.Label oid_lbl,
+                                                            out Gtk.Label subj_lbl, out Gtk.Label meta_lbl) {
+            var card = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
+            card.add_css_class ("sg-card");
+            card.set_hexpand (true);
+            card.set_margin_start (4);
+            card.set_margin_end (4);
+
+            var hdr = new Gtk.Label (heading);
+            hdr.set_xalign (0);
+            hdr.add_css_class ("sg-h3");
+
+            oid_lbl = new Gtk.Label ("");
+            oid_lbl.set_xalign (0);
+            oid_lbl.set_selectable (true);
+            oid_lbl.add_css_class ("sg-monospace");
+
+            subj_lbl = new Gtk.Label ("");
+            subj_lbl.set_xalign (0);
+            subj_lbl.set_wrap (true);
+            subj_lbl.set_wrap_mode (Pango.WrapMode.WORD_CHAR);
+
+            meta_lbl = new Gtk.Label ("");
+            meta_lbl.set_xalign (0);
+            meta_lbl.add_css_class ("sg-muted");
+            meta_lbl.set_wrap (true);
+
+            card.append (hdr);
+            card.append (oid_lbl);
+            card.append (subj_lbl);
+            card.append (meta_lbl);
+            return card;
+        }
+
+        private static async void resolve_submodule_with_guard (
+            WeakObjectRef view_ref,
+            WeakWindowRef win_ref,
+            ConflictSolverViewModel vm,
+            Oid target_oid
+        ) {
+            var win = win_ref.get_window ();
+            var vv = view_ref.get_obj () as ConflictSolverView;
+            AppServices? srv = (vv != null && vv.context != null) ? vv.context.services : null;
+            if (vm.submodule_checkout && win != null) {
+                bool ok = yield SubmoduleActions.confirm_guard (
+                    win,
+                    srv,
+                    vm.session,
+                    SubmoduleGuardActionKind.UPDATE,
+                    { vm.current_path }
+                );
+                if (!ok) {
+                    return;
+                }
+            }
+            yield vm.resolve_submodule_commit (target_oid, vm.submodule_checkout);
+        }
+
+        private static Gtk.Widget build_submodule_page (
+            ConflictSolverView view,
+            ConflictSolverViewModel vm,
+            WeakWindowRef win_ref
+        ) {
+            var sc = new Gtk.ScrolledWindow ();
+            sc.set_hexpand (true);
+            sc.set_vexpand (true);
+            sc.set_policy (Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
+
+            var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 14);
+            page.set_valign (Gtk.Align.CENTER);
+            page.set_halign (Gtk.Align.CENTER);
+            page.set_margin_start (32);
+            page.set_margin_end (32);
+            page.set_margin_top (24);
+            page.set_margin_bottom (24);
+            page.set_size_request (740, -1);
+
+            var title = new Gtk.Label (_("Submodule Pointer Conflict"));
+            title.add_css_class ("sg-h2");
+            title.set_xalign (0);
+
+            var path_lbl = new Gtk.Label ("");
+            path_lbl.set_xalign (0);
+            path_lbl.add_css_class ("sg-monospace");
+
+            var hint_lbl = new Gtk.Label ("");
+            hint_lbl.set_xalign (0);
+            hint_lbl.set_wrap (true);
+            hint_lbl.add_css_class ("sg-muted");
+
+            var cards_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 10);
+            cards_row.set_homogeneous (true);
+            Gtk.Label base_oid_lbl, base_subj_lbl, base_meta_lbl;
+            Gtk.Label curr_oid_lbl, curr_subj_lbl, curr_meta_lbl;
+            Gtk.Label inc_oid_lbl, inc_subj_lbl, inc_meta_lbl;
+            cards_row.append (build_submodule_commit_card (_("Base"), out base_oid_lbl, out base_subj_lbl, out base_meta_lbl));
+            cards_row.append (build_submodule_commit_card (_("Current"), out curr_oid_lbl, out curr_subj_lbl, out curr_meta_lbl));
+            cards_row.append (build_submodule_commit_card (_("Incoming"), out inc_oid_lbl, out inc_subj_lbl, out inc_meta_lbl));
+
+            var checkout_cb = new Gtk.CheckButton.with_label (_("Check out this commit in the submodule"));
+            vm.bind_property ("submodule-checkout", checkout_cb, "active",
+                              GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+
+            var btn_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            btn_row.set_halign (Gtk.Align.CENTER);
+            var b_curr = new Gtk.Button.with_label (_("Use Current"));
+            b_curr.add_css_class ("sg-primary-btn");
+            var b_inc = new Gtk.Button.with_label (_("Use Incoming"));
+            var b_base = new Gtk.Button.with_label (_("Use Base"));
+            var b_choose = new Gtk.MenuButton ();
+            b_choose.set_label (_("Choose Commit…"));
+            var b_del = new Gtk.Button.with_label (_("Remove Submodule Entry"));
+            b_del.add_css_class ("sg-danger-btn");
+            b_del.set_visible (false);
+
+            var picker_pop = new Gtk.Popover ();
+            var pop_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+            pop_box.set_size_request (440, 280);
+            pop_box.set_margin_start (8);
+            pop_box.set_margin_end (8);
+            pop_box.set_margin_top (8);
+            pop_box.set_margin_bottom (8);
+            var filter_entry = new Gtk.SearchEntry ();
+            filter_entry.set_placeholder_text (_("Filter recent commits by commit ID, subject, or author…"));
+            var pop_sw = new Gtk.ScrolledWindow ();
+            pop_sw.set_vexpand (true);
+            var pop_list = new Gtk.ListBox ();
+            pop_list.set_selection_mode (Gtk.SelectionMode.NONE);
+            pop_sw.set_child (pop_list);
+            pop_box.append (filter_entry);
+            pop_box.append (pop_sw);
+            picker_pop.set_child (pop_box);
+            b_choose.set_popover (picker_pop);
+
+            btn_row.append (b_curr);
+            btn_row.append (b_inc);
+            btn_row.append (b_base);
+            btn_row.append (b_choose);
+            btn_row.append (b_del);
+
+            page.set_data<Gtk.Label> ("sm_path_lbl", path_lbl);
+            page.set_data<Gtk.Label> ("sm_hint_lbl", hint_lbl);
+            page.set_data<Gtk.Label> ("sm_base_oid", base_oid_lbl);
+            page.set_data<Gtk.Label> ("sm_base_subj", base_subj_lbl);
+            page.set_data<Gtk.Label> ("sm_base_meta", base_meta_lbl);
+            page.set_data<Gtk.Label> ("sm_curr_oid", curr_oid_lbl);
+            page.set_data<Gtk.Label> ("sm_curr_subj", curr_subj_lbl);
+            page.set_data<Gtk.Label> ("sm_curr_meta", curr_meta_lbl);
+            page.set_data<Gtk.Label> ("sm_inc_oid", inc_oid_lbl);
+            page.set_data<Gtk.Label> ("sm_inc_subj", inc_subj_lbl);
+            page.set_data<Gtk.Label> ("sm_inc_meta", inc_meta_lbl);
+            page.set_data<Gtk.Button> ("sm_btn_curr", b_curr);
+            page.set_data<Gtk.Button> ("sm_btn_inc", b_inc);
+            page.set_data<Gtk.Button> ("sm_btn_base", b_base);
+            page.set_data<Gtk.MenuButton> ("sm_btn_choose", b_choose);
+            page.set_data<Gtk.Button> ("sm_btn_del", b_del);
+            page.set_data<Gtk.ListBox> ("sm_pop_list", pop_list);
+            page.set_data<Gtk.SearchEntry> ("sm_filter_entry", filter_entry);
+            page.set_data<Gtk.Popover> ("sm_picker_pop", picker_pop);
+
+            var vm_ref = new WeakObjectRef (vm);
+            var vv_ref = new WeakObjectRef (view);
+            b_curr.clicked.connect (() => {
+                var v = vm_ref.get_obj () as ConflictSolverViewModel;
+                if (v == null || v.submodule_state == null || v.submodule_state.ours_oid == null) return;
+                resolve_submodule_with_guard.begin (vv_ref, win_ref, v, (Oid) v.submodule_state.ours_oid);
+            });
+            b_inc.clicked.connect (() => {
+                var v = vm_ref.get_obj () as ConflictSolverViewModel;
+                if (v == null || v.submodule_state == null || v.submodule_state.theirs_oid == null) return;
+                resolve_submodule_with_guard.begin (vv_ref, win_ref, v, (Oid) v.submodule_state.theirs_oid);
+            });
+            b_base.clicked.connect (() => {
+                var v = vm_ref.get_obj () as ConflictSolverViewModel;
+                if (v == null || v.submodule_state == null || v.submodule_state.base_oid == null) return;
+                resolve_submodule_with_guard.begin (vv_ref, win_ref, v, (Oid) v.submodule_state.base_oid);
+            });
+            b_del.clicked.connect (() => {
+                var v = vm_ref.get_obj () as ConflictSolverViewModel;
+                if (v != null) {
+                    v.resolve_file_level.begin (ConflictResolutionKind.DELETE);
+                }
+            });
+
+            var pop_list_ref = new WeakObjectRef (pop_list);
+            var filter_ref = new WeakObjectRef (filter_entry);
+            filter_entry.search_changed.connect (() => {
+                var lb = pop_list_ref.get_obj () as Gtk.ListBox;
+                var fe = filter_ref.get_obj () as Gtk.SearchEntry;
+                if (lb == null || fe == null) return;
+                string q = fe.get_text ().strip ().ascii_down ();
+                var child = lb.get_first_child ();
+                while (child != null) {
+                    string? hay = child.get_data<string> ("nogit-filter-hay");
+                    child.set_visible (q == "" || (hay != null && q in hay));
+                    child = child.get_next_sibling ();
+                }
+            });
+
+            var pop_ref = new WeakObjectRef (picker_pop);
+            pop_list.row_activated.connect ((row) => {
+                var v = vm_ref.get_obj () as ConflictSolverViewModel;
+                var pop = pop_ref.get_obj () as Gtk.Popover;
+                if (pop != null) pop.popdown ();
+                if (v == null) return;
+                string? hex = row.get_data<string> ("nogit-commit-oid");
+                if (hex == null || hex == "") return;
+                Oid? parsed = Oid.parse (hex);
+                if (parsed != null) {
+                    resolve_submodule_with_guard.begin (vv_ref, win_ref, v, (Oid) parsed);
+                }
+            });
+
+            page.append (title);
+            page.append (path_lbl);
+            page.append (hint_lbl);
+            page.append (cards_row);
+            page.append (checkout_cb);
+            page.append (btn_row);
+            sc.set_child (page);
+            sc.set_data<Gtk.Box> ("sm_page_box", page);
+            return sc;
+        }
+
+        private static void set_submodule_card (
+            Gtk.Label oid_lbl,
+            Gtk.Label subj_lbl,
+            Gtk.Label meta_lbl,
+            Oid? oid,
+            Commit? commit,
+            string absent_text
+        ) {
+            if (oid == null) {
+                oid_lbl.set_text ("—");
+                subj_lbl.set_text (absent_text);
+                meta_lbl.set_text ("");
+                return;
+            }
+            oid_lbl.set_text (((Oid) oid).short_hex ());
+            if (commit != null) {
+                subj_lbl.set_text (commit.subject);
+                string dt = commit.author.when.format ("%Y-%m-%d %H:%M") ?? "";
+                meta_lbl.set_text ("%s · %s".printf (commit.author.name, dt));
+            } else {
+                subj_lbl.set_text (_("Commit metadata unavailable locally"));
+                meta_lbl.set_text (_("Fetch the submodule to inspect commit details."));
+            }
+        }
+
+        private static void update_submodule_page (ConflictSolverView view, ConflictSolverViewModel vm) {
+            if (view.sub_page == null) {
+                return;
+            }
+            var page = view.sub_page.get_data<Gtk.Box> ("sm_page_box");
+            if (page == null) {
+                return;
+            }
+            var st = vm.submodule_state;
+            if (st == null) {
+                return;
+            }
+            page.get_data<Gtk.Label> ("sm_path_lbl")?.set_text (st.sub_path);
+            page.get_data<Gtk.Label> ("sm_hint_lbl")?.set_text (st.contains_hint);
+
+            set_submodule_card (
+                page.get_data<Gtk.Label> ("sm_base_oid"),
+                page.get_data<Gtk.Label> ("sm_base_subj"),
+                page.get_data<Gtk.Label> ("sm_base_meta"),
+                st.base_oid, st.base_commit, _("No common base")
+            );
+            set_submodule_card (
+                page.get_data<Gtk.Label> ("sm_curr_oid"),
+                page.get_data<Gtk.Label> ("sm_curr_subj"),
+                page.get_data<Gtk.Label> ("sm_curr_meta"),
+                st.ours_oid, st.ours_commit, _("Absent in Current")
+            );
+            set_submodule_card (
+                page.get_data<Gtk.Label> ("sm_inc_oid"),
+                page.get_data<Gtk.Label> ("sm_inc_subj"),
+                page.get_data<Gtk.Label> ("sm_inc_meta"),
+                st.theirs_oid, st.theirs_commit, _("Absent in Incoming")
+            );
+
+            var b_curr = page.get_data<Gtk.Button> ("sm_btn_curr");
+            var b_inc = page.get_data<Gtk.Button> ("sm_btn_inc");
+            var b_base = page.get_data<Gtk.Button> ("sm_btn_base");
+            var b_choose = page.get_data<Gtk.MenuButton> ("sm_btn_choose");
+            var b_del = page.get_data<Gtk.Button> ("sm_btn_del");
+            if (b_curr != null) {
+                b_curr.set_visible (st.has_ours);
+                b_curr.set_sensitive (st.has_ours);
+            }
+            if (b_inc != null) {
+                b_inc.set_visible (st.has_theirs);
+                b_inc.set_sensitive (st.has_theirs);
+            }
+            if (b_base != null) {
+                b_base.set_visible (st.has_base);
+                b_base.set_sensitive (st.has_base);
+            }
+            if (b_del != null) {
+                b_del.set_visible (!st.has_ours || !st.has_theirs);
+            }
+            if (b_choose != null) {
+                b_choose.set_sensitive (st.recent_commits.size > 0);
+            }
+
+            var pop_list = page.get_data<Gtk.ListBox> ("sm_pop_list");
+            var filter_entry = page.get_data<Gtk.SearchEntry> ("sm_filter_entry");
+            if (filter_entry != null) {
+                filter_entry.set_text ("");
+            }
+            if (pop_list != null) {
+                while (pop_list.get_first_child () != null) {
+                    pop_list.remove (pop_list.get_first_child ());
+                }
+                foreach (var cm in st.recent_commits) {
+                    var row = new Gtk.ListBoxRow ();
+                    row.set_data<string> ("nogit-commit-oid", cm.oid.hex);
+                    row.set_data<string> ("nogit-filter-hay", "%s %s %s".printf (
+                        cm.oid.hex, cm.subject, cm.author.name
+                    ).ascii_down ());
+
+                    var rb = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                    rb.set_margin_start (6);
+                    rb.set_margin_end (6);
+                    rb.set_margin_top (4);
+                    rb.set_margin_bottom (4);
+
+                    var ol = new Gtk.Label (cm.oid.short_hex ());
+                    ol.add_css_class ("sg-monospace");
+                    var sl = new Gtk.Label (cm.subject);
+                    sl.set_xalign (0);
+                    sl.set_hexpand (true);
+                    sl.set_ellipsize (Pango.EllipsizeMode.END);
+                    var al = new Gtk.Label (cm.author.name);
+                    al.add_css_class ("sg-muted");
+
+                    rb.append (ol);
+                    rb.append (sl);
+                    rb.append (al);
+                    row.set_child (rb);
+                    pop_list.append (row);
+                }
             }
         }
 

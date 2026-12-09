@@ -30,6 +30,12 @@
     <value nick="working-tree" value="2"/>
   </enum>
 
+  <enum id="dev.nogit.NoGit.SubmoduleAutoUpdate">
+    <value nick="ask" value="0"/>
+    <value nick="always" value="1"/>
+    <value nick="never" value="2"/>
+  </enum>
+
   <schema id="dev.nogit.NoGit" path="/dev/nogit/NoGit/">
     <key name="git-path" type="s">
       <default>""</default>
@@ -89,6 +95,11 @@
     <key name="confirm-destructive" type="b">
       <default>true</default>
       <summary>Confirm destructive operations</summary>
+    </key>
+
+    <key name="submodule-auto-update" enum="dev.nogit.NoGit.SubmoduleAutoUpdate">
+      <default>'ask'</default>
+      <summary>Update submodules after switching branches or pulling</summary>
     </key>
 
     <key name="recent-commit-messages" type="as">

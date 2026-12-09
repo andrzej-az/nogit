@@ -19,12 +19,14 @@ namespace NoGit.UI {
         public ChangesPanelViewModel? changes_vm { get; private set; }
         public RepositoryStatusViewModel? status_vm { get; private set; }
         public OperationBannerViewModel? banner_vm { get; private set; }
+        public SubmoduleSyncBannerViewModel? sync_banner_vm { get; private set; }
 
         protected override void configure () {
             repositories_vm = new RepositoriesPanelViewModel (context.services, context.session);
             branches_vm = new BranchesPanelViewModel (context.session);
-            PanelRows.bind_repositories (builder.get_object ("log_repos_list") as Gtk.ListBox,
-                                         repositories_vm, window, screen_id);
+            var repos_list = builder.get_object ("log_repos_list") as Gtk.ListView;
+            PanelRows.bind_repositories (repos_list, repositories_vm, window, screen_id, true,
+                                         builder.get_object ("log_repos_filter") as Gtk.SearchEntry);
             PanelRows.bind_local_branches (builder.get_object ("log_branches_list") as Gtk.ListView,
                                            branches_vm, true);
             graph_vm = new GraphPanelViewModel (context.session, context.services.settings);
@@ -48,17 +50,25 @@ namespace NoGit.UI {
             }
             status_vm = new RepositoryStatusViewModel (context.session);
             banner_vm = new OperationBannerViewModel (context.session);
+            sync_banner_vm = new SubmoduleSyncBannerViewModel (context.session, context.services.settings);
             BranchActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
             TagAndStashActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
             HistoryActions.install (
                 window, repo_actions, view_actions, context.session, context.services.settings, status_vm, graph_vm
             );
             RemoteActions.install (window, repo_actions, context.session, context.services.settings);
+            SubmoduleActions.install (window, repo_actions, context.services, context.session);
             OperationBanner.attach_before (
                 builder.get_object ("log_workspace_paned") as Gtk.Widget,
                 window,
                 banner_vm,
                 builder.get_object ("log_abort_btn") as Gtk.Button
+            );
+            SubmoduleSyncBanner.attach_before (
+                builder.get_object ("log_workspace_paned") as Gtk.Widget,
+                window,
+                sync_banner_vm,
+                context.services
             );
             CommitGraphOfferBanner.attach_before (
                 builder.get_object ("log_workspace_paned") as Gtk.Widget,
@@ -71,7 +81,8 @@ namespace NoGit.UI {
                 OperationFeedback.attach (window, context.session.operations);
             }
             bind_status_bar (builder, window, status_vm, graph_vm, files_vm);
-            configure_log_window (builder, window);
+            var ws = configure_log_window (builder, window);
+            PanelRows.bind_repos_workspace (repos_list, repositories_vm, ws);
             if (context.session.info.is_bare || context.session.info.work_tree == null) {
                 configure_bare_mode (builder, window, repo_actions);
             }
@@ -291,6 +302,10 @@ namespace NoGit.UI {
             if (banner_vm != null) {
                 banner_vm.dispose_vm ();
                 banner_vm = null;
+            }
+            if (sync_banner_vm != null) {
+                sync_banner_vm.dispose_vm ();
+                sync_banner_vm = null;
             }
         }
 

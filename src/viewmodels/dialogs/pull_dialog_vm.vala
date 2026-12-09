@@ -18,6 +18,7 @@ namespace NoGit.ViewModels {
         public string selected_branch { get; set; default = ""; }
         public int mode_index { get; set; default = 0; }
         public bool autostash { get; set; default = false; }
+        public bool include_submodules { get; set; default = false; }
 
         public bool can_pull { get; private set; default = false; }
         public string incoming_text { get; private set; default = ""; }
@@ -62,6 +63,7 @@ namespace NoGit.ViewModels {
             if (apply_defaults) {
                 mode_index = mode_to_index (plan.mode);
                 autostash = plan.autostash;
+                include_submodules = plan.recurse_submodules;
             }
 
             rebuild_remote_branches (apply_defaults ? plan.remote_branch : null);
@@ -166,7 +168,9 @@ namespace NoGit.ViewModels {
             if (selected_remote.strip () == "") {
                 return;
             }
-            var out_res = yield RemoteCommands.fetch (session, selected_remote.strip (), false, false);
+            var out_res = yield RemoteCommands.fetch_with_options (
+                session, selected_remote.strip (), false, false, include_submodules
+            );
             if (out_res != null && out_res.ok) {
                 count_basis = "just fetched";
                 yield refresh_incoming_count ();
@@ -196,7 +200,8 @@ namespace NoGit.ViewModels {
                 selected_remote.strip (),
                 selected_branch.strip (),
                 selected_mode (),
-                autostash
+                autostash,
+                include_submodules
             );
         }
 
@@ -205,9 +210,17 @@ namespace NoGit.ViewModels {
                 return null;
             }
             var plan = build_plan ();
-            return yield session.operations.pull (
+            var before_recorded = SubmoduleCommands.snapshot_recorded_oids (session);
+            var out_res = yield session.operations.pull (
                 plan.to_request (autostash_override), false, suppress_not_ff
             );
+            if (out_res.ok && out_res.status != OpStatus.CONFLICTS && plan.recurse_submodules) {
+                var sub_out = yield SubmoduleCommands.update_after_pull_unattended (session, before_recorded);
+                if (sub_out != null && !sub_out.ok) {
+                    return sub_out;
+                }
+            }
+            return out_res;
         }
     }
 }

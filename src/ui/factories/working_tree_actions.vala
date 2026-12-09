@@ -1,3 +1,5 @@
+using NoGit.Core;
+using NoGit.Git;
 using NoGit.Services;
 using NoGit.ViewModels;
 
@@ -232,6 +234,18 @@ namespace NoGit.UI {
             if (preview == null) {
                 return;
             }
+            if (preview.has_submodules) {
+                if (preview.has_regular_files) {
+                    yield Confirm.inform (
+                        win,
+                        _("Cannot Discard Mixed Selection"),
+                        _("Submodules and regular files cannot be discarded together. Select submodule entries separately.")
+                    );
+                    return;
+                }
+                yield run_submodule_discard_flow (win, vm, preview.submodule_paths);
+                return;
+            }
             string title = preview.paths.size == 1
                 ? _("Discard changes to %s?").printf (GLib.Path.get_basename (preview.paths.get (0)))
                 : ngettext ("Discard changes to %d file?", "Discard changes to %d files?", (ulong) preview.paths.size).printf (preview.paths.size);
@@ -268,6 +282,114 @@ namespace NoGit.UI {
             // Only the files the trash refused are asked about: the rest are already in the trash.
             var result = yield vm.discard_selected (true, include_staged);
             yield finish_trash_result (win, vm, result);
+        }
+
+        private static async void run_submodule_discard_flow (
+            Gtk.Window win,
+            WorkingTreeViewModel vm,
+            Gee.List<string> sub_paths
+        ) {
+            bool has_pointer_change = false;
+            bool has_dirty_content = false;
+            var staged_paths = new Gee.ArrayList<string> ();
+            var unique_paths = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (var r in vm.selected_rows ()) {
+                if (r.staged) {
+                    has_pointer_change = true;
+                    if (!staged_paths.contains (r.path)) {
+                        staged_paths.add (r.path);
+                    }
+                }
+                if ((r.entry.submodule_flags != null && r.entry.submodule_flags.new_commits)
+                    || r.entry.worktree_status == FileStatus.DELETED) {
+                    has_pointer_change = true;
+                }
+                if (r.entry.submodule_flags != null
+                    && (r.entry.submodule_flags.modified || r.entry.submodule_flags.untracked)) {
+                    has_dirty_content = true;
+                }
+                if (!seen.contains (r.path)) {
+                    seen.add (r.path);
+                    unique_paths.add (r.path);
+                }
+            }
+            string first_sub = unique_paths.size > 0 ? unique_paths.get (0)
+                : (sub_paths.size > 0 ? sub_paths.get (0) : "");
+
+            if (!has_pointer_change && has_dirty_content && unique_paths.size == 1 && vm.session.info.work_tree != null) {
+                string sub_dir = GLib.Path.build_filename (vm.session.info.work_tree.get_path () ?? "", first_sub);
+                bool open_ok = yield Confirm.ask (
+                    win,
+                    _("Modified Content in Submodule"),
+                    _("Submodule '%s' has uncommitted changes inside its working tree. Open the submodule to review or discard them?").printf (first_sub),
+                    _("Open Submodule"),
+                    _("Cancel")
+                );
+                if (open_ok) {
+                    var view = View.for_window (win);
+                    ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : View.default_navigator;
+                    if (nav != null) {
+                        string sid = (view != null && view.screen_id != "") ? view.screen_id : "working_tree_window";
+                        try {
+                            var sub_win = yield nav.open_repository_window (
+                                sid, GLib.File.new_for_path (sub_dir), win.get_application ()
+                            );
+                            sub_win.present ();
+                        } catch (GLib.Error e) {
+                        }
+                    }
+                }
+                return;
+            }
+
+            var win_ref = new WeakWindowRef (win);
+            string[] target_arr = (unique_paths.size > 0) ? unique_paths.to_array () : sub_paths.to_array ();
+            bool has_staged = staged_paths.size > 0;
+            Oid? target_oid = (target_arr.length == 1 && first_sub != "")
+                ? yield SubmoduleCommands.resolve_discard_target_oid (vm.session, first_sub, has_staged)
+                : null;
+            string commit_desc = (target_oid != null) ? ((Oid) target_oid).short_hex (7) : _("HEAD");
+            string title = (target_arr.length == 1)
+                ? _("Update Submodule '%s' to Recorded Commit?").printf (first_sub)
+                : _("Update %d Submodules to Recorded Commits?").printf (target_arr.length);
+            string body;
+            if (target_arr.length == 1) {
+                body = has_staged
+                    ? _("Unstage the pointer change on '%s' and check out %s inside the submodule?").printf (first_sub, commit_desc)
+                    : _("Discard pointer change on '%s' and check out %s inside the submodule?").printf (first_sub, commit_desc);
+            } else {
+                body = has_staged
+                    ? _("Unstage staged submodule pointer changes and check out the recorded commits in %d submodules?").printf (target_arr.length)
+                    : _("Check out the recorded commits in %d selected submodules?").printf (target_arr.length);
+            }
+
+            var w_ask = win_ref.get_window ();
+            if (w_ask == null) {
+                return;
+            }
+            bool ok_discard = yield Confirm.ask (w_ask, title, body, _("Update to Recorded Commit"), _("Cancel"));
+            if (!ok_discard) {
+                return;
+            }
+            if (has_staged && vm.session.operations != null) {
+                var unstage_out = yield vm.session.operations.unstage (staged_paths);
+                if (!unstage_out.ok) {
+                    return;
+                }
+                yield vm.session.refresh_now (RefreshScope.SUBMODULES | RefreshScope.STATUS);
+            }
+
+            var w_after = win_ref.get_window ();
+            var view = w_after != null ? View.for_window (w_after) : null;
+            var srv = view != null && view.context != null ? view.context.services : null;
+            var req = new SubmoduleUpdateRequest () {
+                paths = target_arr,
+                init = false,
+                recursive = true,
+                mode = SubmoduleUpdateMode.RECORDED
+            };
+            yield SubmoduleActions.update_with_guard (w_after, srv, vm.session, req);
         }
     }
 }

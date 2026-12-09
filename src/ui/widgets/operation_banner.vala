@@ -311,6 +311,13 @@ namespace NoGit.UI {
             box.set_margin_top (3);
             box.set_margin_bottom (3);
 
+            if (item.is_submodule) {
+                var sub_img = new Gtk.Image.from_icon_name ("sg-submodule-symbolic");
+                sub_img.set_pixel_size (14);
+                sub_img.set_tooltip_text (_("Submodule"));
+                box.append (sub_img);
+            }
+
             var path_lbl = new Gtk.Label (item.path);
             path_lbl.set_xalign (0);
             path_lbl.set_hexpand (true);

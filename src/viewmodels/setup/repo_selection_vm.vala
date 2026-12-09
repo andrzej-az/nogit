@@ -6,21 +6,36 @@ namespace NoGit.ViewModels {
 
     public enum RepoGroupKind { ALL, FAVORITES, GROUP }
 
-    /** One entry of the groups list: "All Repositories", "Favorites", then registry groups. */
+    /** One entry of the groups list: "All Repositories", "Favorites", then registry groups (nested). */
     public class RepoGroupRow : GLib.Object {
         public RepoGroupKind kind { get; construct; }
         public string? group_id { get; construct; }
+        public string? parent_id { get; construct; default = null; }
+        public int depth { get; construct; default = 0; }
         public string name { get; construct; }
         public uint count { get; set; }
+        public Gee.Set<string>? matching_ids { get; set; default = null; }
 
-        public RepoGroupRow (RepoGroupKind kind, string? group_id, string name) {
-            Object (kind: kind, group_id: group_id, name: name);
+        public RepoGroupRow (
+            RepoGroupKind kind,
+            string? group_id,
+            string name,
+            int depth = 0,
+            string? parent_id = null,
+            Gee.Set<string>? matching_ids = null
+        ) {
+            Object (kind: kind, group_id: group_id, name: name, depth: depth, parent_id: parent_id);
+            this.matching_ids = matching_ids;
         }
 
         public bool matches (RepositoryEntry entry) {
             switch (kind) {
                 case RepoGroupKind.FAVORITES: return entry.favorite;
-                case RepoGroupKind.GROUP: return entry.group_id == group_id;
+                case RepoGroupKind.GROUP:
+                    if (matching_ids != null) {
+                        return entry.group_id != null && matching_ids.contains (entry.group_id);
+                    }
+                    return entry.group_id == group_id;
                 default: return true;
             }
         }
@@ -34,6 +49,9 @@ namespace NoGit.ViewModels {
         public RepositoryEntry entry { get; construct; }
         public string group_name { get; construct; }
         public uint position { get; set; }
+        public int depth { get; set; default = 0; }
+        public string? parent_path { get; set; default = null; }
+        public bool is_submodule { get { return depth > 0; } }
 
         public string name { owned get { return entry.name; } }
         public string path { owned get { return entry.path; } }
@@ -149,12 +167,56 @@ namespace NoGit.ViewModels {
             }
         }
 
+        /**
+         * If {@link candidate_path} is a submodule folder inside an existing parent repository
+         * (`.git` file pointing into `/modules/`), returns the canonical path of the enclosing
+         * parent repository; otherwise returns `null`.
+         */
+        public static string? find_parent_repo_of_submodule (string candidate_path) {
+            string canon = PathUtil.canonical_path (candidate_path);
+            string dot_git = GLib.Path.build_filename (canon, ".git");
+            if (!GLib.FileUtils.test (dot_git, GLib.FileTest.EXISTS)
+                || GLib.FileUtils.test (dot_git, GLib.FileTest.IS_DIR)) {
+                return null;
+            }
+            string? target = null;
+            try {
+                string contents;
+                if (GLib.FileUtils.get_contents (dot_git, out contents)) {
+                    foreach (var line in contents.split ("\n")) {
+                        string trimmed = line.strip ();
+                        if (trimmed.has_prefix ("gitdir:")) {
+                            target = trimmed.substring ("gitdir:".length).strip ();
+                            break;
+                        }
+                    }
+                }
+            } catch (GLib.FileError e) {
+                return null;
+            }
+            if (target == null || (!("/modules/" in target) && !("\\modules\\" in target))) {
+                return null;
+            }
+            GLib.File? cur = GLib.File.new_for_path (canon).get_parent ();
+            while (cur != null) {
+                string? cp = cur.get_path ();
+                if (cp != null && cur.get_child (".git").query_exists ()) {
+                    string? deeper = find_parent_repo_of_submodule (cp);
+                    return deeper ?? PathUtil.canonical_path (cp);
+                }
+                cur = cur.get_parent ();
+            }
+            return null;
+        }
+
         /** Adds a repository chosen in a folder dialog; returns its row (or null with error_message set). */
         public async RepoRow? add_existing (string path) {
             try {
-                var info = yield services.backend.open (GLib.File.new_for_path (path), lifetime);
+                string? enclosing_parent = find_parent_repo_of_submodule (path);
+                string target_path = enclosing_parent ?? path;
+                var info = yield services.backend.open (GLib.File.new_for_path (target_path), lifetime);
                 var root = info.work_tree ?? info.git_dir;
-                var entry = services.registry.add (root.get_path () ?? path);
+                var entry = services.registry.add (root.get_path () ?? target_path);
                 error_message = null;
                 selected_group = 0;
                 filter_text = "";
@@ -266,15 +328,45 @@ namespace NoGit.ViewModels {
             rebuild ();
         }
 
+        public RepositoryGroup create_group (string name, string? parent_id = null) {
+            string? pid = parent_id;
+            if (pid == null) {
+                var cg = current_group ();
+                if (cg.kind == RepoGroupKind.GROUP && cg.group_id != null) {
+                    pid = cg.group_id;
+                }
+            }
+            return services.registry.create_group (name, null, pid);
+        }
+
+        public string? selected_group_id () {
+            var cg = current_group ();
+            return cg.kind == RepoGroupKind.GROUP ? cg.group_id : null;
+        }
+
         private void rebuild () {
             var group_names = new Gee.HashMap<string, string> ();
-            var group_rows = new Gee.ArrayList<GLib.Object> ();
-            group_rows.add (new RepoGroupRow (RepoGroupKind.ALL, null, _("All Repositories")));
-            group_rows.add (new RepoGroupRow (RepoGroupKind.FAVORITES, null, _("Favorites")));
+            var all_groups = new Gee.ArrayList<RepositoryGroup> ();
             for (uint i = 0; i < services.registry.groups.get_n_items (); i++) {
                 var g = (RepositoryGroup) services.registry.groups.get_item (i);
                 group_names.set (g.id, g.name);
-                group_rows.add (new RepoGroupRow (RepoGroupKind.GROUP, g.id, g.name));
+                all_groups.add (g);
+            }
+
+            var group_rows = new Gee.ArrayList<GLib.Object> ();
+            group_rows.add (new RepoGroupRow (RepoGroupKind.ALL, null, _("All Repositories")));
+            group_rows.add (new RepoGroupRow (RepoGroupKind.FAVORITES, null, _("Favorites")));
+
+            var visited_g = new Gee.HashSet<string> ();
+            foreach (var g in all_groups) {
+                if (g.parent_id == null || !group_names.has_key (g.parent_id)) {
+                    append_group_tree_rows (g, 0, all_groups, visited_g, group_rows);
+                }
+            }
+            foreach (var g in all_groups) {
+                if (!visited_g.contains (g.id)) {
+                    append_group_tree_rows (g, 0, all_groups, visited_g, group_rows);
+                }
             }
             uint keep = selected_group < group_rows.size ? selected_group : 0;
             groups.splice (0, groups.get_n_items (), group_rows.to_array ());
@@ -308,6 +400,25 @@ namespace NoGit.ViewModels {
             }
         }
 
+        private void append_group_tree_rows (
+            RepositoryGroup g,
+            int depth,
+            Gee.List<RepositoryGroup> all_groups,
+            Gee.Set<string> visited,
+            Gee.List<GLib.Object> out_rows
+        ) {
+            if (!visited.add (g.id)) {
+                return;
+            }
+            var desc = services.registry.group_descendants (g.id);
+            out_rows.add (new RepoGroupRow (RepoGroupKind.GROUP, g.id, g.name, depth, g.parent_id, desc));
+            foreach (var child in all_groups) {
+                if (child.parent_id == g.id) {
+                    append_group_tree_rows (child, depth + 1, all_groups, visited, out_rows);
+                }
+            }
+        }
+
         private RepoGroupRow current_group () {
             uint idx = selected_group < groups.get_n_items () ? selected_group : 0;
             return (RepoGroupRow) groups.get_item (idx);
@@ -333,7 +444,8 @@ namespace NoGit.ViewModels {
         private void apply_filter () {
             var group = current_group ();
             string needle = filter_text.strip ().casefold ();
-            var items = new Gee.ArrayList<GLib.Object> ();
+            var filtered_rows = new Gee.ArrayList<RepoRow> ();
+            var row_by_canon = new Gee.HashMap<string, RepoRow> ();
             for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
                 var entry = (RepositoryEntry) services.registry.entries.get_item (i);
                 var row = rows_by_id.get (entry.id);
@@ -344,13 +456,77 @@ namespace NoGit.ViewModels {
                     !(needle in entry.name.casefold ()) && !(needle in entry.path.casefold ())) {
                     continue;
                 }
-                row.position = (uint) items.size;
-                items.add (row);
+                row.depth = 0;
+                row.parent_path = null;
+                filtered_rows.add (row);
+                row_by_canon.set (PathUtil.canonical_path (entry.path), row);
+            }
+
+            // Nest discovered/registered submodules underneath their parent repository when present.
+            var children_by_parent = new Gee.HashMap<string, Gee.ArrayList<RepoRow>> ();
+            var top_rows = new Gee.ArrayList<RepoRow> ();
+            foreach (var r in filtered_rows) {
+                string canon = PathUtil.canonical_path (r.path);
+                string? immediate_parent = find_immediate_enclosing_parent (canon, row_by_canon);
+                if (immediate_parent != null) {
+                    r.parent_path = immediate_parent;
+                    var list = children_by_parent.get (immediate_parent);
+                    if (list == null) {
+                        list = new Gee.ArrayList<RepoRow> ();
+                        children_by_parent.set (immediate_parent, list);
+                    }
+                    list.add (r);
+                } else {
+                    top_rows.add (r);
+                }
+            }
+
+            var items = new Gee.ArrayList<GLib.Object> ();
+            foreach (var tr in top_rows) {
+                append_repo_tree (tr, 0, children_by_parent, items);
             }
             var keep_selected = selected;
             repositories.splice (0, repositories.get_n_items (), items.to_array ());
             if (keep_selected == null || !items.contains (keep_selected)) {
                 selected = items.size > 0 ? (RepoRow) items.get (0) : null;
+            }
+        }
+
+        private static string? find_immediate_enclosing_parent (
+            string child_canon,
+            Gee.HashMap<string, RepoRow> row_by_canon
+        ) {
+            if (find_parent_repo_of_submodule (child_canon) == null) {
+                return null;
+            }
+            GLib.File? cur = GLib.File.new_for_path (child_canon).get_parent ();
+            while (cur != null) {
+                string? cp = cur.get_path ();
+                if (cp != null) {
+                    string cp_canon = PathUtil.canonical_path (cp);
+                    if (cp_canon != child_canon && row_by_canon.has_key (cp_canon)) {
+                        return cp_canon;
+                    }
+                }
+                cur = cur.get_parent ();
+            }
+            return null;
+        }
+
+        private static void append_repo_tree (
+            RepoRow row,
+            int depth,
+            Gee.HashMap<string, Gee.ArrayList<RepoRow>> children_by_parent,
+            Gee.List<GLib.Object> out_items
+        ) {
+            row.depth = depth;
+            row.position = (uint) out_items.size;
+            out_items.add (row);
+            var kids = children_by_parent.get (PathUtil.canonical_path (row.path));
+            if (kids != null) {
+                foreach (var k in kids) {
+                    append_repo_tree (k, depth + 1, children_by_parent, out_items);
+                }
             }
         }
 
@@ -386,10 +562,10 @@ namespace NoGit.ViewModels {
                 var info = yield services.backend.open (dir, lifetime);
                 var head = yield services.backend.head (info, lifetime);
                 row.branch = head.branch ?? (head.oid != null ? head.oid.short_hex () : "");
+                int changes = 0;
                 if (!info.is_bare && info.work_tree != null) {
                     var status = yield services.backend.status (info, new StatusOptions (), lifetime);
                     row.ahead_behind = Format.ahead_behind (status.branch.ahead, status.branch.behind);
-                    int changes = 0;
                     foreach (var e in status.entries) {
                         if (e.worktree_status != FileStatus.IGNORED) {
                             changes++;
@@ -403,6 +579,15 @@ namespace NoGit.ViewModels {
                 row.has_error = false;
                 row.error_tooltip = "";
                 row.summary_loaded = true;
+                var cached = services.summary_cache.get_or_create (row.path);
+                cached.branch = row.branch;
+                cached.ahead_behind = row.ahead_behind;
+                cached.is_bare = info.is_bare || info.work_tree == null;
+                cached.change_count = changes;
+                cached.missing = false;
+                cached.has_error = false;
+                cached.stale = false;
+                cached.loaded = true;
             } catch (GLib.IOError.CANCELLED e) {
                 // view closed
             } catch (GLib.Error e) {

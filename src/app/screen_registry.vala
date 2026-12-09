@@ -38,7 +38,8 @@ namespace NoGit.App {
             "input_dialog",
             "push_dialog",
             "pull_dialog",
-            "git_flow"
+            "git_flow",
+            "add_submodule_dialog"
         };
 
         private static ScreenSpec? _launcher_spec = null;
@@ -200,6 +201,11 @@ namespace NoGit.App {
                         "dialog_git_flow",
                         N_ ("Git-Flow Setup")
                     ));
+                    reg.set ("add_submodule_dialog", new ScreenSpec (
+                        "dialogs_workflow.ui",
+                        "dialog_add_submodule",
+                        N_ ("Add Submodule")
+                    ));
                     _specs = reg;
                 }
                 return _specs;
@@ -289,6 +295,8 @@ namespace NoGit.App {
                     return new PullDialogView ();
                 case "clone_wizard":
                     return new CloneDialogView ();
+                case "add_submodule_dialog":
+                    return new AddSubmoduleDialogView ();
                 default:
                     // interactive_rebase, merge_rebase_cherrypick
                     return new WorkflowDialogView ();

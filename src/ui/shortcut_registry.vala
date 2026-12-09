@@ -374,7 +374,28 @@ namespace NoGit.UI {
         }
 
         private static bool focus_visible_search_entry (Gtk.Widget root) {
-            var match = find_visible_search_entry (root);
+            var win = root as Gtk.Window;
+            if (win != null) {
+                var focused = win.get_focus ();
+                if (focused != null) {
+                    Gtk.Widget? anc = focused;
+                    while (anc != null && anc != root) {
+                        var b = anc as Gtk.Buildable;
+                        string? bid = b != null ? b.get_buildable_id () : null;
+                        if (bid != null && bid.has_suffix ("_panel_repositories")) {
+                            var local = find_visible_search_entry (anc, false);
+                            if (local != null) {
+                                local.grab_focus ();
+                                return true;
+                            }
+                            break;
+                        }
+                        anc = anc.get_parent ();
+                    }
+                }
+            }
+            var match = find_visible_search_entry (root, true)
+                ?? find_visible_search_entry (root, false);
             if (match == null) {
                 return false;
             }
@@ -382,17 +403,24 @@ namespace NoGit.UI {
             return true;
         }
 
-        private static Gtk.SearchEntry? find_visible_search_entry (Gtk.Widget w) {
+        private static Gtk.SearchEntry? find_visible_search_entry (Gtk.Widget w, bool skip_repo_sidebar) {
             if (!w.get_visible ()) {
                 return null;
             }
             var se = w as Gtk.SearchEntry;
             if (se != null && se.get_mapped () && se.get_sensitive ()) {
+                if (skip_repo_sidebar) {
+                    var b = se as Gtk.Buildable;
+                    string? bid = b != null ? b.get_buildable_id () : null;
+                    if (bid != null && bid.has_suffix ("_repos_filter")) {
+                        return null;
+                    }
+                }
                 return se;
             }
             Gtk.Widget? child = w.get_first_child ();
             while (child != null) {
-                var found = find_visible_search_entry (child);
+                var found = find_visible_search_entry (child, skip_repo_sidebar);
                 if (found != null) {
                     return found;
                 }

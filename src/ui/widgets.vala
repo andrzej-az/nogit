@@ -271,6 +271,7 @@ namespace NoGit.UI {
             public Gtk.Label name_lbl { get; private set; }
             public Gtk.Box? state_wrap { get; private set; default = null; }
             public Gtk.Label? state_lbl { get; private set; default = null; }
+            public Gtk.Label sync_lbl { get; private set; }
             public Gtk.Label dir_lbl { get; private set; }
             public string? state_css { get; set; default = null; }
             public GLib.Binding? check_binding { get; set; default = null; }
@@ -313,6 +314,12 @@ namespace NoGit.UI {
                     box.append (state_wrap);
                 }
 
+                sync_lbl = new Gtk.Label ("↕");
+                sync_lbl.add_css_class ("sg-sync-arrow");
+                sync_lbl.set_visible (false);
+                sync_lbl.set_tooltip_text (_("Checked-out commit differs from recorded commit"));
+                box.append (sync_lbl);
+
                 float align = (dir_xalign >= 0.0f) ? dir_xalign : (show_state ? 0.0f : 1.0f);
                 dir_lbl = make_label (
                     "",
@@ -332,7 +339,8 @@ namespace NoGit.UI {
                 string state,
                 string rel_dir,
                 string? custom_icon = null,
-                bool alt = false
+                bool alt = false,
+                bool out_of_sync = false
             ) {
                 if (alt) {
                     box.add_css_class ("sg-row-alt");
@@ -342,6 +350,7 @@ namespace NoGit.UI {
                 string icon_name = (custom_icon != null && custom_icon != "") ? custom_icon : state_icon_name (state);
                 icon.set_from_icon_name (icon_name);
                 name_lbl.set_label (name);
+                sync_lbl.set_visible (out_of_sync);
                 if (state_lbl != null) {
                     state_lbl.set_label (state);
                     string next_css = state_css_class (state);
