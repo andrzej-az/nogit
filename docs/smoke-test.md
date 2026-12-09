@@ -27,3 +27,10 @@ Run these 25 steps interactively on a real clone with a configured upstream remo
 23. Open **AI Agents** (`Ctrl+Shift+A`) (if `claude` or `codex` is enabled in Preferences), verify confirmation prompt shows exact worktree & command, start a session and check diff/merge-back.
 24. Press `Ctrl+?` / `F1` to open **Keyboard Shortcuts**, filter by `"conflict"`, verify entries update live, then close with `Escape`.
 25. Open **Help → About NoGit** and close windows with `Ctrl+W` / quit with `Ctrl+Q`, checking zero lingering background tasks or GTK errors in stderr.
+26. **Setup once (Stage 11):** with a fresh settings state (`dconf reset -f /dev/nogit/`), start `./nogit`, close the welcome wizard with its window's close button, and start again: Select Repository appears, not the wizard. Then run **Preferences → Run Setup Again…** and close the wizard: Select Repository does not open.
+27. **Startup (Stage 11):** untick "Show on startup" in Select Repository, open a repository, quit and start: that repository's main window opens directly. Rename the folder, start again: Select Repository appears with the banner naming the reason. (The missing-repository case needs the real git backend; the demo backend opens any path.)
+28. **Switch in place (Stage 11):** in a Log window, activate another repository in the Repositories panel: the same window changes, its title and panels follow, and the current row has the accent bar. Ctrl+Return on another row opens a second window.
+29. **Busy guard (Stage 11):** start a push, then switch repositories from the panel: the "Operation in Progress" choice appears, and "Open in New Window" opens the other repository. Cancel leaves the window as it was.
+30. **Drafts (Stage 11):** type a commit message in Working Tree, switch to another repository and back: the message is still there.
+31. **Tool windows (Stage 11):** open **Blame** on a file, then switch the main window: Blame stays on the old repository, and its title names the file and that repository.
+

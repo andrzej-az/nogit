@@ -40,6 +40,18 @@ Vala closures inside instance methods implicitly capture `this`, creating refere
 - Unparent popovers and dispose view models in `View.cleanup ()`.
 - `tests/test_window_instantiation.vala` verifies window/builder/VM finalization across open-and-close cycles.
 
+### Re-hosting a window (Stage 11)
+
+A main window can show another repository without being replaced (**Repositories panel**, Select Repository opened from a main window, the Standard window's repository button). The flow is in [src/app/navigator.vala](../src/app/navigator.vala) (`switch_repository`) and [src/ui/factories/repository_switch.vala](../src/ui/factories/repository_switch.vala) (`RepositorySwitch.request`, the one entry point):
+
+1. The new session is opened first, so a failed open leaves the window untouched.
+2. `RepositorySwitchGuard` (viewmodels, pure) decides whether the switch can go ahead: a running job blocks it (offer "Open in New Window"), an edited amend message asks first.
+3. `View.detach` removes the old view: it flushes dock layouts, runs `cleanup ()`, clears the window's attachments and releases the old session reference.
+4. `View.load_into` puts the new screen's content in the same `Gtk.Window`. The window's size, title and header bar are kept.
+5. If loading fails, the old repository is reopened in the same window.
+
+Anything a view attaches to the window itself must go through `WindowAttachments` (`src/ui/views/window_attachments.vala`): handlers, shortcut controllers, window actions and window data. `WindowAttachments.clear ()` removes them all on detach; a view that adds to the window without registering would keep acting on the new repository. `tests/test_repository_switching.vala` checks that 20 switches leave the counts unchanged and that the old view is finalized.
+
 ## 4. Helper Binary (`nogit-askpass`)
 
 [src/askpass/askpass_main.vala](../src/askpass/askpass_main.vala) compiles into `<libexecdir>/nogit-askpass` (GLib/GIO/`libsecret` only, never GTK) and fulfills three git subprocess hooks without interactive shells:

@@ -105,16 +105,24 @@ namespace NoGit.Git {
                 throw new GitError.PARSE ("Unexpected rev-parse output line count: %d", lines.length);
             }
             GLib.File? work_tree = null;
+            GLib.File? superproject = null;
             if (lines[2].strip () == "false") {
+                // One call: the top level, then (only for a submodule) its parent's work tree.
                 var wt_res = yield runner.run (
                     target_dir,
-                    { "rev-parse", "--path-format=absolute", "--show-toplevel" },
+                    { "rev-parse", "--path-format=absolute", "--show-toplevel", "--show-superproject-working-tree" },
                     null,
                     c
                 );
-                work_tree = GLib.File.new_for_path (wt_res.stdout_text.strip ());
+                string[] wt_lines = ParserUtil.split_lines_preserve_cr (wt_res.stdout_text.strip ());
+                work_tree = GLib.File.new_for_path (wt_lines[0].strip ());
+                if (wt_lines.length > 1 && wt_lines[1].strip () != "") {
+                    superproject = GLib.File.new_for_path (wt_lines[1].strip ());
+                }
             }
-            return RepoInfoParser.parse (res.stdout_text, work_tree);
+            var info = RepoInfoParser.parse (res.stdout_text, work_tree);
+            info.superproject = superproject;
+            return info;
         }
 
         private static string? detect_broken_head (GLib.File target_dir) {

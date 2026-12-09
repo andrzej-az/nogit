@@ -1458,7 +1458,9 @@ namespace NoGit.UI {
         }
 
         public ulong connect_close_flush (Gtk.Window window) {
-            return connect_window_close_flush (window, new WeakWorkspaceRef (this));
+            ulong id = connect_window_close_flush (window, new WeakWorkspaceRef (this));
+            WindowAttachments.of (window).track_handler (window, id);
+            return id;
         }
 
         private void sync_action_states () {
@@ -1483,6 +1485,7 @@ namespace NoGit.UI {
             action.activate.connect (handler.on_activate);
             action.change_state.connect (handler.on_change_state);
             window.add_action (action);
+            WindowAttachments.of (window).track_action (action.name);
             return action;
         }
 
@@ -1504,6 +1507,7 @@ namespace NoGit.UI {
             var reset_action = new GLib.SimpleAction ("reset_layout", null);
             connect_reset_action (reset_action, new WeakWorkspaceRef (this));
             window.add_action (reset_action);
+            WindowAttachments.of (window).track_action (reset_action.name);
 
             _actions = actions;
             sync_action_states ();

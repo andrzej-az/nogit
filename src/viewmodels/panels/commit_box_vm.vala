@@ -455,10 +455,19 @@ namespace NoGit.ViewModels {
             recompute ();
         }
 
+        /* The HEAD message the amend prefill put in the box; edits are measured against it. */
+        private string? amend_baseline = null;
+
+        /** True while amend is on and the message differs from the HEAD message it was prefilled with. */
+        public bool amend_message_dirty {
+            get { return amend && amend_baseline != null && message != amend_baseline; }
+        }
+
         private async void apply_amend_prefill () {
             string? msg = yield draft_helper.fetch_amend_message ();
             if (msg != null && amend) {
                 message = msg.chomp ();
+                amend_baseline = message;
             }
         }
 

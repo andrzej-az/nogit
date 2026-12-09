@@ -16,11 +16,6 @@
       <item><attribute name="label" translatable="yes">Preferences...</attribute><attribute name="action">app.preferences</attribute></item>
     </submenu>
     <submenu>
-      <attribute name="label" translatable="yes">View</attribute>
-      <item><attribute name="label" translatable="yes">Favorites Only</attribute><attribute name="action">view.filter_favorites</attribute></item>
-      <item><attribute name="label" translatable="yes">Group by Project</attribute><attribute name="action">view.group_project</attribute></item>
-    </submenu>
-    <submenu>
       <attribute name="label" translatable="yes">Window</attribute>
       <item><attribute name="label" translatable="yes">Standard Window</attribute><attribute name="action">app.open_standard</attribute></item>
       <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
@@ -67,90 +62,6 @@
             <style>
               <class name="sg-menubar"/>
             </style>
-          </object>
-        </child>
-
-        <!-- Standard Window Tab Header: odyssey | features-odyssey | + (active) -->
-        <child>
-          <object class="GtkBox">
-            <property name="orientation">horizontal</property>
-            <property name="spacing">4</property>
-            <style>
-              <class name="sg-repo-tabs"/>
-            </style>
-
-            <child>
-              <object class="GtkToggleButton" id="repo_sel_tab_odyssey">
-                <style>
-                  <class name="sg-repo-tab"/>
-                </style>
-                <property name="child">
-                  <object class="GtkBox">
-                    <property name="orientation">horizontal</property>
-                    <property name="spacing">6</property>
-                    <child>
-                      <object class="GtkImage">
-                        <property name="icon-name">sg-repo-symbolic</property>
-                        <property name="pixel-size">14</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkLabel">
-                        <property name="label">odyssey</property>
-                      </object>
-                    </child>
-                  </object>
-                </property>
-              </object>
-            </child>
-
-            <child>
-              <object class="GtkToggleButton" id="repo_sel_tab_features">
-                <property name="group">repo_sel_tab_odyssey</property>
-                <style>
-                  <class name="sg-repo-tab"/>
-                </style>
-                <property name="child">
-                  <object class="GtkBox">
-                    <property name="orientation">horizontal</property>
-                    <property name="spacing">6</property>
-                    <child>
-                      <object class="GtkImage">
-                        <property name="icon-name">sg-repo-symbolic</property>
-                        <property name="pixel-size">14</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkLabel">
-                        <property name="label">features-odyssey</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkImage">
-                        <property name="icon-name">window-close-symbolic</property>
-                        <property name="pixel-size">12</property>
-                      </object>
-                    </child>
-                  </object>
-                </property>
-              </object>
-            </child>
-
-            <child>
-              <object class="GtkToggleButton" id="repo_sel_tab_add">
-                <property name="group">repo_sel_tab_odyssey</property>
-                <property name="active">true</property>
-                <property name="tooltip-text" translatable="yes">Select or add repository</property>
-                <style>
-                  <class name="sg-repo-tab"/>
-                </style>
-                <property name="child">
-                  <object class="GtkLabel">
-                    <property name="label">+</property>
-                  </object>
-                </property>
-              </object>
-            </child>
           </object>
         </child>
 
@@ -482,11 +393,38 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
-                        <property name="label" translatable="yes">Click a repository to open in Standard Window</property>
+                      <object class="GtkLabel" id="repo_sel_open_hint_label">
+                        <property name="label" translatable="yes">Double-click a repository to open it</property>
                         <style>
                           <class name="sg-muted"/>
                         </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+
+                <!-- Shown when a start-up open is slow (Stage 11.2): spinner, name, Cancel -->
+                <child>
+                  <object class="GtkBox" id="repo_sel_opening_box">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">8</property>
+                    <property name="visible">false</property>
+                    <property name="margin-start">8</property>
+                    <property name="margin-end">8</property>
+                    <property name="margin-top">6</property>
+                    <property name="margin-bottom">6</property>
+                    <child>
+                      <object class="GtkSpinner" id="repo_sel_opening_spinner"/>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="repo_sel_opening_label">
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="repo_sel_cancel_opening_btn">
+                        <property name="label" translatable="yes">Cancel</property>
                       </object>
                     </child>
                   </object>
@@ -498,6 +436,8 @@
                     <property name="child">
                       <object class="GtkListBox" id="repo_selection_list">
                         <property name="selection-mode">single</property>
+                        <!-- A double-click opens (Ctrl+double-click: new window), matching the panel and the hint. -->
+                        <property name="activate-on-single-click">false</property>
 
                         <!-- Favorite 1: features-odyssey -->
                         <child>
@@ -1101,20 +1041,19 @@
               <class name="sg-status-bar"/>
             </style>
             <child>
-              <object class="GtkLabel">
-                <property name="label" translatable="yes">6 repositories · 3 favorites (*) · 3 groups</property>
+              <object class="GtkLabel" id="repo_sel_footer_counts_label">
+                <property name="label">0</property>
                 <property name="xalign">0</property>
                 <property name="hexpand">true</property>
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
-                <property name="label" translatable="yes">Ready</property>
-                <style>
-                  <class name="sg-muted"/>
-                </style>
+              <object class="GtkCheckButton" id="repo_sel_show_on_startup_check">
+                <property name="label" translatable="yes">Show on startup</property>
+                <property name="tooltip-text" translatable="yes">When unchecked, NoGit opens the last used repository directly, and this window appears only if it can't be opened.</property>
               </object>
             </child>
+            
           </object>
         </child>
       </object>

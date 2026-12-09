@@ -128,6 +128,109 @@ namespace NoGitTests {
         rb.cleanup ();
     }
 
+    private static RepositorySession open_session_sync (AppServices services, string path) {
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (path), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (session != null);
+        return session;
+    }
+
+    private static RepoTreeRow? find_tree_row (GLib.ListStore items, string path) {
+        for (uint i = 0; i < items.get_n_items (); i++) {
+            var row = (RepoTreeRow) items.get_item (i);
+            if (!row.is_placeholder && row.kind != RepoTreeRowKind.GROUP && row.path == path) {
+                return row;
+            }
+            var found = find_tree_row (row.children, path);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static bool has_top_level_row (GLib.ListStore items, string path) {
+        for (uint i = 0; i < items.get_n_items (); i++) {
+            var row = (RepoTreeRow) items.get_item (i);
+            if (row.kind == RepoTreeRowKind.REPOSITORY && row.path == path) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /*
+     * Opening a submodule never adds it to the repository list (the same submodule, e.g. meta-yocto,
+     * lives in many parents). Its window shows it under the listed parent instead.
+     */
+    private static void test_submodule_not_added_to_registry () {
+        var rb = new RepoBuilder ();
+        string leaf = rb.build_empty ();
+        rb.commit_file (leaf, "l.txt", "l\n", "Leaf");
+        string mid = rb.build_empty ();
+        rb.commit_file (mid, "m.txt", "m\n", "Mid");
+        rb.git (mid, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + leaf, "leaf" });
+        rb.git (mid, { "commit", "-m", "Add leaf" });
+        string top = rb.build_empty ();
+        rb.commit_file (top, "t.txt", "t\n", "Top");
+        rb.git (top, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + mid, "mid" });
+        rb.git (top, { "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive" });
+        rb.git (top, { "commit", "-m", "Add mid" });
+        string mid_dir = Path.build_filename (top, "mid");
+        string leaf_dir = Path.build_filename (mid_dir, "leaf");
+
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+
+        open_session_sync (services, top);
+        assert (services.registry.find_by_path (top) != null);
+        uint listed = services.registry.entries.get_n_items ();
+
+        var mid_session = open_session_sync (services, mid_dir);
+        assert (mid_session.info.is_submodule);
+        var leaf_session = open_session_sync (services, leaf_dir);
+        assert (leaf_session.info.is_submodule);
+        assert (services.registry.entries.get_n_items () == listed);   // neither submodule was added
+        assert (services.registry.find_by_path (mid_dir) == null);
+        assert (services.registry.find_by_path (leaf_dir) == null);
+
+        // A stray entry from an older build is removed when the submodule is opened again.
+        services.registry.add (mid_dir);
+        assert (services.registry.find_by_path (mid_dir) != null);
+        services.sessions.release (mid_session);
+        mid_session = open_session_sync (services, mid_dir);
+        assert (services.registry.find_by_path (mid_dir) == null);
+
+        // The submodule's window: no top-level row of its own; its row under the parent is current.
+        var panel = new RepositoriesPanelViewModel (services, mid_session);
+        assert (!has_top_level_row (panel.root_items, mid_dir));
+        assert (WatchHelpers.wait_until (() => {
+            var r = find_tree_row (panel.root_items, mid_dir);
+            return r != null && r.is_current;
+        }, 8000));
+        var top_row = find_tree_row (panel.root_items, top);
+        assert (top_row != null && !top_row.is_current && top_row.expanded);
+        panel.dispose_vm ();
+
+        // A nested submodule: the rows on the way to it open, and its own row is current.
+        var nested_panel = new RepositoriesPanelViewModel (services, leaf_session);
+        assert (!has_top_level_row (nested_panel.root_items, leaf_dir));
+        assert (WatchHelpers.wait_until (() => {
+            var r = find_tree_row (nested_panel.root_items, leaf_dir);
+            return r != null && r.is_current;
+        }, 8000));
+        var mid_row = find_tree_row (nested_panel.root_items, mid_dir);
+        assert (mid_row != null && mid_row.expanded && !mid_row.is_current);
+        nested_panel.dispose_vm ();
+
+        services.shutdown ();
+        rb.cleanup ();
+    }
+
     /* Stage 4.5: details, files and diffs of merge and root commits from real git. */
     private static void test_commit_panels_merge_and_root () {
         var rb = new RepoBuilder ();
@@ -623,6 +726,7 @@ namespace NoGitTests {
         Test.add_func ("/services/integration/truncated_diff_disables_hunks", test_truncated_diff_disables_hunks);
         Test.add_func ("/services/integration/files_reselect_across_chunked_replace", test_files_reselect_across_chunked_replace);
         Test.add_func ("/services/integration/wt_multiselect_across_chunked_replace", test_working_tree_multiselect_across_chunked_replace);
+        Test.add_func ("/services/integration/submodule_not_added_to_registry", test_submodule_not_added_to_registry);
         return Test.run ();
     }
 }

@@ -328,6 +328,15 @@ menubar.sg-menubar > item:selected {
     font-size: 12px;
 }
 
+/* The Standard window's repository button: its inner button takes the tab's padding, so the strip keeps its height. */
+.sg-repo-tabs menubutton > button {
+    min-height: 0;
+    padding: 4px 10px;
+    border: none;
+    background: none;
+    box-shadow: none;
+}
+
 .sg-repo-tab:hover {
     background-color: @sg_hover_bg;
     background-image: none;
@@ -1005,8 +1014,23 @@ button.sg-dock-tab-close:hover {
     opacity: 0.65;
 }
 
+/* Current repository (Stage 11.6): heavier name and an accent bar; the bar is light on a selected row. */
 .sg-repo-current {
-    color: @sg_accent_border;
+    font-weight: 800;
+}
+
+.sg-repo-current-row {
+    box-shadow: inset 3px 0 @sg_accent_border;
+}
+
+row:selected .sg-repo-current-row {
+    box-shadow: inset 3px 0 @sg_text_primary;
+}
+
+/* Uncommitted changes, shown with the bold name as a dot (not only by weight). */
+.sg-repo-dirty-dot {
+    color: @sg_status_ahead;
+    font-size: 0.8em;
 }
 
 .sg-sync-arrow {

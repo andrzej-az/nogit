@@ -30,6 +30,14 @@ Current status: **0.9.0 beta** — full local, remote, conflict, submodule, hard
 - **Safety & sync:** Head-moving submodule operations run a detached-work guard (`status` + unreachable commits with one-click branch creation); out-of-sync pointers after switch, pull, or watcher updates show an inline banner governed by **Preferences → Commands → Submodules**; pushing warns before pushing pointers to submodule commits not yet on any remote-tracking branch.
 - **Diffs, conflicts, settings, and agents:** Mode-`160000` pointer changes render structured commit cards ("Brings in" / "Drops") and a dedicated **Conflict Solver** submodule resolution page with a Commit Picker; **Repository Settings → Submodules** manages URLs, tracked branches, sync, and two-step removal; **Add Submodule** clones with Stage 6 credentials; AI agent worktrees optionally initialise submodules recursively on creation.
 
+### Setup and switching repositories
+
+- **Setup runs once.** The welcome wizard appears on the first start. Finishing, skipping or closing it saves the choices (window style, theme, Git executable). **Preferences → User Interface → Run Setup Again…** opens it again without changing the first-run result.
+- **Show on startup.** The Select Repository window has a "Show on startup" checkbox (also in Preferences). When it is off, NoGit opens the last used repository directly and shows Select Repository only if that repository can't be opened, with the reason in its banner.
+- **Switch in place.** Choosing another repository in the Repositories panel, or from Select Repository opened from a main window, shows it in the same window. Ctrl+double-click or Ctrl+Return in the panel, and **Open in New Window** in the menus, open a second window instead.
+- **Standard window.** The repository button at the top shows the repository and branch; its popover lists recent repositories.
+- **Ctrl+O** (**Repository → Open…**) opens Select Repository from any main window.
+
 ## System Requirements
 
 - Vala ≥ 0.56, Meson ≥ 0.62, a C compiler

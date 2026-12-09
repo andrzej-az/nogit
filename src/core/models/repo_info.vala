@@ -43,6 +43,13 @@ namespace NoGit.Core {
         public string object_format { get; construct; }
         public bool is_worktree { get; construct; }
         public bool has_commit_graph { get; set; default = false; }
+        /**
+         * Work tree of the repository this one is a submodule of (the immediate parent), or null
+         * for an ordinary repository. From `git rev-parse --show-superproject-working-tree`.
+         */
+        public GLib.File? superproject { get; set; default = null; }
+
+        public bool is_submodule { get { return superproject != null; } }
 
         public RepoInfo (
             GLib.File? work_tree,

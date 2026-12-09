@@ -83,6 +83,94 @@ namespace NoGitTests {
 
     public delegate bool LoopCondition ();
 
+    private static void test_welcome_wizard_dismiss () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var vm = new WelcomeWizardViewModel (settings);
+        bool finished = false;
+        vm.finished.connect (() => { finished = true; });
+        vm.style = MainWindowStyle.WORKING_TREE;
+        vm.dismiss ();
+        assert (vm.completed);
+        assert (settings.first_run_completed);
+        assert (settings.main_window_style == MainWindowStyle.WORKING_TREE);
+        assert (!finished);  // dismiss never opens repository selection
+        vm.finish ();        // a later finish is a no-op
+        assert (!finished);
+
+        var revisit = new WelcomeWizardViewModel (settings, true);
+        bool revisit_finished = false;
+        revisit.finished.connect (() => { revisit_finished = true; });
+        revisit.finish ();
+        assert (revisit_finished && revisit.revisit);
+    }
+
+    private static void test_startup_plan_table () {
+        // first_run, show_on_startup, has_last -> action
+        assert (StartupPlan.decide (false, false, true) == StartupAction.WIZARD);
+        assert (StartupPlan.decide (false, true, false) == StartupAction.WIZARD);
+        assert (StartupPlan.decide (true, true, true) == StartupAction.REPO_SELECTION);
+        assert (StartupPlan.decide (true, true, false) == StartupAction.REPO_SELECTION);
+        assert (StartupPlan.decide (true, false, false) == StartupAction.REPO_SELECTION);
+        assert (StartupPlan.decide (true, false, true) == StartupAction.OPEN_LAST);
+    }
+
+    private static void test_switch_guard_table () {
+        // busy, network, title, amend dirty -> verdict
+        assert (RepositorySwitchGuard.check ("r", false, false, null, false).kind == SwitchVerdictKind.OK);
+        assert (RepositorySwitchGuard.check ("r", true, false, "Push", false).kind == SwitchVerdictKind.BLOCKED);
+        assert (RepositorySwitchGuard.check ("r", false, true, "Fetch", true).kind == SwitchVerdictKind.BLOCKED);
+        assert (RepositorySwitchGuard.check ("r", true, false, null, false).message.contains ("An operation"));
+        assert (RepositorySwitchGuard.check ("r", false, false, null, true).kind == SwitchVerdictKind.CONFIRM);
+        // A running job wins over an unsaved amend message: the switch is blocked, not confirmed.
+        assert (RepositorySwitchGuard.check ("r", true, false, "Commit", true).kind == SwitchVerdictKind.BLOCKED);
+    }
+
+    private static void test_repository_switcher_vm () {
+        var reg = new RepositoryRegistry (null, 0, true);
+        var a = reg.add ("/t/alpha", "alpha");
+        var b = reg.add ("/t/beta", "beta");
+        var c = reg.add ("/t/gamma", "gamma");
+        var now = new GLib.DateTime.now_utc ();
+        a.last_opened = now;
+        b.last_opened = now.add_seconds (-60);
+        c.last_opened = now.add_seconds (-120);
+
+        var recent = RepositorySwitcherViewModel.recent_for (reg, "/t/alpha");
+        assert (recent.size == 2);
+        assert (recent.get (0).path == "/t/beta");
+        assert (recent.get (1).path == "/t/gamma");
+        assert (RepositorySwitcherViewModel.recent_for (reg, "/t/alpha", 1).size == 1);
+
+        assert (RepositorySwitcherViewModel.label_for ("odyssey", "main") == "odyssey \u00b7 main");
+        assert (RepositorySwitcherViewModel.label_for ("odyssey", null) == "odyssey");
+        assert (RepositorySwitcherViewModel.label_for ("odyssey", "") == "odyssey");
+    }
+
+    /* Review finding 5: an executable that failed the check is not saved when the wizard is dismissed. */
+    private static void test_welcome_wizard_dismiss_skips_invalid_git () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        settings.git_path = "";
+        var vm = new WelcomeWizardViewModel (settings);
+        vm.git_path = "/nonexistent/nogit-review-git";
+        bool checked = false;
+        vm.check_git_async.begin (null, (o, res) => {
+            vm.check_git_async.end (res);
+            checked = true;
+        });
+        var ctx = GLib.MainContext.default ();
+        int64 deadline = GLib.get_monotonic_time () + 5000000;
+        while (!checked && GLib.get_monotonic_time () < deadline) {
+            ctx.iteration (true);
+        }
+        assert (checked && !vm.git_valid);
+
+        vm.style = MainWindowStyle.LOG;
+        vm.dismiss ();
+        assert (settings.git_path == "");                       // the bad path is not saved
+        assert (settings.main_window_style == MainWindowStyle.LOG);  // the other choices are
+        assert (settings.first_run_completed);
+    }
+
     private static void test_welcome_wizard () {
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
         assert (!settings.first_run_completed);
@@ -228,14 +316,28 @@ namespace NoGitTests {
         var ui_sub = vm.find_submodule_row ("libs/ui");
         assert (ui_sub != null && ui_sub.out_of_sync);
 
-        // Activate current repo -> no-op; activate another repo -> emits open_requested.
+        // Activate current repo -> no-op; another repo switches this window; Ctrl/new window opens one.
         string? requested = null;
-        vm.open_requested.connect ((p) => { requested = p; });
+        string? new_window_req = null;
+        vm.switch_requested.connect ((p) => { requested = p; });
+        vm.open_in_new_window_requested.connect ((p) => { new_window_req = p; });
         vm.activate_row (current);
         assert (requested == null);
+        vm.activate_row (current, RepoOpenMode.NEW_WINDOW);   // the current repository is already here
+        assert (new_window_req == null);
         var second = (RepoTreeRow) vm.root_items.get_item (1);
         vm.activate_row (second);
         assert (requested != null && requested != current.path);
+        assert (new_window_req == null);
+        vm.activate_row (second, RepoOpenMode.NEW_WINDOW);
+        assert (new_window_req == second.path);
+
+        // Descriptions name the state in words; a plain row has none.
+        var desc_row = new RepoTreeRow (RepoTreeRowKind.REPOSITORY, "d", "d", "/x");
+        assert (desc_row.accessible_description == "");
+        var cur_row = new RepoTreeRow (RepoTreeRowKind.REPOSITORY, "d", "d", "/x", true);
+        cur_row.bold = true;
+        assert (cur_row.accessible_description == "Current repository, Uncommitted changes");
 
         // Nested groups.
         var root_grp = vm.create_group ("Apps");
@@ -6019,6 +6121,11 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/repositories_panel", test_repositories_panel);
         Test.add_func ("/viewmodels/format_helpers", test_format_helpers);
         Test.add_func ("/viewmodels/welcome_wizard", test_welcome_wizard);
+        Test.add_func ("/viewmodels/welcome_wizard/dismiss", test_welcome_wizard_dismiss);
+        Test.add_func ("/viewmodels/welcome_wizard/dismiss_skips_invalid_git", test_welcome_wizard_dismiss_skips_invalid_git);
+        Test.add_func ("/viewmodels/startup_plan/table", test_startup_plan_table);
+        Test.add_func ("/viewmodels/switch_guard/table", test_switch_guard_table);
+        Test.add_func ("/viewmodels/repository_switcher/recent_and_label", test_repository_switcher_vm);
         Test.add_func ("/viewmodels/repo_selection", test_repo_selection);
         Test.add_func ("/viewmodels/commit_dialog_local_mode_uses_index_status",
             test_commit_dialog_local_mode_uses_index_status);

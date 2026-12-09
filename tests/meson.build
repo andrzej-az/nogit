@@ -318,6 +318,20 @@ t_main_windows_docking = executable(
 )
 test('main_windows_docking', t_main_windows_docking, suite: 'integration', timeout: 60)
 
+t_repository_switching = executable(
+  'test-repository-switching',
+  ['test_repository_switching.vala'],
+  dependencies: [nogit_app_dep],
+  vala_args: nogit_vala_args,
+)
+test('repository_switching', t_repository_switching, suite: 'integration', timeout: 180,
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'NOGIT_TEST_APP_ID': 'dev.nogit.NoGit.RepositorySwitchStartup',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+  })
+
 t_window_instantiation = executable(
   'test-window-instantiation',
   ['support/repo_builder.vala', 'test_window_instantiation.vala'],

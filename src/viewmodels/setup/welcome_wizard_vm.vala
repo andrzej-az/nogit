@@ -13,6 +13,10 @@ namespace NoGit.ViewModels {
         public const string[] THEMES = { "dark", "light", "system" };
 
         public SettingsService settings { get; construct; }
+        /** True when opened from Preferences: finishing does not open repository selection. */
+        public bool revisit { get; construct; default = false; }
+        /** True once the wizard has saved its choices (finish, skip or dismiss). */
+        public bool completed { get; private set; default = false; }
         public int step_index { get; set; default = 1; }
 
         // Step 1: Git
@@ -34,8 +38,8 @@ namespace NoGit.ViewModels {
 
         public signal void finished ();
 
-        public WelcomeWizardViewModel (SettingsService settings) {
-            Object (settings: settings);
+        public WelcomeWizardViewModel (SettingsService settings, bool revisit = false) {
+            Object (settings: settings, revisit: revisit);
         }
 
         construct {
@@ -127,13 +131,33 @@ namespace NoGit.ViewModels {
         }
 
         public void finish () {
-            if (git_path.strip () != "") {
+            if (completed) {
+                return;
+            }
+            save_choices ();
+            finished ();
+        }
+
+        /**
+         * Closing the wizard without finishing (close button, Escape) counts as done: the choices
+         * shown are saved, but the global git identity is never written here.
+         */
+        public void dismiss () {
+            if (completed) {
+                return;
+            }
+            save_choices ();
+        }
+
+        private void save_choices () {
+            // An executable that failed the check is never saved: the wizard would not come back to fix it.
+            if (git_valid && git_path.strip () != "") {
                 settings.git_path = git_path.strip ();
             }
             settings.main_window_style = style;
             settings.window_theme = THEMES[theme_index < THEMES.length ? theme_index : 0];
             settings.first_run_completed = true;
-            finished ();
+            completed = true;
         }
 
         private void on_finish () {

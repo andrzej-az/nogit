@@ -119,8 +119,28 @@ namespace NoGit.App {
                     ? new NoGit.ViewModels.FileTarget (DemoServices.TOOL_FILE_PATH, null, null, false, false, 11, 15)
                     : new NoGit.ViewModels.FileTarget (DemoServices.TOOL_FILE_PATH);
             }
-            view.load (screen_id, spec, app);
+            var loaded = view.load (screen_id, spec, app);
+            apply_tool_title (screen_id, spec, view.context, loaded);
             return view;
+        }
+
+        /*
+         * File tool windows (Compare, Index Editor, Blame, Investigate) name the file and the
+         * repository they show, so two of them from different repositories can be told apart:
+         * "Blame — file.txt — odyssey". Other windows keep the registry title.
+         */
+        private static void apply_tool_title (string screen_id, ScreenSpec spec, ViewContext? ctx, Gtk.Window win) {
+            // The scoped log sets its own title (Log / Reflog for a ref), so it is left alone.
+            if (!ScreenRegistry.is_file_tool (screen_id) || screen_id == "scoped_git_log"
+                || ctx == null || ctx.target == null || ctx.session == null) {
+                return;
+            }
+            var root = ctx.session.info.work_tree ?? ctx.session.info.git_dir;
+            string repo = GLib.Path.get_basename (root.get_path () ?? "");
+            string tool = spec.title.split (" — ")[0];
+            string file = GLib.Path.get_basename (ctx.target.path);
+            /* TRANSLATORS: window title of a file tool: tool name, file name, repository name. */
+            win.set_title (_("%s — %s — %s").printf (tool, file, repo));
         }
 
         public Gtk.Window build_window_for (string screen_id,
@@ -196,7 +216,126 @@ namespace NoGit.App {
                 effective_screen = "log_window";
             }
             try {
-                return build_window_for (effective_screen, app, context);
+                var win = build_window_for (effective_screen, app, context);
+                // The screen the user chose; a switch to a bare repository shows Log, and a later
+                // switch back returns to this one.
+                win.set_data<string> ("nogit-preferred-screen", screen_id);
+                return win;
+            } catch (GLib.Error e) {
+                context.release ();
+                throw e;
+            }
+        }
+
+        /**
+         * Test seam: the next switch_repository fails while loading the new view, after the old
+         * view was detached, so the rollback path can be exercised. Reset by the switch itself.
+         */
+        public static bool test_fail_next_load = false;
+
+        private const string SWITCH_GENERATION_KEY = "nogit-switch-generation";
+
+        public static bool is_main_screen (string screen_id) {
+            return screen_id == "log_window" || screen_id == "working_tree_window"
+                || screen_id.has_prefix ("standard_");
+        }
+
+        public async void switch_repository (Gtk.Window window,
+                                             GLib.File repository,
+                                             Gtk.Application? app) throws GLib.Error {
+            var old_view = View.for_window (window);
+            if (old_view == null || old_view.context == null || old_view.context.session == null
+                || !is_main_screen (old_view.screen_id)) {
+                throw new GLib.IOError.INVALID_ARGUMENT ("This window does not show a repository");
+            }
+            foreach (var other in Gtk.Window.list_toplevels ()) {
+                if (other != window && other.transient_for == window && other.modal) {
+                    throw new GLib.IOError.BUSY ("A dialog is open on this window");
+                }
+            }
+
+            var svc = current_services ();
+            var old_session = old_view.context.session;
+            // Each call takes a new generation; a call whose open finishes after a newer switch
+            // (or after the window was closed) must not show its repository.
+            int generation = window.get_data<int> (SWITCH_GENERATION_KEY) + 1;
+            window.set_data<int> (SWITCH_GENERATION_KEY, generation);
+            var session = yield svc.open_repository (repository);
+            if (window.get_data<int> (SWITCH_GENERATION_KEY) != generation
+                || View.for_window (window) != old_view) {
+                // Superseded, or the window closed (its view was detached): release and keep what is shown.
+                svc.sessions.release (session);
+                return;
+            }
+            if (session == old_session) {
+                // Same repository: drop the reference just taken and keep the window as it is.
+                svc.sessions.release (session);
+                return;
+            }
+
+            string preferred = window.get_data<string> ("nogit-preferred-screen") ?? old_view.screen_id;
+            string target_screen = preferred;
+            if ((session.info.is_bare || session.info.work_tree == null)
+                && (preferred == "working_tree_window" || preferred.has_prefix ("standard_"))) {
+                target_screen = "log_window";
+            }
+            string old_screen = old_view.screen_id;
+            string? carried_page = old_view.carried_mode_page ();
+            string? carried_filter = old_view.carried_repos_filter ();
+            var old_root = old_session.info.work_tree ?? old_session.info.git_dir;
+            var old_file = GLib.File.new_for_path (old_root.get_path ());
+            string new_path = repository.get_path () ?? repository.get_uri ();
+
+            var context = new ViewContext (svc, session, demo_mode, true);
+            var new_view = ScreenRegistry.create_view (target_screen);
+            new_view.navigator = this;
+            new_view.context = context;
+
+            // The new session is open before the old view lets go of its own reference.
+            View.detach (window);
+            try {
+                if (test_fail_next_load) {
+                    test_fail_next_load = false;
+                    throw new GLib.IOError.FAILED ("scripted load failure");
+                }
+                new_view.load_into (window, target_screen, ScreenRegistry.spec_for (target_screen));
+            } catch (GLib.Error e) {
+                context.release ();
+                try {
+                    yield restore_screen (window, old_screen, old_file, svc, app);
+                } catch (GLib.Error restore_err) {
+                    warning ("Could not restore the previous repository: %s", restore_err.message);
+                    window.close ();
+                }
+                throw e;
+            }
+
+            if (carried_page != null) {
+                new_view.restore_mode_page (carried_page);
+            }
+            if (carried_filter != null) {
+                new_view.restore_repos_filter (carried_filter);
+            }
+            window.set_data<string> ("nogit-preferred-screen", preferred);
+            foreach (var rec in open_windows) {
+                var w = rec.win_ref.get () as Gtk.Window;
+                if (w == window) {
+                    rec.canon_path = NoGit.Core.PathUtil.canonical_path (new_path);
+                    rec.screen_id = target_screen;
+                }
+            }
+        }
+
+        /* Re-opens `file` in `window` with `screen_id` after a failed switch. */
+        private async void restore_screen (Gtk.Window window, string screen_id, GLib.File file,
+                                           AppServices svc, Gtk.Application? app) throws GLib.Error {
+            var session = yield svc.open_repository (file);
+            var context = new ViewContext (svc, session, demo_mode, true);
+            var view = ScreenRegistry.create_view (screen_id);
+            view.navigator = this;
+            view.context = context;
+            try {
+                view.load_into (window, screen_id, ScreenRegistry.spec_for (screen_id));
             } catch (GLib.Error e) {
                 context.release ();
                 throw e;

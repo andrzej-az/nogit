@@ -47,7 +47,7 @@ namespace NoGit.ViewModels {
         // Draft: User Interface
         public uint theme_index { get; set; default = 0; }
         public uint main_window_index { get; set; default = 0; }
-        public bool show_welcome { get; set; default = true; }
+        public bool show_repo_selection_on_startup { get; set; default = true; }
         public uint dblclick_index { get; set; default = 0; }
         public uint filename_match_index { get; set; default = 0; }
         public uint date_format_index { get; set; default = 0; }
@@ -194,7 +194,7 @@ namespace NoGit.ViewModels {
             theme_index = index_of_str (WelcomeWizardViewModel.THEMES, s.window_theme, 0);
             main_window_index = (s.main_window_style == MainWindowStyle.LOG) ? 1
                 : (s.main_window_style == MainWindowStyle.WORKING_TREE ? 2 : 0);
-            show_welcome = s.show_welcome;
+            show_repo_selection_on_startup = s.show_repo_selection_on_startup;
             dblclick_index = index_of_str ({ "diff", "open", "stage" }, s.double_click_action, 0);
             filename_match_index = index_of_str ({ "insensitive", "exact", "smart" }, s.filename_matching, 1);
             date_format_index = index_of_str ({ "iso", "us", "eu", "relative" }, s.date_format, 0);
@@ -405,7 +405,7 @@ namespace NoGit.ViewModels {
                 case "git-path": s.git_path = ""; break;
                 case "window-theme": s.window_theme = "dark"; break;
                 case "main-window-style": s.main_window_style = MainWindowStyle.STANDARD; break;
-                case "show-welcome": s.show_welcome = true; break;
+                case "show-repo-selection-on-startup": s.show_repo_selection_on_startup = true; break;
                 case "double-click-action": s.double_click_action = "diff"; break;
                 case "filename-matching": s.filename_matching = "exact"; break;
                 case "date-format": s.date_format = "iso"; break;
@@ -438,7 +438,7 @@ namespace NoGit.ViewModels {
             var list = new Gee.ArrayList<GLib.Object> ();
             list.add (new LowLevelPrefRow ("window-theme", s.window_theme, "dark"));
             list.add (new LowLevelPrefRow ("main-window-style", s.main_window_style.screen_id (), "standard_history"));
-            list.add (new LowLevelPrefRow ("show-welcome", s.show_welcome.to_string (), "true"));
+            list.add (new LowLevelPrefRow ("show-repo-selection-on-startup", s.show_repo_selection_on_startup.to_string (), "true"));
             list.add (new LowLevelPrefRow ("double-click-action", s.double_click_action, "diff"));
             list.add (new LowLevelPrefRow ("filename-matching", s.filename_matching, "exact"));
             list.add (new LowLevelPrefRow ("date-format", s.date_format, "iso"));
@@ -560,7 +560,7 @@ namespace NoGit.ViewModels {
                 ];
                 s.main_window_style = main_window_index == 1 ? MainWindowStyle.LOG
                     : (main_window_index == 2 ? MainWindowStyle.WORKING_TREE : MainWindowStyle.STANDARD);
-                s.show_welcome = show_welcome;
+                s.show_repo_selection_on_startup = show_repo_selection_on_startup;
                 string[] dbl_vals = { "diff", "open", "stage" };
                 s.double_click_action = dbl_vals[dblclick_index < 3 ? dblclick_index : 0];
                 string[] match_vals = { "insensitive", "exact", "smart" };
@@ -604,6 +604,15 @@ namespace NoGit.ViewModels {
             } finally {
                 applying = false;
             }
+        }
+
+        /** True when the draft differs from the saved settings (checked on Run Setup Again…). */
+        public bool has_unapplied_changes () {
+            var s = services.settings;
+            return theme_index != index_of_str (WelcomeWizardViewModel.THEMES, s.window_theme, 0)
+                || main_window_index != (uint) s.main_window_style
+                || show_repo_selection_on_startup != s.show_repo_selection_on_startup
+                || git_path.strip () != s.git_path.strip();
         }
 
         public void discard () {

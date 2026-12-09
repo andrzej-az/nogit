@@ -27,7 +27,7 @@ namespace NoGitTests {
         assert (settings.pull_strategy == PullStrategy.MERGE);
         assert (settings.auto_fetch_minutes == 0);
         assert (settings.confirm_destructive == true);
-        assert (settings.reopen_last_repositories == true);
+        assert (settings.show_repo_selection_on_startup == true);
         assert (settings.window_theme == "dark");
         assert (settings.recent_commit_messages.size == 0);
 
@@ -57,7 +57,7 @@ namespace NoGitTests {
         settings.pull_strategy = PullStrategy.REBASE;
         settings.auto_fetch_minutes = 15;
         settings.confirm_destructive = false;
-        settings.reopen_last_repositories = false;
+        settings.show_repo_selection_on_startup = false;
         settings.window_theme = "light";
 
         settings.add_commit_message ("First msg");
@@ -85,7 +85,7 @@ namespace NoGitTests {
         assert (settings.time_format == "24h");
         assert (settings.double_click_action == "diff");
         assert (settings.filename_matching == "exact");
-        assert (settings.show_welcome == true);
+        assert (settings.show_repo_selection_on_startup == false);  // set earlier in this test
         assert (settings.suppressed_confirmations_count () == 0);
         assert (settings.get_strv_setting ("ai-providers-enabled").length == 0);
         assert (!settings.is_provider_enabled ("claude"));
@@ -105,7 +105,7 @@ namespace NoGitTests {
         settings.time_format = "12h";
         settings.double_click_action = "stage";
         settings.filename_matching = "glob";
-        settings.show_welcome = false;
+        settings.show_repo_selection_on_startup = false;
         settings.suppress_confirmation ("agent.first_session");
         assert (settings.is_confirmation_suppressed ("agent.first_session"));
         assert (settings.suppressed_confirmations_count () == 1);
@@ -119,7 +119,7 @@ namespace NoGitTests {
         settings.investigate_ignore_ws = true;
 
         assert (settings2.date_format == "relative");
-        assert (settings2.show_welcome == false);
+        assert (settings2.show_repo_selection_on_startup == false);
         assert (settings2.is_provider_enabled ("claude"));
         assert (settings2.get_default_model ("claude") == "sonnet");
         assert (settings2.is_preset_confirmed ("commit"));
@@ -179,11 +179,66 @@ namespace NoGitTests {
         }
     }
 
+    /*
+     * Review finding 9: the developer's schema (default source) is used before an installed one, so
+     * an older installed schema does not shadow it. The "installed" folder is a decoy compiled with
+     * a different default.
+     */
+    private static void test_default_source_before_installed_dir () {
+        string decoy;
+        try {
+            decoy = GLib.DirUtils.make_tmp ("nogit-decoy-schema-XXXXXX");
+        } catch (GLib.FileError e) {
+            error ("make_tmp failed: %s", e.message);
+        }
+        string xml = "<schemalist><schema id=\"dev.nogit.NoGit\" path=\"/dev/nogit/NoGit/\">"
+            + "<key name=\"show-repo-selection-on-startup\" type=\"b\"><default>false</default>"
+            + "<summary>decoy</summary></key></schema></schemalist>";
+        try {
+            GLib.FileUtils.set_contents (Path.build_filename (decoy, "dev.nogit.NoGit.gschema.xml"), xml);
+            string so;
+            string se;
+            int status;
+            GLib.Process.spawn_sync (null, { "glib-compile-schemas", decoy }, null,
+                GLib.SpawnFlags.SEARCH_PATH, null, out so, out se, out status);
+            if (status != 0) {
+                GLib.Test.skip ("glib-compile-schemas is not available");
+                return;
+            }
+        } catch (GLib.Error e) {
+            GLib.Test.skip ("cannot prepare the decoy schema: %s".printf (e.message));
+            return;
+        }
+
+        string? prev_installed = Environment.get_variable ("NOGIT_INSTALLED_SCHEMA_DIR");
+        string? prev_user = Environment.get_variable ("NOGIT_SCHEMA_DIR");
+        Environment.set_variable ("NOGIT_INSTALLED_SCHEMA_DIR", decoy, true);
+        Environment.unset_variable ("NOGIT_SCHEMA_DIR");
+        try {
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            assert (!settings.using_fallback);
+            assert (settings.show_repo_selection_on_startup == true);   // the build default, not the decoy's false
+        } finally {
+            if (prev_installed != null) {
+                Environment.set_variable ("NOGIT_INSTALLED_SCHEMA_DIR", prev_installed, true);
+            } else {
+                Environment.unset_variable ("NOGIT_INSTALLED_SCHEMA_DIR");
+            }
+            if (prev_user != null) {
+                Environment.set_variable ("NOGIT_SCHEMA_DIR", prev_user, true);
+            }
+            DirUtils.remove (decoy + "/gschemas.compiled");
+            DirUtils.remove (decoy + "/dev.nogit.NoGit.gschema.xml");
+            DirUtils.remove (decoy);
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
         Test.add_func ("/settings/defaults_rw_binding", test_defaults_and_read_write_and_binding);
         Test.add_func ("/settings/missing_schema_fallback", test_missing_schema_fallback_subprocess);
+        Test.add_func ("/settings/default_source_before_installed_dir", test_default_source_before_installed_dir);
 
         return Test.run ();
     }

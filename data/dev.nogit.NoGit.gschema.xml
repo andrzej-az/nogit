@@ -112,9 +112,9 @@
       <summary>Per-repository commit message drafts</summary>
     </key>
 
-    <key name="reopen-last-repositories" type="b">
+    <key name="show-repo-selection-on-startup" type="b">
       <default>true</default>
-      <summary>Reopen last repositories on startup</summary>
+      <summary>Show the repository selection window on startup (otherwise open the last used repository)</summary>
     </key>
 
     <key name="window-theme" type="s">
@@ -146,10 +146,6 @@
     <key name="filename-matching" type="s">
       <default>'exact'</default>
       <summary>Default commit/file filter matching mode ('exact', 'contains', or 'glob')</summary>
-    </key>
-    <key name="show-welcome" type="b">
-      <default>true</default>
-      <summary>Show Welcome Wizard on first startup</summary>
     </key>
     <key name="suppressed-confirmations" type="as">
       <default>[]</default>

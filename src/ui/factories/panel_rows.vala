@@ -88,6 +88,14 @@ namespace NoGit.UI {
                     select_current_repo_row (t, sel);
                 }
             });
+            // Rows replaced without a full rebuild (submodules arriving later) start collapsed in
+            // GTK: re-apply the view model's expansion to them.
+            vm.expansion_sync_needed.connect (() => {
+                var t = tree_ref.get_obj () as Gtk.TreeListModel;
+                if (t != null) {
+                    sync_repo_tree_expansion (t);
+                }
+            });
 
             if (filter_entry != null) {
                 var filter_ref = new WeakObjectRef (filter_entry);
@@ -115,12 +123,32 @@ namespace NoGit.UI {
                 });
             });
 
+            // Ctrl held on the click or Return that activates a row opens a new window.
+            bool ctrl_pending = false;
+            var click = new Gtk.GestureClick ();
+            click.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+            click.pressed.connect ((n, x, y) => {
+                ctrl_pending = (click.get_current_event_state () & Gdk.ModifierType.CONTROL_MASK) != 0;
+            });
+            list.add_controller (click);
+            var keys = new Gtk.EventControllerKey ();
+            keys.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+            keys.key_pressed.connect ((kv, kc, state) => {
+                if (kv == Gdk.Key.Return || kv == Gdk.Key.KP_Enter) {
+                    ctrl_pending = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
+                }
+                return false;
+            });
+            list.add_controller (keys);
+
             list.activate.connect ((pos) => {
                 var t = tree_ref.get_obj () as Gtk.TreeListModel;
                 var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
                 if (t == null || v == null || pos >= t.get_n_items ()) {
                     return;
                 }
+                bool new_window = ctrl_pending;
+                ctrl_pending = false;
                 var trow = t.get_item (pos) as Gtk.TreeListRow;
                 if (trow == null) {
                     return;
@@ -132,7 +160,7 @@ namespace NoGit.UI {
                 if (r.kind == RepoTreeRowKind.GROUP) {
                     trow.set_expanded (!trow.get_expanded ());
                 } else {
-                    v.activate_row (r);
+                    v.activate_row (r, new_window ? RepoOpenMode.NEW_WINDOW : RepoOpenMode.SAME_WINDOW);
                 }
             });
 
@@ -193,7 +221,7 @@ namespace NoGit.UI {
             for (uint i = 0; i < tree.get_n_items (); i++) {
                 var trow = tree.get_item (i) as Gtk.TreeListRow;
                 var row = trow != null ? (trow.get_item () as RepoTreeRow) : null;
-                if (row != null && row.kind == RepoTreeRowKind.REPOSITORY && row.is_current) {
+                if (row != null && row.kind != RepoTreeRowKind.GROUP && row.is_current) {
                     sel.set_selected (i);
                     return;
                 }
@@ -204,7 +232,7 @@ namespace NoGit.UI {
             var vm_ref = new WeakObjectRef (vm);
             var win_ref = new WeakWindowRef (window);
             int64 last_refresh_us = 0;
-            window.notify["is-active"].connect (() => {
+            ulong focus_id = window.notify["is-active"].connect (() => {
                 var w = win_ref.get_window ();
                 var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
                 if (w == null || v == null || !w.is_active) {
@@ -217,6 +245,7 @@ namespace NoGit.UI {
                 last_refresh_us = now;
                 v.refresh_summaries ();
             });
+            WindowAttachments.of (window).track_handler (window, focus_id);
         }
 
         private static void install_repo_panel_actions (Gtk.ListView list, RepositoriesPanelViewModel vm,
@@ -229,10 +258,19 @@ namespace NoGit.UI {
             open_row.activate.connect ((p) => {
                 var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
                 if (v != null && p != null) {
-                    v.activate_row (v.find_row (p.get_string ()));
+                    v.activate_row (v.find_row (p.get_string ()), RepoOpenMode.SAME_WINDOW);
                 }
             });
             group.add_action (open_row);
+
+            var open_row_new = new GLib.SimpleAction ("open_row_new_window", GLib.VariantType.STRING);
+            open_row_new.activate.connect ((p) => {
+                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
+                if (v != null && p != null) {
+                    v.activate_row (v.find_row (p.get_string ()), RepoOpenMode.NEW_WINDOW);
+                }
+            });
+            group.add_action (open_row_new);
 
             var new_group = new GLib.SimpleAction ("new_group", GLib.VariantType.STRING);
             new_group.activate.connect ((p) => {
@@ -514,6 +552,9 @@ namespace NoGit.UI {
                         if (!row.is_current && !row.missing) {
                             sec1.append_item (make_menu_item (_("Open"), "repopanel.open_row", row.node_key));
                         }
+                        if (!row.missing && !row.is_current) {
+                            sec1.append_item (make_menu_item (_("Open in New Window"), "repopanel.open_row_new_window", row.node_key));
+                        }
                         if (row.is_current) {
                             sec1.append_item (new GLib.MenuItem (_("Add Submodule…"), "repo.submodule_add"));
                             if (v.session.submodules != null && v.session.submodules.size > 0) {
@@ -536,6 +577,7 @@ namespace NoGit.UI {
                     case RepoTreeRowKind.SUBMODULE:
                         if (!row.uninitialised && !row.missing) {
                             sec1.append_item (make_menu_item (_("Open Submodule"), "repopanel.open_row", row.node_key));
+                            sec1.append_item (make_menu_item (_("Open Submodule in New Window"), "repopanel.open_row_new_window", row.node_key));
                         }
                         if (row.submodule_path != null) {
                             if (row.uninitialised || row.missing || row.out_of_sync) {
@@ -572,6 +614,7 @@ namespace NoGit.UI {
             public Gtk.Box box { get; private set; }
             public Gtk.Image icon { get; private set; }
             public Gtk.Label name_lbl { get; private set; }
+            public Gtk.Label dirty_lbl { get; private set; }
             public Gtk.Label sub_lbl { get; private set; }
             public Gtk.Label sync_lbl { get; private set; }
             public Gtk.Button action_btn { get; private set; }
@@ -602,6 +645,13 @@ namespace NoGit.UI {
 
                 name_lbl = Widgets.make_label ("", null, 0.0f, false, Pango.EllipsizeMode.END);
                 box.append (name_lbl);
+
+                // Uncommitted changes: a dot as well as the bold name, so the cue doesn't rely on weight.
+                dirty_lbl = new Gtk.Label ("●");
+                dirty_lbl.add_css_class ("sg-repo-dirty-dot");
+                dirty_lbl.set_tooltip_text (_("Uncommitted changes"));
+                dirty_lbl.set_visible (false);
+                box.append (dirty_lbl);
 
                 sub_lbl = Widgets.make_label ("", "sg-muted", 0.0f, true, Pango.EllipsizeMode.END);
                 box.append (sub_lbl);
@@ -665,7 +715,10 @@ namespace NoGit.UI {
                     var t = trow_weak != null ? (trow_weak.get_obj () as Gtk.TreeListRow) : null;
                     var r = row_weak != null ? (row_weak.get_obj () as RepoTreeRow) : null;
                     var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
-                    if (t != null && r != null && v != null) {
+                    // GTK also notifies "expanded" (as false) when it drops a row: on every rebuild,
+                    // and for children when their parent collapses. A dropped row has no item; that
+                    // is not the user collapsing it, so the saved state must not change.
+                    if (t != null && r != null && v != null && t.get_item () != null) {
                         v.set_row_expanded (r, t.get_expanded ());
                     }
                 });
@@ -683,6 +736,9 @@ namespace NoGit.UI {
                 name_lbl.set_label (row.name);
                 set_css_flag (name_lbl, "sg-repo-dirty", row.bold);
                 set_css_flag (name_lbl, "sg-repo-current", row.is_current);
+                set_css_flag (box, "sg-repo-current-row", row.is_current);
+                dirty_lbl.set_visible (row.bold);
+                AccessibilityHelper.set_accessible_description (box, row.accessible_description);
                 set_css_flag (name_lbl, "sg-repo-stale", row.stale);
 
                 string? sub_text = null;
@@ -804,34 +860,24 @@ namespace NoGit.UI {
             }
         }
 
-        /* Another repository of the panel opens in a new window of the same kind. */
+        /*
+         * Activating another repository switches this window to it (Stage 11.6); Ctrl or "Open in
+         * New Window" opens a new window of the same kind. The screen id is the window's own.
+         */
         private static void connect_open_repository (RepositoriesPanelViewModel vm, Gtk.Window window, string screen_id) {
             var win_ref = new WeakWindowRef (window);
-            var vm_ref = new WeakObjectRef (vm);
-            vm.open_requested.connect ((path) => {
+            vm.switch_requested.connect ((path) => {
                 var w = win_ref.get_window ();
                 if (w != null) {
-                    open_repository_window.begin (w, vm_ref, path, screen_id);
+                    RepositorySwitch.request.begin (w, GLib.File.new_for_path (path), false);
                 }
             });
-        }
-
-        private static async void open_repository_window (Gtk.Window from, WeakObjectRef vm_ref,
-                                                          string path, string screen_id) {
-            var view = View.for_window (from);
-            ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : View.default_navigator;
-            if (nav == null) {
-                return;
-            }
-            try {
-                var win = yield nav.open_repository_window (screen_id, GLib.File.new_for_path (path), from.get_application ());
-                win.present ();
-            } catch (GLib.Error e) {
-                var v = vm_ref.get_obj () as RepositoriesPanelViewModel;
-                if (v != null) {
-                    v.report_error (e.message);
+            vm.open_in_new_window_requested.connect ((path) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    RepositorySwitch.request.begin (w, GLib.File.new_for_path (path), true);
                 }
-            }
+            });
         }
 
         // ---- branches panel ----------------------------------------------------------------------

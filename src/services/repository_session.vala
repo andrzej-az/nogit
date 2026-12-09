@@ -46,6 +46,11 @@ namespace NoGit.Services {
         public GLib.Error? last_error { get; private set; default = null; }
         public bool is_refreshing { get; private set; default = false; }
         public bool closed { get; private set; default = false; }
+        /**
+         * "Ignore" choices of the submodule sync banner. Kept on the session, so they survive a
+         * window being re-hosted for another repository and are shared by windows on this one.
+         */
+        public SubmoduleBannerIgnores banner_ignores { get; private set; }
         public bool is_network_polling { get; private set; default = false; }
         public string? background_note { get; set; default = null; }
         public Gee.List<SubmoduleInfo>? submodules { get; private set; default = null; }
@@ -120,6 +125,7 @@ namespace NoGit.Services {
 
         construct {
             session_cancellable = new GLib.Cancellable ();
+            banner_ignores = new SubmoduleBannerIgnores ();
         }
 
         internal void attach_watcher (RepositoryWatcher? w) {
@@ -726,5 +732,13 @@ namespace NoGit.Services {
                 task_finished (null);
             }
         }
+    }
+}
+
+namespace NoGit.Services {
+    /** Submodules the sync banner was told to ignore: "path=recorded-oid" keys and uninitialised paths. */
+    public class SubmoduleBannerIgnores : GLib.Object {
+        public Gee.HashSet<string> keys { get; private set; default = new Gee.HashSet<string> (); }
+        public Gee.HashSet<string> uninit_paths { get; private set; default = new Gee.HashSet<string> (); }
     }
 }

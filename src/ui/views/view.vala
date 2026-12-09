@@ -35,6 +35,15 @@ namespace NoGit.UI {
         public abstract async Gtk.Window open_repository_window (string screen_id,
                                                                  GLib.File repository,
                                                                  Gtk.Application? app) throws GLib.Error;
+
+        /**
+         * Shows `repository` in `window` itself: the window's view is replaced by a view for the
+         * repository (same window, same kind of screen). Throws, leaving the window as it was, when
+         * the repository can't be opened or a dialog of this window is still open.
+         */
+        public abstract async void switch_repository (Gtk.Window window,
+                                                      GLib.File repository,
+                                                      Gtk.Application? app) throws GLib.Error;
     }
 
     internal class OpenWindowHookBox : GLib.Object {
@@ -218,6 +227,7 @@ namespace NoGit.UI {
             // Connected after configure() so DockWorkspace close_request flush handlers run
             // before the view (and with it the builder) is released.
             connect_release (win);
+            win.set_data<bool> ("nogit-release-wired", true);
             return win;
         }
 
@@ -261,6 +271,32 @@ namespace NoGit.UI {
 
         /** True for views that set the window title from their data (the header label shows it at once). */
         protected virtual bool owns_title { get { return false; } }
+
+        /**
+         * True when the window holds edits that a repository switch would lose (an edited amend
+         * message). Overridden by views with such editors.
+         */
+        public virtual bool has_unsaved_edits () {
+            return false;
+        }
+
+        /**
+         * Carry-over across a repository switch (Stage 11.5): the visible mode page and the
+         * repository filter text. Views without them keep the defaults.
+         */
+        public virtual string? carried_mode_page () {
+            return null;
+        }
+
+        public virtual void restore_mode_page (string page_name) {
+        }
+
+        public virtual string? carried_repos_filter () {
+            return null;
+        }
+
+        public virtual void restore_repos_filter (string text) {
+        }
 
         /** True while initial asynchronous view-model loading is still in progress. */
         public virtual bool is_loading { get { return false; } }
@@ -306,12 +342,33 @@ namespace NoGit.UI {
         }
 
         private static void release (Gtk.Window w) {
+            detach (w);
+        }
+
+        /**
+         * Takes the view away from its window: flushes pending dock layouts, runs cleanup, removes
+         * everything attached to the window (WindowAttachments) and releases the context. The
+         * window itself is left alone, so the caller can load another view into it (load_into) or
+         * let it close.
+         */
+        public static void detach (Gtk.Window w) {
             var view = for_window (w);
             if (view == null) {
                 return;
             }
+            if (view.workspace != null && view.workspace.has_pending_save) {
+                view.workspace.flush_save ();
+            }
+            if (view.mode_workspaces != null) {
+                foreach (var ws in view.mode_workspaces.values) {
+                    if (ws.has_pending_save) {
+                        ws.flush_save ();
+                    }
+                }
+            }
             view.cleanup ();
             OperationFeedback.detach_from (w);
+            WindowAttachments.of (w).clear ();
             w.insert_action_group ("dialog", null);
             w.insert_action_group ("repo", null);
             w.insert_action_group ("view", null);
@@ -326,6 +383,48 @@ namespace NoGit.UI {
                 view.context = null;
             }
             w.set_data<View?> (WINDOW_KEY, null);
+        }
+
+        /**
+         * Re-hosts this view in `existing`, a window that is showing another view (already detached
+         * with `detach`). The window keeps its identity, size and title; its content is replaced by
+         * this screen's content, built from the same .ui file a new window would use. The
+         * window's own header bar stays (the .ui headers only carry the title).
+         */
+        public void load_into (Gtk.Window existing, string screen_id, ScreenSpec spec) throws GLib.Error {
+            this.screen_id = screen_id;
+            this.spec = spec;
+            var profiler = NoGit.Core.StartupProfiler.get_default ();
+            if (profiler.is_enabled ()) {
+                profiler.set_screen_id (screen_id);
+            }
+
+            Gtk.Window tmp;
+            builder = load_ui_window (spec.ui_file, spec.root_id, out tmp);
+            var content = tmp.get_child ();
+            tmp.set_child (null);
+            existing.set_child (content);
+            tmp.destroy ();
+
+            _window = GLib.WeakRef (existing);
+            existing.set_title (GLib.dgettext (NoGit.Core.GETTEXT_DOMAIN, spec.title));
+            existing.set_data<View> (WINDOW_KEY, this);
+            existing.insert_action_group ("repo", repo_actions);
+            existing.insert_action_group ("view", view_actions);
+
+            configure ();
+            if (context != null && context.session != null && context.services != null) {
+                context.services.auto_fetch.window_opened (context.session);
+            }
+            ShortcutRegistry.install_menu_accels (builder, screen_id);
+            ShortcutRegistry.install_window_shortcuts (existing, screen_id);
+            AccessibilityHelper.apply_defaults (existing);
+
+            // The close and destroy hooks are wired once per window, not once per view.
+            if (!existing.get_data<bool> ("nogit-release-wired")) {
+                connect_release (existing);
+                existing.set_data<bool> ("nogit-release-wired", true);
+            }
         }
 
         // ---- typed lookups from a window -----------------------------------------------------

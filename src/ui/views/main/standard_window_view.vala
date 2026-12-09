@@ -25,11 +25,14 @@ namespace NoGit.UI {
         public OperationBannerViewModel? banner_vm { get; private set; }
         public SubmoduleSyncBannerViewModel? sync_banner_vm { get; private set; }
         public AgentRepoTabViewModel? agents_tab_vm { get; private set; }
+        public RepositorySwitcherViewModel? repo_switcher_vm { get; private set; }
         private AgentPaneWidgets? bound_agent_pane = null;
 
         protected override void configure () {
             var session = context.session;
             var settings = context.services.settings;
+            repo_switcher_vm = new RepositorySwitcherViewModel (context.services, session);
+            RepoSwitcher.attach (builder, window, repo_switcher_vm);
             window_vm = new StandardWindowViewModel (session);
             branches_vm = new BranchesPanelViewModel (session);
             reflog_vm = new ReflogListViewModel (session);
@@ -115,7 +118,8 @@ namespace NoGit.UI {
             bound_agent_pane = null;
             ViewModel?[] vms = { window_vm, branches_vm, reflog_vm, graph_vm, details_vm, files_vm,
                                  history_changes_vm, working_tree_vm, local_changes_vm, journal_vm,
-                                 commit_box_vm, banner_vm, sync_banner_vm, agents_tab_vm };
+                                 commit_box_vm, banner_vm, sync_banner_vm, agents_tab_vm, repo_switcher_vm };
+            repo_switcher_vm = null;
             foreach (var vm in vms) {
                 if (vm != null) {
                     vm.dispose_vm ();
@@ -517,7 +521,7 @@ namespace NoGit.UI {
             View.set_mode_workspaces_for (window, mode_workspaces);
 
             var win_ref = new WeakWindowRef (window);
-            window.close_request.connect (() => {
+            ulong mode_flush_id = window.close_request.connect (() => {
                 var w = win_ref.get_window ();
                 var mw = (w != null) ? View.mode_workspaces_of (w) : null;
                 if (mw != null) {
@@ -529,6 +533,7 @@ namespace NoGit.UI {
                 }
                 return false;
             });
+            WindowAttachments.of (window).track_handler (window, mode_flush_id);
 
             var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
             ModePageMeta[] pages = {
@@ -640,6 +645,34 @@ namespace NoGit.UI {
                 });
             }
             return bound_pane;
+        }
+
+        /* The mode button of each mode page; choosing it switches the page and its menus. */
+        private static string? mode_button_for (string page_name) {
+            switch (page_name) {
+                case "page_local_files": return "standard_mode_local_files_btn";
+                case "page_history": return "standard_mode_history_btn";
+                case "page_agents": return "standard_mode_agents_btn";
+                default: return null;
+            }
+        }
+
+        /* The amend message of the commit box is kept by a repository switch only after a confirmation. */
+        public override bool has_unsaved_edits () {
+            return commit_box_vm != null && commit_box_vm.amend_message_dirty;
+        }
+
+        public override string? carried_mode_page () {
+            var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
+            return stack != null ? stack.get_visible_child_name () : null;
+        }
+
+        public override void restore_mode_page (string page_name) {
+            string? btn_id = mode_button_for (page_name);
+            var btn = (btn_id != null) ? builder.get_object (btn_id) as Gtk.ToggleButton : null;
+            if (btn != null) {
+                btn.set_active (true);
+            }
         }
     }
 }

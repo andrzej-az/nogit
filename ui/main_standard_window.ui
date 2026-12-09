@@ -154,81 +154,24 @@
           </object>
         </child>
 
-        <!-- Repository Tab Strip -->
+        <!-- Repository switcher (Stage 11.6): current repository and branch; popover lists recent ones -->
         <child>
-          <object class="GtkBox" id="standard_repo_tabs">
+          <object class="GtkBox">
             <property name="orientation">horizontal</property>
             <property name="spacing">4</property>
             <style>
               <class name="sg-repo-tabs"/>
             </style>
             <child>
-              <object class="GtkToggleButton" id="standard_repo_tab_odyssey">
+              <object class="GtkMenuButton" id="standard_repo_switcher_btn">
+                <property name="tooltip-text" translatable="yes">Show another repository</property>
+                <property name="has-frame">false</property>
                 <style>
                   <class name="sg-repo-tab"/>
                 </style>
                 <property name="child">
-                  <object class="GtkBox">
-                    <property name="orientation">horizontal</property>
-                    <property name="spacing">6</property>
-                    <child>
-                      <object class="GtkImage">
-                        <property name="icon-name">sg-repo-symbolic</property>
-                        <property name="pixel-size">14</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkLabel">
-                        <property name="label">odyssey</property>
-                      </object>
-                    </child>
-                  </object>
-                </property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkToggleButton" id="standard_repo_tab_features">
-                <property name="group">standard_repo_tab_odyssey</property>
-                <property name="active">true</property>
-                <style>
-                  <class name="sg-repo-tab"/>
-                </style>
-                <property name="child">
-                  <object class="GtkBox">
-                    <property name="orientation">horizontal</property>
-                    <property name="spacing">6</property>
-                    <child>
-                      <object class="GtkImage">
-                        <property name="icon-name">sg-repo-symbolic</property>
-                        <property name="pixel-size">14</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkLabel">
-                        <property name="label">features-odyssey</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkImage">
-                        <property name="icon-name">window-close-symbolic</property>
-                        <property name="pixel-size">12</property>
-                      </object>
-                    </child>
-                  </object>
-                </property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="standard_repo_tab_add">
-                <property name="tooltip-text" translatable="yes">Open or select repository</property>
-                <style>
-                  <class name="sg-repo-tab"/>
-                  <class name="flat"/>
-                </style>
-                <property name="child">
-                  <object class="GtkImage">
-                    <property name="icon-name">list-add-symbolic</property>
-                    <property name="pixel-size">14</property>
+                  <object class="GtkLabel" id="standard_repo_switcher_label">
+                    <property name="label"></property>
                   </object>
                 </property>
               </object>

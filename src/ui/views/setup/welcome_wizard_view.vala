@@ -11,7 +11,8 @@ namespace NoGit.UI {
         public WelcomeWizardViewModel? view_model { get; private set; }
 
         protected override void configure () {
-            view_model = new WelcomeWizardViewModel (context.services.settings);
+            view_model = new WelcomeWizardViewModel (context.services.settings,
+                                                     screen_id == "welcome_wizard_revisit");
             if (!context.demo && context.services != null) {
                 view_model.probe_environment_async.begin (context.services);
             }
@@ -70,6 +71,17 @@ namespace NoGit.UI {
             var sk_ref = new WeakObjectRef (skip_btn);
             var svc_ref = new WeakObjectRef (services);
             var win_ref = new WeakWindowRef (window);
+
+            // Closing the window by any route (close button, Escape) counts as done.
+            ulong dismiss_id = window.close_request.connect (() => {
+                var v = vm_ref.get_obj () as WelcomeWizardViewModel;
+                // Only the first run counts a close as done. In REVISIT, closing cancels the changes.
+                if (v != null && !v.revisit) {
+                    v.dismiss ();
+                }
+                return false;
+            });
+            WindowAttachments.of (window).track_handler (window, dismiss_id);
 
             vm.notify["step-index"].connect (() => {
                 sync_step_ui (
@@ -321,12 +333,18 @@ namespace NoGit.UI {
 
         private static void continue_to_repository_selection (WelcomeWizardViewModel vm, Gtk.Window window) {
             var win_ref = new WeakWindowRef (window);
+            var vm_ref = new WeakObjectRef (vm);
             vm.finished.connect (() => {
                 var w = win_ref.get_window ();
-                if (w != null) {
-                    View.open_from (w, "repo_selection_view", false);
-                    w.close ();
+                var v = vm_ref.get_obj () as WelcomeWizardViewModel;
+                if (w == null) {
+                    return;
                 }
+                // Revisit (Preferences → Run Setup Again…) only closes the wizard.
+                if (v == null || !v.revisit) {
+                    View.open_from (w, "repo_selection_view", false);
+                }
+                w.close ();
             });
         }
     }

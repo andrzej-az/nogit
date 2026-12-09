@@ -430,13 +430,52 @@
                                 </layout>
                               </object>
                             </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Main window:</property>
+                                <property name="xalign">0</property>
+                                <property name="valign">center</property>
+                                <layout>
+                                  <property name="column">0</property>
+                                  <property name="row">2</property>
+                                </layout>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkDropDown" id="prefs_main_window_dropdown">
+                                <property name="selected">0</property>
+                                <property name="hexpand">true</property>
+                                <property name="tooltip-text" translatable="yes">The window a repository opens in. Applies to repositories opened after you press OK.</property>
+                                <property name="model">
+                                  <object class="GtkStringList">
+                                    <items>
+                                      <item translatable="yes">Standard</item>
+                                      <item translatable="yes">Log</item>
+                                      <item translatable="yes">Working Tree</item>
+                                    </items>
+                                  </object>
+                                </property>
+                                <layout>
+                                  <property name="column">1</property>
+                                  <property name="row">2</property>
+                                </layout>
+                              </object>
+                            </child>
                           </object>
                         </child>
 
                         <child>
-                          <object class="GtkCheckButton" id="prefs_show_welcome_check">
-                            <property name="label" translatable="yes">Show welcome dialog when no repository is open</property>
+                          <object class="GtkCheckButton" id="prefs_show_repo_selection_check">
+                            <property name="label" translatable="yes">Show repository selection on startup</property>
                             <property name="active">true</property>
+                          </object>
+                        </child>
+
+                        <child>
+                          <object class="GtkButton" id="prefs_run_setup_btn">
+                            <property name="label" translatable="yes">Run Setup Again…</property>
+                            <property name="halign">start</property>
+                            <property name="tooltip-text" translatable="yes">Open the setup wizard to change the window style, theme and Git executable</property>
                           </object>
                         </child>
 

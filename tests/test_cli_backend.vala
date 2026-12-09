@@ -878,6 +878,36 @@ namespace NoGitTests {
         }
     }
 
+    /* A submodule (and a nested one) reports its immediate parent; an ordinary repository none. */
+    private static void test_open_reports_superproject () {
+        var rb = new RepoBuilder ();
+        try {
+            string leaf = rb.build_empty ();
+            rb.commit_file (leaf, "l.txt", "l\n", "Leaf");
+            string mid = rb.build_empty ();
+            rb.commit_file (mid, "m.txt", "m\n", "Mid");
+            rb.git (mid, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + leaf, "leaf" });
+            rb.git (mid, { "commit", "-m", "Add leaf" });
+            string top = rb.build_empty ();
+            rb.commit_file (top, "t.txt", "t\n", "Top");
+            rb.git (top, { "-c", "protocol.file.allow=always", "submodule", "add", "file://" + mid, "mid" });
+            rb.git (top, { "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive" });
+            rb.git (top, { "commit", "-m", "Add mid" });
+
+            var top_info = open_sync (top);
+            assert (!top_info.is_submodule && top_info.superproject == null);
+            string mid_dir = Path.build_filename (top, "mid");
+            var mid_info = open_sync (mid_dir);
+            assert (mid_info.is_submodule);
+            assert (mid_info.superproject.get_path () == top);
+            var leaf_info = open_sync (Path.build_filename (mid_dir, "leaf"));
+            assert (leaf_info.is_submodule);
+            assert (leaf_info.superproject.get_path () == mid_dir);   // the immediate parent
+        } finally {
+            rb.cleanup ();
+        }
+    }
+
     private static void test_stage9_submodule_reads () {
         var rb = new RepoBuilder ();
         try {
@@ -1114,6 +1144,7 @@ namespace NoGitTests {
         Test.add_func ("/cli/bare_worktree_sub_sha256_blame", test_bare_worktree_submodule_sha256_blame_config);
         Test.add_func ("/cli/stage8_reads", test_stage8_cli_reads);
         Test.add_func ("/cli/stage9_submodule_reads", test_stage9_submodule_reads);
+        Test.add_func ("/cli/open_reports_superproject", test_open_reports_superproject);
 
         int rc = Test.run ();
         backend.close_all_batches ();

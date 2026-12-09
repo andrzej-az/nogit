@@ -141,6 +141,11 @@ namespace NoGit.App {
                         "welcome_wizard_window",
                         N_ ("NoGit Setup")
                     ));
+                    reg.set ("welcome_wizard_revisit", new ScreenSpec (
+                        "welcome_wizard.ui",
+                        "welcome_wizard_window",
+                        N_ ("NoGit Setup")
+                    ));
                     reg.set ("clone_wizard", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_clone_wizard",
@@ -215,7 +220,7 @@ namespace NoGit.App {
         /* Screens that show one repository and need a session (the rest are app-level). */
         private const string[] APP_LEVEL_SCREENS = {
             "launcher", "prefs_window", "repo_selection_view", "welcome_wizard",
-            "clone_wizard", "credential_helper"
+            "welcome_wizard_revisit", "clone_wizard", "credential_helper"
         };
 
         /** Tool windows that open for one file (they take a FileTarget). */
@@ -276,6 +281,7 @@ namespace NoGit.App {
                 case "repo_selection_view":
                     return new RepoSelectionView ();
                 case "welcome_wizard":
+                case "welcome_wizard_revisit":
                     return new WelcomeWizardView ();
                 case "commit_dialog":
                     return new CommitDialogView ();

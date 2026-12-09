@@ -110,6 +110,9 @@ namespace NoGit.UI {
             list.add (new ShortcutEntry ("repo.save_stash", N_ ("Repository"), "repo_window", N_ ("Save Stash…"), "<Control><Alt>s", "repo.save_stash", true));
             list.add (new ShortcutEntry ("repo.apply_stash", N_ ("Repository"), "repo_window", N_ ("Apply Stash…"), "<Control><Alt>a", "repo.apply_stash", true));
             list.add (new ShortcutEntry ("repo.investigate", N_ ("Repository"), "global", N_ ("Investigate Origin…"), "<Control>i", "repo.investigate", true));
+            // Listed for the help window only: the Repositories panel and Select Repository handle
+            // Ctrl+Return on their own list (capture phase), so no window shortcut is installed.
+            list.add (new ShortcutEntry ("repo_panel.open_new_window", N_ ("Repository"), "repo_panel", N_ ("Open Repository in New Window"), "<Control>Return", "repopanel.open_row_new_window", false));
             list.add (new ShortcutEntry ("repo.blame", N_ ("Repository"), "repo_window", N_ ("Open Blame…"), "<Control><Shift>b", "repo.blame", true));
             list.add (new ShortcutEntry ("repo.compare", N_ ("Repository"), "repo_window", N_ ("Open Compare Editor…"), "<Control><Shift>d", "repo.compare", true));
             list.add (new ShortcutEntry ("repo.index_editor", N_ ("Repository"), "repo_window", N_ ("Open Index Editor…"), "<Control><Shift>e", "repo.index_editor", true));
@@ -324,6 +327,7 @@ namespace NoGit.UI {
             }
             if (count > 0) {
                 win.add_controller (ctrl);
+                WindowAttachments.of (win).track_controller (ctrl);
             }
         }
 
@@ -434,6 +438,15 @@ namespace NoGit.UI {
      * Accessible label/role helpers for icon buttons and custom drawing areas.
      */
     public class AccessibilityHelper : GLib.Object {
+
+        /** Sets the accessible description only (the label is still the widget's own text). */
+        public static void set_accessible_description (Gtk.Widget widget, string description) {
+            var props = new Gtk.AccessibleProperty[] { Gtk.AccessibleProperty.DESCRIPTION };
+            var vals = new GLib.Value[1];
+            vals[0] = GLib.Value (typeof (string));
+            vals[0].set_string (description);
+            widget.update_property_value (props, vals);
+        }
 
         public static void set_accessible_label (Gtk.Widget widget, string label) {
             var props = new Gtk.AccessibleProperty[] { Gtk.AccessibleProperty.LABEL };

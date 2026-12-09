@@ -51,9 +51,10 @@ namespace NoGit.ViewModels {
 
         private Gee.HashMap<string, string> prev_recorded = new Gee.HashMap<string, string> ();
         private Gee.HashMap<string, string> prev_head = new Gee.HashMap<string, string> ();
-        private Gee.HashSet<string> ignored_keys = new Gee.HashSet<string> ();
+        /* Shared with the session: see RepositorySession.banner_ignores. */
+        private Gee.HashSet<string> ignored_keys;
         private Gee.HashSet<string> self_edited_keys = new Gee.HashSet<string> ();
-        private Gee.HashSet<string> ignored_uninit_paths = new Gee.HashSet<string> ();
+        private Gee.HashSet<string> ignored_uninit_paths;
         private Gee.ArrayList<SubmoduleInfo> active_out_of_sync = new Gee.ArrayList<SubmoduleInfo> ();
         private Gee.ArrayList<SubmoduleInfo> active_uninitialised = new Gee.ArrayList<SubmoduleInfo> ();
         private string? last_parent_head = null;
@@ -63,6 +64,8 @@ namespace NoGit.ViewModels {
         }
 
         construct {
+            ignored_keys = session.banner_ignores.keys;
+            ignored_uninit_paths = session.banner_ignores.uninit_paths;
             last_parent_head = parent_head_hex ();
             settings.changed.connect (on_settings_changed);
             session.submodules_changed.connect (on_submodules_changed);

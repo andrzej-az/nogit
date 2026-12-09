@@ -421,6 +421,7 @@ namespace NoGit.UI {
                 parent.prepend (banner.revealer);
             }
             win.set_data<OperationBanner> ("nogit-op-banner", banner);
+            WindowAttachments.of (win).track_data ("nogit-op-banner");
             return banner;
         }
     }
@@ -494,6 +495,7 @@ namespace NoGit.UI {
                 parent.prepend (revealer);
             }
             win.set_data<Gtk.Revealer> ("nogit-cg-offer-banner", revealer);
+            WindowAttachments.of (win).track_data ("nogit-cg-offer-banner");
 
             var rev_ref = new WeakObjectRef (revealer);
             var sess_ref = new WeakObjectRef (session);

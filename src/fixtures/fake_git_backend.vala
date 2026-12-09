@@ -598,6 +598,10 @@ namespace NoGit.Fixtures {
             foreach (string sp in sub_dirs) {
                 var s_root = GLib.File.new_for_path (Path.build_filename (base_path, sp));
                 var st = new FakeRepoState.empty_initialized (s_root, sp == "libs/core" ? "develop" : "main");
+                // The immediate parent: the nested one sits inside libs/core.
+                st.info.superproject = GLib.File.new_for_path (
+                    sp == "libs/core/third-party" ? Path.build_filename (base_path, "libs/core") : base_path
+                );
                 submodule_states[s_root.get_path () ?? sp] = st;
             }
         }

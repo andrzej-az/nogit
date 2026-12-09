@@ -225,15 +225,30 @@ namespace NoGit.UI {
         }
 
         private static void bind_ui_page_controls (Gtk.Builder b, PrefsViewModel vm) {
+            var main_window = b.get_object ("prefs_main_window_dropdown") as Gtk.DropDown;
+            if (main_window != null) {
+                vm.bind_property ("main-window-index", main_window, "selected",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
             var theme = b.get_object ("prefs_theme_dropdown") as Gtk.DropDown;
             if (theme != null) {
                 vm.bind_property ("theme-index", theme, "selected",
                     GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             }
-            var welcome = b.get_object ("prefs_show_welcome_check") as Gtk.CheckButton;
-            if (welcome != null) {
-                vm.bind_property ("show-welcome", welcome, "active",
+            var startup_chk = b.get_object ("prefs_show_repo_selection_check") as Gtk.CheckButton;
+            if (startup_chk != null) {
+                vm.bind_property ("show-repo-selection-on-startup", startup_chk, "active",
                     GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
+            var setup_btn = b.get_object ("prefs_run_setup_btn") as Gtk.Button;
+            if (setup_btn != null) {
+                var vm_ref_setup = new WeakObjectRef (vm);
+                setup_btn.clicked.connect (() => {
+                    var v = vm_ref_setup.get_obj () as PrefsViewModel;
+                    if (v != null) {
+                        run_setup_again.begin (setup_btn.get_root () as Gtk.Window, v);
+                    }
+                });
             }
             bind_radio_group (vm, "dblclick-index", new Gtk.CheckButton?[] {
                 b.get_object ("prefs_dblclick_changes_radio") as Gtk.CheckButton,
@@ -268,6 +283,31 @@ namespace NoGit.UI {
                         v.request_restore_confirmations ();
                     }
                 });
+            }
+        }
+
+        /*
+         * Run Setup Again…: Preferences' unapplied draft is discarded (after asking when there is
+         * one), Preferences closes, and the wizard opens. Otherwise Preferences' later Apply would
+         * write its old values back over the wizard's choices.
+         */
+        private static async void run_setup_again (Gtk.Window? win, PrefsViewModel vm) {
+            if (vm.has_unapplied_changes ()) {
+                bool ok = yield Confirm.ask (win,
+                    _("Discard Unapplied Changes?"),
+                    _("Preferences has changes that have not been applied. They are discarded before the setup wizard opens."),
+                    _("Discard and Run Setup"), _("Cancel"));
+                if (!ok) {
+                    return;
+                }
+            }
+            vm.discard ();
+            var app = (win != null) ? win.get_application () : null;
+            if (win != null) {
+                win.close ();
+            }
+            if (app != null) {
+                app.activate_action ("setup", null);
             }
         }
 

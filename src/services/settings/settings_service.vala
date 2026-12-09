@@ -49,7 +49,7 @@ namespace NoGit.Services {
         public int auto_fetch_minutes { get; set; default = 0; }
         public bool confirm_destructive { get; set; default = true; }
         public SubmoduleAutoUpdate submodule_auto_update { get; set; default = SubmoduleAutoUpdate.ASK; }
-        public bool reopen_last_repositories { get; set; default = true; }
+        public bool show_repo_selection_on_startup { get; set; default = true; }
         public string window_theme { get; set; default = "dark"; }
         public bool first_run_completed { get; set; default = false; }
         public MainWindowStyle main_window_style { get; set; default = MainWindowStyle.STANDARD; }
@@ -57,7 +57,6 @@ namespace NoGit.Services {
         public string time_format { get; set; default = "24h"; }
         public string double_click_action { get; set; default = "diff"; }
         public string filename_matching { get; set; default = "exact"; }
-        public bool show_welcome { get; set; default = true; }
         public string ai_claude_path { get; set; default = ""; }
         public string ai_codex_path { get; set; default = ""; }
         public string ai_default_provider { get; set; default = "claude"; }
@@ -78,6 +77,8 @@ namespace NoGit.Services {
         }
 
         public bool using_fallback { get; private set; default = false; }
+        /** Why settings are in memory (folders searched), or null when GSettings is in use. */
+        public string? fallback_reason { get; private set; default = null; }
         private GLib.Settings? gsettings = null;
         private bool syncing_messages = false;
         private Gee.HashMap<string, string> fallback_drafts = new Gee.HashMap<string, string> ();
@@ -88,10 +89,11 @@ namespace NoGit.Services {
             GLib.SettingsSchema? schema = lookup_schema (schema_dir);
             if (schema == null) {
                 using_fallback = true;
-                GLib.message (
-                    "GSettings schema '%s' not found; using in-memory defaults",
-                    NoGit.Core.APP_ID
+                fallback_reason = "GSettings schema '%s' not found in: %s".printf (
+                    NoGit.Core.APP_ID,
+                    string.joinv (", ", schema_search_dirs (schema_dir))
                 );
+                GLib.message ("%s; settings are kept in memory only", fallback_reason);
                 connect_fallback_notifications ();
                 return;
             }
@@ -102,18 +104,66 @@ namespace NoGit.Services {
             gsettings.changed.connect (on_gsettings_changed);
         }
 
-        private static GLib.SettingsSchema? lookup_schema (string? explicit_dir) {
-            string? dir = explicit_dir;
-            if (dir == null || dir == "") {
-                dir = GLib.Environment.get_variable ("NOGIT_SCHEMA_DIR");
+        /**
+         * Folders searched for the schema, in the order of lookup_schema: the explicit argument and
+         * `NOGIT_SCHEMA_DIR` first, then the default GSettings source (`GSETTINGS_SCHEMA_DIR`,
+         * `XDG_DATA_DIRS`), then the installed folder, then the build tree (only when no schema
+         * location was set explicitly). The default source is not a folder, so it is only named in
+         * the fallback message.
+         */
+        public static string[] schema_search_dirs (string? explicit_dir) {
+            var dirs = new Gee.ArrayList<string> ();
+            foreach (string d in user_schema_dirs (explicit_dir)) {
+                dirs.add (d);
             }
-            if (dir != null && dir != "") {
+            foreach (string d in installed_schema_dirs (explicit_dir)) {
+                dirs.add (d);
+            }
+            return dirs.to_array ();
+        }
+
+        /* Explicit argument and NOGIT_SCHEMA_DIR: a developer's or a test's own schema. */
+        private static string[] user_schema_dirs (string? explicit_dir) {
+            var dirs = new Gee.ArrayList<string> ();
+            if (explicit_dir != null && explicit_dir != "") {
+                dirs.add (explicit_dir);
+            }
+            unowned string? env_dir = GLib.Environment.get_variable ("NOGIT_SCHEMA_DIR");
+            if (env_dir != null && env_dir != "") {
+                dirs.add (env_dir);
+            }
+            return dirs.to_array ();
+        }
+
+        /*
+         * The installed schema folder (NOGIT_INSTALLED_SCHEMA_DIR overrides it, for packagers and
+         * tests), then the build tree when no other location was set.
+         */
+        private static string[] installed_schema_dirs (string? explicit_dir) {
+            var dirs = new Gee.ArrayList<string> ();
+            unowned string? installed_override = GLib.Environment.get_variable ("NOGIT_INSTALLED_SCHEMA_DIR");
+            dirs.add ((installed_override != null && installed_override != "")
+                ? installed_override : NoGit.Core.SCHEMA_DIR);
+            unowned string? gs_dir = GLib.Environment.get_variable ("GSETTINGS_SCHEMA_DIR");
+            bool explicit_set = (explicit_dir != null && explicit_dir != "")
+                || user_schema_dirs (null).length > 0
+                || (gs_dir != null && gs_dir != "");
+            if (!explicit_set && GLib.FileUtils.test (NoGit.Core.BUILD_SCHEMA_DIR, GLib.FileTest.IS_DIR)) {
+                dirs.add (NoGit.Core.BUILD_SCHEMA_DIR);
+            }
+            return dirs.to_array ();
+        }
+
+        private static GLib.SettingsSchema? lookup_schema (string? explicit_dir) {
+            foreach (string dir in user_schema_dirs (explicit_dir)) {
                 var from_dir = try_schema_from_dir (dir);
                 if (from_dir != null) {
                     return from_dir;
                 }
             }
 
+            // The default source (GSETTINGS_SCHEMA_DIR, XDG_DATA_DIRS) comes before the installed
+            // folder, so a developer's schema is not shadowed by an older installed one.
             unowned GLib.SettingsSchemaSource? def_src = GLib.SettingsSchemaSource.get_default ();
             if (def_src != null) {
                 var found = def_src.lookup (NoGit.Core.APP_ID, true);
@@ -122,7 +172,19 @@ namespace NoGit.Services {
                 }
             }
 
+            foreach (string dir in installed_schema_dirs (explicit_dir)) {
+                var from_dir = try_schema_from_dir (dir);
+                if (from_dir != null) {
+                    return from_dir;
+                }
+            }
+
             return null;
+        }
+
+        /** Writes pending GSettings changes to the backend now (called on application shutdown). */
+        public void sync () {
+            GLib.Settings.sync ();
         }
 
         private static GLib.SettingsSchema? try_schema_from_dir (string dir) {
@@ -150,7 +212,7 @@ namespace NoGit.Services {
             gsettings.bind ("auto-fetch-minutes", this, "auto-fetch-minutes", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("confirm-destructive", this, "confirm-destructive", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("submodule-auto-update", this, "submodule-auto-update", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("reopen-last-repositories", this, "reopen-last-repositories", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("show-repo-selection-on-startup", this, "show-repo-selection-on-startup", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("window-theme", this, "window-theme", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("first-run-completed", this, "first-run-completed", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("main-window-style", this, "main-window-style", GLib.SettingsBindFlags.DEFAULT);
@@ -158,7 +220,6 @@ namespace NoGit.Services {
             gsettings.bind ("time-format", this, "time-format", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("double-click-action", this, "double-click-action", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("filename-matching", this, "filename-matching", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("show-welcome", this, "show-welcome", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("ai-claude-path", this, "ai-claude-path", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("ai-codex-path", this, "ai-codex-path", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("ai-default-provider", this, "ai-default-provider", GLib.SettingsBindFlags.DEFAULT);

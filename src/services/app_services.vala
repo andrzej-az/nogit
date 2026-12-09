@@ -95,8 +95,8 @@ namespace NoGit.Services {
         }
 
         /**
-         * Opens a session for {@link directory}, records it in {@link registry},
-         * and returns the acquired session after kicking off an initial refresh.
+         * Opens a session for {@link directory}, records it in {@link registry} (unless it is a
+         * submodule), and returns the acquired session after kicking off an initial refresh.
          */
         public async RepositorySession open_repository (GLib.File directory,
                                                          GLib.Cancellable? cancellable = null) throws GLib.Error {
@@ -109,9 +109,15 @@ namespace NoGit.Services {
             }
             var root = session.info.work_tree ?? session.info.git_dir;
             string? path = root.get_path ();
-            if (path != null && GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
+            // A submodule is never added to the repository list: it belongs to its parent, and the
+            // same submodule (e.g. meta-yocto) appears in many parents. It shows under its parent.
+            if (path != null && !session.info.is_submodule && GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
                 var entry = registry.add (path);
                 registry.touch_opened (entry, session.head != null ? session.head.branch : null);
+            } else if (path != null && session.info.is_submodule && registry.find_by_path (path) != null) {
+                // Entries for submodules were only ever added by mistake (older builds registered
+                // every opened repository); remove this one now that it is opened again.
+                registry.remove (path);
             }
             session.request_refresh (RefreshScope.ALL);
             agents.reconcile_repository_async.begin (session);

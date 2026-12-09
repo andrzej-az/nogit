@@ -10,6 +10,12 @@ namespace NoGit.ViewModels {
         SUBMODULE
     }
 
+    /** Where a repository from the panel opens: this window (switch) or a new one. */
+    public enum RepoOpenMode {
+        SAME_WINDOW,
+        NEW_WINDOW
+    }
+
     /**
      * One node in the Repositories panel tree: a registry group, a repository, or a (possibly
      * nested) submodule.
@@ -19,7 +25,8 @@ namespace NoGit.ViewModels {
         public string node_key { get; construct; }
         public string name { get; construct; }
         public string path { get; construct; }
-        public bool is_current { get; construct; default = false; }
+        /** The window's own repository. Settable: a submodule row is marked once its parent's tree loads. */
+        public bool is_current { get; construct set; default = false; }
         public string? group_id { get; construct; default = null; }
         public string? submodule_path { get; construct; default = null; }
         public string? parent_repo_path { get; construct; default = null; }
@@ -48,6 +55,39 @@ namespace NoGit.ViewModels {
         public bool can_restore { get { return is_submodule && missing; } }
 
         public GLib.ListStore children { get; private set; }
+
+        /**
+         * What a screen reader announces for the row: its state in words, for example
+         * "Current repository, Uncommitted changes". Empty for a plain row.
+         */
+        public string accessible_description {
+            owned get {
+                var parts = new GLib.GenericArray<string> ();
+                if (is_current) {
+                    parts.add (_("Current repository"));
+                }
+                if (bold) {
+                    parts.add (_("Uncommitted changes"));
+                }
+                if (missing) {
+                    parts.add (_("Missing"));
+                }
+                if (uninitialised) {
+                    parts.add (_("Not initialised"));
+                }
+                if (out_of_sync) {
+                    parts.add (_("Submodules out of date"));
+                }
+                var sb = new GLib.StringBuilder ();
+                for (uint i = 0; i < parts.length; i++) {
+                    if (i > 0) {
+                        sb.append (", ");
+                    }
+                    sb.append (parts[i]);
+                }
+                return sb.str;
+            }
+        }
 
         public RepoTreeRow (
             RepoTreeRowKind kind,
@@ -182,13 +222,24 @@ namespace NoGit.ViewModels {
         public string filter_text { get; set; default = ""; }
         public Gee.HashSet<string> expanded_keys { get; private set; default = new Gee.HashSet<string> (); }
 
-        public signal void open_requested (string path);
+        /** Show this repository in the current window (Stage 11.6). */
+        public signal void switch_requested (string path);
+        /** Open this repository in a new window. */
+        public signal void open_in_new_window_requested (string path);
         public signal void expansion_state_changed ();
         public signal void tree_rebuilt ();
+        /** Rows were replaced (e.g. a parent's submodules arrived): the view re-applies `expanded`. */
+        public signal void expansion_sync_needed ();
 
         private string current_canon = "";
         private string current_raw = "";
         private RepoTreeRow? current_repo_row = null;
+        /* For a submodule window: the listed repository it is shown under, or null. */
+        private string? owner_canon = null;
+        /* Set by dispose_vm: expansion changes are ignored from then on. */
+        private bool disposed = false;
+        /* True while this view model replaces rows itself (see replace_rows). */
+        private bool replacing_rows = false;
         private Gee.HashMap<string, RepoTreeRow> rows_by_key = new Gee.HashMap<string, RepoTreeRow> ();
         private Gee.ArrayList<RepoTreeRow> all_roots = new Gee.ArrayList<RepoTreeRow> ();
         private Gee.HashMap<string, Gee.HashMap<string, SubmoduleFlags>> lazy_child_flags = new Gee.HashMap<string, Gee.HashMap<string, SubmoduleFlags>> ();
@@ -222,6 +273,7 @@ namespace NoGit.ViewModels {
         }
 
         public override void dispose_vm () {
+            disposed = true;
             services.registry.entries.items_changed.disconnect (on_registry_changed);
             services.registry.groups.items_changed.disconnect (on_registry_changed);
             services.summary_cache.summary_updated.disconnect (on_summary_updated);
@@ -260,19 +312,39 @@ namespace NoGit.ViewModels {
             refresh_tree_labels_from_cache ();
         }
 
-        /** Opens or focuses the repository/submodule if selectable and initialised. */
-        public void activate_row (RepoTreeRow? row) {
+        /**
+         * Activates a repository or submodule row. SAME_WINDOW switches this window (a no-op on the
+         * current row); NEW_WINDOW opens another window, also for the current row. Missing and
+         * uninitialised rows do nothing.
+         */
+        public void activate_row (RepoTreeRow? row, RepoOpenMode mode = RepoOpenMode.SAME_WINDOW) {
             if (row == null || row.is_placeholder || row.kind == RepoTreeRowKind.GROUP) {
                 return;
             }
-            if (row.is_current || row.missing || row.uninitialised || row.path == "") {
+            if (row.missing || row.uninitialised || row.path == "") {
                 return;
             }
-            open_requested (row.path);
+            if (mode == RepoOpenMode.NEW_WINDOW) {
+                // The current repository is already in this window: a second window of it would only be focused.
+                if (!row.is_current) {
+                    open_in_new_window_requested (row.path);
+                }
+            } else if (!row.is_current) {
+                switch_requested (row.path);
+            }
         }
 
         /** Called by the view when a tree row is expanded or collapsed. */
         public void set_row_expanded (RepoTreeRow row, bool is_expanded) {
+            // After dispose (the window switched or closed), the old tree is torn down later and
+            // reports every row as collapsed; saving that would collapse the next window's tree.
+            if (disposed || replacing_rows) {
+                return;
+            }
+            // A row object from an earlier tree (rebuilt since) must not change the shared keys.
+            if (filter_text.strip () == "" && rows_by_key.get (row.node_key) != row) {
+                return;
+            }
             if (row.expanded == is_expanded && filter_text.strip () == "") {
                 if (is_expanded) {
                     trigger_lazy_expand_loads (row);
@@ -472,6 +544,14 @@ namespace NoGit.ViewModels {
                 }
             }
 
+            // A submodule window shows its repository under the nearest registered parent, never as
+            // a top-level row of its own (submodules are not in the repository list).
+            owner_canon = session.info.is_submodule ? registered_owner_of_current () : null;
+            if (owner_canon != null) {
+                expanded_keys.add ("repo:%s".printf (owner_canon));
+                expand_group_chain (services.registry.find_by_path (owner_canon));
+            }
+
             bool seen_current = false;
             for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
                 var entry = (RepositoryEntry) services.registry.entries.get_item (i);
@@ -489,7 +569,8 @@ namespace NoGit.ViewModels {
                 }
             }
 
-            if (!seen_current) {
+            if (!seen_current && owner_canon == null) {
+                // Not in the list and not under a listed parent: a row for this window only.
                 var cur_row = build_repo_row (repository_name, current_raw, current_canon, true, null);
                 rows_by_key.set (cur_row.node_key, cur_row);
                 all_roots.insert (0, cur_row);
@@ -569,13 +650,23 @@ namespace NoGit.ViewModels {
                 register_submodule_row_recursive (srow);
                 child_rows.add (srow);
             }
-            repo_row.children.splice (0, repo_row.children.get_n_items (), child_rows.to_array ());
+            replace_rows (repo_row.children, child_rows.to_array ());
         }
 
         private void register_submodule_row_recursive (RepoTreeRow row) {
             if (!row.is_placeholder) {
                 rows_by_key.set (row.node_key, row);
                 row.expanded = expanded_keys.contains (row.node_key);
+                if (owner_canon != null) {
+                    // The window shows a submodule: mark its row, and open the rows on the way to it.
+                    string rc = PathUtil.canonical_path (row.path);
+                    if (rc == current_canon) {
+                        row.is_current = true;
+                    } else if (current_canon.has_prefix (rc + "/")) {
+                        row.expanded = true;
+                        expanded_keys.add (row.node_key);
+                    }
+                }
                 if (row.submodule_path != null && lazy_child_flags.has_key (row.submodule_path)) {
                     var map = lazy_child_flags.get (row.submodule_path);
                     for (uint i = 0; i < row.children.get_n_items (); i++) {
@@ -644,6 +735,29 @@ namespace NoGit.ViewModels {
             }
         }
 
+        /* The nearest listed repository that contains this window's (submodule) repository. */
+        private string? registered_owner_of_current () {
+            string? best = null;
+            for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
+                var entry = (RepositoryEntry) services.registry.entries.get_item (i);
+                string canon = PathUtil.canonical_path (entry.path);
+                if (current_canon.has_prefix (canon + "/") && (best == null || canon.length > best.length)) {
+                    best = canon;
+                }
+            }
+            return best;
+        }
+
+        private void expand_group_chain (RepositoryEntry? entry) {
+            string? gid = entry != null ? entry.group_id : null;
+            var visited = new Gee.HashSet<string> ();
+            while (gid != null && gid != "" && visited.add (gid)) {
+                expanded_keys.add ("grp:%s".printf (gid));
+                var g = services.registry.find_group (gid);
+                gid = g != null ? g.parent_id : null;
+            }
+        }
+
         private void ensure_current_ancestors_expanded () {
             expanded_keys.add ("repo:%s".printf (current_canon));
             var entry = services.registry.find_by_path (current_canon);
@@ -676,7 +790,7 @@ namespace NoGit.ViewModels {
             string needle = filter_text.strip ().casefold ();
             if (needle == "") {
                 apply_expanded_to_nodes (all_roots);
-                root_items.splice (0, root_items.get_n_items (), all_roots.to_array ());
+                replace_rows (root_items, all_roots.to_array ());
                 return;
             }
             var filtered = new Gee.ArrayList<GLib.Object> ();
@@ -686,7 +800,20 @@ namespace NoGit.ViewModels {
                     filtered.add (fnode);
                 }
             }
-            root_items.splice (0, root_items.get_n_items (), filtered.to_array ());
+            replace_rows (root_items, filtered.to_array ());
+        }
+
+        /*
+         * Replaces the rows of `store`. GTK drops its tree rows for the old items and reports each
+         * one as collapsed, even when the same row objects come back; that is not the user
+         * collapsing them, so expansion changes are ignored meanwhile, and the view re-applies the
+         * rows' `expanded` afterwards.
+         */
+        private void replace_rows (GLib.ListStore store, GLib.Object[] items) {
+            replacing_rows = true;
+            store.splice (0, store.get_n_items (), items);
+            replacing_rows = false;
+            expansion_sync_needed ();
         }
 
         private static bool node_matches_needle (RepoTreeRow node, string needle) {

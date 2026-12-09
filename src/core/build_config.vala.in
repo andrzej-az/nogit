@@ -4,6 +4,8 @@ namespace NoGit.Core {
     public const string NOGIT_LOCALEDIR = "@LOCALEDIR@";
     public const string NOGIT_VERSION = "@VERSION@";
     public const string NOGIT_VCS_TAG = "@VCS_TAG@";
+    public const string SCHEMA_DIR = "@SCHEMA_DIR@";
+    public const string BUILD_SCHEMA_DIR = "@BUILD_SCHEMA_DIR@";
 
     public class BuildConfig : GLib.Object {
         public const string VERSION = "@VERSION@";

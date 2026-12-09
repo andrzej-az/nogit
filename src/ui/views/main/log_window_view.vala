@@ -354,5 +354,17 @@ namespace NoGit.UI {
             );
             return mounted.workspace;
         }
+
+        public override string? carried_repos_filter () {
+            var e = builder.get_object ("log_repos_filter") as Gtk.SearchEntry;
+            return e != null ? e.get_text () : null;
+        }
+
+        public override void restore_repos_filter (string text) {
+            var e = builder.get_object ("log_repos_filter") as Gtk.SearchEntry;
+            if (e != null) {
+                e.set_text (text);
+            }
+        }
     }
 }

@@ -12,6 +12,82 @@ namespace NoGit.UI {
         public RepoSelectionViewModel? view_model { get; private set; }
         public Gtk.Box? error_banner { get; private set; default = null; }
         public PresentedError? active_error { get; private set; default = null; }
+        /** The main window this window was opened from; opening a repository switches it (Stage 11.6). */
+        private WeakWindowRef? origin_ref = null;
+        /** Set by Ctrl+double-click or "Open in New Window" just before a repository is opened. */
+        public bool open_new_window_next { get; set; default = false; }
+        private WeakObjectRef? open_hint_ref = null;
+        private WeakObjectRef? opening_box_ref = null;
+        private WeakObjectRef? opening_label_ref = null;
+        private WeakObjectRef? opening_spinner_ref = null;
+        private GLib.Cancellable? opening_cancellable = null;
+
+        /** Makes `origin` the window that a chosen repository is shown in. */
+        public void set_origin (Gtk.Window origin) {
+            origin_ref = new WeakWindowRef (origin);
+            refresh_open_hint ();
+        }
+
+        /** Shows "Opening <name>…" with a spinner and Cancel; `cancellable` is what Cancel triggers. */
+        /* Shown while a start-up open is slow; `name` is the repository's folder name. */
+        public void show_opening (string name, GLib.Cancellable cancellable) {
+            opening_cancellable = cancellable;
+            var label = opening_label_ref != null ? opening_label_ref.get_obj () as Gtk.Label : null;
+            var box = opening_box_ref != null ? opening_box_ref.get_obj () as Gtk.Box : null;
+            var spinner = opening_spinner_ref != null ? opening_spinner_ref.get_obj () as Gtk.Spinner : null;
+            if (label != null) {
+                /* TRANSLATORS: %s is the repository folder name. */
+                label.set_label (_("Opening %s…").printf (name));
+            }
+            if (spinner != null) {
+                spinner.start ();
+            }
+            if (box != null) {
+                box.set_visible (true);
+            }
+        }
+
+        /** Hides the opening state (after success, or after Cancel). */
+        public void hide_opening () {
+            opening_cancellable = null;
+            var box = opening_box_ref != null ? opening_box_ref.get_obj () as Gtk.Box : null;
+            var spinner = opening_spinner_ref != null ? opening_spinner_ref.get_obj () as Gtk.Spinner : null;
+            if (spinner != null) {
+                spinner.stop ();
+            }
+            if (box != null) {
+                box.set_visible (false);
+            }
+        }
+
+        private void cancel_opening () {
+            var c = opening_cancellable;
+            if (c != null) {
+                c.cancel ();
+            }
+            hide_opening ();
+        }
+
+        /* The hint says what a double-click does here: this window (from a main window) or a new one. */
+        private void refresh_open_hint () {
+            var label = open_hint_ref != null ? open_hint_ref.get_obj () as Gtk.Label : null;
+            if (label == null) {
+                return;
+            }
+            var origin = (origin_ref != null) ? origin_ref.get_window () : null;
+            if (origin != null) {
+                label.set_label (_("Double-click to open in this window · Ctrl+double-click for a new window"));
+                return;
+            }
+            var style = (view_model != null) ? view_model.services.settings.main_window_style : MainWindowStyle.STANDARD;
+            string style_name;
+            switch (style) {
+                case MainWindowStyle.LOG: style_name = _("Log"); break;
+                case MainWindowStyle.WORKING_TREE: style_name = _("Working Tree"); break;
+                default: style_name = _("Standard"); break;
+            }
+            label.set_label (_("Double-click to open in the %s window").printf (style_name));
+        }
 
         private class ErrorBannerBox : GLib.Object {
             public Gtk.Box box { get; private set; }
@@ -181,8 +257,25 @@ namespace NoGit.UI {
             var repos_list = builder.get_object ("repo_selection_list") as Gtk.ListBox;
             if (repos_list != null) {
                 repos_list.bind_model (vm.repositories, create_repo_row);
-                connect_repo_selection (repos_list, vm);
+                connect_repo_selection (view, repos_list, vm);
+                connect_repo_context_menu (view, repos_list, vm, window);
                 select_current (repos_list, vm);
+            }
+
+            view.open_hint_ref = new WeakObjectRef (builder.get_object ("repo_sel_open_hint_label"));
+            view.opening_box_ref = new WeakObjectRef (builder.get_object ("repo_sel_opening_box"));
+            view.opening_label_ref = new WeakObjectRef (builder.get_object ("repo_sel_opening_label"));
+            view.opening_spinner_ref = new WeakObjectRef (builder.get_object ("repo_sel_opening_spinner"));
+            view.refresh_open_hint ();
+            var cancel_open_btn = builder.get_object ("repo_sel_cancel_opening_btn") as Gtk.Button;
+            if (cancel_open_btn != null) {
+                var view_ref_cancel = new WeakObjectRef (view);
+                cancel_open_btn.clicked.connect (() => {
+                    var rv = view_ref_cancel.get_obj () as RepoSelectionView;
+                    if (rv != null) {
+                        rv.cancel_opening ();
+                    }
+                });
             }
 
             var search = builder.get_object ("repo_selection_search") as Gtk.SearchEntry;
@@ -193,6 +286,17 @@ namespace NoGit.UI {
             var open_btn = builder.get_object ("repo_sel_open_btn") as Gtk.Button;
             if (open_btn != null) {
                 connect_open_folder (open_btn, window, vm);
+            }
+            var footer = builder.get_object ("repo_sel_footer_counts_label") as Gtk.Label;
+            if (footer != null) {
+                connect_footer_counts (footer, vm);
+            }
+
+            // Writes the setting straight through GSettings: no Apply step in this window.
+            var show_chk = builder.get_object ("repo_sel_show_on_startup_check") as Gtk.CheckButton;
+            if (show_chk != null) {
+                vm.services.settings.bind_property ("show-repo-selection-on-startup", show_chk, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             }
             ErrorBannerBox? banner_box = null;
             if (open_btn != null) {
@@ -293,8 +397,30 @@ namespace NoGit.UI {
             });
         }
 
-        private static void connect_repo_selection (Gtk.ListBox list, RepoSelectionViewModel vm) {
+        /*
+         * Ctrl held on the click or Return that activates a row opens a new window (Stage 11.3).
+         * The flag is read from the controllers in the capture phase, before the list sees the event.
+         */
+        private static void connect_repo_selection (RepoSelectionView view, Gtk.ListBox list, RepoSelectionViewModel vm) {
             var vm_ref = new WeakObjectRef (vm);
+            var view_ref = new WeakObjectRef (view);
+            bool ctrl_pending = false;
+            var click = new Gtk.GestureClick ();
+            click.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+            click.pressed.connect ((n, x, y) => {
+                ctrl_pending = (click.get_current_event_state () & Gdk.ModifierType.CONTROL_MASK) != 0;
+            });
+            list.add_controller (click);
+            var keys = new Gtk.EventControllerKey ();
+            keys.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+            keys.key_pressed.connect ((kv, kc, state) => {
+                if (kv == Gdk.Key.Return || kv == Gdk.Key.KP_Enter) {
+                    ctrl_pending = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
+                }
+                return false;
+            });
+            list.add_controller (keys);
+
             list.row_selected.connect ((row) => {
                 var v = vm_ref.get_obj () as RepoSelectionViewModel;
                 if (v != null && row != null) {
@@ -303,8 +429,13 @@ namespace NoGit.UI {
             });
             list.row_activated.connect ((row) => {
                 var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                var rv = view_ref.get_obj () as RepoSelectionView;
                 if (v != null) {
                     v.selected = v.repositories.get_item ((uint) row.get_index ()) as RepoRow;
+                    if (rv != null) {
+                        rv.open_new_window_next = ctrl_pending;
+                    }
+                    ctrl_pending = false;
                     v.open_selected ();
                 }
             });
@@ -335,8 +466,39 @@ namespace NoGit.UI {
             });
         }
 
-        /* "Open…": pick a folder, add it to the registry and open it. */
-        private static void prompt_open_folder (Gtk.Window window, RepoSelectionViewModel vm) {
+        /* Footer counts follow the list: repositories, favourites and groups. */
+        private static void connect_footer_counts (Gtk.Label label, RepoSelectionViewModel vm) {
+            var label_ref = new WeakObjectRef (label);
+            var vm_ref = new WeakObjectRef (vm);
+            update_footer_counts (label, vm);
+            vm.repositories.items_changed.connect (() => {
+                var l = label_ref.get_obj () as Gtk.Label;
+                var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                if (l != null && v != null) {
+                    update_footer_counts (l, v);
+                }
+            });
+        }
+
+        private static void update_footer_counts (Gtk.Label label, RepoSelectionViewModel vm) {
+            uint repos = vm.repositories.get_n_items ();
+            uint favorites = 0;
+            for (uint i = 0; i < repos; i++) {
+                var row = vm.repositories.get_item (i) as RepoRow;
+                if (row != null && row.favorite) {
+                    favorites++;
+                }
+            }
+            uint groups = vm.groups.get_n_items ();
+            label.set_label ("%s · %s · %s".printf (
+                ngettext ("%u repository", "%u repositories", repos).printf (repos),
+                ngettext ("%u favorite (*)", "%u favorites (*)", favorites).printf (favorites),
+                ngettext ("%u group", "%u groups", groups).printf (groups)
+            ));
+        }
+
+        /** Repository → Open… and Ctrl+O from this window: pick a folder, add it and open it. */
+        public static void prompt_open_folder (Gtk.Window window, RepoSelectionViewModel vm) {
             var vm_ref = new WeakObjectRef (vm);
             var dialog = new Gtk.FileDialog ();
             dialog.set_title (_("Open Repository"));
@@ -534,6 +696,40 @@ namespace NoGit.UI {
             }
         }
 
+        /* Right-click on a row: Open, or Open in New Window (the row is selected first by the helper). */
+        private static void connect_repo_context_menu (RepoSelectionView view, Gtk.ListBox list,
+                                                       RepoSelectionViewModel vm, Gtk.Window window) {
+            var group = new GLib.SimpleActionGroup ();
+            var vm_ref = new WeakObjectRef (vm);
+            var view_ref = new WeakObjectRef (view);
+            var open_act = new GLib.SimpleAction ("open", null);
+            open_act.activate.connect (() => {
+                var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                var rv = view_ref.get_obj () as RepoSelectionView;
+                if (v != null && rv != null) {
+                    rv.open_new_window_next = false;
+                    v.open_selected ();
+                }
+            });
+            group.add_action (open_act);
+            var open_new_act = new GLib.SimpleAction ("open_new", null);
+            open_new_act.activate.connect (() => {
+                var v = vm_ref.get_obj () as RepoSelectionViewModel;
+                var rv = view_ref.get_obj () as RepoSelectionView;
+                if (v != null && rv != null) {
+                    rv.open_new_window_next = true;
+                    v.open_selected ();
+                }
+            });
+            group.add_action (open_new_act);
+            window.insert_action_group ("rsel", group);
+
+            var menu = new GLib.Menu ();
+            menu.append (_("Open"), "rsel.open");
+            menu.append (_("Open in New Window"), "rsel.open_new");
+            ContextMenu.attach_to_listbox (list, menu);
+        }
+
         private static void connect_open_requested (RepoSelectionViewModel vm, Gtk.Window window) {
             var win_ref = new WeakWindowRef (window);
             var vm_weak = new WeakObjectRef (vm);
@@ -541,9 +737,29 @@ namespace NoGit.UI {
             vm.open_requested.connect ((path) => {
                 var w = win_ref.get_window ();
                 var v = vm_weak.get_obj () as RepoSelectionViewModel;
-                if (w != null && v != null) {
-                    open_main_window.begin (w, v, path, settings.main_window_style.screen_id ());
+                if (w == null || v == null) {
+                    return;
                 }
+                var view = View.for_window (w) as RepoSelectionView;
+                bool new_window = (view != null) && view.open_new_window_next;
+                if (view != null) {
+                    view.open_new_window_next = false;
+                }
+                var origin = (view != null && view.origin_ref != null) ? view.origin_ref.get_window () : null;
+                if (origin != null && !new_window) {
+                    // Opened from a main window: that window shows the repository. This window closes
+                    // only once the switch has happened, so a blocked or cancelled switch leaves it open.
+                    var self_ref = new WeakWindowRef (w);
+                    RepositorySwitch.request.begin (origin, GLib.File.new_for_path (path), false, (o, res) => {
+                        bool switched = RepositorySwitch.request.end (res);
+                        var self = self_ref.get_window ();
+                        if (switched && self != null) {
+                            self.close ();
+                        }
+                    });
+                    return;
+                }
+                open_main_window.begin (w, v, path, settings.main_window_style.screen_id ());
             });
         }
 

@@ -7,6 +7,8 @@ build_cfg_data.set('LIBEXECDIR', get_option('prefix') / get_option('libexecdir')
 build_cfg_data.set('LOCALEDIR', get_option('prefix') / get_option('localedir'))
 build_cfg_data.set('VERSION', meson.project_version())
 build_cfg_data.set('VCS_TAG', vcs_tag_val)
+build_cfg_data.set('SCHEMA_DIR', get_option('prefix') / get_option('datadir') / 'glib-2.0' / 'schemas')
+build_cfg_data.set('BUILD_SCHEMA_DIR', meson.project_build_root() / 'data')
 build_config_vala = configure_file(
   input: 'build_config.vala.in',
   output: 'build_config.vala',

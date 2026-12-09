@@ -223,7 +223,7 @@ namespace NoGitTests {
         };
 
         var reg = ScreenRegistry.SPECS;
-        assert (reg.size == 28);
+        assert (reg.size == 29);  // 28 gallery screens + welcome_wizard_revisit (not in SCREEN_ORDER)
         assert (ScreenRegistry.SCREEN_ORDER.length == 28);
         assert (ScreenRegistry.LAUNCHER_SPEC.root_id == "launcher_window");
 
@@ -525,7 +525,9 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("prefs_category_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("prefs_language_dropdown", typeof (Gtk.DropDown)),
             ExpectedWidgetSpec ("prefs_theme_dropdown", typeof (Gtk.DropDown)),
-            ExpectedWidgetSpec ("prefs_show_welcome_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_main_window_dropdown", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("prefs_show_repo_selection_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("prefs_run_setup_btn", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("prefs_dblclick_changes_radio", typeof (Gtk.CheckButton)),
             ExpectedWidgetSpec ("prefs_dblclick_open_radio", typeof (Gtk.CheckButton)),
             ExpectedWidgetSpec ("prefs_dblclick_stage_radio", typeof (Gtk.CheckButton)),
@@ -542,9 +544,8 @@ namespace NoGitTests {
         check_ui_specs ("repo_selection_view.ui", {
             ExpectedWidgetSpec ("repo_selection_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("repo_selection_menubar", typeof (Gtk.PopoverMenuBar)),
-            ExpectedWidgetSpec ("repo_sel_tab_odyssey", typeof (Gtk.ToggleButton)),
-            ExpectedWidgetSpec ("repo_sel_tab_features", typeof (Gtk.ToggleButton)),
-            ExpectedWidgetSpec ("repo_sel_tab_add", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("repo_sel_show_on_startup_check", typeof (Gtk.CheckButton)),
+            ExpectedWidgetSpec ("repo_sel_footer_counts_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("repo_selection_search", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("repo_selection_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("repo_sel_open_btn", typeof (Gtk.Button)),
@@ -1827,7 +1828,8 @@ namespace NoGitTests {
             drain_window (opened);
             assert (compare.view_model.summary_text.has_suffix (")"));
             var title = View.builder_of (opened).get_object ("compare_title_label") as Gtk.Label;
-            assert (title.get_label () == "Compare — propulsion.html");
+            // Tool titles name the file and the repository (Stage 11.5).
+            assert (title.get_label () == "Compare — propulsion.html — features-odyssey");
             opened.close ();
             opened = null;
             wt.activate_action ("repo.scoped_log", null);
