@@ -299,7 +299,7 @@ namespace NoGitTests {
         pump (50);
     }
 
-    /* The panel/Select Repository "open in new window" path of the same entry point. */
+    /* The panel's "open in new window" path of the same entry point. */
     private static void test_entry_point_new_window () {
         var win = open_log (repo_a ());
         int windows = count_app_windows ();
@@ -378,65 +378,27 @@ namespace NoGitTests {
         pump (50);
     }
 
-    /* Select Repository opened from a main window switches that window and closes itself. */
-    private static void test_select_repository_switches_origin () {
+    /* Repository → Open… from a main window shows the chosen repository in that window (no new window). */
+    private static void test_open_from_main_window_switches_in_place () {
         var log = open_log (repo_a ());
-        var nav = Navigator.get_default ();
-        Gtk.Window sel;
-        try {
-            sel = nav.build_window_for ("repo_selection_view", make_switch_app (), null);
-        } catch (GLib.Error e) {
-            error ("build repository selection failed: %s", e.message);
-        }
-        var sel_view = View.for_window (sel) as RepoSelectionView;
-        assert (sel_view != null && sel_view.view_model != null);
-        sel_view.set_origin (log);
-        sel.present ();
-        pump (100);
-        sel_view.view_model.open_requested (repo_b ());
-        pump_until (() => shown_path (log) == repo_b ());
+        int windows = count_app_windows ();
+        bool done = false;
+        var svc = Navigator.get_default ().current_services ();
+        NoGit.UI.RepositoryActions.open_path.begin (log, repo_b (), svc, false, (o, r) => {
+            NoGit.UI.RepositoryActions.open_path.end (r);
+            done = true;
+        });
+        pump_until (() => done && shown_path (log) == repo_b ());
         assert (shown_path (log) == repo_b ());
-        pump_until (() => !sel.get_visible ());
-        assert (!sel.get_visible ());
+        assert (count_app_windows () == windows);
         log.close ();
         pump (50);
     }
 
-    /* Stage 11.3 / 11.2 / 11.5 window details: the opening state with Cancel, the hint, tool titles. */
-    private static void test_selection_opening_hint_and_tool_titles () {
+    /* Stage 11.5 window details: tool window titles name the file and the repository. */
+    private static void test_tool_titles_name_repository () {
         var log = open_log (repo_a ());
         var nav = Navigator.get_default ();
-        Gtk.Window sel;
-        try {
-            sel = nav.build_window_for ("repo_selection_view", make_switch_app (), null);
-        } catch (GLib.Error e) {
-            error ("build repository selection failed: %s", e.message);
-        }
-        var sel_view = View.for_window (sel) as RepoSelectionView;
-        assert (sel_view != null);
-        var b = builder_or_fail (sel);
-        var box = b.get_object ("repo_sel_opening_box") as Gtk.Widget;
-        var label = b.get_object ("repo_sel_opening_label") as Gtk.Label;
-        var cancel = b.get_object ("repo_sel_cancel_opening_btn") as Gtk.Button;
-        assert (box != null && label != null && cancel != null);
-        assert (!box.get_visible ());
-
-        var cancellable = new GLib.Cancellable ();
-        sel_view.show_opening ("odyssey", cancellable);
-        assert (box.get_visible ());
-        assert (label.get_label () == "Opening odyssey…");
-        cancel.clicked ();
-        assert (cancellable.is_cancelled ());
-        assert (!box.get_visible ());
-
-        // The hint names this window once a main window is the origin.
-        var hint = b.get_object ("repo_sel_open_hint_label") as Gtk.Label;
-        assert (hint != null);
-        assert (hint.get_label ().has_prefix ("Double-click to open in the "));   // not "this window" yet
-        sel_view.set_origin (log);
-        assert (hint.get_label ().contains ("this window"));
-        sel.close ();
-
         // Tool window titles name the file and the repository.
         Gtk.Window? compare = null;
         try {
@@ -525,31 +487,41 @@ namespace NoGitTests {
         ((GLib.Application) app).activate ();
         pump (150);
         assert (count_screen (app, "welcome_wizard") == 1);
-        assert (count_screen (app, "repo_selection_view") == 0);
         close_all_windows (app);
 
-        // 2. Show on startup (default): Select Repository always appears.
+        // 2. After the first run, with a last repository: it opens directly, in the main window style.
         settings.first_run_completed = true;
-        settings.show_repo_selection_on_startup = true;
-        ((GLib.Application) app).activate ();
-        pump (150);
-        assert (count_screen (app, "repo_selection_view") == 1);
-        close_all_windows (app);
-
-        // 3. Show on startup off, last repository available: it opens directly, with no selection window.
         var demo_path = NoGit.App.DemoServices.main_repository_path ();
         var entry = services.registry.find_by_path (demo_path);
         if (entry == null) {
             entry = services.registry.add (demo_path);
         }
         services.registry.touch_opened (entry);
-        settings.show_repo_selection_on_startup = false;
         ((GLib.Application) app).activate ();
         pump_until (() => count_screen (app, "standard_history") == 1);
         pump (100);
         assert (count_screen (app, "standard_history") == 1);
-        assert (count_screen (app, "repo_selection_view") == 0);
+        assert (count_screen (app, "start_window") == 0);
         close_all_windows (app);
+
+        // 3. No repository to open: the start window (Repository menu, Open / Clone / Init buttons).
+        var listed = new Gee.ArrayList<string> ();
+        for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
+            listed.add (((NoGit.Services.RepositoryEntry) services.registry.entries.get_item (i)).path);
+        }
+        foreach (string path in listed) {
+            services.registry.remove (path);
+        }
+        assert (services.registry.recent (1).size == 0);
+        ((GLib.Application) app).activate ();
+        pump (150);
+        assert (count_screen (app, "start_window") == 1);
+        assert (count_screen (app, "standard_history") == 0);
+        close_all_windows (app);
+        // The demo registry is shared by the other cases of this process: put the entries back.
+        foreach (string path in listed) {
+            services.registry.add (path);
+        }
 
         // Edit > Preferences (app.preferences) opens Preferences. Its screen was registered under an
         // ID the menu did not use, so it silently never opened.
@@ -577,7 +549,6 @@ namespace NoGitTests {
         settings.main_window_style = NoGit.Services.MainWindowStyle.STANDARD;
         close_all_windows (app);
 
-        settings.show_repo_selection_on_startup = true;
         settings.first_run_completed = true;
     }
 
@@ -883,6 +854,67 @@ namespace NoGitTests {
         pump (50);
     }
 
+    /* Stage 12: the start window's Open opens the repository in a main window and the start window closes. */
+    private static void test_open_from_start_window_opens_main_and_closes () {
+        var nav = Navigator.get_default ();
+        var svc = nav.current_services ();
+        Gtk.Window start;
+        try {
+            start = nav.build_window_for ("start_window", make_switch_app (), null);
+        } catch (GLib.Error e) {
+            error ("build start window failed: %s", e.message);
+        }
+        start.present ();
+        pump (100);
+        assert (count_screen_of_window (start) == "start_window");
+        bool done = false;
+        NoGit.UI.RepositoryActions.open_path.begin (start, repo_b (), svc, false, (o, r) => {
+            NoGit.UI.RepositoryActions.open_path.end (r);
+            done = true;
+        });
+        pump_until (() => done && find_window_showing (repo_b ()) != null);
+        assert (find_window_showing (repo_b ()) != null);
+        assert (View.for_window (start) == null || !start.get_visible ());
+        find_window_showing (repo_b ()).close ();
+        pump (50);
+    }
+
+    /* Stage 12: Repository → Add Group… creates a top-level group in the registry. */
+    private static void test_add_group_creates_group () {
+        var svc = Navigator.get_default ().current_services ();
+        int before = (int) svc.registry.groups.get_n_items ();
+        NoGit.UI.InputDialogView.set_test_handler ((ivm) => {
+            ivm.value = "Stage 12 group";
+            return true;
+        });
+        NoGit.UI.RepositoryActions.add_group (null, svc);
+        pump_until (() => svc.registry.groups.get_n_items () > before);
+        NoGit.UI.InputDialogView.set_test_handler (null);
+        assert (svc.registry.groups.get_n_items () == before + 1);
+        var last = (NoGit.Services.RepositoryGroup) svc.registry.groups.get_item (svc.registry.groups.get_n_items () - 1);
+        assert (last.name == "Stage 12 group");
+    }
+
+    private static string? count_screen_of_window (Gtk.Window w) {
+        var v = View.for_window (w);
+        return v != null ? v.screen_id : null;
+    }
+
+    private static Gtk.Window? find_window_showing (string path) {
+        string want = NoGit.Core.PathUtil.canonical_path (path);
+        foreach (var w in Gtk.Window.list_toplevels ()) {
+            var v = View.for_window (w);
+            if (v == null || v.context == null || v.context.session == null) {
+                continue;
+            }
+            var root = v.context.session.info.work_tree ?? v.context.session.info.git_dir;
+            if (root.get_path () != null && NoGit.Core.PathUtil.canonical_path (root.get_path ()) == want) {
+                return w;
+            }
+        }
+        return null;
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -903,8 +935,10 @@ namespace NoGitTests {
         Test.add_func ("/repository_switching/entry_point_new_window", test_entry_point_new_window);
         Test.add_func ("/repository_switching/standard_amend_guard", test_standard_amend_guard);
         Test.add_func ("/repository_switching/panel_and_switcher", test_panel_and_switcher_entry_points);
-        Test.add_func ("/repository_switching/select_repository_switches_origin", test_select_repository_switches_origin);
-        Test.add_func ("/repository_switching/selection_opening_hint_and_tool_titles", test_selection_opening_hint_and_tool_titles);
+        Test.add_func ("/repository_switching/open_from_main_window_switches_in_place", test_open_from_main_window_switches_in_place);
+        Test.add_func ("/repository_switching/tool_titles_name_repository", test_tool_titles_name_repository);
+        Test.add_func ("/repository_switching/open_from_start_window", test_open_from_start_window_opens_main_and_closes);
+        Test.add_func ("/repository_switching/add_group", test_add_group_creates_group);
         Test.add_func ("/repository_switching/wizard_close_button_completes", test_wizard_close_button_completes);
         Test.add_func ("/repository_switching/startup_decisions", test_startup_decisions);
         Test.add_func ("/repository_switching/rollback_after_scripted_load_failure", test_rollback_after_scripted_load_failure);

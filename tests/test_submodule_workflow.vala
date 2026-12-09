@@ -813,7 +813,7 @@ namespace NoGitTests {
         }
     }
 
-    // 4. Selection-screen nesting / add-existing parent + agent worktree submodule init option.
+    // 4. Opening a submodule folder resolves to its parent + agent worktree submodule init option.
     private static void test_selection_nesting_and_agent_worktree_init () {
         var rb = new RepoBuilder ();
         string cfg = make_sm_cfg ();
@@ -832,28 +832,10 @@ namespace NoGitTests {
             services.agents.use_fake_provider = true;
             services.settings.set_provider_enabled ("claude", true);
 
-            // Selection screen: add_existing on submodule registers parent; existing sub entry nests under parent.
-            var sel_vm = new RepoSelectionViewModel (services);
-            RepoRow? added_row = null;
+            // Opening a submodule folder opens its parent (the list never holds submodules, Stage 12).
             string sub_folder = Path.build_filename (parent, "deps/agsub");
-            TestAsync.run ((done) => {
-                sel_vm.add_existing.begin (sub_folder, (o, r) => {
-                    added_row = sel_vm.add_existing.end (r);
-                    done ();
-                });
-            });
-            assert (added_row != null);
-            assert (PathUtil.canonical_path (added_row.path) == PathUtil.canonical_path (parent));
-
-            // If both parent and submodule are in registry, apply_filter nests submodule underneath parent
-            services.registry.add (sub_folder);
-            assert (sel_vm.repositories.get_n_items () == 2);
-            var r0 = (RepoRow) sel_vm.repositories.get_item (0);
-            var r1 = (RepoRow) sel_vm.repositories.get_item (1);
-            assert (r0.depth == 0 && !r0.is_submodule);
-            assert (r1.depth == 1 && r1.is_submodule);
-            assert (PathUtil.canonical_path (r1.path) == PathUtil.canonical_path (sub_folder));
-            sel_vm.dispose_vm ();
+            assert (RepositoryIntake.resolve_open_target (sub_folder) == PathUtil.canonical_path (parent));
+            assert (services.registry.find_by_path (sub_folder) == null);
 
             // Agent tab initializes submodules inside newly created agent worktree when enabled
             var session = open_sm_repo (services, parent);

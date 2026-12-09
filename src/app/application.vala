@@ -95,23 +95,37 @@ namespace NoGit.App {
 
             NoGit.UI.ShortcutRegistry.install_app_accels (this);
 
+            // Repository menu entries: the same in the main windows, the start window and here.
             var init_action = new GLib.SimpleAction ("repo_init", null);
             init_action.activate.connect (() => {
-                NoGit.UI.RepoSelectionView.open_init_from_app (get_active_window (), services);
+                NoGit.UI.RepositoryActions.init_folder (window_for_repository_action (), services);
             });
             add_action (init_action);
 
             var open_action = new GLib.SimpleAction ("repo_open", null);
             open_action.activate.connect (() => {
-                open_repository_from_app (get_active_window ());
+                NoGit.UI.RepositoryActions.open_folder (window_for_repository_action (), services);
             });
             add_action (open_action);
 
             var clone_action = new GLib.SimpleAction ("repo_clone", null);
             clone_action.activate.connect (() => {
-                NoGit.UI.RepoSelectionView.open_clone_from_app (get_active_window (), services);
+                NoGit.UI.RepositoryActions.clone (window_for_repository_action ());
             });
             add_action (clone_action);
+
+            var add_group_action = new GLib.SimpleAction ("add_group", null);
+            add_group_action.activate.connect (() => {
+                NoGit.UI.RepositoryActions.add_group (window_for_repository_action (), services);
+            });
+            add_action (add_group_action);
+
+            // After the setup wizard: the normal start-up path (last repository or the start window).
+            var startup_action = new GLib.SimpleAction ("startup", null);
+            startup_action.activate.connect (() => {
+                start_normally (null);
+            });
+            add_action (startup_action);
 
             var agent_action = new GLib.SimpleAction ("agent_window", null);
             agent_action.activate.connect (() => {
@@ -189,35 +203,9 @@ namespace NoGit.App {
             }
         }
 
-        /**
-         * app.repo_open (Repository → Open…, Ctrl+O). In Select Repository it opens the folder
-         * chooser; from a main window it opens Select Repository, which then opens the choice.
-         */
-        private void open_repository_from_app (Gtk.Window? active) {
-            var active_view = (active != null) ? NoGit.UI.View.for_window (active) : null;
-            var rsv = active_view as NoGit.UI.RepoSelectionView;
-            if (rsv != null && rsv.view_model != null) {
-                NoGit.UI.RepoSelectionView.prompt_open_folder (active, rsv.view_model);
-                return;
-            }
-            if (active != null && active_view != null && active_view.navigator != null
-                && NoGit.App.Navigator.is_main_screen (active_view.screen_id)) {
-                // From a main window: a chosen repository is shown in that window, so this
-                // selection window is only transient for it (not modal, which would block the switch).
-                try {
-                    var win = Navigator.build_window ("repo_selection_view", this);
-                    win.set_transient_for (active);
-                    var view = NoGit.UI.View.for_window (win) as NoGit.UI.RepoSelectionView;
-                    if (view != null) {
-                        view.set_origin (active);
-                    }
-                    win.present ();
-                } catch (GLib.Error e) {
-                    warning ("Unable to open repository selection: %s", e.message);
-                }
-                return;
-            }
-            open_or_focus_screen ("repo_selection_view");
+        /* The window a Repository menu action acts for: the active one, or any open window. */
+        private Gtk.Window? window_for_repository_action () {
+            return get_active_window () ?? ((get_windows () != null) ? get_windows ().data : null);
         }
 
         /** Runs the setup wizard again (Preferences → Run Setup Again…). Closing it only closes it. */
@@ -270,8 +258,8 @@ namespace NoGit.App {
 
         /*
          * - a repository path: open it in the main window chosen in the welcome wizard;
-         * - an explicit screen (--screen / --gallery): that screen;
-         * - otherwise: the welcome wizard on first run, else repository selection.
+         * - an explicit screen (--screen): that screen;
+         * - otherwise: the welcome wizard on first run, else the last repository, else the start window.
          */
         protected override void activate () {
             var profiler = NoGit.Core.StartupProfiler.get_default ();
@@ -288,23 +276,37 @@ namespace NoGit.App {
                     return;
                 }
             }
-            string screen;
             if (start_screen != null) {
-                screen = start_screen;
-            } else {
-                var last = services.registry.recent (1);
-                bool has_last = last.size > 0;
-                var action = NoGit.ViewModels.StartupPlan.decide (
-                    services.settings.first_run_completed,
-                    services.settings.show_repo_selection_on_startup,
-                    has_last
-                );
-                if (action == NoGit.ViewModels.StartupAction.OPEN_LAST) {
-                    open_last_repository.begin (last.get (0).path, timing);
-                    return;
-                }
-                screen = (action == NoGit.ViewModels.StartupAction.WIZARD) ? "welcome_wizard" : "repo_selection_view";
+                show_screen (start_screen, timing);
+                return;
             }
+            start_normally (timing);
+        }
+
+        /*
+         * The start-up decision (StartupPlan): the setup wizard on first run, else the last
+         * repository, else the start window.
+         */
+        private void start_normally (NoGit.Core.StartupWindowTiming? timing) {
+            var last = services.registry.recent (1);
+            var action = NoGit.ViewModels.StartupPlan.decide (
+                services.settings.first_run_completed,
+                last.size > 0
+            );
+            switch (action) {
+                case NoGit.ViewModels.StartupAction.WIZARD:
+                    show_screen ("welcome_wizard", timing);
+                    break;
+                case NoGit.ViewModels.StartupAction.OPEN_LAST:
+                    open_last_repository.begin (last.get (0).path, timing);
+                    break;
+                default:
+                    show_screen ("start_window", timing);
+                    break;
+            }
+        }
+
+        private void show_screen (string screen, NoGit.Core.StartupWindowTiming? timing) {
             try {
                 var win = Navigator.build_window (screen, this);
                 View.track_first_frame (win, timing);
@@ -338,139 +340,52 @@ namespace NoGit.App {
             } catch (GLib.Error e) {
                 string label = file.get_path () ?? file.get_uri ();
                 stderr.printf ("nogit: cannot open '%s': %s\n", label, e.message);
-                if (get_windows () == null) {
-                    launch_rc = 2;
-                }
-                show_open_failure (label, e);
+                show_start_window (e);
             }
             release ();
         }
 
-        /* After this long, a start-up open shows Select Repository with "Opening…" and Cancel. */
-        private const uint OPENING_DELAY_MS = 1000;
-
-        /**
-         * Start-up with "Show on startup" off: opens the last used repository. If it can't be
-         * opened, Select Repository shows the reason in its error banner.
+        /*
+         * Start-up with a last repository: it opens in the main window style. If it can't be opened,
+         * the start window says why.
          */
         private async void open_last_repository (string path, NoGit.Core.StartupWindowTiming? timing) {
             hold ();
             string screen = services.settings.main_window_style.screen_id ();
-            var cancellable = new GLib.Cancellable ();
-            bool finished = false;
-            bool timer_fired = false;
-            uint timer = GLib.Timeout.add (OPENING_DELAY_MS, () => {
-                timer_fired = true;
-                if (!finished) {
-                    show_opening (path, cancellable);
-                }
-                return GLib.Source.REMOVE;
-            });
             try {
                 var win = yield Navigator.get_default ().open_repository (
-                    screen, GLib.File.new_for_path (path), this, cancellable
+                    screen, GLib.File.new_for_path (path), this
                 );
-                finished = true;
-                if (!timer_fired) {
-                    GLib.Source.remove (timer);
-                }
-                close_opening_window ();
                 View.track_first_frame (win, timing);
                 win.present ();
             } catch (GLib.Error e) {
-                finished = true;
-                if (!timer_fired) {
-                    GLib.Source.remove (timer);
-                }
-                if (e is GLib.IOError.CANCELLED) {
-                    // Cancel from the opening state: Select Repository stays, without the banner.
-                    hide_opening ();
-                } else {
-                    // Failure: the same window stays and shows the reason in its error banner.
-                    hide_opening ();
-                    opening_window_ref = null;
-                    show_open_failure (path, e);
-                }
+                show_start_window (e);
             }
             release ();
         }
 
-        /* Window that shows the opening state; set only when this start-up open showed it. */
-        private WeakWindowRef? opening_window_ref = null;
-
-        private void show_opening (string path, GLib.Cancellable cancellable) {
-            var win = selection_window ();
-            if (win == null) {
-                return;
-            }
-            opening_window_ref = new WeakWindowRef (win);
-            var rsv = NoGit.UI.View.for_window (win) as NoGit.UI.RepoSelectionView;
-            if (rsv != null) {
-                rsv.show_opening (GLib.Path.get_basename (path), cancellable);
-            }
-            win.present ();
-        }
-
-        private void hide_opening () {
-            var win = (opening_window_ref != null) ? opening_window_ref.get_window () : null;
-            var rsv = (win != null) ? NoGit.UI.View.for_window (win) as NoGit.UI.RepoSelectionView : null;
-            if (rsv != null) {
-                rsv.hide_opening ();
-            }
-        }
-
-        /* Success: the selection window that showed the opening state closes. */
-        private void close_opening_window () {
-            var win = (opening_window_ref != null) ? opening_window_ref.get_window () : null;
-            opening_window_ref = null;
-            if (win != null) {
-                win.close ();
-            }
-        }
-
-        /* The Select Repository window (reused if one is open, built otherwise), or null if it can't be built. */
-        private Gtk.Window? selection_window () {
+        /* The start window (reused when open), with the reason when there is one. */
+        private void show_start_window (GLib.Error? err) {
+            Gtk.Window? start = null;
             foreach (var w in get_windows ()) {
-                var v = NoGit.UI.View.for_window (w);
-                if (v != null && v.screen_id == "repo_selection_view") {
-                    return w;
-                }
-            }
-            try {
-                return Navigator.build_window ("repo_selection_view", this);
-            } catch (GLib.Error build_err) {
-                stderr.printf ("nogit: failed to build repository selection: %s\n", build_err.message);
-                return null;
-            }
-        }
-
-        /**
-         * A path from the command line or the file manager ("Open With", `nogit %F`) failed to
-         * open: show it in repository selection's error banner (R3: Initialize… / Choose
-         * Another), reusing an open repository-selection window when there is one.
-         */
-        private void show_open_failure (string path, GLib.Error err) {
-            Gtk.Window? win = null;
-            foreach (var w in get_windows ()) {
-                var v = NoGit.UI.View.for_window (w);
-                if (v != null && v.screen_id == "repo_selection_view") {
-                    win = w;
+                if (NoGit.UI.View.screen_id_of (w) == "start_window") {
+                    start = w;
                     break;
                 }
             }
-            if (win == null) {
+            if (start == null) {
                 try {
-                    win = Navigator.build_window ("repo_selection_view", this);
+                    start = Navigator.build_window ("start_window", this);
                 } catch (GLib.Error build_err) {
-                    stderr.printf ("nogit: failed to build repository selection: %s\n", build_err.message);
+                    stderr.printf ("nogit: failed to build the start window: %s\n", build_err.message);
                     return;
                 }
             }
-            win.present ();
-            var rsv = NoGit.UI.View.for_window (win) as NoGit.UI.RepoSelectionView;
-            if (rsv != null && rsv.view_model != null) {
-                rsv.view_model.open_failed (path, err);
+            var view = NoGit.UI.View.for_window (start) as NoGit.UI.StartView;
+            if (view != null && err != null) {
+                view.show_error (err);
             }
+            start.present ();
         }
 
         private void on_quit () {
@@ -559,7 +474,7 @@ namespace NoGit.App {
 
             private static bool is_clone_or_setup_window (Gtk.Window? w) {
                 var v = (w != null) ? NoGit.UI.View.for_window (w) : null;
-                return v is NoGit.UI.CloneDialogView || v is NoGit.UI.RepoSelectionView
+                return v is NoGit.UI.CloneDialogView || v is NoGit.UI.StartView
                     || v is NoGit.UI.WelcomeWizardView;
             }
         }

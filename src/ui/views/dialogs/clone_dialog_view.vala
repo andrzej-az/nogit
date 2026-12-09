@@ -252,9 +252,9 @@ namespace NoGit.UI {
             if (w != null) {
                 w.close ();
             }
-            // If opened from repo_selection_view or welcome_wizard, close setup window like Open/Init does.
+            // Opened from the start window or the setup wizard: that window is done once a repository is cloned.
             var tr = (trans_ref != null) ? trans_ref.get_window () : null;
-            if (tr != null && (View.for_window (tr) is RepoSelectionView || View.for_window (tr) is WelcomeWizardView)) {
+            if (tr != null && (View.for_window (tr) is StartView || View.for_window (tr) is WelcomeWizardView)) {
                 tr.close ();
             }
         }

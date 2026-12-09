@@ -49,7 +49,6 @@ namespace NoGit.Services {
         public int auto_fetch_minutes { get; set; default = 0; }
         public bool confirm_destructive { get; set; default = true; }
         public SubmoduleAutoUpdate submodule_auto_update { get; set; default = SubmoduleAutoUpdate.ASK; }
-        public bool show_repo_selection_on_startup { get; set; default = true; }
         public string window_theme { get; set; default = "dark"; }
         public bool first_run_completed { get; set; default = false; }
         public MainWindowStyle main_window_style { get; set; default = MainWindowStyle.STANDARD; }
@@ -212,7 +211,6 @@ namespace NoGit.Services {
             gsettings.bind ("auto-fetch-minutes", this, "auto-fetch-minutes", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("confirm-destructive", this, "confirm-destructive", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("submodule-auto-update", this, "submodule-auto-update", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("show-repo-selection-on-startup", this, "show-repo-selection-on-startup", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("window-theme", this, "window-theme", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("first-run-completed", this, "first-run-completed", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("main-window-style", this, "main-window-style", GLib.SettingsBindFlags.DEFAULT);

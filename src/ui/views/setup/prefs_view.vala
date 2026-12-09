@@ -235,11 +235,6 @@ namespace NoGit.UI {
                 vm.bind_property ("theme-index", theme, "selected",
                     GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
             }
-            var startup_chk = b.get_object ("prefs_show_repo_selection_check") as Gtk.CheckButton;
-            if (startup_chk != null) {
-                vm.bind_property ("show-repo-selection-on-startup", startup_chk, "active",
-                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
-            }
             var setup_btn = b.get_object ("prefs_run_setup_btn") as Gtk.Button;
             if (setup_btn != null) {
                 var vm_ref_setup = new WeakObjectRef (vm);

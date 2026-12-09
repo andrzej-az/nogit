@@ -4,12 +4,9 @@ namespace NoGit.App {
 
     /**
      * All screens of the app: id → ScreenSpec (.ui file, root object, default title) and the
-     * View class that configures it. SCREEN_ORDER is the order used by --list, --render-all and
-     * the gallery (launcher).
+     * View class that configures it. SCREEN_ORDER is the order used by --list and --render-all.
      */
     public class ScreenRegistry : GLib.Object {
-
-        public const string LAUNCHER_ID = "launcher";
 
         public const string[] SCREEN_ORDER = {
             "standard_history",
@@ -25,7 +22,7 @@ namespace NoGit.App {
             "agent_window",
             "scoped_git_log",
             "prefs_window",
-            "repo_selection_view",
+            "start_window",
             "welcome_wizard",
             "clone_wizard",
             "repo_settings",
@@ -42,22 +39,7 @@ namespace NoGit.App {
             "add_submodule_dialog"
         };
 
-        private static ScreenSpec? _launcher_spec = null;
         private static Gee.Map<string, ScreenSpec>? _specs = null;
-
-        public static ScreenSpec LAUNCHER_SPEC {
-            get {
-                if (_launcher_spec == null) {
-                    _launcher_spec = new ScreenSpec (
-                        "launcher_window.ui",
-                        "launcher_window",
-                        N_ ("NoGit GTK 4 UI Suite — Launcher"),
-                        null
-                    );
-                }
-                return _launcher_spec;
-            }
-        }
 
         public static Gee.Map<string, ScreenSpec> SPECS {
             get {
@@ -131,10 +113,10 @@ namespace NoGit.App {
                         "preferences_window",
                         N_ ("Preferences")
                     ));
-                    reg.set ("repo_selection_view", new ScreenSpec (
-                        "repo_selection_view.ui",
-                        "repo_selection_window",
-                        N_ ("Select Repository - NoGit")
+                    reg.set ("start_window", new ScreenSpec (
+                        "start_window.ui",
+                        "start_window",
+                        N_ ("NoGit")
                     ));
                     reg.set ("welcome_wizard", new ScreenSpec (
                         "welcome_wizard.ui",
@@ -219,7 +201,7 @@ namespace NoGit.App {
 
         /* Screens that show one repository and need a session (the rest are app-level). */
         private const string[] APP_LEVEL_SCREENS = {
-            "launcher", "prefs_window", "repo_selection_view", "welcome_wizard",
+            "prefs_window", "start_window", "welcome_wizard",
             "welcome_wizard_revisit", "clone_wizard", "credential_helper"
         };
 
@@ -240,20 +222,15 @@ namespace NoGit.App {
         }
 
         public static bool has_screen (string screen_id) {
-            return screen_id == LAUNCHER_ID || SPECS.has_key (screen_id);
+            return SPECS.has_key (screen_id);
         }
 
         public static ScreenSpec? spec_for (string screen_id) {
-            if (screen_id == LAUNCHER_ID) {
-                return LAUNCHER_SPEC;
-            }
             return SPECS.has_key (screen_id) ? SPECS.get (screen_id) : null;
         }
 
         public static View create_view (string screen_id) {
             switch (screen_id) {
-                case LAUNCHER_ID:
-                    return new LauncherView ();
                 case "standard_history":
                 case "standard_local_files":
                 case "standard_agents":
@@ -278,8 +255,8 @@ namespace NoGit.App {
                     return new ScopedLogView ();
                 case "prefs_window":
                     return new PrefsView ();
-                case "repo_selection_view":
-                    return new RepoSelectionView ();
+                case "start_window":
+                    return new StartView ();
                 case "welcome_wizard":
                 case "welcome_wizard_revisit":
                     return new WelcomeWizardView ();

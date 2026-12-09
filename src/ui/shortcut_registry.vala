@@ -44,7 +44,7 @@ namespace NoGit.UI {
         private static Gee.ArrayList<ShortcutEntry>? _entries = null;
 
         private const string[] ALL_SCREENS = {
-            "repo_selection_view",
+            "start_window",
             "welcome_wizard",
             "prefs_window",
             "standard_history",
@@ -110,7 +110,7 @@ namespace NoGit.UI {
             list.add (new ShortcutEntry ("repo.save_stash", N_ ("Repository"), "repo_window", N_ ("Save Stash…"), "<Control><Alt>s", "repo.save_stash", true));
             list.add (new ShortcutEntry ("repo.apply_stash", N_ ("Repository"), "repo_window", N_ ("Apply Stash…"), "<Control><Alt>a", "repo.apply_stash", true));
             list.add (new ShortcutEntry ("repo.investigate", N_ ("Repository"), "global", N_ ("Investigate Origin…"), "<Control>i", "repo.investigate", true));
-            // Listed for the help window only: the Repositories panel and Select Repository handle
+            // Listed for the help window only: the Repositories panel handles
             // Ctrl+Return on their own list (capture phase), so no window shortcut is installed.
             list.add (new ShortcutEntry ("repo_panel.open_new_window", N_ ("Repository"), "repo_panel", N_ ("Open Repository in New Window"), "<Control>Return", "repopanel.open_row_new_window", false));
             list.add (new ShortcutEntry ("repo.blame", N_ ("Repository"), "repo_window", N_ ("Open Blame…"), "<Control><Shift>b", "repo.blame", true));
@@ -191,8 +191,7 @@ namespace NoGit.UI {
                     return screen_id == "log_window";
                 case "filterable":
                     return is_standard || screen_id == "log_window" || screen_id == "working_tree_window"
-                        || screen_id == "scoped_git_log" || screen_id == "blame_window"
-                        || screen_id == "repo_selection_view";
+                        || screen_id == "scoped_git_log" || screen_id == "blame_window";
                 case "diff":
                     return is_standard || screen_id == "log_window" || screen_id == "working_tree_window"
                         || screen_id == "scoped_git_log" || screen_id == "compare_editor"

@@ -27,7 +27,7 @@ namespace NoGitTests {
         assert (settings.pull_strategy == PullStrategy.MERGE);
         assert (settings.auto_fetch_minutes == 0);
         assert (settings.confirm_destructive == true);
-        assert (settings.show_repo_selection_on_startup == true);
+        assert (settings.tab_width == 4);
         assert (settings.window_theme == "dark");
         assert (settings.recent_commit_messages.size == 0);
 
@@ -57,7 +57,7 @@ namespace NoGitTests {
         settings.pull_strategy = PullStrategy.REBASE;
         settings.auto_fetch_minutes = 15;
         settings.confirm_destructive = false;
-        settings.show_repo_selection_on_startup = false;
+        settings.tab_width = 8;
         settings.window_theme = "light";
 
         settings.add_commit_message ("First msg");
@@ -85,7 +85,7 @@ namespace NoGitTests {
         assert (settings.time_format == "24h");
         assert (settings.double_click_action == "diff");
         assert (settings.filename_matching == "exact");
-        assert (settings.show_repo_selection_on_startup == false);  // set earlier in this test
+        assert (settings.tab_width == 8);   // set earlier in this test
         assert (settings.suppressed_confirmations_count () == 0);
         assert (settings.get_strv_setting ("ai-providers-enabled").length == 0);
         assert (!settings.is_provider_enabled ("claude"));
@@ -105,7 +105,7 @@ namespace NoGitTests {
         settings.time_format = "12h";
         settings.double_click_action = "stage";
         settings.filename_matching = "glob";
-        settings.show_repo_selection_on_startup = false;
+        settings.tab_width = 2;
         settings.suppress_confirmation ("agent.first_session");
         assert (settings.is_confirmation_suppressed ("agent.first_session"));
         assert (settings.suppressed_confirmations_count () == 1);
@@ -119,7 +119,7 @@ namespace NoGitTests {
         settings.investigate_ignore_ws = true;
 
         assert (settings2.date_format == "relative");
-        assert (settings2.show_repo_selection_on_startup == false);
+        assert (settings2.tab_width == 2);
         assert (settings2.is_provider_enabled ("claude"));
         assert (settings2.get_default_model ("claude") == "sonnet");
         assert (settings2.is_preset_confirmed ("commit"));
@@ -192,7 +192,7 @@ namespace NoGitTests {
             error ("make_tmp failed: %s", e.message);
         }
         string xml = "<schemalist><schema id=\"dev.nogit.NoGit\" path=\"/dev/nogit/NoGit/\">"
-            + "<key name=\"show-repo-selection-on-startup\" type=\"b\"><default>false</default>"
+            + "<key name=\"tab-width\" type=\"i\"><default>99</default>"
             + "<summary>decoy</summary></key></schema></schemalist>";
         try {
             GLib.FileUtils.set_contents (Path.build_filename (decoy, "dev.nogit.NoGit.gschema.xml"), xml);
@@ -217,7 +217,7 @@ namespace NoGitTests {
         try {
             var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             assert (!settings.using_fallback);
-            assert (settings.show_repo_selection_on_startup == true);   // the build default, not the decoy's false
+            assert (settings.tab_width == 4);   // the build default, not the decoy's 99
         } finally {
             if (prev_installed != null) {
                 Environment.set_variable ("NOGIT_INSTALLED_SCHEMA_DIR", prev_installed, true);

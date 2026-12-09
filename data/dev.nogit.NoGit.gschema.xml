@@ -112,10 +112,6 @@
       <summary>Per-repository commit message drafts</summary>
     </key>
 
-    <key name="show-repo-selection-on-startup" type="b">
-      <default>true</default>
-      <summary>Show the repository selection window on startup (otherwise open the last used repository)</summary>
-    </key>
 
     <key name="window-theme" type="s">
       <default>'dark'</default>

@@ -205,7 +205,7 @@ namespace NoGitTests {
             "agent_window",
             "scoped_git_log",
             "prefs_window",
-            "repo_selection_view",
+            "start_window",
             "welcome_wizard",
             "clone_wizard",
             "repo_settings",
@@ -223,9 +223,8 @@ namespace NoGitTests {
         };
 
         var reg = ScreenRegistry.SPECS;
-        assert (reg.size == 29);  // 28 gallery screens + welcome_wizard_revisit (not in SCREEN_ORDER)
+        assert (reg.size == 29);  // the 28 screens of SCREEN_ORDER + welcome_wizard_revisit (not listed)
         assert (ScreenRegistry.SCREEN_ORDER.length == 28);
-        assert (ScreenRegistry.LAUNCHER_SPEC.root_id == "launcher_window");
 
         var seen = new Gee.HashSet<string> ();
         foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
@@ -526,7 +525,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("prefs_language_dropdown", typeof (Gtk.DropDown)),
             ExpectedWidgetSpec ("prefs_theme_dropdown", typeof (Gtk.DropDown)),
             ExpectedWidgetSpec ("prefs_main_window_dropdown", typeof (Gtk.DropDown)),
-            ExpectedWidgetSpec ("prefs_show_repo_selection_check", typeof (Gtk.CheckButton)),
             ExpectedWidgetSpec ("prefs_run_setup_btn", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("prefs_dblclick_changes_radio", typeof (Gtk.CheckButton)),
             ExpectedWidgetSpec ("prefs_dblclick_open_radio", typeof (Gtk.CheckButton)),
@@ -541,16 +539,15 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("prefs_ok_btn", typeof (Gtk.Button))
         });
 
-        check_ui_specs ("repo_selection_view.ui", {
-            ExpectedWidgetSpec ("repo_selection_window", typeof (Gtk.ApplicationWindow)),
-            ExpectedWidgetSpec ("repo_selection_menubar", typeof (Gtk.PopoverMenuBar)),
-            ExpectedWidgetSpec ("repo_sel_show_on_startup_check", typeof (Gtk.CheckButton)),
-            ExpectedWidgetSpec ("repo_sel_footer_counts_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("repo_selection_search", typeof (Gtk.SearchEntry)),
-            ExpectedWidgetSpec ("repo_selection_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("repo_sel_open_btn", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("repo_sel_clone_btn", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("repo_sel_init_btn", typeof (Gtk.Button))
+        check_ui_specs ("start_window.ui", {
+            ExpectedWidgetSpec ("start_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("start_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("start_error_box", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("start_error_title", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("start_error_message", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("start_open_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("start_clone_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("start_init_btn", typeof (Gtk.Button))
         });
 
         check_ui_specs ("welcome_wizard.ui", {
@@ -623,38 +620,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("add_branch_checkout_btn", typeof (Gtk.Button))
         });
 
-        check_ui_specs ("launcher_window.ui", {
-            ExpectedWidgetSpec ("launcher_window", typeof (Gtk.ApplicationWindow)),
-            ExpectedWidgetSpec ("launcher_status_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("btn_open_standard_history", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_standard_local_files", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_standard_agents", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_log_window", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_working_tree_window", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_conflict_solver", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_compare_editor", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_index_editor", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_blame_window", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_investigate", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_agent_window", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_scoped_git_log", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_prefs_window", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_repo_selection_view", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_welcome_wizard", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_clone_wizard", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_repo_settings", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_stage_view", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_interactive_rebase", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_merge_rebase_cherrypick", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_credential_helper", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_commit_dialog", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_add_branch_dialog", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_input_dialog", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_push_dialog", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_pull_dialog", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("btn_open_git_flow", typeof (Gtk.Button))
-        });
-
         // Static Gtk.Paned split checks matching realized main-window proportions
         var std_builder = new Gtk.Builder ();
         try {
@@ -712,8 +677,7 @@ namespace NoGitTests {
             foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 all_ids.add (sid);
             }
-            all_ids.add ("launcher");
-            assert (all_ids.size == 29);
+            assert (all_ids.size == 28);
 
             foreach (string sid in all_ids) {
                 var win = Navigator.build_window (sid, make_test_app ());
@@ -732,8 +696,7 @@ namespace NoGitTests {
                 "prefs_window",
                 "commit_dialog",
                 "add_branch_dialog",
-                "input_dialog",
-                "launcher"
+                "input_dialog"
             };
             foreach (string key in render_keys) {
                 var win = Navigator.build_window (key, make_test_app ());
@@ -980,38 +943,6 @@ namespace NoGitTests {
     }
 
 
-    private static void test_launcher_opens_all_24_screens () {
-        var sandbox = new WindowTestSandbox ();
-        try {
-            var launcher = Navigator.build_window ("launcher", make_test_app ());
-            var builder = View.builder_of (launcher);
-            assert (builder != null);
-
-            var opened = new Gee.ArrayList<Gtk.Window> ();
-            View.set_open_window_hook (launcher, (child) => {
-                opened.add (child);
-            });
-
-            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
-                var btn = builder.get_object ("btn_open_%s".printf (sid)) as Gtk.Button;
-                assert (btn != null);
-                btn.clicked ();
-            }
-
-            assert (opened.size == 28);
-            foreach (var win in opened) {
-                win.close ();
-            }
-            launcher.close ();
-            drain_pending ();
-        } catch (GLib.Error e) {
-            error ("Unexpected error in launcher 24-screen test: %s", e.message);
-        } finally {
-            sandbox.cleanup ();
-        }
-    }
-
-
     private static void test_cli_list_and_render_all () {
         assert (_cli_bin_path != null && FileUtils.test (_cli_bin_path, FileTest.IS_EXECUTABLE));
         var sandbox = new WindowTestSandbox ();
@@ -1040,7 +971,6 @@ namespace NoGitTests {
                 out list_status
             );
             assert (Process.check_wait_status (list_status));
-            assert ("launcher" in list_stdout);
             foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 assert (sid in list_stdout);
             }
@@ -1080,7 +1010,6 @@ namespace NoGitTests {
             );
             assert (Process.check_wait_status (render_status));
 
-            assert_non_blank_png (Path.build_filename (render_dir, "launcher.png"), 500, 350);
             foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 string png = Path.build_filename (render_dir, "%s.png".printf (sid));
                 if (sid == "add_branch_dialog" || sid == "input_dialog" || sid == "add_submodule_dialog") {
@@ -1610,16 +1539,31 @@ namespace NoGitTests {
         return tracker;
     }
 
-    /* Stage 4 start-up flow: the welcome wizard stores its choice and hands over to repository
-       selection, which lists the (demo) registry with lazily loaded summaries. */
+    /* A Working Tree window showing the repository at `path`, or null. */
+    private static Gtk.Window? find_main_window_for (string path) {
+        string want = NoGit.Core.PathUtil.canonical_path (path);
+        foreach (var w in Gtk.Window.list_toplevels ()) {
+            var v = View.for_window (w);
+            if (v == null || v.screen_id != "working_tree_window" || v.context == null || v.context.session == null) {
+                continue;
+            }
+            var root = v.context.session.info.work_tree ?? v.context.session.info.git_dir;
+            if (root.get_path () != null && NoGit.Core.PathUtil.canonical_path (root.get_path ()) == want) {
+                return w;
+            }
+        }
+        return null;
+    }
+
+    /* Stage 4 start-up flow: the welcome wizard stores its choice, then closes. What follows it (the
+       last repository or the start window) is the application's start-up path, tested in
+       repository_switching (startup_decisions). */
     private static void test_startup_flow_screens () {
         var sandbox = new WindowTestSandbox ();
         try {
             var app = make_test_app ();
             var wizard = Navigator.build_window ("welcome_wizard", app);
             drain_window (wizard);
-            Gtk.Window? opened = null;
-            View.set_open_window_hook (wizard, (child) => { opened = child; });
             var builder = View.builder_of (wizard);
             var log_card = builder.get_object ("welcome_card_log") as Gtk.ToggleButton;
             var finish = builder.get_object ("welcome_finish_btn") as Gtk.Button;
@@ -1627,28 +1571,12 @@ namespace NoGitTests {
             log_card.set_active (true);
             finish.clicked ();
             drain_pending ();
-            assert (opened != null);
-            assert (opened.get_title () == "Select Repository - NoGit");
             var settings = Navigator.get_default ().current_services ().settings;
             assert (settings.first_run_completed);
             assert (settings.main_window_style == NoGit.Services.MainWindowStyle.LOG);
-
-            drain_window (opened);
-            var sel_builder = View.builder_of (opened);
-            var list = sel_builder.get_object ("repo_selection_list") as Gtk.ListBox;
-            var groups = sel_builder.get_object ("repo_selection_groups_list") as Gtk.ListBox;
-            assert (count_listbox_rows (list) == 6);
-            assert (count_listbox_rows (groups) == 5);
-            var clone = sel_builder.get_object ("repo_sel_clone_btn") as Gtk.Button;
-            assert (clone.get_sensitive ());
-            var sel_view = View.for_window (opened) as RepoSelectionView;
-            assert (sel_view != null && sel_view.view_model != null);
-            var first = (NoGit.ViewModels.RepoRow) sel_view.view_model.repositories.get_item (0);
-            assert (first.summary_loaded && first.ahead_behind == "+5-1");
+            assert (!wizard.get_visible ());
             settings.first_run_completed = false;
             settings.main_window_style = NoGit.Services.MainWindowStyle.STANDARD;
-            opened.close ();
-            drain_pending ();
         } catch (GLib.Error e) {
             error ("start-up flow test failed: %s", e.message);
         } finally {
@@ -2130,7 +2058,7 @@ namespace NoGitTests {
                 }
             }
 
-            assert (ui_count == 15);
+            assert (ui_count == 14);   // every layout in ui/ (the gallery and the Select Repository layouts are gone)
             assert (checked_icons > 0);
         } catch (GLib.Error e) {
             error ("Failed to scan GResource .ui files: %s", e.message);
@@ -4090,74 +4018,56 @@ namespace NoGitTests {
             services.shutdown ();
             drain_pending ();
 
-            // Part B: RepoSelectionView Init refuses nested folder when unconfirmed, creates & opens main window on fresh folder
+            // Part B: Repository → Init… refuses a nested folder unless confirmed, offers Open for a
+            // repository root, and creates & opens a fresh folder in the configured main window style.
+            string nested_dir = Path.build_filename (repo, "nested-sub");
+            DirUtils.create_with_parents (nested_dir, 0755);
             var init_settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             init_settings.main_window_style = NoGit.Services.MainWindowStyle.WORKING_TREE;
             var init_services = new NoGit.Services.AppServices (new NoGit.Git.CliBackend (), init_settings, null, 0, false, false);
             nav.services = init_services;
 
-            var sel_win = nav.build_window_for ("repo_selection_view", null, null);
-            drain_window (sel_win);
-            var sel_b = View.builder_of (sel_win);
-            var sel_init_btn = sel_b.get_object ("repo_sel_init_btn") as Gtk.Button;
-            assert (sel_init_btn != null && sel_init_btn.get_sensitive ());
-            var sel_view = View.for_window (sel_win) as RepoSelectionView;
-            assert (sel_view != null && sel_view.view_model != null);
-
-            // Refuses subfolder inside existing repo when confirmation cancelled
-            string nested_dir = Path.build_filename (repo, "nested-sub");
-            DirUtils.create_with_parents (nested_dir, 0755);
             string? seen_init_title = null;
             Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
                 seen_init_title = title;
                 return false;
             });
-            bool nested_result = true;
             bool nested_done = false;
-            RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, nested_dir, null, true, (o, r) => {
-                nested_result = RepoSelectionView.run_init_folder.end (r);
+            NoGit.UI.RepositoryActions.init_path.begin (null, nested_dir, init_services, (o, r) => {
+                NoGit.UI.RepositoryActions.init_path.end (r);
                 nested_done = true;
             });
             wait_window_cond ("nested init refused", () => nested_done);
             Confirm.set_test_handler (null);
-            assert (!nested_result);
             assert (seen_init_title == "Folder Already Inside a Repository");
             assert (!FileUtils.test (Path.build_filename (nested_dir, ".git"), FileTest.EXISTS));
 
-            // Finding 2: running Init on an existing repository root offers Open instead of nested init
+            // An existing repository root: Cancel changes nothing.
             seen_init_title = null;
             Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
                 seen_init_title = title;
                 return false;
             });
-            bool root_cancel_result = true;
             bool root_cancel_done = false;
-            RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, repo + "/", null, true, (o, r) => {
-                root_cancel_result = RepoSelectionView.run_init_folder.end (r);
+            NoGit.UI.RepositoryActions.init_path.begin (null, repo + "/", init_services, (o, r) => {
+                NoGit.UI.RepositoryActions.init_path.end (r);
                 root_cancel_done = true;
             });
             wait_window_cond ("existing root init prompt shown", () => root_cancel_done);
             Confirm.set_test_handler (null);
-            assert (!root_cancel_result);
             assert (seen_init_title == "Folder Is Already a Repository");
+            assert (init_services.registry.entries.get_n_items () == 0);
 
-            // Confirming "Open Repository" opens the existing repo in the main window
-            string? open_req_path = null;
-            sel_view.view_model.open_requested.connect ((p) => { open_req_path = p; });
+            // Confirming "Open Repository" opens the existing repository in a Working Tree window.
             Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
                 assert (title == "Folder Is Already a Repository");
                 return true;
             });
-            bool root_open_ok = false;
-            bool root_open_done = false;
-            RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, repo, null, true, (o, r) => {
-                root_open_ok = RepoSelectionView.run_init_folder.end (r);
-                root_open_done = true;
+            NoGit.UI.RepositoryActions.init_path.begin (null, repo, init_services, (o, r) => {
+                NoGit.UI.RepositoryActions.init_path.end (r);
             });
-            wait_window_cond ("existing root init opens repository", () => root_open_done && open_req_path != null);
+            wait_window_cond ("existing root opens in a Working Tree window", () => find_main_window_for (repo) != null);
             Confirm.set_test_handler (null);
-            assert (root_open_ok);
-            assert (NoGit.ViewModels.RepoSelectionViewModel.is_same_path (open_req_path, repo));
             assert (init_services.registry.entries.get_n_items () == 1);
             drain_pending ();
             foreach (var w in Gtk.Window.list_toplevels ()) {
@@ -4167,38 +4077,21 @@ namespace NoGitTests {
             }
             drain_pending ();
 
-            // Re-open repo selector for the fresh directory Init test
-            sel_win = nav.build_window_for ("repo_selection_view", null, null);
-            drain_window (sel_win);
-            sel_view = View.for_window (sel_win) as RepoSelectionView;
-            assert (sel_view != null && sel_view.view_model != null);
-
-            // Fresh directory outside any repo: creates repo, registers it, opens WorkingTree window, closes selector
+            // A fresh folder outside any repository: created, registered, and opened in the main window.
             string fresh_dir = Path.build_filename (tmp, "fresh-step59");
             DirUtils.create_with_parents (fresh_dir, 0755);
             bool init_done = false;
-            bool init_ok = false;
-            RepoSelectionView.run_init_folder.begin (sel_win, sel_view.view_model, fresh_dir, "main", true, (o, r) => {
-                init_ok = RepoSelectionView.run_init_folder.end (r);
+            NoGit.UI.RepositoryActions.init_path.begin (null, fresh_dir, init_services, (o, r) => {
+                NoGit.UI.RepositoryActions.init_path.end (r);
                 init_done = true;
             });
-            Gtk.Window? opened_main = null;
-            wait_window_cond ("init opens configured Working Tree window and closes selector", () => {
-                if (!init_done) {
-                    return false;
-                }
-                foreach (var w in Gtk.Window.list_toplevels ()) {
-                    if (w != sel_win && View.for_window (w) is WorkingTreeView) {
-                        opened_main = w;
-                        return !sel_win.get_visible ();
-                    }
-                }
-                return false;
+            wait_window_cond ("init opens the fresh repository in a Working Tree window", () => {
+                return init_done && find_main_window_for (fresh_dir) != null;
             });
-            assert (init_ok && opened_main != null);
             assert (FileUtils.test (Path.build_filename (fresh_dir, ".git"), FileTest.EXISTS));
             assert (init_services.registry.entries.get_n_items () == 2);
 
+            var opened_main = find_main_window_for (fresh_dir);
             opened_main.close ();
             init_services.shutdown ();
             drain_pending ();
@@ -6582,7 +6475,6 @@ namespace NoGitTests {
         Test.add_func ("/windows/standard_mode_switcher", test_standard_mode_switcher);
         Test.add_func ("/windows/text_tags_and_branch_swatches", test_text_tags_and_branch_swatches);
         Test.add_func ("/windows/conflict_solver_merge_below", test_conflict_solver_merge_below);
-        Test.add_func ("/windows/launcher_opens_all_24_screens", test_launcher_opens_all_24_screens);
         Test.add_func ("/windows/cli_list_and_render_all", test_cli_list_and_render_all);
         Test.add_func ("/dialogs/commit_dialog_interactions", test_commit_dialog_interactions);
         Test.add_func ("/dialogs/add_branch_dialog_interactions", test_add_branch_dialog_interactions);

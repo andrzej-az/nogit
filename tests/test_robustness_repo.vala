@@ -154,6 +154,38 @@ namespace NoGitTests {
         assert ("https://example.com/team/repo.git/" in p_cred.copy_text);
     }
 
+    /* Opens `path` through the services (as Open does) and returns the failure, or null. */
+    private static GLib.Error? open_expect_failure (AppServices services, string path) {
+        bool done = false;
+        GLib.Error? failure = null;
+        services.open_repository.begin (GLib.File.new_for_path (path), null, (o, r) => {
+            try {
+                services.open_repository.end (r);
+            } catch (GLib.Error e) {
+                failure = e;
+            }
+            done = true;
+        });
+        wait_cond ("open finished for " + path, () => done);
+        return failure;
+    }
+
+    /* A start window showing `err` the way a failed start-up open does. */
+    private static NoGit.UI.StartView start_window_showing (Navigator nav, AppServices services, GLib.Error err) throws GLib.Error {
+        var win = nav.build_window_for ("start_window", make_rb_app (), new ViewContext (services, null, false, false));
+        var sv = View.for_window (win) as NoGit.UI.StartView;
+        assert (sv != null);
+        win.present ();
+        sv.show_error (err);
+        return sv;
+    }
+
+    private static Gtk.Label start_label (NoGit.UI.StartView sv, string id) {
+        var lbl = sv.builder.get_object (id) as Gtk.Label;
+        assert (lbl != null);
+        return lbl;
+    }
+
     private static void test_r1_git_missing () {
         string cfg = make_tmp_cfg ();
         var settings = make_settings ();
@@ -164,17 +196,16 @@ namespace NoGitTests {
         nav.services = services;
 
         try {
-            var win = nav.build_window_for ("repo_selection_view", make_rb_app (), new ViewContext (services, null, false, false));
-            var rsv = View.for_window (win) as RepoSelectionView;
-            assert (rsv != null);
-            win.present ();
-            wait_cond ("R1 environment error", () => rsv.view_model.environment_error != null);
-            assert (rsv.active_error != null);
-            assert (rsv.error_banner != null && rsv.error_banner.get_visible ());
-            assert ("2.38" in rsv.active_error.message);
-            assert (!rsv.view_model.can_init);
-            win.close ();
+            var rb = new RepoBuilder ();
+            string repo = init_committed_repo (rb, "r1-repo");
+            var err = open_expect_failure (services, repo);
+            assert (err != null);
+            var sv = start_window_showing (nav, services, err);
+            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
+            assert (start_label (sv, "start_error_message").get_label () != "");
+            sv.window.close ();
             drain_ui (5);
+            rb.cleanup ();
         } catch (GLib.Error e) {
             error (e.message);
         } finally {
@@ -202,16 +233,14 @@ namespace NoGitTests {
         nav.services = services;
 
         try {
-            var win = nav.build_window_for ("repo_selection_view", make_rb_app (), new ViewContext (services, null, false, false));
-            var rsv = View.for_window (win) as RepoSelectionView;
-            assert (rsv != null);
-            win.present ();
-            wait_cond ("R2 old git error", () => rsv.view_model.environment_error != null);
-            assert (rsv.active_error != null);
-            assert ("2.30.0" in rsv.active_error.message);
-            assert ("2.38" in rsv.active_error.message);
-            assert (rsv.error_banner != null && rsv.error_banner.get_visible ());
-            win.close ();
+            string repo = init_committed_repo (rb, "r2-repo");
+            var err = open_expect_failure (services, repo);
+            assert (err != null);
+            var sv = start_window_showing (nav, services, err);
+            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
+            assert ("2.30.0" in err.message);
+            assert ("2.38" in err.message);
+            sv.window.close ();
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
@@ -236,34 +265,25 @@ namespace NoGitTests {
         nav.services = services;
 
         try {
-            var win = nav.build_window_for ("repo_selection_view", make_rb_app (), new ViewContext (services, null, false, false));
-            var rsv = View.for_window (win) as RepoSelectionView;
-            assert (rsv != null);
-            win.present ();
-            wait_cond ("R3 env ready", () => rsv.view_model.can_init);
+            var err = open_expect_failure (services, plain);
+            assert (err != null);
+            var sv = start_window_showing (nav, services, err);
+            var start_win = sv.window;
+            assert (start_label (sv, "start_error_message").get_label () == "This folder isn't a git repository.");
 
-            bool add_done = false;
-            rsv.view_model.add_existing.begin (plain, (o, r) => {
-                var row = rsv.view_model.add_existing.end (r);
-                assert (row == null);
-                add_done = true;
-            });
-            wait_cond ("R3 add_existing failed", () => add_done);
-            assert (rsv.active_error != null);
-            assert ("This folder isn't a git repository." == rsv.active_error.message);
-            assert (rsv.active_error.action_kind == PresentedActionKind.INITIALIZE_REPO);
-            assert (rsv.error_banner != null && rsv.error_banner.get_visible ());
-
-            // Verify Initialize button action succeeds cleanly.
+            // The Init action on the same folder creates the repository (the start window's Init button).
             bool init_done = false;
-            RepoSelectionView.run_init_folder.begin (win, rsv.view_model, plain, null, false, (o, r) => {
-                assert (RepoSelectionView.run_init_folder.end (r));
+            NoGit.UI.RepositoryActions.init_path.begin (sv.window, plain, services, (o, r) => {
+                NoGit.UI.RepositoryActions.init_path.end (r);
                 init_done = true;
             });
             wait_cond ("R3 initialize plain folder", () => init_done);
             assert (FileUtils.test (Path.build_filename (plain, ".git"), FileTest.IS_DIR));
 
-            win.close ();
+            // Init opened the repository in a main window and the start window closed itself.
+            if (start_win != null) {
+                start_win.close ();
+            }
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
@@ -387,11 +407,13 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_r6_broken_head () {
+    private static void test_r6_broken_head_open_error () {
         var rb = new RepoBuilder ();
         string repo = init_committed_repo (rb, "broken-head");
+        rb.write_text (repo, "corrupt.txt", "newer content\n");
+        string head_path = Path.build_filename (repo, ".git", "HEAD");
         try {
-            FileUtils.set_contents (Path.build_filename (repo, ".git", "HEAD"), "garbage-not-a-ref\n");
+            FileUtils.set_contents (head_path, "not-a-ref-or-oid\n");
         } catch (GLib.FileError e) {
             error (e.message);
         }
@@ -399,34 +421,17 @@ namespace NoGitTests {
         string cfg = make_tmp_cfg ();
         var settings = make_settings ();
         var services = new AppServices (new CliBackend (), settings, cfg, 0, false, false);
-        services.registry.add (repo);
         var nav = Navigator.get_default ();
         var orig = nav.services;
         nav.services = services;
 
         try {
-            var win = nav.build_window_for ("repo_selection_view", make_rb_app (), new ViewContext (services, null, false, false));
-            var rsv = View.for_window (win) as RepoSelectionView;
-            assert (rsv != null);
-            win.present ();
-            wait_cond ("R6 summary loaded", () => {
-                if (rsv.view_model.repositories.get_n_items () == 0) return false;
-                var rr = (RepoRow) rsv.view_model.repositories.get_item (0);
-                return rr.summary_loaded;
-            });
-            var row = (RepoRow) rsv.view_model.repositories.get_item (0);
-            assert (!row.missing);
-            assert (row.has_error);
-            assert (row.summary == "Broken HEAD");
-            assert ("HEAD" in row.error_tooltip);
-
-            rsv.view_model.selected = row;
-            rsv.view_model.open_selected ();
-            wait_cond ("R6 open error shown", () => rsv.active_error != null);
-            assert (rsv.active_error.title == "Broken HEAD");
-            assert (rsv.error_banner != null && rsv.error_banner.get_visible ());
-
-            win.close ();
+            var err = open_expect_failure (services, repo);
+            assert (err != null);
+            var sv = start_window_showing (nav, services, err);
+            assert (start_label (sv, "start_error_title").get_label () == "Broken HEAD");
+            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
+            sv.window.close ();
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
@@ -1005,7 +1010,7 @@ namespace NoGitTests {
         GLib.Test.add_func ("/robustness/r3_not_a_repository", test_r3_not_a_repository);
         GLib.Test.add_func ("/robustness/r4_corrupt_object", test_r4_corrupt_object);
         GLib.Test.add_func ("/robustness/r5_corrupt_index", test_r5_corrupt_index);
-        GLib.Test.add_func ("/robustness/r6_broken_head", test_r6_broken_head);
+        GLib.Test.add_func ("/robustness/r6_broken_head", test_r6_broken_head_open_error);
         GLib.Test.add_func ("/robustness/r7_unborn_branch", test_r7_unborn_branch);
         GLib.Test.add_func ("/robustness/r8_bare_repository", test_r8_bare_repository);
         GLib.Test.add_func ("/robustness/r9_readonly_repository", test_r9_readonly_repository);

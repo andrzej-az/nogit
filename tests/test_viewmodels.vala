@@ -93,7 +93,7 @@ namespace NoGitTests {
         assert (vm.completed);
         assert (settings.first_run_completed);
         assert (settings.main_window_style == MainWindowStyle.WORKING_TREE);
-        assert (!finished);  // dismiss never opens repository selection
+        assert (!finished);  // dismiss opens nothing else
         vm.finish ();        // a later finish is a no-op
         assert (!finished);
 
@@ -106,12 +106,11 @@ namespace NoGitTests {
 
     private static void test_startup_plan_table () {
         // first_run, show_on_startup, has_last -> action
-        assert (StartupPlan.decide (false, false, true) == StartupAction.WIZARD);
-        assert (StartupPlan.decide (false, true, false) == StartupAction.WIZARD);
-        assert (StartupPlan.decide (true, true, true) == StartupAction.REPO_SELECTION);
-        assert (StartupPlan.decide (true, true, false) == StartupAction.REPO_SELECTION);
-        assert (StartupPlan.decide (true, false, false) == StartupAction.REPO_SELECTION);
-        assert (StartupPlan.decide (true, false, true) == StartupAction.OPEN_LAST);
+        // first_run_completed, has_last_repository -> action
+        assert (StartupPlan.decide (false, true) == StartupAction.WIZARD);
+        assert (StartupPlan.decide (false, false) == StartupAction.WIZARD);
+        assert (StartupPlan.decide (true, true) == StartupAction.OPEN_LAST);
+        assert (StartupPlan.decide (true, false) == StartupAction.START_WINDOW);
     }
 
     private static void test_switch_guard_table () {
@@ -186,59 +185,6 @@ namespace NoGitTests {
         assert (settings.main_window_style == MainWindowStyle.LOG);
         assert (settings.window_theme == "system");
         assert (MainWindowStyle.LOG.screen_id () == "log_window");
-    }
-
-    private static void test_repo_selection () {
-        var services = demo_like_services ();
-        var vm = new RepoSelectionViewModel (services);
-        // Groups: All, Favorites, Orbital Systems — with counts.
-        assert (vm.groups.get_n_items () == 3);
-        assert (((RepoGroupRow) vm.groups.get_item (0)).count == 3);
-        assert (((RepoGroupRow) vm.groups.get_item (1)).count == 1);
-        assert (((RepoGroupRow) vm.groups.get_item (2)).count == 2);
-        assert (vm.repositories.get_n_items () == 3);
-        assert (vm.selected != null && vm.can_open);
-
-        // Summaries load lazily from the backend (per-repository answers of the fake backend).
-        pump_until (() => {
-            for (uint i = 0; i < vm.repositories.get_n_items (); i++) {
-                if (!((RepoRow) vm.repositories.get_item (i)).summary_loaded) return false;
-            }
-            return true;
-        });
-        var odyssey = (RepoRow) vm.repositories.get_item (1);
-        assert (odyssey.name == "odyssey" && odyssey.branch == "develop" && odyssey.summary == "Clean");
-        var ground = (RepoRow) vm.repositories.get_item (2);
-        assert (ground.ahead_behind == "-2");
-        var main_repo = (RepoRow) vm.repositories.get_item (0);
-        assert (main_repo.summary.has_suffix ("uncommitted changes"));
-
-        // Group filter, text filter.
-        vm.selected_group = 1;
-        assert (vm.repositories.get_n_items () == 1);
-        vm.selected_group = 0;
-        vm.filter_text = "GROUND";
-        assert (vm.repositories.get_n_items () == 1 && vm.selected == ground);
-        vm.filter_text = "";
-
-        // Favourite toggling updates counts and the entry.
-        vm.selected = odyssey;
-        vm.actions.activate_action ("toggle_favorite", null);
-        assert (odyssey.favorite && odyssey.entry.favorite);
-        assert (((RepoGroupRow) vm.groups.get_item (1)).count == 2);
-
-        // Open emits the path and records it as opened.
-        string? opened = null;
-        vm.open_requested.connect ((p) => { opened = p; });
-        vm.actions.activate_action ("open", null);
-        assert (opened == "/demo/odyssey");
-        assert (odyssey.entry.last_opened != null);
-
-        // Removing updates the list.
-        vm.actions.activate_action ("remove", null);
-        assert (vm.repositories.get_n_items () == 2);
-        vm.dispose_vm ();
-        services.shutdown ();
     }
 
     private static RepositorySession open_demo_session (AppServices services) {
@@ -2328,22 +2274,20 @@ namespace NoGitTests {
         pump_until (() => fsm_ok && vm.fsmonitor_enabled);
         assert (session.config.get_string ("core.fsmonitor") == "true");
 
-        // RepoSelectionViewModel init + nested repo refusal on disk
+        // Repository intake: init, and the nested refusal on disk (RepositoryIntake)
         string? tmp = null;
         try {
             tmp = DirUtils.make_tmp ("nogit-vm-init-XXXXXX");
-            var sel_vm = new RepoSelectionViewModel (services);
-            assert (sel_vm.can_init);
             string repo_dir = Path.build_filename (tmp, "fresh-repo");
             DirUtils.create_with_parents (repo_dir, 0755);
-            NoGit.ViewModels.RepoRow? inited_row = null;
-            sel_vm.init_repository.begin (repo_dir, null, false, (o, r) => {
-                try { inited_row = sel_vm.init_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            string? inited = null;
+            RepositoryIntake.init_repository.begin (services, repo_dir, null, false, null, (o, r) => {
+                try { inited = RepositoryIntake.init_repository.end (r); } catch (GLib.Error e) { error (e.message); }
             });
-            pump_until (() => inited_row != null);
-            assert (RepoSelectionViewModel.is_same_path (repo_dir, repo_dir + "/"));
-            assert (!RepoSelectionViewModel.is_same_path (repo_dir, Path.build_filename (repo_dir, "nested")));
-            assert (inited_row.path == NoGit.Core.PathUtil.canonical_path (repo_dir));
+            pump_until (() => inited != null);
+            assert (RepositoryIntake.is_same_path (repo_dir, repo_dir + "/"));
+            assert (!RepositoryIntake.is_same_path (repo_dir, Path.build_filename (repo_dir, "nested")));
+            assert (inited == NoGit.Core.PathUtil.canonical_path (repo_dir));
 
             // Real .git folder inside repo_dir/sub triggers nested refusal unless allow_nested == true
             string sub = Path.build_filename (repo_dir, "nested");
@@ -2351,19 +2295,18 @@ namespace NoGitTests {
             DirUtils.create_with_parents (sub, 0755);
             GLib.Error? nested_err = null;
             bool nested_done = false;
-            sel_vm.init_repository.begin (sub, "main", false, (o, r) => {
-                try { sel_vm.init_repository.end (r); } catch (GLib.Error e) { nested_err = e; }
+            RepositoryIntake.init_repository.begin (services, sub, "main", false, null, (o, r) => {
+                try { RepositoryIntake.init_repository.end (r); } catch (GLib.Error e) { nested_err = e; }
                 nested_done = true;
             });
             pump_until (() => nested_done);
             assert (nested_err != null && "already inside" in nested_err.message);
 
-            NoGit.ViewModels.RepoRow? nested_ok = null;
-            sel_vm.init_repository.begin (sub, "main", true, (o, r) => {
-                try { nested_ok = sel_vm.init_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            string? nested_ok = null;
+            RepositoryIntake.init_repository.begin (services, sub, "main", true, null, (o, r) => {
+                try { nested_ok = RepositoryIntake.init_repository.end (r); } catch (GLib.Error e) { error (e.message); }
             });
             pump_until (() => nested_ok != null);
-            sel_vm.dispose_vm ();
         } catch (GLib.Error e) {
             error (e.message);
         } finally {
@@ -6126,7 +6069,6 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/startup_plan/table", test_startup_plan_table);
         Test.add_func ("/viewmodels/switch_guard/table", test_switch_guard_table);
         Test.add_func ("/viewmodels/repository_switcher/recent_and_label", test_repository_switcher_vm);
-        Test.add_func ("/viewmodels/repo_selection", test_repo_selection);
         Test.add_func ("/viewmodels/commit_dialog_local_mode_uses_index_status",
             test_commit_dialog_local_mode_uses_index_status);
         Test.add_func ("/viewmodels/status_vm_operation_feedback", test_status_vm_operation_feedback);

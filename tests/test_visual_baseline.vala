@@ -3,7 +3,7 @@ using NoGit.App;
 using NoGit.Fixtures;
 
 /*
- * Visual regression test: renders every registered screen (plus the launcher) to PNG and
+ * Visual regression test: renders every registered screen to PNG and
  * compares it with the committed baseline in tests/baseline/.
  *
  * Environment (set by tests/meson.build):
@@ -153,7 +153,6 @@ namespace NoGitTests {
     /* One test case covering every screen, so a run reports all failing screens at once. */
     private void test_all_screens () {
         var ids = new Gee.ArrayList<string> ();
-        ids.add ("launcher");
         foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
             ids.add (sid);
         }

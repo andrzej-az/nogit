@@ -3,12 +3,11 @@
   <gresource prefix="/dev/nogit/NoGit">
     <file>styles/nogit-dark.css</file>
     <file>ui/dialogs_workflow.ui</file>
-    <file>ui/launcher_window.ui</file>
     <file>ui/main_log_window.ui</file>
     <file>ui/main_standard_window.ui</file>
     <file>ui/main_working_tree_window.ui</file>
     <file>ui/prefs_window.ui</file>
-    <file>ui/repo_selection_view.ui</file>
+    <file>ui/start_window.ui</file>
     <file>ui/tool_agent_window.ui</file>
     <file>ui/tool_blame_window.ui</file>
     <file>ui/tool_compare_editor.ui</file>

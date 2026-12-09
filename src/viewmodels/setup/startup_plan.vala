@@ -4,29 +4,24 @@ namespace NoGit.ViewModels {
     public enum StartupAction {
         /** The first-run setup wizard. */
         WIZARD,
-        /** The Select Repository window. */
-        REPO_SELECTION,
-        /** Opens the last used repository directly in the main window style. */
-        OPEN_LAST
+        /** Opens the last used repository in the main window style. */
+        OPEN_LAST,
+        /** The start window (no repository): the Repository menu and Open / Clone / Init buttons. */
+        START_WINDOW
     }
 
     /** Pure start-up decision (no I/O), so the rules can be tested without a window. */
     public class StartupPlan : GLib.Object {
 
         /**
-         * `first_run_completed` wins over everything. Otherwise the last repository opens directly
-         * unless "Show on startup" is on, or there is no last repository to open.
+         * The first run goes through the wizard. Afterwards the last repository opens; with none to
+         * open, the start window shows.
          */
-        public static StartupAction decide (bool first_run_completed,
-                                            bool show_repo_selection_on_startup,
-                                            bool has_last_repository) {
+        public static StartupAction decide (bool first_run_completed, bool has_last_repository) {
             if (!first_run_completed) {
                 return StartupAction.WIZARD;
             }
-            if (show_repo_selection_on_startup || !has_last_repository) {
-                return StartupAction.REPO_SELECTION;
-            }
-            return StartupAction.OPEN_LAST;
+            return has_last_repository ? StartupAction.OPEN_LAST : StartupAction.START_WINDOW;
         }
     }
 }

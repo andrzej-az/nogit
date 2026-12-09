@@ -33,10 +33,10 @@ Current status: **0.9.0 beta** — full local, remote, conflict, submodule, hard
 ### Setup and switching repositories
 
 - **Setup runs once.** The welcome wizard appears on the first start. Finishing, skipping or closing it saves the choices (window style, theme, Git executable). **Preferences → User Interface → Run Setup Again…** opens it again without changing the first-run result.
-- **Show on startup.** The Select Repository window has a "Show on startup" checkbox (also in Preferences). When it is off, NoGit opens the last used repository directly and shows Select Repository only if that repository can't be opened, with the reason in its banner.
-- **Switch in place.** Choosing another repository in the Repositories panel, or from Select Repository opened from a main window, shows it in the same window. Ctrl+double-click or Ctrl+Return in the panel, and **Open in New Window** in the menus, open a second window instead.
+- **Start-up.** NoGit opens the last used repository directly. With no repository to open, the start window appears, with **Repository → Open…**, **Clone…** and **Init…** and the reason when a repository failed to open.
+- **Repository menu.** **Open…**, **Clone…**, **Init…** and **Add Group…** are in the Repository menu of every window. **Open…** (`Ctrl+O`) in a main window shows the chosen repository in that window.
+- **Switch in place.** Choosing another repository in the Repositories panel shows it in the same window. Ctrl+double-click or Ctrl+Return in the panel, and **Open in New Window** in the menus, open a second window instead.
 - **Standard window.** The repository button at the top shows the repository and branch; its popover lists recent repositories.
-- **Ctrl+O** (**Repository → Open…**) opens Select Repository from any main window.
 
 ## System Requirements
 
@@ -91,12 +91,6 @@ Useful flags:
 ```
 
 ```bash
-./nogit --gallery
-```
-
-`--gallery` opens the developer launcher with one button per screen.
-
-```bash
 ./nogit --demo
 ```
 
@@ -148,7 +142,7 @@ meson test -C build --print-errorlogs
 
 ### Visual baselines
 
-`tests/baseline/` holds one PNG per screen (plus the launcher), rendered with the default dock
+`tests/baseline/` holds one PNG per screen, rendered with the default dock
 layouts. The `visual` suite fails when more than 0.2 % of a screen's pixels differ, and writes
 the actual render and a diff image (differences in red) to `build/tests/visual-out/`.
 
@@ -193,7 +187,7 @@ below it, and only `ui` and `app` use GTK. Details and the roadmap: [git-backend
 | `src/fixtures/` | `NoGit.Fixtures` | `SampleData`, `SampleRepository`, `FakeGitBackend` for demo mode and tests |
 | `src/viewmodels/` | `NoGit.ViewModels` | `ViewModel` / `RepositoryViewModel` bases and one view model per panel or window: start-up (wizard, repository selection), side panels (repositories, branches, journal, reflog), graph, commit details, files, changes, working tree, repository status, tools (compare, index editor, blame), commit dialog. No GTK; depends on `services` / `git` / `core` only |
 | `src/ui/` | `NoGit.UI` | theme, renderers, docking, widgets (graph canvas, diff panes, journal canvas), factories that bind lists to view models, `View` / `ViewContext` and one view per screen |
-| `src/app/` | `NoGit.App` | `Application`, `Navigator`, `ScreenRegistry`, `Cli`, gallery, `main.vala` |
+| `src/app/` | `NoGit.App` | `Application`, `Navigator`, `ScreenRegistry`, `Cli`, `main.vala` |
 
 Menu actions use five prefixes: `app.` (application), `win.` (window and dock panels),
 `window.close` (GTK), `repo.` (repository commands, per window) and `view.` (editor/diff commands,

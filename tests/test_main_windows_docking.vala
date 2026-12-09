@@ -657,47 +657,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_registry_and_launcher_hook () {
-        var sandbox = new MainDockTestSandbox ();
-        try {
-            assert (ScreenRegistry.LAUNCHER_SPEC.root_id == "launcher_window");
-            assert (ScreenRegistry.SPECS.size >= 21);
-
-            var launcher = Navigator.build_window ("launcher", make_test_app ());
-            var builder = View.builder_of (launcher);
-            assert (builder != null);
-
-            Gtk.Window? opened = null;
-            View.set_open_window_hook (launcher, (child) => {
-                opened = child;
-            });
-
-            var btn = builder.get_object ("btn_open_prefs_window") as Gtk.Button;
-            assert (btn != null);
-            btn.clicked ();
-            assert (opened != null);
-            assert (opened.get_title () == "Preferences");
-            opened.close ();
-            launcher.close ();
-            drain_pending ();
-
-            foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
-                var w = Navigator.build_window (sid, make_test_app ());
-                assert (View.screen_id_of (w) == sid);
-                assert (View.builder_of (w) != null);
-                w.close ();
-                drain_pending ();
-            }
-
-            int rc = Cli.main_cli ({ "nogit", "--list" });
-            assert (rc == 0);
-        } catch (GLib.Error e) {
-            error ("Unexpected error in registry/launcher test: %s", e.message);
-        } finally {
-            sandbox.cleanup ();
-        }
-    }
-
     private class TrackedWeakRef : GLib.Object {
         public GLib.WeakRef wref;
 
@@ -844,10 +803,6 @@ namespace NoGitTests {
         Test.add_func (
             "/main_windows/default_main_window_dock_frames_fit_within_paned_bounds",
             test_default_main_window_dock_frames_fit_within_paned_bounds
-        );
-        Test.add_func (
-            "/main_windows/registry_and_launcher_hook",
-            test_registry_and_launcher_hook
         );
         Test.add_func (
             "/main_windows/closed_windows_and_builders_finalize",

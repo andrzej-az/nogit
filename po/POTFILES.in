@@ -15,6 +15,8 @@ src/ui/factories/history_actions.vala
 src/ui/factories/operation_feedback.vala
 src/ui/factories/panel_rows.vala
 src/ui/factories/repository_switch.vala
+src/ui/factories/repository_actions.vala
+src/ui/views/setup/start_view.vala
 src/ui/factories/repo_switcher.vala
 src/ui/factories/remote_actions.vala
 src/ui/factories/submodule_actions.vala
@@ -35,7 +37,6 @@ src/ui/views/main/log_window_view.vala
 src/ui/views/main/standard_window_view.vala
 src/ui/views/main/working_tree_view.vala
 src/ui/views/setup/prefs_view.vala
-src/ui/views/setup/repo_selection_view.vala
 src/ui/views/setup/welcome_wizard_view.vala
 src/ui/views/tools/agent_window_view.vala
 src/ui/views/tools/blame_view.vala
@@ -75,6 +76,7 @@ src/viewmodels/main/operation_banner_vm.vala
 src/viewmodels/main/repository_status_vm.vala
 src/viewmodels/main/submodule_sync_banner_vm.vala
 src/viewmodels/main/repository_switch_guard.vala
+src/viewmodels/setup/repository_intake.vala
 src/viewmodels/main/repository_switcher_vm.vala
 src/viewmodels/main/working_tree_vm.vala
 src/viewmodels/panels/branches_panel_vm.vala
@@ -86,7 +88,6 @@ src/viewmodels/panels/journal_panel_vm.vala
 src/viewmodels/panels/repositories_panel_vm.vala
 src/viewmodels/panels/submodule_change_vm.vala
 src/viewmodels/setup/prefs_vm.vala
-src/viewmodels/setup/repo_selection_vm.vala
 src/viewmodels/setup/welcome_wizard_vm.vala
 src/viewmodels/tools/agent_vm.vala
 src/viewmodels/tools/blame_vm.vala
@@ -96,12 +97,11 @@ src/viewmodels/tools/index_editor_vm.vala
 src/viewmodels/tools/investigate_vm.vala
 src/viewmodels/tools/prompt_presets.vala
 ui/dialogs_workflow.ui
-ui/launcher_window.ui
 ui/main_log_window.ui
 ui/main_standard_window.ui
 ui/main_working_tree_window.ui
 ui/prefs_window.ui
-ui/repo_selection_view.ui
+ui/start_window.ui
 ui/tool_agent_window.ui
 ui/tool_blame_window.ui
 ui/tool_compare_editor.ui

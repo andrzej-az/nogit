@@ -42,7 +42,7 @@ Vala closures inside instance methods implicitly capture `this`, creating refere
 
 ### Re-hosting a window (Stage 11)
 
-A main window can show another repository without being replaced (**Repositories panel**, Select Repository opened from a main window, the Standard window's repository button). The flow is in [src/app/navigator.vala](../src/app/navigator.vala) (`switch_repository`) and [src/ui/factories/repository_switch.vala](../src/ui/factories/repository_switch.vala) (`RepositorySwitch.request`, the one entry point):
+A main window can show another repository without being replaced (**Repositories panel**, **Repository → Open…** from a main window, the Standard window's repository button). The flow is in [src/app/navigator.vala](../src/app/navigator.vala) (`switch_repository`) and [src/ui/factories/repository_switch.vala](../src/ui/factories/repository_switch.vala) (`RepositorySwitch.request`, the one entry point):
 
 1. The new session is opened first, so a failed open leaves the window untouched.
 2. `RepositorySwitchGuard` (viewmodels, pure) decides whether the switch can go ahead: a running job blocks it (offer "Open in New Window"), an edited amend message asks first.

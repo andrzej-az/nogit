@@ -465,13 +465,6 @@
                         </child>
 
                         <child>
-                          <object class="GtkCheckButton" id="prefs_show_repo_selection_check">
-                            <property name="label" translatable="yes">Show repository selection on startup</property>
-                            <property name="active">true</property>
-                          </object>
-                        </child>
-
-                        <child>
                           <object class="GtkButton" id="prefs_run_setup_btn">
                             <property name="label" translatable="yes">Run Setup Again…</property>
                             <property name="halign">start</property>

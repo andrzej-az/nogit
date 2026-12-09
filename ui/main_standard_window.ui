@@ -8,6 +8,8 @@
       <attribute name="label" translatable="yes">Repository</attribute>
       <item><attribute name="label" translatable="yes">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
       <item><attribute name="label" translatable="yes">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
+      <item><attribute name="label" translatable="yes">Init...</attribute><attribute name="action">app.repo_init</attribute></item>
+      <item><attribute name="label" translatable="yes">Add Group...</attribute><attribute name="action">app.add_group</attribute></item>
       <item><attribute name="label" translatable="yes">Repository Settings...</attribute><attribute name="action">repo.repo_settings</attribute></item>
       <item><attribute name="label" translatable="yes">Refresh</attribute><attribute name="action">repo.refresh</attribute></item>
       <submenu>
