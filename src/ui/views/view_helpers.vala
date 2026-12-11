@@ -65,9 +65,19 @@ namespace NoGit.UI {
                 return null;
             }
 
+            PanelMountEntry[] resolved;
+            if (panel_entries.length > 0) {
+                resolved = panel_entries;
+            } else {
+                resolved = new PanelMountEntry[profile.panel_order.length];
+                for (int i = 0; i < profile.panel_order.length; i++) {
+                    resolved[i] = new PanelMountEntry (profile.panel_order[i], "");
+                }
+            }
+
             var panel_widgets = new Gee.HashMap<string, Gtk.Widget> ();
             var specs = new Gee.ArrayList<PanelSpec> ();
-            foreach (var entry in panel_entries) {
+            foreach (var entry in resolved) {
                 var pref = profile.panel_kinds.get (entry.panel_id);
                 Gtk.Widget? widget = null;
                 if (pref != null && pref.kind != PanelKind.LEGACY) {
@@ -113,7 +123,7 @@ namespace NoGit.UI {
             }
             if (panel_ctx != null) {
                 panel_ctx.workspace = workspace;
-                foreach (var entry in panel_entries) {
+                foreach (var entry in resolved) {
                     var pref = profile.panel_kinds.get (entry.panel_id);
                     if (pref != null && pref.kind != PanelKind.LEGACY) {
                         PanelCatalog.bind (pref, panel_ctx);

@@ -274,11 +274,11 @@ namespace NoGitTests {
                 error (e.message);
             }
             log_win.present ();
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             assert (log_view != null && log_view.repositories_vm != null);
 
             wt_win.present ();
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
             assert (wt_view != null);
             drain_sm (150);
 
@@ -660,7 +660,7 @@ namespace NoGitTests {
                 error (e.message);
             }
             log_win.present ();
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             assert (log_view != null && log_view.repositories_vm != null);
             drain_sm (120);
 

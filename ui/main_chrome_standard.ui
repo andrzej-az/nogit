@@ -2,8 +2,8 @@
 <interface>
   <requires lib="gtk" version="4.0"/>
 
-  <object class="GtkApplicationWindow" id="standard_window">
-    <property name="title">features-odyssey - NoGit</property>
+  <object class="GtkApplicationWindow" id="main_window">
+    <property name="title">NoGit</property>
     <property name="default-width">1600</property>
     <property name="default-height">900</property>
     <style>
@@ -15,7 +15,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">features-odyssey - NoGit</property>
+            <property name="label">NoGit</property>
             <style>
               <class name="title"/>
             </style>
@@ -37,7 +37,7 @@
           </object>
         </child>
 
-        <!-- Repository switcher (Stage 11.6): current repository and branch; popover lists recent ones -->
+        <!-- Repository switcher: current repository and branch; popover lists recent ones -->
         <child>
           <object class="GtkBox">
             <property name="orientation">horizontal</property>
@@ -62,7 +62,7 @@
           </object>
         </child>
 
-        <!-- Mode Switcher Strip (Local Files [3] | History | Agents [2]) -->
+        <!-- Mode Switcher Strip (Local Files | History | Agents) -->
         <child>
           <object class="GtkBox">
             <property name="orientation">horizontal</property>
@@ -92,7 +92,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel" id="standard_mode_local_files_badge">
-                        <property name="label">3</property>
+                        <property name="label">0</property>
                         <style>
                           <class name="sg-badge-ahead"/>
                         </style>
@@ -173,7 +173,7 @@
                 <property name="valign">center</property>
                 <child>
                   <object class="GtkLabel" id="standard_head_pill">
-                    <property name="label" translatable="yes">origin = ▶ feature/2284-keyboard-command-shortcuts</property>
+                    <property name="label"></property>
                     <style>
                       <class name="sg-pill-head"/>
                     </style>
@@ -181,7 +181,7 @@
                 </child>
                 <child>
                   <object class="GtkLabel" id="standard_head_ahead_behind">
-                    <property name="label">+3-1</property>
+                    <property name="label"></property>
                     <style>
                       <class name="sg-badge-ahead"/>
                     </style>
@@ -199,7 +199,7 @@
             <property name="hexpand">true</property>
             <property name="transition-type">none</property>
 
-            <!-- ==================== PAGE 1: HISTORY (03.1) ==================== -->
+            <!-- PAGE 1: HISTORY -->
             <child>
               <object class="GtkStackPage">
                 <property name="name">page_history</property>
@@ -209,7 +209,6 @@
                     <property name="orientation">vertical</property>
                     <property name="vexpand">true</property>
 
-                    <!-- History Workflow Toolbar -->
                     <child>
                       <object class="GtkBox">
                         <property name="orientation">horizontal</property>
@@ -241,7 +240,7 @@
                                     <property name="spacing">3</property>
                                     <property name="halign">center</property>
                                     <child><object class="GtkImage"><property name="icon-name">sg-push-symbolic</property><property name="pixel-size">16</property></object></child>
-                                    <child><object class="GtkLabel" id="std_history_push_badge"><property name="label">3</property><style><class name="sg-badge-ahead"/></style></object></child>
+                                    <child><object class="GtkLabel" id="std_history_push_badge"><property name="label">0</property><style><class name="sg-badge-ahead"/></style></object></child>
                                   </object>
                                 </child>
                                 <child><object class="GtkLabel"><property name="label" translatable="yes">Push</property></object></child>
@@ -344,75 +343,11 @@
                       </object>
                     </child>
 
-                    <!-- History Vertical Split: Upper 3 Columns / Bottom Diff -->
                     <child>
                       <object class="GtkPaned" id="std_history_workspace_paned">
                         <property name="orientation">vertical</property>
-                        <property name="position">425</property>
+                        <property name="hexpand">true</property>
                         <property name="vexpand">true</property>
-                        <property name="resize-start-child">true</property>
-                        <property name="shrink-start-child">false</property>
-                        <property name="resize-end-child">true</property>
-                        <property name="shrink-end-child">false</property>
-
-                        <!-- Upper 3 Columns -->
-                        <property name="start-child">
-                          <object class="GtkPaned">
-                            <property name="orientation">horizontal</property>
-                            <property name="position">240</property>
-                            <property name="resize-start-child">false</property>
-                            <property name="shrink-start-child">false</property>
-                            <property name="resize-end-child">true</property>
-                            <property name="shrink-end-child">false</property>
-
-                            <!-- Left Accordion Sidebar (mounted from PanelCatalog) -->
-                            <property name="start-child">
-                              <object class="GtkBox" id="std_history_sidebar_placeholder">
-                                <property name="width-request">210</property>
-                              </object>
-                            </property>
-
-                            <!-- Center Graph + Right Audit -->
-                            <property name="end-child">
-                              <object class="GtkPaned">
-                                <property name="orientation">horizontal</property>
-                                <property name="position">860</property>
-                                <property name="resize-start-child">true</property>
-                                <property name="shrink-start-child">false</property>
-                                <property name="resize-end-child">false</property>
-                                <property name="shrink-end-child">false</property>
-
-                                <!-- Center Graph Pane (mounted from PanelCatalog) -->
-                                <property name="start-child">
-                                  <object class="GtkBox" id="std_history_graph_placeholder">
-                                    <property name="height-request">400</property>
-                                    <property name="hexpand">true</property>
-                                    <property name="vexpand">true</property>
-                                  </object>
-                                </property>
-
-                                <!-- Right Commit Audit + Changed Files -->
-                                <property name="end-child">
-                                  <object class="GtkBox">
-                                    <property name="orientation">vertical</property>
-                                    <property name="width-request">360</property>
-                                    <style>
-                                      <class name="sg-pane"/>
-                                    </style>
-                                    <!-- Commit Details + Files (mounted from PanelCatalog) -->
-                                  </object>
-                                </property>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
-
-                        <!-- Bottom Side-by-Side Changes Diff (mounted from PanelCatalog) -->
-                        <property name="end-child">
-                          <object class="GtkBox">
-                            <property name="vexpand">true</property>
-                          </object>
-                        </property>
                       </object>
                     </child>
                   </object>
@@ -420,7 +355,7 @@
               </object>
             </child>
 
-            <!-- ==================== PAGE 2: LOCAL FILES (03.2) ==================== -->
+            <!-- PAGE 2: LOCAL FILES -->
             <child>
               <object class="GtkStackPage">
                 <property name="name">page_local_files</property>
@@ -430,7 +365,6 @@
                     <property name="orientation">vertical</property>
                     <property name="vexpand">true</property>
 
-                    <!-- Local Files Workflow Toolbar -->
                     <child>
                       <object class="GtkBox">
                         <property name="orientation">horizontal</property>
@@ -460,7 +394,7 @@
                                     <property name="spacing">3</property>
                                     <property name="halign">center</property>
                                     <child><object class="GtkImage"><property name="icon-name">sg-push-symbolic</property><property name="pixel-size">16</property></object></child>
-                                    <child><object class="GtkLabel" id="std_local_push_badge"><property name="label">3</property><style><class name="sg-badge-ahead"/></style></object></child>
+                                    <child><object class="GtkLabel" id="std_local_push_badge"><property name="label">0</property><style><class name="sg-badge-ahead"/></style></object></child>
                                   </object>
                                 </child>
                                 <child><object class="GtkLabel"><property name="label" translatable="yes">Push</property></object></child>
@@ -575,71 +509,11 @@
                       </object>
                     </child>
 
-                    <!-- Local Files Split: Upper 3 Columns / Bottom Diff -->
                     <child>
                       <object class="GtkPaned" id="std_local_workspace_paned">
                         <property name="orientation">vertical</property>
-                        <property name="position">425</property>
+                        <property name="hexpand">true</property>
                         <property name="vexpand">true</property>
-                        <property name="resize-start-child">true</property>
-                        <property name="shrink-start-child">false</property>
-                        <property name="resize-end-child">true</property>
-                        <property name="shrink-end-child">false</property>
-
-                        <property name="start-child">
-                          <object class="GtkPaned">
-                            <property name="orientation">horizontal</property>
-                            <property name="position">240</property>
-                            <property name="resize-start-child">false</property>
-                            <property name="shrink-start-child">false</property>
-                            <property name="resize-end-child">true</property>
-                            <property name="shrink-end-child">false</property>
-
-                            <!-- Left Directories Tree (mounted from PanelCatalog) -->
-                            <property name="start-child">
-                              <object class="GtkBox" id="std_local_directories_placeholder">
-                                <property name="width-request">210</property>
-                              </object>
-                            </property>
-
-                            <!-- Center Changed Files + Right Commit Composer -->
-                            <property name="end-child">
-                              <object class="GtkPaned">
-                                <property name="orientation">horizontal</property>
-                                <property name="position">840</property>
-                                <property name="resize-start-child">true</property>
-                                <property name="shrink-start-child">false</property>
-                                <property name="resize-end-child">false</property>
-                                <property name="shrink-end-child">false</property>
-
-                                <!-- Center Changed Files (mounted from PanelCatalog) -->
-                                <property name="start-child">
-                                  <object class="GtkBox">
-                                    <property name="vexpand">true</property>
-                                  </object>
-                                </property>
-
-                                <!-- Right Commit Composer + Mini Graph -->
-                                <property name="end-child">
-                                  <object class="GtkBox">
-                                    <property name="orientation">vertical</property>
-                                    <property name="width-request">380</property>
-                                    <style><class name="sg-pane"/></style>
-                                    <!-- Commit Box + Recent Commits (mounted from PanelCatalog) -->
-                                  </object>
-                                </property>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
-
-                        <!-- Bottom Side-by-Side Diff (Local Files) -->
-                        <!-- Bottom Side-by-Side Diff (mounted from PanelCatalog) -->
-                        <property name="end-child">
-                          <object class="GtkBox">
-                            <property name="vexpand">true</property>
-                          </object>
-                        </property>
                       </object>
                     </child>
                   </object>
@@ -647,7 +521,7 @@
               </object>
             </child>
 
-            <!-- ==================== PAGE 3: AGENTS (03.3) ==================== -->
+            <!-- PAGE 3: AGENTS -->
             <child>
               <object class="GtkStackPage">
                 <property name="name">page_agents</property>
@@ -659,24 +533,8 @@
                     <child>
                       <object class="GtkPaned" id="std_agents_workspace_paned">
                         <property name="orientation">horizontal</property>
-                        <property name="position">290</property>
+                        <property name="hexpand">true</property>
                         <property name="vexpand">true</property>
-                        <property name="resize-start-child">false</property>
-                        <property name="shrink-start-child">false</property>
-                        <property name="resize-end-child">true</property>
-                        <property name="shrink-end-child">false</property>
-
-                        <!-- Left Agents Sessions Sidebar (mounted from PanelCatalog) -->
-                        <property name="start-child">
-                          <object class="GtkBox" id="std_agents_sessions_placeholder">
-                            <property name="width-request">260</property>
-                          </object>
-                        </property>
-
-                        <!-- Right Conversation Pane + Prompt Composer (mounted from PanelCatalog) -->
-                        <property name="end-child">
-                          <object class="GtkBox" id="std_agents_end_placeholder"/>
-                        </property>
                       </object>
                     </child>
                   </object>
@@ -712,7 +570,7 @@
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
               <object class="GtkLabel" id="standard_status_right_label">
-                <property name="label">features-odyssey · HEAD 4e1167f1 · 3 ahead, 1 behind</property>
+                <property name="label"></property>
                 <style><class name="sg-muted"/></style>
               </object>
             </child>

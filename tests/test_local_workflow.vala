@@ -150,8 +150,8 @@ namespace NoGitTests {
             log_win.present ();
 
             var wt_b = View.builder_of (wt_win);
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             assert (wt_view != null && log_view != null);
 
             wait_cond ("both windows loaded",
@@ -555,8 +555,8 @@ namespace NoGitTests {
             wt_win.present ();
             log_win.present ();
 
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             assert (wt_view != null && log_view != null);
             wait_cond ("perf windows ready",
                 () => !session.is_refreshing

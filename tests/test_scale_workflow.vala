@@ -250,7 +250,7 @@ namespace NoGitTests {
             error ("Failed to build log_window: %s", e.message);
         }
         View.track_first_frame (win, win_prof);
-        var log_view = View.for_window (win) as LogWindowView;
+        var log_view = View.for_window (win) as MainWindowView;
         assert (log_view != null);
         var gvm = log_view.graph_vm;
         assert (gvm != null);
@@ -403,7 +403,7 @@ namespace NoGitTests {
             error ("Failed to build working_tree_window: %s", e.message);
         }
         View.track_first_frame (win, wt_prof);
-        var wt_view = View.for_window (win) as WorkingTreeView;
+        var wt_view = View.for_window (win) as MainWindowView;
         assert (wt_view != null);
         win.present ();
         // The window's own build + first layout is one synchronous block on any repository

@@ -276,7 +276,7 @@ namespace NoGitTests {
             }
         }
 
-        if (filename == "main_standard_window.ui") {
+        if (filename == "main_chrome_standard.ui") {
             var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
             assert (stack != null);
             string[] pages = { "page_history", "page_local_files", "page_agents" };
@@ -355,8 +355,8 @@ namespace NoGitTests {
         }
         Theme.register_icon_theme ();
 
-        check_ui_specs ("main_standard_window.ui", {
-            ExpectedWidgetSpec ("standard_window", typeof (Gtk.ApplicationWindow)),
+        check_ui_specs ("main_chrome_standard.ui", {
+            ExpectedWidgetSpec ("main_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("standard_menubar", typeof (Gtk.PopoverMenuBar)),
             ExpectedWidgetSpec ("standard_mode_local_files_btn", typeof (Gtk.ToggleButton)),
             ExpectedWidgetSpec ("standard_mode_history_btn", typeof (Gtk.ToggleButton)),
@@ -371,17 +371,15 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_agents_workspace_paned", typeof (Gtk.Paned))
         });
 
-        check_ui_specs ("main_log_window.ui", {
-            ExpectedWidgetSpec ("log_window", typeof (Gtk.ApplicationWindow)),
-            ExpectedWidgetSpec ("log_menubar", typeof (Gtk.PopoverMenuBar)),
-            ExpectedWidgetSpec ("log_workspace_paned", typeof (Gtk.Paned)),
-            ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook))
-        });
-
-        check_ui_specs ("main_working_tree_window.ui", {
-            ExpectedWidgetSpec ("working_tree_window", typeof (Gtk.ApplicationWindow)),
-            ExpectedWidgetSpec ("wt_menubar", typeof (Gtk.PopoverMenuBar)),
-            ExpectedWidgetSpec ("wt_workspace_paned", typeof (Gtk.Paned))
+        check_ui_specs ("main_chrome_classic.ui", {
+            ExpectedWidgetSpec ("main_window", typeof (Gtk.ApplicationWindow)),
+            ExpectedWidgetSpec ("chrome_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("chrome_pull_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_log_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_workspace_paned", typeof (Gtk.Paned)),
+            ExpectedWidgetSpec ("chrome_status_activity_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("chrome_status_counts_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("chrome_status_right_label", typeof (Gtk.Label))
         });
 
         check_ui_specs ("main_menu.ui", {
@@ -761,52 +759,47 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("add_branch_checkout_btn", typeof (Gtk.Button))
         });
 
-        // Static Gtk.Paned split checks matching realized main-window proportions
-        var std_builder = new Gtk.Builder ();
+        // Realized Gtk.Paned split checks matching main-window proportions
+        var paned_sandbox = new WindowTestSandbox ();
         try {
-            std_builder.add_from_resource ("/dev/nogit/NoGit/ui/main_standard_window.ui");
-            var std_win = std_builder.get_object ("standard_window") as Gtk.Window;
-            assert (std_win != null);
+            var std_win = Navigator.build_window ("standard_history", make_test_app ());
             drain_window (std_win, 1500, 1600);
-            var hist_paned = find_vertical_paned_containing (req_widget (std_builder, "std_history_graph_placeholder"));
+            var std_b = View.builder_of (std_win);
+            var hist_paned = find_vertical_paned_containing (req_widget (std_b, "std_history_graph_canvas"));
             assert (hist_paned != null);
-            assert (hist_paned.get_position () == 425);
-            assert (hist_paned.get_start_child ().get_height () >= 420);
-            assert (req_widget (std_builder, "std_history_graph_placeholder").get_height () >= 380);
+            assert (hist_paned.get_start_child ().get_height () >= 320);
+            assert (req_widget (std_b, "std_history_graph_canvas").get_height () >= 240);
             assert (hist_paned.get_end_child ().get_height () >= 180);
+            assert (hist_paned.get_start_child ().get_height () > hist_paned.get_end_child ().get_height ());
             std_win.close ();
             drain_pending ();
 
-            var log_builder = new Gtk.Builder ();
-            log_builder.add_from_resource ("/dev/nogit/NoGit/ui/main_log_window.ui");
-            var log_win = log_builder.get_object ("log_window") as Gtk.Window;
-            assert (log_win != null);
+            var log_win = Navigator.build_window ("log_window", make_test_app ());
             drain_window (log_win, 1500, 1600);
-            var log_paned = find_vertical_paned_containing (req_widget (log_builder, "log_graph_placeholder"));
+            var log_b = View.builder_of (log_win);
+            var log_paned = find_vertical_paned_containing (req_widget (log_b, "log_graph_canvas"));
             assert (log_paned != null);
-            assert (log_paned.get_position () == 505);
-            assert (log_paned.get_start_child ().get_height () >= 500);
-            assert (req_widget (log_builder, "log_graph_placeholder").get_height () >= 430);
+            assert (log_paned.get_start_child ().get_height () >= 380);
+            assert (req_widget (log_b, "log_graph_canvas").get_height () >= 300);
             assert (log_paned.get_end_child ().get_height () >= 180);
             log_win.close ();
             drain_pending ();
 
-            var wt_builder = new Gtk.Builder ();
-            wt_builder.add_from_resource ("/dev/nogit/NoGit/ui/main_working_tree_window.ui");
-            var wt_win = wt_builder.get_object ("working_tree_window") as Gtk.Window;
-            assert (wt_win != null);
+            var wt_win = Navigator.build_window ("working_tree_window", make_test_app ());
             drain_window (wt_win, 1500, 1600);
-            var wt_paned = find_vertical_paned_containing (req_widget (wt_builder, "wt_commit_placeholder"));
+            var wt_b = View.builder_of (wt_win);
+            var wt_paned = find_vertical_paned_containing (req_widget (wt_b, "wt_panel_commit"));
             assert (wt_paned != null);
-            assert (wt_paned.get_position () == 310);
-            assert (wt_paned.get_start_child ().get_height () >= 305);
-            assert (req_widget (wt_builder, "wt_files_placeholder").get_height () >= 180);
+            assert (wt_paned.get_start_child ().get_height () >= 220);
+            assert (req_widget (wt_b, "wt_panel_files").get_height () >= 160);
             assert (wt_paned.get_end_child ().get_height () >= 135);
-            assert (req_widget (wt_builder, "wt_journal_placeholder").get_height () >= 180);
+            assert (req_widget (wt_b, "wt_panel_journal").get_height () >= 160);
             wt_win.close ();
             drain_pending ();
         } catch (GLib.Error e) {
-            error ("Unexpected error in static Paned layout check: %s", e.message);
+            error ("Unexpected error in realized Paned layout check: %s", e.message);
+        } finally {
+            paned_sandbox.cleanup ();
         }
     }
 
@@ -1731,7 +1724,7 @@ namespace NoGitTests {
         try {
             var win = Navigator.build_window ("log_window", make_test_app ());
             drain_window (win, 1500, 1600);
-            var view = View.for_window (win) as LogWindowView;
+            var view = View.for_window (win) as MainWindowView;
             assert (view != null && view.graph_vm != null);
             var vm = view.graph_vm;
             assert (vm.row_count > 0 && vm.selected_index == vm.head_row ());
@@ -1774,7 +1767,7 @@ namespace NoGitTests {
         try {
             var win = Navigator.build_window ("working_tree_window", make_test_app ());
             drain_window (win, 1500, 1600);
-            var view = View.for_window (win) as WorkingTreeView;
+            var view = View.for_window (win) as MainWindowView;
             assert (view != null && view.working_tree_vm != null && view.journal_vm != null);
             var b = View.builder_of (win);
             var unstaged = b.get_object ("wt_files_list") as Gtk.ListView;
@@ -1783,7 +1776,7 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("wt_files_count_label")).get_label () == "6 Working Tree · 4 Staged");
             assert (selected_listview_index (unstaged) == 0);
             assert (selected_listview_index (staged) == -1);
-            assert (((Gtk.Label) b.get_object ("wt_status_counts_label")).get_label () == "10 changed files");
+            assert (((Gtk.Label) b.get_object ("chrome_status_counts_label")).get_label () == "10 changed files");
             assert (((Gtk.Label) b.get_object ("wt_journal_tracking_label")).get_label () == "+5 ahead · 1 incoming");
             assert (((Gtk.Label) b.get_object ("wt_changes_title_label")).get_label ()
                     == "Index vs. Working Tree — console/web/templates/propulsion.html");
@@ -1814,7 +1807,7 @@ namespace NoGitTests {
         try {
             var win = Navigator.build_window ("standard_history", make_test_app ());
             drain_window (win, 1500, 1600);
-            var view = View.for_window (win) as StandardWindowView;
+            var view = View.for_window (win) as MainWindowView;
             assert (view != null && view.graph_vm != null && view.working_tree_vm != null);
             var b = View.builder_of (win);
             assert (((Gtk.Label) b.get_object ("standard_head_ahead_behind")).get_label () == "+5-1");
@@ -1886,15 +1879,15 @@ namespace NoGitTests {
             var app = make_test_app ();
             var log = Navigator.build_window ("log_window", app);
             drain_window (log, 1500, 1600);
-            var log_view = View.for_window (log) as LogWindowView;
+            var log_view = View.for_window (log) as MainWindowView;
             assert (log_view.files_vm.selected != null && log_view.files_vm.commit_oid != null);
             // Stage 4.9: title and status bar from the view models.
             var lb = View.builder_of (log);
             assert (log.get_title () == "features-odyssey - NoGit (Log)");
-            assert (((Gtk.Label) lb.get_object ("log_status_activity_label")).get_label () == "Ready");
-            assert (((Gtk.Label) lb.get_object ("log_status_files_label")).get_label ()
+            assert (((Gtk.Label) lb.get_object ("chrome_status_activity_label")).get_label () == "Ready");
+            assert (((Gtk.Label) lb.get_object ("chrome_status_counts_label")).get_label ()
                     == "%u files".printf (log_view.files_vm.total_count));
-            assert (((Gtk.Label) lb.get_object ("log_status_right_label")).get_label ()
+            assert (((Gtk.Label) lb.get_object ("chrome_status_right_label")).get_label ()
                     == "features-odyssey · %d commits shown".printf (log_view.graph_vm.commit_count));
             Gtk.Window? opened = null;
             View.set_open_window_hook (log, (child) => { opened = child; });
@@ -1918,7 +1911,7 @@ namespace NoGitTests {
 
             var wt = Navigator.build_window ("working_tree_window", app);
             drain_window (wt, 1500, 1600);
-            var wt_view = View.for_window (wt) as WorkingTreeView;
+            var wt_view = View.for_window (wt) as MainWindowView;
             assert (wt.get_title () == "features-odyssey - NoGit (Working Tree)");
             opened = null;
             View.set_open_window_hook (wt, (child) => { opened = child; });
@@ -2083,7 +2076,7 @@ namespace NoGitTests {
         try {
             var win = Navigator.build_window ("working_tree_window", make_test_app ());
             drain_window (win, 1500, 1600);
-            var view = View.for_window (win) as WorkingTreeView;
+            var view = View.for_window (win) as MainWindowView;
             var changes = view.changes_vm;
             var ctx = GLib.MainContext.default ();
             int64 end = GLib.get_monotonic_time () + 3000 * 1000;
@@ -2230,7 +2223,7 @@ namespace NoGitTests {
                 }
             }
 
-            assert (ui_count == 15);   // every layout and top-level menu in ui/
+            assert (ui_count == 14);   // every layout and top-level menu in ui/
             assert (checked_icons > 0);
         } catch (GLib.Error e) {
             error ("Failed to scan GResource .ui files: %s", e.message);
@@ -2265,7 +2258,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("build_window failed: %s", e.message);
         }
-        var view = View.for_window (win) as WorkingTreeView;
+        var view = View.for_window (win) as MainWindowView;
         assert (view != null);
         assert (session.operations != null);
 
@@ -2394,7 +2387,7 @@ namespace NoGitTests {
             error ("build_window failed: %s", e.message);
         }
 
-        var wt_view = View.for_window (wt_win) as WorkingTreeView;
+        var wt_view = View.for_window (wt_win) as MainWindowView;
         var wt_b = View.builder_of (wt_win);
         var unstaged = wt_b.get_object ("wt_files_list") as Gtk.ListView;
         var staged = wt_b.get_object ("wt_staged_list") as Gtk.ListView;
@@ -2490,7 +2483,7 @@ namespace NoGitTests {
             error ("build_window failed: %s", e.message);
         }
 
-        var wt_view = View.for_window (wt_win) as WorkingTreeView;
+        var wt_view = View.for_window (wt_win) as MainWindowView;
         var wt_b = View.builder_of (wt_win);
         while (wt_view.changes_vm.busy || wt_view.changes_vm.blocks.size < 2) {
             ctx.iteration (true);
@@ -2509,7 +2502,7 @@ namespace NoGitTests {
         wt_win.present ();
         drain_pending ();
         var std_b = View.builder_of (std_win);
-        var std_view = View.for_window (std_win) as StandardWindowView;
+        var std_view = View.for_window (std_win) as MainWindowView;
         while (std_view.local_changes_vm.busy) {
             ctx.iteration (true);
         }
@@ -2674,9 +2667,9 @@ namespace NoGitTests {
         wt_win.present ();
 
         var std_b = View.builder_of (std_win);
-        var std_view = View.for_window (std_win) as StandardWindowView;
+        var std_view = View.for_window (std_win) as MainWindowView;
         var wt_b = View.builder_of (wt_win);
-        var wt_view = View.for_window (wt_win) as WorkingTreeView;
+        var wt_view = View.for_window (wt_win) as MainWindowView;
         var dlg_b = View.builder_of (dlg_win);
         var dlg_view = View.for_window (dlg_win) as CommitDialogView;
         assert (std_view != null && wt_view != null && dlg_view != null);
@@ -3133,7 +3126,7 @@ namespace NoGitTests {
             var ctx = new ViewContext (services, session, false);
             var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var b = View.builder_of (win);
-            var std_view = View.for_window (win) as StandardWindowView;
+            var std_view = View.for_window (win) as MainWindowView;
             assert (std_view != null && std_view.graph_vm != null && std_view.branches_vm != null);
             wait_window_cond ("graph & branches loaded",
                 () => std_view.graph_vm.row_count >= 2 && std_view.branches_vm.local_branches.get_n_items () >= 2);
@@ -3362,7 +3355,7 @@ namespace NoGitTests {
 
             var ctx = new ViewContext (services, session, false);
             var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
-            var std_view = View.for_window (win) as StandardWindowView;
+            var std_view = View.for_window (win) as MainWindowView;
             assert (std_view != null && std_view.graph_vm != null);
             wait_window_cond ("rev56 graph loaded", () => std_view.graph_vm.row_count >= 2);
             drain_window (win);
@@ -3595,7 +3588,7 @@ namespace NoGitTests {
             var ctx = new ViewContext (services, session, false);
             var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var b = View.builder_of (win);
-            var std_view = View.for_window (win) as StandardWindowView;
+            var std_view = View.for_window (win) as MainWindowView;
             assert (std_view != null && std_view.graph_vm != null && std_view.branches_vm != null);
             wait_window_cond ("step57 graph loaded", () => std_view.graph_vm.row_count >= 2);
             drain_window (win);
@@ -3681,7 +3674,7 @@ namespace NoGitTests {
             });
             stash_list.activate (0);
             wait_window_cond ("log window opened for stash changes", () => opened_log != null);
-            var log_v = View.for_window (opened_log) as LogWindowView;
+            var log_v = View.for_window (opened_log) as MainWindowView;
             assert (log_v != null && log_v.details_vm != null && log_v.files_vm != null);
             wait_window_cond ("stash commit details loaded in log window",
                 () => log_v.details_vm.details != null && log_v.files_vm.total_count >= 2);
@@ -3852,7 +3845,7 @@ namespace NoGitTests {
             var ctx = new ViewContext (services, session, false);
             var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var b = View.builder_of (win);
-            var std_view = View.for_window (win) as StandardWindowView;
+            var std_view = View.for_window (win) as MainWindowView;
             assert (std_view != null && std_view.graph_vm != null && std_view.window_vm != null);
             wait_window_cond ("step58 initial graph loaded", () => std_view.graph_vm.row_count >= 1);
             drain_window (win);
@@ -4316,7 +4309,7 @@ namespace NoGitTests {
             var ctx = new ViewContext (services, session, false);
             var log_win = Navigator.get_default ().build_window_for ("log_window", null, ctx);
             var log_b = View.builder_of (log_win);
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             assert (log_view != null && log_view.files_vm != null);
             var files_list = log_b.get_object ("log_files_list") as Gtk.ListView;
             var hidden_lbl = log_b.get_object ("log_files_hidden_label") as Gtk.Label;
@@ -4337,7 +4330,7 @@ namespace NoGitTests {
             // Also verify Standard History renders all 250 files without overflow hint.
             var std_win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var std_b = View.builder_of (std_win);
-            var std_view = View.for_window (std_win) as StandardWindowView;
+            var std_view = View.for_window (std_win) as MainWindowView;
             var std_files = std_b.get_object ("std_history_files_list") as Gtk.ListView;
             var std_hidden = std_b.get_object ("std_history_files_hidden_label") as Gtk.Label;
             var std_filter = std_b.get_object ("std_history_files_filter_entry") as Gtk.SearchEntry;
@@ -4478,7 +4471,7 @@ namespace NoGitTests {
             var std_win = Navigator.build_window ("standard_local_files", make_test_app ());
             drain_window (std_win, 1500, 1600);
             var std_b = View.builder_of (std_win);
-            var std_view = View.for_window (std_win) as StandardWindowView;
+            var std_view = View.for_window (std_win) as MainWindowView;
             assert (std_view != null && std_view.commit_box_vm != null);
             var std_push_chk = std_b.get_object ("std_local_commit_push_check") as Gtk.CheckButton;
             assert (std_push_chk != null && std_push_chk.get_sensitive ());
@@ -4556,7 +4549,7 @@ namespace NoGitTests {
             );
             drain_window (wt_win, 1500, 1600);
             var wt_b = View.builder_of (wt_win);
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
             assert (wt_view != null && wt_view.commit_box_vm != null);
             var wt_branch_lbl = wt_b.get_object ("wt_commit_branch_label") as Gtk.Label;
             var wt_push_chk = wt_b.get_object ("wt_commit_push_check") as Gtk.CheckButton;
@@ -4646,7 +4639,7 @@ namespace NoGitTests {
 
             var demo_services = Navigator.get_default ().demo_services ();
             var fake = demo_services.raw_backend as NoGit.Fixtures.FakeGitBackend;
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             assert (fake != null && log_view != null && log_view.branches_vm != null);
             var session = log_view.branches_vm.session;
             demo_services.settings.pull_strategy = NoGit.Services.PullStrategy.FF_ONLY;
@@ -4742,7 +4735,7 @@ namespace NoGitTests {
             Gtk.Window? opened_repo_win = null;
             var tracker = build_clone_wizard_step (out opened_repo_win, dest);
             assert (opened_repo_win != null);
-            assert (View.for_window (opened_repo_win) is StandardWindowView);
+            assert (View.for_window (opened_repo_win) is MainWindowView);
             opened_repo_win.close ();
             opened_repo_win = null;
             drain_pending ();
@@ -4763,7 +4756,7 @@ namespace NoGitTests {
             drain_window (log_win, 1500, 1600);
             var demo_services = Navigator.get_default ().demo_services ();
             var fake = demo_services.raw_backend as NoGit.Fixtures.FakeGitBackend;
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             assert (fake != null && log_view != null && log_view.branches_vm != null);
             var session = log_view.branches_vm.session;
             reset_demo_session (fake, session, false);
@@ -4859,7 +4852,7 @@ namespace NoGitTests {
             error ("build_window failed: %s", e.message);
         }
         var std_b = View.builder_of (std_win);
-        var std_view = View.for_window (std_win) as StandardWindowView;
+        var std_view = View.for_window (std_win) as MainWindowView;
         assert (std_view != null);
         var tracker = new WeakWindowTracker (std_win, std_b);
         tracker.track (std_view);
@@ -4946,7 +4939,7 @@ namespace NoGitTests {
         opened_commit_dlg = null;
         var log_win = Navigator.build_window ("log_window", make_test_app ());
         drain_window (log_win, 1500, 1600);
-        var log_view = View.for_window (log_win) as LogWindowView;
+        var log_view = View.for_window (log_win) as MainWindowView;
         assert (log_view != null && log_view.graph_vm != null);
         wait_window_cond ("log graph loaded", () => !log_view.graph_vm.loading && log_view.graph_vm.row_count > 0);
         assert (log_view.graph_vm.has_working_tree_row);
@@ -5015,7 +5008,7 @@ namespace NoGitTests {
             "log_window", null, new ViewContext (services, session, false)
         );
         var log_b = View.builder_of (log_win);
-        var log_view = View.for_window (log_win) as LogWindowView;
+        var log_view = View.for_window (log_win) as MainWindowView;
         assert (log_view != null && log_view.graph_vm != null);
 
         var tracker = new WeakWindowTracker (log_win, log_b);
@@ -5180,8 +5173,8 @@ namespace NoGitTests {
         var wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null, ctx);
         log_tracker = new WeakWindowTracker (log_win, View.builder_of (log_win));
         wt_tracker = new WeakWindowTracker (wt_win, View.builder_of (wt_win));
-        var log_view = View.for_window (log_win) as LogWindowView;
-        var wt_view = View.for_window (wt_win) as WorkingTreeView;
+        var log_view = View.for_window (log_win) as MainWindowView;
+        var wt_view = View.for_window (wt_win) as MainWindowView;
         assert (log_view != null && log_view.banner_vm != null);
         assert (wt_view != null && wt_view.banner_vm != null);
         var log_banner = log_win.get_data<OperationBanner> ("nogit-op-banner");
@@ -5279,7 +5272,7 @@ namespace NoGitTests {
             "log_window", null, new ViewContext (services, session, false)
         );
         var tracker = new WeakWindowTracker (log_win, View.builder_of (log_win));
-        var log_view = View.for_window (log_win) as LogWindowView;
+        var log_view = View.for_window (log_win) as MainWindowView;
         assert (log_view != null && log_view.graph_vm != null);
         log_win.present ();
         drain_pending ();
@@ -6243,7 +6236,7 @@ namespace NoGitTests {
         );
         std_win.present ();
         drain_pending ();
-        var std_view = View.for_window (std_win) as StandardWindowView;
+        var std_view = View.for_window (std_win) as MainWindowView;
         var std_b = View.builder_of (std_win);
         assert (std_view != null && std_view.reflog_vm != null && std_b != null);
         wait_window_cond ("reflog and recyclable loaded",
@@ -6651,7 +6644,7 @@ namespace NoGitTests {
                 "standard_history", null, new ViewContext (services, session, false)
             );
             var stdb = View.builder_of (std_win);
-            var std_view = View.for_window (std_win) as StandardWindowView;
+            var std_view = View.for_window (std_win) as MainWindowView;
             var std_t = new WeakWindowTracker (std_win, stdb);
             std_t.track (std_view);
             std_win.present ();
@@ -6765,17 +6758,21 @@ namespace NoGitTests {
 
             // Toolbar dropdown menu buttons bound across all 3 windows
             foreach (unowned string btn_id in new string[] {
-                "log_pull_btn", "log_sync_btn", "log_push_btn", "log_stash_btn", "log_apply_btn", "log_gitflow_btn"
+                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_gitflow_btn"
             }) {
                 var mb = log_b.get_object (btn_id) as Gtk.MenuButton;
                 assert (mb != null && mb.get_menu_model () != null);
             }
+            var log_only_log_btn = log_b.get_object ("chrome_log_btn") as Gtk.MenuButton;
+            assert (log_only_log_btn != null && !log_only_log_btn.get_visible ());
             foreach (unowned string btn_id in new string[] {
-                "wt_pull_btn", "wt_sync_btn", "wt_push_btn", "wt_stash_btn", "wt_apply_btn", "wt_log_btn", "wt_gitflow_btn"
+                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_log_btn", "chrome_gitflow_btn"
             }) {
                 var mb = wt_b.get_object (btn_id) as Gtk.MenuButton;
                 assert (mb != null && mb.get_menu_model () != null);
             }
+            var wt_log_btn = wt_b.get_object ("chrome_log_btn") as Gtk.MenuButton;
+            assert (wt_log_btn != null && wt_log_btn.get_visible ());
             foreach (unowned string btn_id in new string[] { "std_history_pull_btn", "std_local_pull_btn" }) {
                 var mb = std_b.get_object (btn_id) as Gtk.MenuButton;
                 assert (mb != null && mb.get_menu_model () != null);

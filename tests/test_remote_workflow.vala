@@ -235,8 +235,8 @@ namespace NoGitTests {
             wt_win.present ();
             log_win.present ();
 
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             assert (wt_view != null && log_view != null);
 
             wait_rw ("both windows ready after clone",
@@ -482,7 +482,7 @@ namespace NoGitTests {
             wt_win.present ();
             log_win.present ();
 
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             wait_rw ("20k windows loaded",
                 () => !session.is_refreshing && !log_view.graph_vm.loading && log_view.graph_vm.commit_count == 20000, 25000);
             drain_rw (30);
@@ -578,8 +578,8 @@ namespace NoGitTests {
             wt_win.present ();
             log_win.present ();
 
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             wait_rw ("part A windows ready",
                 () => !s1.is_refreshing && !log_view.graph_vm.loading
                    && wt_view.branches_vm.has_local_branch ("main"));

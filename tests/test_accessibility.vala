@@ -305,7 +305,7 @@ namespace NoGitTests {
                 error (e.message);
             }
             win.present ();
-            var view = View.for_window (win) as LogWindowView;
+            var view = View.for_window (win) as MainWindowView;
             assert (view != null && view.graph_vm != null);
             wait_a11y ("graph rows", () => view.graph_vm.row_count >= 4);
             drain_a11y (15);
@@ -373,7 +373,7 @@ namespace NoGitTests {
                 error (e.message);
             }
             win.present ();
-            var view = View.for_window (win) as WorkingTreeView;
+            var view = View.for_window (win) as MainWindowView;
             assert (view != null && view.working_tree_vm != null && view.commit_box_vm != null);
             wait_a11y ("unstaged row", () => view.working_tree_vm.unstaged.get_n_items () == 1);
             drain_a11y (15);

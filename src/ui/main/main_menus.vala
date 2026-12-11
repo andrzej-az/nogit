@@ -12,19 +12,6 @@ namespace NoGit.UI {
         }
 
         private const ToolbarMenuBinding[] TOOLBAR_BINDINGS = {
-            { "log_pull_btn", "pull_menu" },
-            { "log_sync_btn", "sync_menu" },
-            { "log_push_btn", "push_menu" },
-            { "log_stash_btn", "stash_menu" },
-            { "log_apply_btn", "apply_menu" },
-            { "log_gitflow_btn", "gitflow_menu" },
-            { "wt_pull_btn", "pull_menu" },
-            { "wt_sync_btn", "sync_menu" },
-            { "wt_push_btn", "push_menu" },
-            { "wt_stash_btn", "stash_menu" },
-            { "wt_apply_btn", "apply_menu" },
-            { "wt_log_btn", "wt_log_menu" },
-            { "wt_gitflow_btn", "gitflow_menu" },
             { "std_history_pull_btn", "pull_menu" },
             { "std_local_pull_btn", "pull_menu" },
             { "chrome_pull_btn", "pull_menu" },

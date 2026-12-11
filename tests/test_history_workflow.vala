@@ -309,8 +309,8 @@ namespace NoGitTests {
             log_win.present ();
             wt_win.present ();
 
-            var log_view = View.for_window (log_win) as LogWindowView;
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
+            var log_view = View.for_window (log_win) as MainWindowView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
             assert (log_view != null && wt_view != null);
             wait_hw ("both windows ready",
                 () => !session.is_refreshing && !log_view.graph_vm.loading && log_view.graph_vm.commit_count > 0);
@@ -680,8 +680,8 @@ namespace NoGitTests {
             wt_win = nav.build_window_for ("working_tree_window", make_hw_app (), ctx);
             log_win.present ();
             wt_win.present ();
-            var log_view = View.for_window (log_win) as LogWindowView;
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
+            var log_view = View.for_window (log_win) as MainWindowView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
             wait_hw ("both watched windows settled", () => !session.is_refreshing && !log_view.graph_vm.loading);
             WatchHelpers.settle (200);
 
@@ -776,7 +776,7 @@ namespace NoGitTests {
             wt_win = nav.build_window_for ("working_tree_window", make_hw_app (),
                 new ViewContext (services, lsess, false));
             wt_win.present ();
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
             assert (wt_view != null && wt_view.changes_vm != null);
             wait_hw ("wt window settled before conflict solver timing",
                 () => !lsess.is_refreshing && !wt_view.changes_vm.busy);

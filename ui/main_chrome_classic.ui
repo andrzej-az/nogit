@@ -2,8 +2,8 @@
 <interface>
   <requires lib="gtk" version="4.0"/>
 
-  <object class="GtkApplicationWindow" id="working_tree_window">
-    <property name="title">working-tree-odyssey - NoGit (Working Tree)</property>
+  <object class="GtkApplicationWindow" id="main_window">
+    <property name="title">NoGit</property>
     <property name="default-width">1600</property>
     <property name="default-height">900</property>
     <style>
@@ -15,7 +15,7 @@
         <property name="show-title-buttons">true</property>
         <property name="title-widget">
           <object class="GtkLabel">
-            <property name="label">working-tree-odyssey - NoGit (Working Tree)</property>
+            <property name="label">NoGit</property>
             <style><class name="title"/></style>
           </object>
         </property>
@@ -28,19 +28,19 @@
 
         <!-- Menubar -->
         <child>
-          <object class="GtkPopoverMenuBar" id="wt_menubar">
+          <object class="GtkPopoverMenuBar" id="chrome_menubar">
             <style><class name="sg-menubar"/></style>
           </object>
         </child>
 
-        <!-- Working Tree Toolbar -->
+        <!-- Classic Power-User Toolbar -->
         <child>
           <object class="GtkBox">
             <property name="orientation">horizontal</property>
             <property name="spacing">2</property>
             <style><class name="sg-toolbar"/></style>
             <child>
-              <object class="GtkMenuButton" id="wt_pull_btn">
+              <object class="GtkMenuButton" id="chrome_pull_btn">
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -51,7 +51,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkMenuButton" id="wt_sync_btn">
+              <object class="GtkMenuButton" id="chrome_sync_btn">
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -62,7 +62,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkMenuButton" id="wt_push_btn">
+              <object class="GtkMenuButton" id="chrome_push_btn">
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -123,7 +123,7 @@
             </child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child>
-              <object class="GtkMenuButton" id="wt_stash_btn">
+              <object class="GtkMenuButton" id="chrome_stash_btn">
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -134,7 +134,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkMenuButton" id="wt_apply_btn">
+              <object class="GtkMenuButton" id="chrome_apply_btn">
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -146,7 +146,8 @@
             </child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child>
-              <object class="GtkMenuButton" id="wt_log_btn">
+              <object class="GtkMenuButton" id="chrome_log_btn">
+                <property name="visible">false</property>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -181,7 +182,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkMenuButton" id="wt_gitflow_btn">
+              <object class="GtkMenuButton" id="chrome_gitflow_btn">
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
@@ -193,7 +194,7 @@
             </child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child>
-              <object class="GtkButton" id="wt_btn_merge">
+              <object class="GtkButton" id="chrome_btn_merge">
                 <property name="action-name">repo.merge</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -205,7 +206,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="wt_btn_rebase">
+              <object class="GtkButton" id="chrome_btn_rebase">
                 <property name="action-name">repo.rebase</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -231,88 +232,12 @@
           </object>
         </child>
 
-        <!-- Main Outer Horizontal Split: Left Stack (Repositories + Branches) / Right Workspace -->
+        <!-- Dock Workspace Container (populated by MainWindowView / PanelCatalog) -->
         <child>
-          <object class="GtkPaned" id="wt_workspace_paned">
-            <property name="orientation">horizontal</property>
-            <property name="position">250</property>
+          <object class="GtkPaned" id="chrome_workspace_paned">
+            <property name="orientation">vertical</property>
+            <property name="hexpand">true</property>
             <property name="vexpand">true</property>
-            <property name="resize-start-child">false</property>
-            <property name="shrink-start-child">false</property>
-            <property name="resize-end-child">true</property>
-            <property name="shrink-end-child">false</property>
-
-            <!-- Left Stack: Repositories + Branches (mounted from PanelCatalog) -->
-            <property name="start-child">
-              <object class="GtkBox">
-                <property name="width-request">240</property>
-              </object>
-            </property>
-
-            <!-- Right Workspace: (Top Files+Commit + Middle Changes) / Bottom Journal -->
-            <property name="end-child">
-              <object class="GtkPaned">
-                <property name="orientation">vertical</property>
-                <property name="position">505</property>
-                <property name="resize-start-child">true</property>
-                <property name="shrink-start-child">false</property>
-                <property name="resize-end-child">true</property>
-                <property name="shrink-end-child">false</property>
-
-                <!-- Top (Files+Commit) / Middle Changes -->
-                <property name="start-child">
-                  <object class="GtkPaned">
-                    <property name="orientation">vertical</property>
-                    <property name="position">310</property>
-                    <property name="resize-start-child">true</property>
-                    <property name="shrink-start-child">false</property>
-                    <property name="resize-end-child">true</property>
-                    <property name="shrink-end-child">false</property>
-
-                    <!-- Top-Center Files + Top-Right Commit -->
-                    <property name="start-child">
-                      <object class="GtkPaned">
-                        <property name="orientation">horizontal</property>
-                        <property name="position">910</property>
-                        <property name="resize-start-child">true</property>
-                        <property name="shrink-start-child">false</property>
-                        <property name="resize-end-child">false</property>
-                        <property name="shrink-end-child">false</property>
-
-                        <!-- Top-Center Files (mounted from PanelCatalog) -->
-                        <property name="start-child">
-                          <object class="GtkBox" id="wt_files_placeholder">
-                            <property name="vexpand">true</property>
-                          </object>
-                        </property>
-
-                        <!-- Top-Right Commit Composer (mounted from PanelCatalog) -->
-                        <property name="end-child">
-                          <object class="GtkBox" id="wt_commit_placeholder">
-                            <property name="width-request">360</property>
-                          </object>
-                        </property>
-                      </object>
-                    </property>
-
-                    <!-- Middle Changes Pane (mounted from PanelCatalog) -->
-                    <property name="end-child">
-                      <object class="GtkBox">
-                        <property name="vexpand">true</property>
-                      </object>
-                    </property>
-                  </object>
-                </property>
-
-                <!-- Bottom Journal (mounted from PanelCatalog) -->
-                <property name="end-child">
-                  <object class="GtkBox" id="wt_journal_placeholder">
-                    <property name="height-request">180</property>
-                    <property name="vexpand">true</property>
-                  </object>
-                </property>
-              </object>
-            </property>
           </object>
         </child>
 
@@ -321,12 +246,12 @@
           <object class="GtkBox">
             <property name="orientation">horizontal</property><property name="spacing">8</property>
             <style><class name="sg-status-bar"/></style>
-            <child><object class="GtkLabel" id="wt_status_activity_label"><property name="label" translatable="yes">Ready</property></object></child>
-            <child><object class="GtkButton" id="wt_abort_btn"><property name="label" translatable="yes">Abort</property><property name="visible">false</property><property name="action-name">repo.abort_operation</property><style><class name="sg-compact-btn"/></style></object></child>
+            <child><object class="GtkLabel" id="chrome_status_activity_label"><property name="label" translatable="yes">Ready</property></object></child>
+            <child><object class="GtkButton" id="chrome_abort_btn"><property name="label" translatable="yes">Abort</property><property name="visible">false</property><property name="action-name">repo.abort_operation</property><style><class name="sg-compact-btn"/></style></object></child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
-            <child><object class="GtkLabel" id="wt_status_counts_label"><property name="label" translatable="yes">9 changed files (196 hidden)</property><style><class name="sg-secondary"/></style></object></child>
+            <child><object class="GtkLabel" id="chrome_status_counts_label"><property name="label"></property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-            <child><object class="GtkLabel" id="wt_status_right_label"><property name="label">working-tree-odyssey · Index vs. Working Tree</property><style><class name="sg-muted"/></style></object></child>
+            <child><object class="GtkLabel" id="chrome_status_right_label"><property name="label"></property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>
       </object>

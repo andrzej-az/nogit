@@ -57,7 +57,7 @@ namespace NoGit.UI {
                                   CommitDetailsViewModel details, FilesPanelViewModel files,
                                   ChangesPanelViewModel changes) {
             PanelRows.bind_local_branches (builder.get_object ("scoped_log_branches_list") as Gtk.ListView, branches, true);
-            LogWindowView.link_branch_visibility (branches, graph);
+            MainWindowView.link_branch_visibility (branches, graph);
             var canvas = builder.get_object ("scoped_log_graph_canvas") as Gtk.DrawingArea;
             if (canvas != null) {
                 GraphCanvas.attach (canvas, graph);

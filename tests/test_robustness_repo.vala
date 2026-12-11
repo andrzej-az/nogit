@@ -318,7 +318,7 @@ namespace NoGitTests {
             var session = open_and_wait (services, repo);
 
             var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
-            var lv = View.for_window (win) as LogWindowView;
+            var lv = View.for_window (win) as MainWindowView;
             assert (lv != null);
             win.present ();
             wait_cond ("R4 log loaded", () => !lv.graph_vm.loading && lv.graph_vm.commit_count == 2);
@@ -368,7 +368,7 @@ namespace NoGitTests {
             }
 
             var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false));
-            var wv = View.for_window (win) as WorkingTreeView;
+            var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
             wait_cond ("R5 banner visible", () => wv.banner_vm.visible && wv.banner_vm.show_rebuild_index);
@@ -462,7 +462,7 @@ namespace NoGitTests {
             var session = open_and_wait (services, repo);
 
             var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
-            var lv = View.for_window (win) as LogWindowView;
+            var lv = View.for_window (win) as MainWindowView;
             assert (lv != null);
             win.present ();
             wait_cond ("R7 graph ready", () => !lv.graph_vm.loading);
@@ -518,7 +518,7 @@ namespace NoGitTests {
                 try { opened = nav.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
             });
             wait_cond ("R8 opened", () => opened != null);
-            var lv = View.for_window (opened) as LogWindowView;
+            var lv = View.for_window (opened) as MainWindowView;
             assert (lv != null);
             assert (lv.context.session.info.is_bare);
             opened.present ();
@@ -679,7 +679,7 @@ namespace NoGitTests {
             assert (session.head.oid.hex.length == 64);
 
             var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
-            var lv = View.for_window (win) as LogWindowView;
+            var lv = View.for_window (win) as MainWindowView;
             assert (lv != null);
             win.present ();
             wait_cond ("R11 log & details loaded", () => !lv.graph_vm.loading && lv.details_vm.details != null);
@@ -735,7 +735,7 @@ namespace NoGitTests {
             assert (wt_session.head.branch == "feat-worktree");
 
             var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, wt_session, false));
-            var wv = View.for_window (win) as WorkingTreeView;
+            var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
             wait_cond ("R12 worktrees group loaded", () => {
@@ -820,12 +820,12 @@ namespace NoGitTests {
             assert (session.status.entries.get (0).path == "src/inside.vala");
 
             var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false));
-            var wv = View.for_window (win) as WorkingTreeView;
+            var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
             wait_cond ("R13 sparse note", () => wv.status_vm.is_sparse_checkout);
             assert ("Sparse checkout" in wv.status_vm.status_text);
-            var right = View.builder_of (win).get_object ("wt_status_right_label") as Gtk.Label;
+            var right = View.builder_of (win).get_object ("chrome_status_right_label") as Gtk.Label;
             assert (right != null && ("Sparse checkout" in right.get_label ()));
 
             win.close ();

@@ -3,10 +3,9 @@
   <gresource prefix="/dev/nogit/NoGit">
     <file>styles/nogit-dark.css</file>
     <file>ui/dialogs_workflow.ui</file>
-    <file>ui/main_log_window.ui</file>
+    <file>ui/main_chrome_classic.ui</file>
+    <file>ui/main_chrome_standard.ui</file>
     <file>ui/main_menu.ui</file>
-    <file>ui/main_standard_window.ui</file>
-    <file>ui/main_working_tree_window.ui</file>
     <file>ui/menus/files_context.ui</file>
     <file>ui/menus/toolbar_menus.ui</file>
     <file>ui/prefs_window.ui</file>

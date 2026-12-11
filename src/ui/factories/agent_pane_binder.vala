@@ -1071,7 +1071,7 @@ namespace NoGit.UI {
 
         private static void compare_with_base (Gtk.Window window, AgentSessionViewModel svm) {
             var log_win = View.open_from (window, "log_window", false);
-            var lv = (log_win != null) ? (View.for_window (log_win) as LogWindowView) : null;
+            var lv = (log_win != null) ? (View.for_window (log_win) as MainWindowView) : null;
             if (lv == null || lv.graph_vm == null || lv.branches_vm == null) {
                 return;
             }

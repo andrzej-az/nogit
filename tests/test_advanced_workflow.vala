@@ -233,8 +233,8 @@ namespace NoGitTests {
             WatchHelpers.settle (200);
             drain_adv (20);
 
-            var log_view = View.for_window (log_win) as LogWindowView;
-            var std_view = View.for_window (std_win) as StandardWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
+            var std_view = View.for_window (std_win) as MainWindowView;
             assert (log_view != null && std_view != null);
             assert (std_view.reflog_vm != null);
 

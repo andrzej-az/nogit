@@ -256,7 +256,7 @@ namespace NoGitTests {
 
         // An edited amend message asks first; Cancel keeps the repository.
         var wt = open_screen ("working_tree_window", repo_a ());
-        var wtv = View.for_window (wt) as WorkingTreeView;
+        var wtv = View.for_window (wt) as MainWindowView;
         assert (wtv != null);
         var box = wtv.commit_box_vm;
         assert (box != null);
@@ -280,7 +280,7 @@ namespace NoGitTests {
     /* Review finding 6: the Standard window's commit box asks before losing an edited amend message. */
     private static void test_standard_amend_guard () {
         var std = open_screen ("standard_local_files", repo_a ());
-        var std_view = View.for_window (std) as StandardWindowView;
+        var std_view = View.for_window (std) as MainWindowView;
         assert (std_view != null && std_view.commit_box_vm != null);
         std_view.commit_box_vm.amend = true;
         pump (300);
@@ -338,7 +338,7 @@ namespace NoGitTests {
     /* Stage 11.6: panel activation, Ctrl/new window, the Standard switcher and the origin window. */
     private static void test_panel_and_switcher_entry_points () {
         var log = open_log (repo_a ());
-        var log_view = View.for_window (log) as LogWindowView;
+        var log_view = View.for_window (log) as MainWindowView;
         assert (log_view != null);
         var panel = log_view.repositories_vm;
         assert (panel != null);
@@ -349,7 +349,7 @@ namespace NoGitTests {
         assert (shown_path (log) == repo_b ());
 
         // The switch replaced the view and its panel: take the new panel, as the window now has it.
-        var log_view_after = View.for_window (log) as LogWindowView;
+        var log_view_after = View.for_window (log) as MainWindowView;
         assert (log_view_after != null);
         panel = log_view_after.repositories_vm;
         assert (panel != null);
@@ -365,7 +365,7 @@ namespace NoGitTests {
 
         // The Standard window's switcher: a label with the repository name, and no current repository in its list.
         var std = open_screen ("standard_history", repo_a ());
-        var std_view = View.for_window (std) as StandardWindowView;
+        var std_view = View.for_window (std) as MainWindowView;
         assert (std_view != null);
         var sw = std_view.repo_switcher_vm;
         assert (sw != null);
@@ -753,7 +753,7 @@ namespace NoGitTests {
     /* Stage 11.5: the commit message in a Working Tree window comes back after switching away and back. */
     private static void test_commit_draft_round_trip () {
         var wt = open_screen ("working_tree_window", repo_a ());
-        var wtv = View.for_window (wt) as WorkingTreeView;
+        var wtv = View.for_window (wt) as MainWindowView;
         assert (wtv != null && wtv.commit_box_vm != null);
         wtv.commit_box_vm.message = "stage 11 draft text";
         pump (400);            // the debounced draft save
@@ -763,7 +763,7 @@ namespace NoGitTests {
         switch_to (wt, repo_a ());
         pump (400);
 
-        var back = View.for_window (wt) as WorkingTreeView;
+        var back = View.for_window (wt) as MainWindowView;
         assert (back != null && back.commit_box_vm != null);
         assert (back.commit_box_vm.message == "stage 11 draft text");
         back.commit_box_vm.message = "";   // leave no draft behind for other tests

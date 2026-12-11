@@ -35,10 +35,10 @@ src/ui/views/dialogs/repo_settings_view.vala
 src/ui/views/dialogs/shortcuts_window.vala
 src/ui/views/dialogs/stage_dialog_view.vala
 src/ui/views/dialogs/workflow_dialog_view.vala
+src/ui/main/main_layout.vala
 src/ui/main/main_menus.vala
-src/ui/views/main/log_window_view.vala
-src/ui/views/main/standard_window_view.vala
-src/ui/views/main/working_tree_view.vala
+src/ui/main/main_window_models.vala
+src/ui/main/main_window_view.vala
 src/ui/views/setup/prefs_view.vala
 src/ui/views/setup/welcome_wizard_view.vala
 src/ui/views/tools/agent_window_view.vala
@@ -100,10 +100,9 @@ src/viewmodels/tools/index_editor_vm.vala
 src/viewmodels/tools/investigate_vm.vala
 src/viewmodels/tools/prompt_presets.vala
 ui/dialogs_workflow.ui
-ui/main_log_window.ui
+ui/main_chrome_classic.ui
+ui/main_chrome_standard.ui
 ui/main_menu.ui
-ui/main_standard_window.ui
-ui/main_working_tree_window.ui
 ui/menus/files_context.ui
 ui/menus/toolbar_menus.ui
 ui/prefs_window.ui

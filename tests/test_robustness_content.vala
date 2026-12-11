@@ -141,7 +141,7 @@ namespace NoGitTests {
             assert (sm.state == SubmoduleState.MISSING);
 
             var win = nav.build_window_for ("working_tree_window", make_rc_app (), new ViewContext (services, session, false));
-            var wv = View.for_window (win) as WorkingTreeView;
+            var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
 
@@ -259,7 +259,7 @@ namespace NoGitTests {
             assert (session.submodules.get (0).has_embedded_git_dir);
 
             var win = nav.build_window_for ("working_tree_window", make_rc_app (), new ViewContext (services, session, false));
-            var wv = View.for_window (win) as WorkingTreeView;
+            var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
             wait_cond_c ("R14 absorb banner", () => wv.banner_vm.visible && wv.banner_vm.show_absorb_gitdirs);
