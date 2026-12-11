@@ -64,6 +64,8 @@ ui_files = [
   'ui/main_standard_window.ui',
   'ui/main_working_tree_window.ui',
   'ui/prefs_window.ui',
+  'ui/panels/branches.ui',
+  'ui/panels/repositories.ui',
   'ui/start_window.ui',
   'ui/tool_agent_window.ui',
   'ui/tool_blame_window.ui',

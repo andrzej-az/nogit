@@ -51,7 +51,8 @@ namespace NoGit.UI {
             Gtk.Window? window = null,
             string? layout_path = null,
             bool install_actions = true,
-            bool attach_close_flush = true
+            bool attach_close_flush = true,
+            PanelContext? panel_ctx = null
         ) {
             var profiler = NoGit.Core.StartupProfiler.get_default ();
             int64 t0 = profiler.is_enabled () ? GLib.get_monotonic_time () : 0;
@@ -67,7 +68,13 @@ namespace NoGit.UI {
             var panel_widgets = new Gee.HashMap<string, Gtk.Widget> ();
             var specs = new Gee.ArrayList<PanelSpec> ();
             foreach (var entry in panel_entries) {
-                var widget = builder.get_object (entry.object_id) as Gtk.Widget;
+                var pref = profile.panel_kinds.get (entry.panel_id);
+                Gtk.Widget? widget = null;
+                if (pref != null && pref.kind != PanelKind.LEGACY) {
+                    widget = PanelCatalog.load_widget (pref, builder, profile.id_prefix);
+                } else {
+                    widget = builder.get_object (entry.object_id) as Gtk.Widget;
+                }
                 if (widget == null) {
                     return null;
                 }
@@ -103,6 +110,15 @@ namespace NoGit.UI {
             if (attach_close_flush && window != null) {
                 workspace.connect_close_flush (window);
                 View.set_workspace_for (window, workspace);
+            }
+            if (panel_ctx != null) {
+                panel_ctx.workspace = workspace;
+                foreach (var entry in panel_entries) {
+                    var pref = profile.panel_kinds.get (entry.panel_id);
+                    if (pref != null && pref.kind != PanelKind.LEGACY) {
+                        PanelCatalog.bind (pref, panel_ctx);
+                    }
+                }
             }
             if (t0 != 0) {
                 profiler.add_phase_us ("docking", GLib.get_monotonic_time () - t0);

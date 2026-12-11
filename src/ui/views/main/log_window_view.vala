@@ -23,11 +23,6 @@ namespace NoGit.UI {
         protected override void configure () {
             repositories_vm = new RepositoriesPanelViewModel (context.services, context.session);
             branches_vm = new BranchesPanelViewModel (context.session);
-            var repos_list = builder.get_object ("log_repos_list") as Gtk.ListView;
-            PanelRows.bind_repositories (repos_list, repositories_vm, window, screen_id, true,
-                                         builder.get_object ("log_repos_filter") as Gtk.SearchEntry);
-            PanelRows.bind_local_branches (builder.get_object ("log_branches_list") as Gtk.ListView,
-                                           branches_vm, true);
             graph_vm = new GraphPanelViewModel (context.session, context.services.settings);
             var canvas = builder.get_object ("log_graph_canvas") as Gtk.DrawingArea;
             if (canvas != null) {
@@ -80,8 +75,18 @@ namespace NoGit.UI {
                 OperationFeedback.attach (window, context.session.operations);
             }
             bind_status_bar (builder, window, status_vm, graph_vm, files_vm);
-            var ws = configure_log_window (builder, window);
-            PanelRows.bind_repos_workspace (repos_list, repositories_vm, ws);
+            var panel_ctx = new PanelContext (
+                builder,
+                window,
+                Docking.LOG_PROFILE.id_prefix,
+                screen_id,
+                context,
+                repo_actions,
+                view_actions
+            );
+            panel_ctx.repositories_vm = repositories_vm;
+            panel_ctx.branches_vm = branches_vm;
+            configure_log_window (builder, window, null, panel_ctx);
             if (context.session.info.is_bare || context.session.info.work_tree == null) {
                 configure_bare_mode (builder, window, repo_actions);
             }
@@ -311,7 +316,8 @@ namespace NoGit.UI {
         internal static DockWorkspace? configure_log_window (
             Gtk.Builder builder,
             Gtk.Window? window = null,
-            string? layout_path = null
+            string? layout_path = null,
+            PanelContext? panel_ctx = null
         ) {
 
             var mounted = ViewHelpers.mount_dock_workspace (
@@ -328,19 +334,18 @@ namespace NoGit.UI {
                 },
                 Docking.LOG_PROFILE,
                 window,
-                layout_path
+                layout_path,
+                true,
+                true,
+                panel_ctx
             );
             if (mounted == null) {
                 return null;
             }
 
-            foreach (string pid in new string[] { "repositories", "branches", "commit" }) {
-                var panel_w = mounted.panel_widgets.get (pid);
-                ViewHelpers.strip_simple_header (panel_w);
-                panel_w.add_css_class (
-                    (pid == "repositories" || pid == "branches") ? "sg-pane-recessed" : "sg-pane"
-                );
-            }
+            var commit_w = mounted.panel_widgets.get ("commit");
+            ViewHelpers.strip_simple_header (commit_w);
+            commit_w.add_css_class ("sg-pane");
 
             ViewHelpers.convert_to_subtoolbar (builder, "log_graph_toolbar", "log_graph_title_label", null, true);
             ViewHelpers.convert_to_subtoolbar (

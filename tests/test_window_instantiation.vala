@@ -299,6 +299,35 @@ namespace NoGitTests {
         }
     }
 
+    private static void check_panel_specs (
+        string filename,
+        string prefix,
+        ExpectedWidgetSpec[] specs
+    ) {
+        var builder = new Gtk.Builder ();
+        try {
+            PanelTemplate.load (builder, "/dev/nogit/NoGit/ui/panels/" + filename, prefix);
+        } catch (GLib.Error e) {
+            error ("Failed to load panel template '%s' (prefix '%s'): %s", filename, prefix, e.message);
+        }
+        foreach (var spec in specs) {
+            var obj = builder.get_object (spec.id);
+            if (obj == null) {
+                error ("%s (%s): missing required object ID '%s'", filename, prefix, spec.id);
+            }
+            if (!obj.get_type ().is_a (spec.gtype)) {
+                error (
+                    "%s (%s): '%s' expected %s, got %s",
+                    filename,
+                    prefix,
+                    spec.id,
+                    spec.gtype.name (),
+                    obj.get_type ().name ()
+                );
+            }
+        }
+    }
+
     private static Gtk.Widget req_widget (Gtk.Builder builder, string id) {
         var w = builder.get_object (id) as Gtk.Widget;
         assert (w != null);
@@ -395,8 +424,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("log_menubar", typeof (Gtk.PopoverMenuBar)),
             ExpectedWidgetSpec ("log_workspace_paned", typeof (Gtk.Paned)),
-            ExpectedWidgetSpec ("log_panel_repositories", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("log_panel_branches", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_panel_graph", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_graph_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_graph_title_label", typeof (Gtk.Label)),
@@ -406,8 +433,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_panel_changes", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("log_repos_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("log_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("log_graph_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("log_graph_canvas", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("log_commit_header", typeof (Gtk.Box)),
@@ -423,8 +448,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("working_tree_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("wt_menubar", typeof (Gtk.PopoverMenuBar)),
             ExpectedWidgetSpec ("wt_workspace_paned", typeof (Gtk.Paned)),
-            ExpectedWidgetSpec ("wt_panel_repositories", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("wt_panel_branches", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_files_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_files_title_label", typeof (Gtk.Label)),
@@ -437,8 +460,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("wt_panel_journal", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("wt_repos_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("wt_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_file_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("wt_unstaged_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_staged_list", typeof (Gtk.ListView)),
@@ -448,6 +469,35 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("wt_diff_ribbon", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("wt_journal_canvas", typeof (Gtk.DrawingArea))
         });
+
+        foreach (string prefix in new string[] { "log", "wt" }) {
+            check_panel_specs ("repositories.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_repositories".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_repos_filter".printf (prefix), typeof (Gtk.SearchEntry)),
+                ExpectedWidgetSpec ("%s_repos_list".printf (prefix), typeof (Gtk.ListView))
+            });
+            check_panel_specs ("branches.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_branches".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_branches_list".printf (prefix), typeof (Gtk.ListView))
+            });
+        }
+
+        // PanelTemplate must reject ids that lack the @P@_ prefix.
+        {
+            var bad_builder = new Gtk.Builder ();
+            bool threw = false;
+            try {
+                PanelTemplate.load_string (
+                    bad_builder,
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><interface><object class=\"GtkBox\" id=\"unprefixed_box\"/></interface>",
+                    "bad.ui",
+                    "log"
+                );
+            } catch (GLib.Error e) {
+                threw = e is PanelTemplateError.INVALID_ID;
+            }
+            assert (threw);
+        }
 
         check_ui_specs ("tool_conflict_solver.ui", {
             ExpectedWidgetSpec ("conflict_solver_window", typeof (Gtk.ApplicationWindow)),

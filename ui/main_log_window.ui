@@ -366,76 +366,10 @@
                 <property name="resize-end-child">true</property>
                 <property name="shrink-end-child">false</property>
 
-                <!-- Left Stack: Repositories + Branches -->
+                <!-- Left Stack: Repositories + Branches (mounted from PanelCatalog) -->
                 <property name="start-child">
-                  <object class="GtkPaned">
-                    <property name="orientation">vertical</property>
-                    <property name="position">165</property>
+                  <object class="GtkBox">
                     <property name="width-request">240</property>
-                    <property name="resize-start-child">false</property>
-                    <property name="shrink-start-child">false</property>
-                    <property name="resize-end-child">true</property>
-                    <property name="shrink-end-child">false</property>
-                    <style><class name="sg-sidebar"/></style>
-
-                    <!-- Repositories -->
-                    <property name="start-child">
-                      <object class="GtkBox" id="log_panel_repositories">
-                        <property name="orientation">vertical</property>
-                        <child>
-                          <object class="GtkBox">
-                            <property name="orientation">horizontal</property><property name="spacing">6</property>
-                            <style><class name="sg-panel-header"/></style>
-                            <child><object class="GtkLabel"><property name="label" translatable="yes">Repositories</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                            <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkSearchEntry" id="log_repos_filter">
-                            <property name="placeholder-text" translatable="yes">Filter repositories…</property>
-                            <property name="margin-start">6</property>
-                            <property name="margin-end">6</property>
-                            <property name="margin-top">4</property>
-                            <property name="margin-bottom">4</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkScrolledWindow">
-                            <property name="vexpand">true</property>
-                            <property name="child">
-                              <object class="GtkListView" id="log_repos_list">
-                                <style><class name="sg-repos-tree"/></style>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                      </object>
-                    </property>
-
-                    <!-- Branches -->
-                    <property name="end-child">
-                      <object class="GtkBox" id="log_panel_branches">
-                        <property name="orientation">vertical</property>
-                        <child>
-                          <object class="GtkBox">
-                            <property name="orientation">horizontal</property><property name="spacing">6</property>
-                            <style><class name="sg-panel-header"/></style>
-                            <child><object class="GtkLabel"><property name="label" translatable="yes">Branches</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                            <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkScrolledWindow">
-                            <property name="vexpand">true</property>
-                            <property name="child">
-                              <object class="GtkListView" id="log_branches_list">
-                                <property name="single-click-activate">false</property>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                      </object>
-                    </property>
                   </object>
                 </property>
 

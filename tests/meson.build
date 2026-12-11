@@ -559,7 +559,7 @@ for p in sorted((root / "src").rglob("*.vala")):
     rel = p.relative_to(root).as_posix()
     if vala_call_re.search(p.read_text(encoding="utf-8")):
         assert rel in pot_set, f"Vala file uses gettext but missing from po/POTFILES.in: {rel}"
-for p in sorted((root / "ui").glob("*.ui")):
+for p in sorted((root / "ui").rglob("*.ui")):
     rel = p.relative_to(root).as_posix()
     if "translatable=\"yes\"" in p.read_text(encoding="utf-8"):
         assert rel in pot_set, f"UI file has translatable strings but missing from po/POTFILES.in: {rel}"

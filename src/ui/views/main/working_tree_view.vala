@@ -32,10 +32,6 @@ namespace NoGit.UI {
             banner_vm = new OperationBannerViewModel (session);
             sync_banner_vm = new SubmoduleSyncBannerViewModel (session, context.services.settings);
 
-            var repos_list = builder.get_object ("wt_repos_list") as Gtk.ListView;
-            PanelRows.bind_repositories (repos_list, repositories_vm, window, screen_id, false,
-                                         builder.get_object ("wt_repos_filter") as Gtk.SearchEntry);
-            PanelRows.bind_branches_with_groups (builder.get_object ("wt_branches_list") as Gtk.ListView, branches_vm);
             StatusLists.bind (builder.get_object ("wt_unstaged_list") as Gtk.ListView,
                               builder.get_object ("wt_staged_list") as Gtk.ListView,
                               builder.get_object ("wt_file_filter_entry") as Gtk.SearchEntry,
@@ -96,8 +92,18 @@ namespace NoGit.UI {
                 );
             }
 
-            var ws = configure_working_tree_window (builder, window);
-            PanelRows.bind_repos_workspace (repos_list, repositories_vm, ws);
+            var panel_ctx = new PanelContext (
+                builder,
+                window,
+                Docking.WORKING_TREE_PROFILE.id_prefix,
+                screen_id,
+                context,
+                repo_actions,
+                view_actions
+            );
+            panel_ctx.repositories_vm = repositories_vm;
+            panel_ctx.branches_vm = branches_vm;
+            configure_working_tree_window (builder, window, null, panel_ctx);
             // After configure: the dock setup renames the changes toolbar title.
             DiffPanes.bind_toolbar (changes_vm,
                                     builder.get_object ("wt_changes_title_label") as Gtk.Label,
@@ -225,7 +231,8 @@ namespace NoGit.UI {
         internal static DockWorkspace? configure_working_tree_window (
             Gtk.Builder builder,
             Gtk.Window? window = null,
-            string? layout_path = null
+            string? layout_path = null,
+            PanelContext? panel_ctx = null
         ) {
             var mounted = ViewHelpers.mount_dock_workspace (
                 builder,
@@ -240,17 +247,15 @@ namespace NoGit.UI {
                 },
                 Docking.WORKING_TREE_PROFILE,
                 window,
-                layout_path
+                layout_path,
+                true,
+                true,
+                panel_ctx
             );
             if (mounted == null) {
                 return null;
             }
 
-            foreach (string pid in new string[] { "repositories", "branches" }) {
-                var panel_w = mounted.panel_widgets.get (pid);
-                ViewHelpers.strip_simple_header (panel_w);
-                panel_w.add_css_class ("sg-pane-recessed");
-            }
             foreach (string pid in new string[] { "files", "commit", "changes", "journal" }) {
                 mounted.panel_widgets.get (pid).add_css_class ("sg-pane");
             }
