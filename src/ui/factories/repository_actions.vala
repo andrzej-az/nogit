@@ -37,8 +37,8 @@ namespace NoGit.UI {
 
         /**
          * Opens the repository at {@link path} (a submodule folder opens its parent). In a main window
-         * it is shown there; otherwise a new main window opens and {@link from} (the start window)
-         * closes. Errors are shown in a dialog.
+         * If {@link from} is a main window and !{@link new_window}, it switches in place; otherwise
+         * a new main window opens. Errors are shown in a dialog.
          */
         public static async void open_path (Gtk.Window? from, string path, AppServices services, bool new_window) {
             var file = GLib.File.new_for_path (RepositoryIntake.resolve_open_target (path));
@@ -56,9 +56,6 @@ namespace NoGit.UI {
                 string screen = services.settings.main_window_style.screen_id ();
                 var win = yield nav.open_repository_window (screen, file, app);
                 win.present ();
-                if (from != null && View.screen_id_of (from) == "start_window") {
-                    from.close ();
-                }
             } catch (GLib.Error e) {
                 ErrorPresenter.present_dialog (from, e, ErrorContext.REPO_OPEN, services.cached_git_version,
                                                _("Open Repository"));

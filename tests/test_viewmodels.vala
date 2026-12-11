@@ -110,7 +110,7 @@ namespace NoGitTests {
         assert (StartupPlan.decide (false, true) == StartupAction.WIZARD);
         assert (StartupPlan.decide (false, false) == StartupAction.WIZARD);
         assert (StartupPlan.decide (true, true) == StartupAction.OPEN_LAST);
-        assert (StartupPlan.decide (true, false) == StartupAction.START_WINDOW);
+        assert (StartupPlan.decide (true, false) == StartupAction.EMPTY_MAIN_WINDOW);
     }
 
     private static void test_switch_guard_table () {

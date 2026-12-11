@@ -120,7 +120,7 @@ namespace NoGit.App {
             });
             add_action (add_group_action);
 
-            // After the setup wizard: the normal start-up path (last repository or the start window).
+            // After the setup wizard: the normal start-up path (last repository or empty main window).
             var startup_action = new GLib.SimpleAction ("startup", null);
             startup_action.activate.connect (() => {
                 start_normally (null);
@@ -198,8 +198,9 @@ namespace NoGit.App {
 
         private void sync_bare_window_actions (Gtk.Window win) {
             var v = NoGit.UI.View.for_window (win);
-            bool bare = (v != null && v.context != null && v.context.session != null
-                && (v.context.session.info.is_bare || v.context.session.info.work_tree == null));
+            bool has_session = (v != null && v.context != null && v.context.session != null);
+            bool bare = has_session
+                && (v.context.session.info.is_bare || v.context.session.info.work_tree == null);
             var act_std = lookup_action ("open_standard") as GLib.SimpleAction;
             if (act_std != null) {
                 act_std.set_enabled (!bare);
@@ -207,6 +208,12 @@ namespace NoGit.App {
             var act_wt = lookup_action ("open_wt") as GLib.SimpleAction;
             if (act_wt != null) {
                 act_wt.set_enabled (!bare);
+            }
+            foreach (unowned string repo_only in new string[] { "new_window", "agent_window" }) {
+                var act = lookup_action (repo_only) as GLib.SimpleAction;
+                if (act != null) {
+                    act.set_enabled (has_session);
+                }
             }
         }
 
@@ -281,7 +288,7 @@ namespace NoGit.App {
         /*
          * - a repository path: open it in the main window chosen in the welcome wizard;
          * - an explicit screen (--screen): that screen;
-         * - otherwise: the welcome wizard on first run, else the last repository, else the start window.
+         * - otherwise: the welcome wizard on first run, else the last repository, else the empty main window.
          */
         protected override void activate () {
             var profiler = NoGit.Core.StartupProfiler.get_default ();
@@ -307,7 +314,7 @@ namespace NoGit.App {
 
         /*
          * The start-up decision (StartupPlan): the setup wizard on first run, else the last
-         * repository, else the start window.
+         * repository, else the empty main window.
          */
         private void start_normally (NoGit.Core.StartupWindowTiming? timing) {
             var last = services.registry.recent (1);
@@ -323,7 +330,7 @@ namespace NoGit.App {
                     open_last_repository.begin (last.get (0).path, timing);
                     break;
                 default:
-                    show_screen ("start_window", timing);
+                    show_empty_main_window (null, timing);
                     break;
             }
         }
@@ -362,14 +369,14 @@ namespace NoGit.App {
             } catch (GLib.Error e) {
                 string label = file.get_path () ?? file.get_uri ();
                 stderr.printf ("nogit: cannot open '%s': %s\n", label, e.message);
-                show_start_window (e);
+                show_empty_main_window (e);
             }
             release ();
         }
 
         /*
          * Start-up with a last repository: it opens in the main window style. If it can't be opened,
-         * the start window says why.
+         * an empty main window opens and an error dialog explains why.
          */
         private async void open_last_repository (string path, NoGit.Core.StartupWindowTiming? timing) {
             hold ();
@@ -381,33 +388,47 @@ namespace NoGit.App {
                 View.track_first_frame (win, timing);
                 win.present ();
             } catch (GLib.Error e) {
-                show_start_window (e);
+                show_empty_main_window (e);
             }
             release ();
         }
 
-        /* The start window (reused when open), with the reason when there is one. */
-        private void show_start_window (GLib.Error? err) {
-            Gtk.Window? start = null;
+        /* An empty main window in the preferred style (reused when open), with an error dialog if given. */
+        private void show_empty_main_window (
+            GLib.Error? err,
+            NoGit.Core.StartupWindowTiming? timing = null
+        ) {
+            Gtk.Window? win = null;
             foreach (var w in get_windows ()) {
-                if (NoGit.UI.View.screen_id_of (w) == "start_window") {
-                    start = w;
+                var v = NoGit.UI.View.for_window (w);
+                if (v is NoGit.UI.MainWindowView && v.context != null && v.context.session == null) {
+                    win = w;
                     break;
                 }
             }
-            if (start == null) {
+            if (win == null) {
+                string screen = services.settings.main_window_style.screen_id ();
                 try {
-                    start = Navigator.build_window ("start_window", this);
+                    win = Navigator.get_default ().build_window_for (
+                        screen, this, new NoGit.UI.ViewContext (services, null, false)
+                    );
+                    NoGit.UI.View.track_first_frame (win, timing);
                 } catch (GLib.Error build_err) {
-                    stderr.printf ("nogit: failed to build the start window: %s\n", build_err.message);
+                    stderr.printf ("nogit: failed to build empty main window: %s\n", build_err.message);
+                    launch_rc = 1;
                     return;
                 }
             }
-            var view = NoGit.UI.View.for_window (start) as NoGit.UI.StartView;
-            if (view != null && err != null) {
-                view.show_error (err);
+            win.present ();
+            if (err != null) {
+                NoGit.UI.ErrorPresenter.present_dialog (
+                    win,
+                    err,
+                    NoGit.UI.ErrorContext.REPO_OPEN,
+                    services.cached_git_version,
+                    _("Open Repository")
+                );
             }
-            start.present ();
         }
 
         private void on_quit () {
@@ -496,8 +517,9 @@ namespace NoGit.App {
 
             private static bool is_clone_or_setup_window (Gtk.Window? w) {
                 var v = (w != null) ? NoGit.UI.View.for_window (w) : null;
-                return v is NoGit.UI.CloneDialogView || v is NoGit.UI.StartView
-                    || v is NoGit.UI.WelcomeWizardView;
+                return v is NoGit.UI.CloneDialogView
+                    || v is NoGit.UI.WelcomeWizardView
+                    || (v is NoGit.UI.MainWindowView && v.context != null && v.context.session == null);
             }
         }
     }

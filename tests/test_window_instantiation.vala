@@ -190,7 +190,7 @@ namespace NoGitTests {
         assert (samples.size >= 8);
     }
 
-    private static void test_registry_covers_all_23_screens () {
+    private static void test_registry_covers_all_screens () {
         string[] expected_ids = {
             "standard_history",
             "standard_local_files",
@@ -205,7 +205,6 @@ namespace NoGitTests {
             "agent_window",
             "scoped_git_log",
             "prefs_window",
-            "start_window",
             "welcome_wizard",
             "clone_wizard",
             "repo_settings",
@@ -223,14 +222,14 @@ namespace NoGitTests {
         };
 
         var reg = ScreenRegistry.SPECS;
-        assert (reg.size == 29);  // the 28 screens of SCREEN_ORDER + welcome_wizard_revisit (not listed)
-        assert (ScreenRegistry.SCREEN_ORDER.length == 28);
+        assert (ScreenRegistry.SCREEN_ORDER.length == expected_ids.length);
+        assert (reg.size == expected_ids.length + 1); // SCREEN_ORDER + welcome_wizard_revisit
 
         var seen = new Gee.HashSet<string> ();
         foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
             seen.add (sid);
         }
-        assert (seen.size == 28);
+        assert (seen.size == ScreenRegistry.SCREEN_ORDER.length);
 
         foreach (string sid in expected_ids) {
             assert (reg.has_key (sid));
@@ -678,17 +677,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("prefs_ok_btn", typeof (Gtk.Button))
         });
 
-        check_ui_specs ("start_window.ui", {
-            ExpectedWidgetSpec ("start_window", typeof (Gtk.ApplicationWindow)),
-            ExpectedWidgetSpec ("start_menubar", typeof (Gtk.PopoverMenuBar)),
-            ExpectedWidgetSpec ("start_error_box", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("start_error_title", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("start_error_message", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("start_open_btn", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("start_clone_btn", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("start_init_btn", typeof (Gtk.Button))
-        });
-
         check_ui_specs ("welcome_wizard.ui", {
             ExpectedWidgetSpec ("welcome_wizard_window", typeof (Gtk.Window)),
             ExpectedWidgetSpec ("welcome_card_standard", typeof (Gtk.ToggleButton)),
@@ -803,14 +791,14 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_all_23_screens_build_and_render () {
+    private static void test_all_screens_build_and_render () {
         var sandbox = new WindowTestSandbox ();
         try {
             var all_ids = new Gee.ArrayList<string> ();
             foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 all_ids.add (sid);
             }
-            assert (all_ids.size == 28);
+            assert (all_ids.size == ScreenRegistry.SCREEN_ORDER.length);
 
             foreach (string sid in all_ids) {
                 var win = Navigator.build_window (sid, make_test_app ());
@@ -844,14 +832,15 @@ namespace NoGitTests {
                 drain_pending ();
             }
         } catch (GLib.Error e) {
-            error ("Unexpected error in 23-screen build/render test: %s", e.message);
+            error ("Unexpected error in screen build/render test: %s", e.message);
         } finally {
             sandbox.cleanup ();
         }
     }
 
 
-    private static void check_drawing_areas (string screen_id, string[] area_ids, ref int total) throws GLib.Error {
+    private static void check_drawing_areas (string screen_id, string[] area_ids, ref int total, ref int expected) throws GLib.Error {
+        expected += area_ids.length;
         var win = Navigator.build_window (screen_id, make_test_app ());
         var builder = View.builder_of (win);
         assert (builder != null);
@@ -865,32 +854,33 @@ namespace NoGitTests {
         drain_pending ();
     }
 
-    private static void test_all_19_drawing_areas_attached () {
+    private static void test_all_drawing_areas_attached () {
         var sandbox = new WindowTestSandbox ();
         try {
             int total = 0;
+            int expected = 0;
             check_drawing_areas ("standard_history", {
                 "std_history_graph_canvas",
                 "std_history_diff_ribbon",
                 "std_local_journal_canvas",
                 "std_local_diff_ribbon"
-            }, ref total);
-            check_drawing_areas ("log_window", { "log_graph_canvas", "log_diff_ribbon" }, ref total);
-            check_drawing_areas ("working_tree_window", { "wt_journal_canvas", "wt_diff_ribbon" }, ref total);
+            }, ref total, ref expected);
+            check_drawing_areas ("log_window", { "log_graph_canvas", "log_diff_ribbon" }, ref total, ref expected);
+            check_drawing_areas ("working_tree_window", { "wt_journal_canvas", "wt_diff_ribbon" }, ref total, ref expected);
             check_drawing_areas ("conflict_solver", {
                 "conflict_ribbon_left",
                 "conflict_ribbon_right",
                 "conflict_overview_stripe"
-            }, ref total);
+            }, ref total, ref expected);
             check_drawing_areas ("compare_editor", {
                 "compare_stripe_left",
                 "compare_stripe_right",
                 "compare_ribbon_center"
-            }, ref total);
-            check_drawing_areas ("index_editor", { "index_ribbon_left", "index_ribbon_right" }, ref total);
-            check_drawing_areas ("investigate", { "investigate_nav_canvas" }, ref total);
-            check_drawing_areas ("scoped_git_log", { "scoped_log_graph_canvas", "scoped_log_diff_ribbon" }, ref total);
-            assert (total == 19);
+            }, ref total, ref expected);
+            check_drawing_areas ("index_editor", { "index_ribbon_left", "index_ribbon_right" }, ref total, ref expected);
+            check_drawing_areas ("investigate", { "investigate_nav_canvas" }, ref total, ref expected);
+            check_drawing_areas ("scoped_git_log", { "scoped_log_graph_canvas", "scoped_log_diff_ribbon" }, ref total, ref expected);
+            assert (total == expected);
         } catch (GLib.Error e) {
             error ("Unexpected error in drawing areas test: %s", e.message);
         } finally {
@@ -2183,6 +2173,7 @@ namespace NoGitTests {
             var icon_re = new GLib.Regex (
                 "<property[^>]*name=[\"']icon-name[\"'][^>]*>([^<]+)</property>"
             );
+            var ui_seen = new Gee.HashSet<string> ();
             int checked_icons = 0;
 
             foreach (string filename in children) {
@@ -2190,6 +2181,7 @@ namespace NoGitTests {
                     continue;
                 }
                 ui_count++;
+                ui_seen.add (filename);
                 var bytes = GLib.resources_lookup_data (
                     "/dev/nogit/NoGit/ui/" + filename,
                     GLib.ResourceLookupFlags.NONE
@@ -2223,7 +2215,12 @@ namespace NoGitTests {
                 }
             }
 
-            assert (ui_count == 14);   // every layout and top-level menu in ui/
+            var expected_ui_files = new Gee.HashSet<string> ();
+            foreach (var spec in ScreenRegistry.SPECS.values) {
+                expected_ui_files.add (spec.ui_file);
+                assert (spec.ui_file in ui_seen);
+            }
+            assert (ui_count >= expected_ui_files.size);
             assert (checked_icons > 0);
         } catch (GLib.Error e) {
             error ("Failed to scan GResource .ui files: %s", e.message);
@@ -6789,6 +6786,55 @@ namespace NoGitTests {
         }
     }
 
+    private static WeakWindowTracker verify_and_close_empty_main_window (
+        Navigator nav,
+        NoGit.Services.AppServices services,
+        string sid
+    ) throws GLib.Error {
+        var win = nav.build_window_for (
+            sid, make_test_app (), new ViewContext (services, null, false)
+        );
+        drain_window (win);
+        var mwv = View.for_window (win) as NoGit.UI.MainWindowView;
+        assert (mwv != null);
+        assert (mwv.context != null && mwv.context.session == null);
+        assert (win.get_title () == "NoGit");
+
+        var ws = View.workspace_of (win);
+        assert (ws != null);
+        assert (ws.empty_state.get_visible ());
+        var empty_lbl = ws.empty_state.get_first_child () as Gtk.Label;
+        assert (empty_lbl != null);
+        assert ("No repository open" in empty_lbl.get_label ());
+
+        assert (mwv.repositories_vm == null);
+        var repo_actions = View.repo_actions_of (win);
+        assert (repo_actions != null && repo_actions.list_actions ().length == 0);
+
+        var tracker = new WeakWindowTracker (win, View.builder_of (win));
+        tracker.track (mwv);
+        tracker.track (ws);
+        win.close ();
+        return tracker;
+    }
+
+    private static void test_empty_main_window () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var nav = Navigator.get_default ();
+            var services = nav.current_services ();
+            foreach (unowned string sid in new string[] { "standard_history", "log_window" }) {
+                var tracker = verify_and_close_empty_main_window (nav, services, sid);
+                drain_pending ();
+                tracker.assert_all_finalized ();
+            }
+        } catch (GLib.Error e) {
+            error ("empty main window test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -6796,11 +6842,11 @@ namespace NoGitTests {
         // Set by tests/meson.build to the built nogit executable.
         _cli_bin_path = Environment.get_variable ("NOGIT_CLI");
 
-        Test.add_func ("/windows/registry_covers_all_23_screens", test_registry_covers_all_23_screens);
+        Test.add_func ("/windows/registry_covers_all_screens", test_registry_covers_all_screens);
         Test.add_func ("/windows/ui_resources_gtk4_and_no_gtk3_classes", test_ui_resources_gtk4_and_no_gtk3_classes);
         Test.add_func ("/windows/all_ui_ids_and_types_present", test_all_ui_ids_and_types_present);
-        Test.add_func ("/windows/all_23_screens_build_and_render", test_all_23_screens_build_and_render);
-        Test.add_func ("/windows/all_19_drawing_areas_attached", test_all_19_drawing_areas_attached);
+        Test.add_func ("/windows/all_screens_build_and_render", test_all_screens_build_and_render);
+        Test.add_func ("/windows/all_drawing_areas_attached", test_all_drawing_areas_attached);
         Test.add_func ("/windows/standard_mode_switcher", test_standard_mode_switcher);
         Test.add_func ("/windows/text_tags_and_branch_swatches", test_text_tags_and_branch_swatches);
         Test.add_func ("/windows/conflict_solver_merge_below", test_conflict_solver_merge_below);
@@ -6867,6 +6913,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/prefs_welcome_and_repo_settings",
             test_prefs_welcome_and_repo_settings);
         Test.add_func ("/windows/unified_main_menu_parity", test_unified_main_menu_parity);
+        Test.add_func ("/windows/empty_main_window", test_empty_main_window);
 
         return Test.run ();
     }

@@ -136,6 +136,34 @@ namespace NoGit.UI {
             return new DockMountResult (workspace, panel_widgets);
         }
 
+        internal static DockWorkspace? mount_empty_workspace (
+            Gtk.Builder builder,
+            string workspace_paned_id,
+            DockProfile profile,
+            Gtk.Window? window,
+            string message,
+            bool set_as_active = true
+        ) {
+            var workspace_paned = builder.get_object (workspace_paned_id) as Gtk.Paned;
+            if (workspace_paned == null) {
+                return null;
+            }
+            var main_box = workspace_paned.get_parent () as Gtk.Box;
+            if (main_box == null) {
+                return null;
+            }
+            var prev_sibling = workspace_paned.get_prev_sibling ();
+            main_box.remove (workspace_paned);
+
+            var workspace = new DockWorkspace (new Gee.ArrayList<PanelSpec> (), null, profile);
+            workspace.set_empty_message (message, false);
+            main_box.insert_child_after (workspace, prev_sibling);
+            if (set_as_active && window != null) {
+                View.set_workspace_for (window, workspace);
+            }
+            return workspace;
+        }
+
         public static void activate_mode_workspace (
             Gtk.Window window,
             Gee.Map<string, DockWorkspace> mode_workspaces,

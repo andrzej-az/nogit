@@ -42,8 +42,15 @@ namespace NoGit.UI {
         public AgentRepoTabViewModel? agents_tab_vm { get { return models != null ? models.agents_tab_vm : null; } }
         public RepositorySwitcherViewModel? repo_switcher_vm { get { return models != null ? models.repo_switcher_vm : null; } }
 
+        private const string NO_REPO_EMPTY_MESSAGE =
+            N_ ("No repository open. Use Repository → Open, Clone or Initialize.");
+
         protected override void configure () {
             layout = MainLayout.for_screen (screen_id);
+            if (context == null || context.session == null) {
+                configure_empty ();
+                return;
+            }
             models = new MainWindowModels (context);
             if (layout.chrome == MainChromeKind.CLASSIC) {
                 if (layout.window_kind == "log") {
@@ -53,6 +60,97 @@ namespace NoGit.UI {
                 }
             } else {
                 configure_standard ();
+            }
+        }
+
+        // ---- Empty Main Window (no open repository) ----------------------------------------------
+
+        private void configure_empty () {
+            window.set_title (_("NoGit"));
+            string empty_msg = _ (NO_REPO_EMPTY_MESSAGE);
+            if (layout.chrome == MainChromeKind.CLASSIC) {
+                configure_classic_empty (empty_msg);
+            } else {
+                configure_standard_empty (empty_msg);
+            }
+        }
+
+        private void configure_classic_empty (string empty_msg) {
+            DockProfile profile = (layout.window_kind == "log")
+                ? Docking.LOG_PROFILE
+                : Docking.WORKING_TREE_PROFILE;
+            ViewHelpers.mount_empty_workspace (
+                builder, "chrome_workspace_paned", profile, window, empty_msg
+            );
+            foreach (unowned string id in new string[] {
+                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_btn",
+                "chrome_stash_btn", "chrome_apply_btn", "chrome_log_btn", "chrome_gitflow_btn"
+            }) {
+                var w = builder.get_object (id) as Gtk.Widget;
+                if (w != null) {
+                    w.set_sensitive (false);
+                }
+            }
+            set_label_text (builder, "chrome_status_activity_label", _("No repository open"));
+            set_label_text (builder, "chrome_status_counts_label", "");
+            set_label_text (builder, "chrome_status_right_label", "");
+            MainMenus.install (builder, "chrome_menubar", layout.window_kind);
+        }
+
+        private void configure_standard_empty (string empty_msg) {
+            RepoSwitcher.attach_empty (builder, window, context != null ? context.services : null);
+            foreach (unowned string id in new string[] {
+                "standard_head_pill", "standard_head_ahead_behind",
+                "standard_mode_local_files_badge", "standard_mode_agents_badge",
+                "std_history_push_badge", "std_local_push_badge"
+            }) {
+                var w = builder.get_object (id) as Gtk.Widget;
+                if (w != null) {
+                    w.set_visible (false);
+                }
+            }
+            foreach (unowned string id in new string[] {
+                "std_history_pull_btn", "std_local_pull_btn", "std_btn_add_branch"
+            }) {
+                var w = builder.get_object (id) as Gtk.Widget;
+                if (w != null) {
+                    w.set_sensitive (false);
+                }
+            }
+            set_label_text (builder, "standard_status_label", _("No repository open"));
+            set_label_text (builder, "standard_status_right_label", "");
+
+            var mode_workspaces = new Gee.HashMap<string, DockWorkspace> ();
+            var hist_ws = ViewHelpers.mount_empty_workspace (
+                builder, "std_history_workspace_paned", Docking.STANDARD_HISTORY_PROFILE, window, empty_msg, false
+            );
+            if (hist_ws != null) {
+                mode_workspaces.set ("page_history", hist_ws);
+            }
+            var local_ws = ViewHelpers.mount_empty_workspace (
+                builder, "std_local_workspace_paned", Docking.STANDARD_LOCAL_FILES_PROFILE, window, empty_msg, false
+            );
+            if (local_ws != null) {
+                mode_workspaces.set ("page_local_files", local_ws);
+            }
+            var agents_ws = ViewHelpers.mount_empty_workspace (
+                builder, "std_agents_workspace_paned", Docking.STANDARD_AGENTS_PROFILE, window, empty_msg, false
+            );
+            if (agents_ws != null) {
+                mode_workspaces.set ("page_agents", agents_ws);
+            }
+
+            wire_standard_mode_switcher (
+                builder, window, mode_workspaces, null,
+                (spec != null) ? spec.mode_page : null, null
+            );
+            MainMenus.install (builder, "standard_menubar", "standard");
+        }
+
+        private static void set_label_text (Gtk.Builder builder, string id, string text) {
+            var lbl = builder.get_object (id) as Gtk.Label;
+            if (lbl != null) {
+                lbl.set_text (text);
             }
         }
 
@@ -648,114 +746,9 @@ namespace NoGit.UI {
 
             MainMenus.ensure_loaded (builder);
             var panels_menu_sec = builder.get_object ("panels_menu_section") as GLib.Menu;
-            View.set_mode_workspaces_for (window, mode_workspaces);
+            wire_standard_mode_switcher (builder, window, mode_workspaces, panels_menu_sec, mode_page, repo_name);
 
             var win_ref = new WeakWindowRef (window);
-            ulong mode_flush_id = window.close_request.connect (() => {
-                var w = win_ref.get_window ();
-                var mw = (w != null) ? View.mode_workspaces_of (w) : null;
-                if (mw != null) {
-                    foreach (var ws in mw.values) {
-                        if (ws.has_pending_save) {
-                            ws.flush_save ();
-                        }
-                    }
-                }
-                return false;
-            });
-            WindowAttachments.of (window).track_handler (window, mode_flush_id);
-
-            var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
-            ModePageMeta[] pages = {
-                new ModePageMeta (
-                    "page_local_files",
-                    "standard_mode_local_files_btn",
-                    _("Local Files"),
-                    /* TRANSLATORS: %s is the repository name. */
-                    _("%s - NoGit (Local Files)").printf (repo_name)
-                ),
-                new ModePageMeta (
-                    "page_history",
-                    "standard_mode_history_btn",
-                    _("History"),
-                    /* TRANSLATORS: %s is the repository name. */
-                    _("%s - NoGit (History)").printf (repo_name)
-                ),
-                new ModePageMeta (
-                    "page_agents",
-                    "standard_mode_agents_btn",
-                    _("Agents"),
-                    /* TRANSLATORS: %s is the repository name. */
-                    _("%s - NoGit (Agents)").printf (repo_name)
-                )
-            };
-
-            if (stack != null) {
-                ModePageMeta? target_meta = null;
-                string target_page = "page_history";
-                foreach (var pm in pages) {
-                    if (mode_page != null && mode_page == pm.page_name) {
-                        target_page = pm.page_name;
-                    }
-                }
-
-                var stack_ref = new WeakObjectRef (stack);
-                var menu_ref = (panels_menu_sec != null) ? new WeakObjectRef (panels_menu_sec) : null;
-
-                foreach (var pm in pages) {
-                    if (pm.page_name == target_page) {
-                        target_meta = pm;
-                    }
-                    var btn = builder.get_object (pm.button_id) as Gtk.ToggleButton;
-                    if (btn != null) {
-                        var btn_ref = new WeakObjectRef (btn);
-                        btn.toggled.connect (() => {
-                            var b = btn_ref.get_obj () as Gtk.ToggleButton;
-                            if (b == null || !b.get_active ()) {
-                                return;
-                            }
-                            var st = stack_ref.get_obj () as Gtk.Stack;
-                            if (st != null) {
-                                st.set_visible_child_name (pm.page_name);
-                            }
-                            var w = win_ref.get_window ();
-                            if (w != null) {
-                                w.set_title (pm.title);
-                                var mw = View.mode_workspaces_of (w);
-                                var menu = (menu_ref != null) ? (menu_ref.get_obj () as GLib.Menu) : null;
-                                if (mw != null) {
-                                    ViewHelpers.activate_mode_workspace (w, mw, menu, pm.page_name);
-                                }
-                            }
-                        });
-                        var action_map = window as GLib.ActionMap;
-                        if (action_map != null) {
-                            string act_name = pm.page_name.replace ("page_", "mode_");
-                            if (action_map.lookup_action (act_name) == null) {
-                                var mode_act = new GLib.SimpleAction (act_name, null);
-                                mode_act.activate.connect (() => {
-                                    var b = btn_ref.get_obj () as Gtk.ToggleButton;
-                                    if (b != null) {
-                                        b.set_active (true);
-                                    }
-                                });
-                                action_map.add_action (mode_act);
-                            }
-                        }
-                    }
-                }
-
-                stack.set_visible_child_name (target_page);
-                if (target_meta != null) {
-                    window.set_title (target_meta.title);
-                    var btn = builder.get_object (target_meta.button_id) as Gtk.ToggleButton;
-                    if (btn != null) {
-                        btn.set_active (true);
-                    }
-                }
-                ViewHelpers.activate_mode_workspace (window, mode_workspaces, panels_menu_sec, target_page);
-            }
-
             var stw_repo_actions = View.repo_actions_of (window);
             if (stw_repo_actions != null && stw_repo_actions.lookup_action ("add_branch") == null) {
                 var act_add_branch = new GLib.SimpleAction ("add_branch", null);
@@ -776,6 +769,125 @@ namespace NoGit.UI {
                     }
                 });
             }
+        }
+
+        private static void wire_standard_mode_switcher (
+            Gtk.Builder builder,
+            Gtk.Window window,
+            Gee.HashMap<string, DockWorkspace> mode_workspaces,
+            GLib.Menu? panels_menu_sec,
+            string? mode_page,
+            string? repo_name
+        ) {
+            View.set_mode_workspaces_for (window, mode_workspaces);
+
+            var win_ref = new WeakWindowRef (window);
+            ulong mode_flush_id = window.close_request.connect (() => {
+                var w = win_ref.get_window ();
+                var mw = (w != null) ? View.mode_workspaces_of (w) : null;
+                if (mw != null) {
+                    foreach (var ws in mw.values) {
+                        if (ws.has_pending_save) {
+                            ws.flush_save ();
+                        }
+                    }
+                }
+                return false;
+            });
+            WindowAttachments.of (window).track_handler (window, mode_flush_id);
+
+            var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
+            if (stack == null) {
+                return;
+            }
+            bool empty = (repo_name == null);
+            ModePageMeta[] pages = {
+                new ModePageMeta (
+                    "page_local_files",
+                    "standard_mode_local_files_btn",
+                    _("Local Files"),
+                    /* TRANSLATORS: %s is the repository name. */
+                    empty ? _("NoGit") : _("%s - NoGit (Local Files)").printf (repo_name)
+                ),
+                new ModePageMeta (
+                    "page_history",
+                    "standard_mode_history_btn",
+                    _("History"),
+                    /* TRANSLATORS: %s is the repository name. */
+                    empty ? _("NoGit") : _("%s - NoGit (History)").printf (repo_name)
+                ),
+                new ModePageMeta (
+                    "page_agents",
+                    "standard_mode_agents_btn",
+                    _("Agents"),
+                    /* TRANSLATORS: %s is the repository name. */
+                    empty ? _("NoGit") : _("%s - NoGit (Agents)").printf (repo_name)
+                )
+            };
+
+            ModePageMeta? target_meta = null;
+            string target_page = "page_history";
+            foreach (var pm in pages) {
+                if (mode_page != null && mode_page == pm.page_name) {
+                    target_page = pm.page_name;
+                }
+            }
+
+            var stack_ref = new WeakObjectRef (stack);
+            var menu_ref = (panels_menu_sec != null) ? new WeakObjectRef (panels_menu_sec) : null;
+
+            foreach (var pm in pages) {
+                if (pm.page_name == target_page) {
+                    target_meta = pm;
+                }
+                var btn = builder.get_object (pm.button_id) as Gtk.ToggleButton;
+                if (btn != null) {
+                    var btn_ref = new WeakObjectRef (btn);
+                    btn.toggled.connect (() => {
+                        var b = btn_ref.get_obj () as Gtk.ToggleButton;
+                        if (b == null || !b.get_active ()) {
+                            return;
+                        }
+                        var st = stack_ref.get_obj () as Gtk.Stack;
+                        if (st != null) {
+                            st.set_visible_child_name (pm.page_name);
+                        }
+                        var w = win_ref.get_window ();
+                        if (w != null) {
+                            w.set_title (pm.title);
+                            var mw = View.mode_workspaces_of (w);
+                            var menu = (menu_ref != null) ? (menu_ref.get_obj () as GLib.Menu) : null;
+                            if (mw != null) {
+                                ViewHelpers.activate_mode_workspace (w, mw, menu, pm.page_name);
+                            }
+                        }
+                    });
+                    var action_map = window as GLib.ActionMap;
+                    if (action_map != null) {
+                        string act_name = pm.page_name.replace ("page_", "mode_");
+                        if (action_map.lookup_action (act_name) == null) {
+                            var mode_act = new GLib.SimpleAction (act_name, null);
+                            mode_act.activate.connect (() => {
+                                var b = btn_ref.get_obj () as Gtk.ToggleButton;
+                                if (b != null) {
+                                    b.set_active (true);
+                                }
+                            });
+                            action_map.add_action (mode_act);
+                        }
+                    }
+                }
+            }
+
+            stack.set_visible_child_name (target_page);
+            if (target_meta != null) {
+                window.set_title (target_meta.title);
+                var btn = builder.get_object (target_meta.button_id) as Gtk.ToggleButton;
+                if (btn != null) {
+                    btn.set_active (true);
+                }
+            }
+            ViewHelpers.activate_mode_workspace (window, mode_workspaces, panels_menu_sec, target_page);
         }
 
         // ---- Shared helpers & carried navigation state -------------------------------------------

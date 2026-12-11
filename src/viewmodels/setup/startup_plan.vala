@@ -6,8 +6,8 @@ namespace NoGit.ViewModels {
         WIZARD,
         /** Opens the last used repository in the main window style. */
         OPEN_LAST,
-        /** The start window (no repository): the Repository menu and Open / Clone / Init buttons. */
-        START_WINDOW
+        /** The empty main window (no repository open): Open / Clone / Init from menus or switcher. */
+        EMPTY_MAIN_WINDOW
     }
 
     /** Pure start-up decision (no I/O), so the rules can be tested without a window. */
@@ -15,13 +15,13 @@ namespace NoGit.ViewModels {
 
         /**
          * The first run goes through the wizard. Afterwards the last repository opens; with none to
-         * open, the start window shows.
+         * open, the empty main window shows.
          */
         public static StartupAction decide (bool first_run_completed, bool has_last_repository) {
             if (!first_run_completed) {
                 return StartupAction.WIZARD;
             }
-            return has_last_repository ? StartupAction.OPEN_LAST : StartupAction.START_WINDOW;
+            return has_last_repository ? StartupAction.OPEN_LAST : StartupAction.EMPTY_MAIN_WINDOW;
         }
     }
 }

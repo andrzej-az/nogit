@@ -239,11 +239,23 @@ namespace NoGit.UI {
             string screen = vm.services.settings.main_window_style.screen_id ();
             var win_ref = new WeakWindowRef (win);
             var trans_ref = (transient != null) ? new WeakWindowRef (transient) : null;
+            var tr = (trans_ref != null) ? trans_ref.get_window () : null;
+            var tr_view = (tr != null) ? View.for_window (tr) : null;
+            bool tr_empty_main = (tr_view is MainWindowView
+                && (tr_view.context == null || tr_view.context.session == null));
             if (nav != null) {
                 try {
-                    var main_win = yield nav.open_repository_window (screen, dir, app);
-                    main_win.present ();
-                    View.notify_opened_window (win_ref.get_window (), main_win);
+                    if (tr_empty_main) {
+                        win.set_modal (false);
+                        win.set_transient_for (null);
+                        yield nav.switch_repository (tr, dir, app);
+                        tr.present ();
+                        View.notify_opened_window (win_ref.get_window (), tr);
+                    } else {
+                        var main_win = yield nav.open_repository_window (screen, dir, app);
+                        main_win.present ();
+                        View.notify_opened_window (win_ref.get_window (), main_win);
+                    }
                 } catch (GLib.Error e) {
                     GLib.warning ("Could not open cloned repository '%s': %s", dir.get_path () ?? "", e.message);
                 }
@@ -252,9 +264,8 @@ namespace NoGit.UI {
             if (w != null) {
                 w.close ();
             }
-            // Opened from the start window or the setup wizard: that window is done once a repository is cloned.
-            var tr = (trans_ref != null) ? trans_ref.get_window () : null;
-            if (tr != null && (View.for_window (tr) is StartView || View.for_window (tr) is WelcomeWizardView)) {
+            // Opened from the setup wizard: that window is done once a repository is cloned.
+            if (tr_view is WelcomeWizardView) {
                 tr.close ();
             }
         }

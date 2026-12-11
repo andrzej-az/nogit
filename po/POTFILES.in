@@ -18,7 +18,6 @@ src/ui/factories/operation_feedback.vala
 src/ui/factories/panel_rows.vala
 src/ui/factories/repository_switch.vala
 src/ui/factories/repository_actions.vala
-src/ui/views/setup/start_view.vala
 src/ui/factories/repo_switcher.vala
 src/ui/factories/remote_actions.vala
 src/ui/factories/submodule_actions.vala
@@ -118,7 +117,6 @@ ui/panels/history_sidebar.ui
 ui/panels/journal.ui
 ui/panels/repositories.ui
 ui/panels/working_files.ui
-ui/start_window.ui
 ui/tool_agent_window.ui
 ui/tool_blame_window.ui
 ui/tool_compare_editor.ui

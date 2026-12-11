@@ -14,7 +14,7 @@ namespace NoGit.UI {
         public static async bool request (Gtk.Window window, GLib.File repository, bool new_window) {
             var view = View.for_window (window);
             ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : View.default_navigator;
-            if (nav == null || view == null || view.context == null || view.context.session == null) {
+            if (nav == null || view == null || view.context == null) {
                 return false;
             }
             var app = window.get_application ();
@@ -24,37 +24,41 @@ namespace NoGit.UI {
                 return yield open_in_new_window (nav, window, repository, view.screen_id, app);
             }
 
-            var ops = view.context.session.operations;
-            var verdict = RepositorySwitchGuard.check (
-                repo_name,
-                ops != null && ops.busy,
-                ops != null && ops.network_busy,
-                ops != null ? ops.current_operation_title : null,
-                view.has_unsaved_edits ()
-            );
-            if (verdict.kind == SwitchVerdictKind.BLOCKED) {
-                int choice = yield Confirm.choose (
-                    window, verdict.title, verdict.message,
-                    { _("Open in New Window"), _("Cancel") }, 1, 1
+            if (view.context.session != null) {
+                var ops = view.context.session.operations;
+                var verdict = RepositorySwitchGuard.check (
+                    repo_name,
+                    ops != null && ops.busy,
+                    ops != null && ops.network_busy,
+                    ops != null ? ops.current_operation_title : null,
+                    view.has_unsaved_edits ()
                 );
-                if (choice == 0) {
-                    return yield open_in_new_window (nav, window, repository, view.screen_id, app);
-                }
-                return false;
-            }
-            if (verdict.kind == SwitchVerdictKind.CONFIRM) {
-                bool ok = yield Confirm.ask (window, verdict.title, verdict.message,
-                                             _("Discard and Switch"), _("Cancel"));
-                if (!ok) {
+                if (verdict.kind == SwitchVerdictKind.BLOCKED) {
+                    int choice = yield Confirm.choose (
+                        window, verdict.title, verdict.message,
+                        { _("Open in New Window"), _("Cancel") }, 1, 1
+                    );
+                    if (choice == 0) {
+                        return yield open_in_new_window (nav, window, repository, view.screen_id, app);
+                    }
                     return false;
                 }
+                if (verdict.kind == SwitchVerdictKind.CONFIRM) {
+                    bool ok = yield Confirm.ask (window, verdict.title, verdict.message,
+                                                 _("Discard and Switch"), _("Cancel"));
+                    if (!ok) {
+                        return false;
+                    }
+                }
             }
+
+            string? git_ver = view.context.services != null ? view.context.services.cached_git_version : null;
 
             try {
                 yield nav.switch_repository (window, repository, app);
                 return true;
             } catch (GLib.Error e) {
-                yield Confirm.inform (window, _("Unable to Open Repository"), e.message);
+                ErrorPresenter.present_dialog (window, e, ErrorContext.REPO_OPEN, git_ver, _("Open Repository"));
                 return false;
             }
         }

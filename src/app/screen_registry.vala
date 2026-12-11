@@ -22,7 +22,6 @@ namespace NoGit.App {
             "agent_window",
             "scoped_git_log",
             "prefs_window",
-            "start_window",
             "welcome_wizard",
             "clone_wizard",
             "repo_settings",
@@ -113,11 +112,6 @@ namespace NoGit.App {
                         "preferences_window",
                         N_ ("Preferences")
                     ));
-                    reg.set ("start_window", new ScreenSpec (
-                        "start_window.ui",
-                        "start_window",
-                        N_ ("NoGit")
-                    ));
                     reg.set ("welcome_wizard", new ScreenSpec (
                         "welcome_wizard.ui",
                         "welcome_wizard_window",
@@ -201,7 +195,7 @@ namespace NoGit.App {
 
         /* Screens that show one repository and need a session (the rest are app-level). */
         private const string[] APP_LEVEL_SCREENS = {
-            "prefs_window", "start_window", "welcome_wizard",
+            "prefs_window", "welcome_wizard",
             "welcome_wizard_revisit", "clone_wizard", "credential_helper"
         };
 
@@ -253,8 +247,6 @@ namespace NoGit.App {
                     return new ScopedLogView ();
                 case "prefs_window":
                     return new PrefsView ();
-                case "start_window":
-                    return new StartView ();
                 case "welcome_wizard":
                 case "welcome_wizard_revisit":
                     return new WelcomeWizardView ();

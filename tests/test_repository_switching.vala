@@ -501,10 +501,11 @@ namespace NoGitTests {
         pump_until (() => count_screen (app, "standard_history") == 1);
         pump (100);
         assert (count_screen (app, "standard_history") == 1);
-        assert (count_screen (app, "start_window") == 0);
+        var open_v = View.for_window (app.get_windows ().data);
+        assert (open_v != null && open_v.context != null && open_v.context.session != null);
         close_all_windows (app);
 
-        // 3. No repository to open: the start window (Repository menu, Open / Clone / Init buttons).
+        // 3. No repository to open: empty main window (no session, Repository menu + switcher).
         var listed = new Gee.ArrayList<string> ();
         for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
             listed.add (((NoGit.Services.RepositoryEntry) services.registry.entries.get_item (i)).path);
@@ -514,9 +515,13 @@ namespace NoGitTests {
         }
         assert (services.registry.recent (1).size == 0);
         ((GLib.Application) app).activate ();
-        pump (150);
-        assert (count_screen (app, "start_window") == 1);
-        assert (count_screen (app, "standard_history") == 0);
+        pump_until (() => count_screen (app, "standard_history") == 1);
+        pump (100);
+        assert (count_screen (app, "standard_history") == 1);
+        var empty_win = app.get_windows ().data;
+        var empty_v = View.for_window (empty_win);
+        assert (empty_v != null && empty_v.context != null && empty_v.context.session == null);
+        assert (empty_win.get_title () == "NoGit");
         close_all_windows (app);
         // The demo registry is shared by the other cases of this process: put the entries back.
         foreach (string path in listed) {
@@ -986,28 +991,57 @@ namespace NoGitTests {
         pump (50);
     }
 
-    /* Stage 12: the start window's Open opens the repository in a main window and the start window closes. */
-    private static void test_open_from_start_window_opens_main_and_closes () {
+    /*
+     * Opening a repository from an empty main window switches the same window in place; a failed
+     * open keeps the window empty and shows an error dialog.
+     */
+    private static void test_open_from_empty_main_window () {
         var nav = Navigator.get_default ();
         var svc = nav.current_services ();
-        Gtk.Window start;
+        Gtk.Window win;
         try {
-            start = nav.build_window_for ("start_window", make_switch_app (), null);
+            win = nav.build_window_for ("standard_history", make_switch_app (), new ViewContext (svc, null, false));
         } catch (GLib.Error e) {
-            error ("build start window failed: %s", e.message);
+            error ("build empty main window failed: %s", e.message);
         }
-        start.present ();
+        win.present ();
         pump (100);
-        assert (count_screen_of_window (start) == "start_window");
+        assert (count_screen_of_window (win) == "standard_history");
+        var v_before = View.for_window (win);
+        assert (v_before != null && v_before.context != null && v_before.context.session == null);
+        assert (win.get_title () == "NoGit");
+
+        Gtk.Window? err_dlg = null;
+        string err_title = "";
+        NoGit.UI.ErrorPresenter.set_test_hook ((pres, dlg) => {
+            err_title = pres.title;
+            err_dlg = dlg;
+        });
+        Navigator.test_fail_next_load = true;
+        bool fail_done = false;
+        NoGit.UI.RepositoryActions.open_path.begin (win, repo_b (), svc, false, (o, r) => {
+            NoGit.UI.RepositoryActions.open_path.end (r);
+            fail_done = true;
+        });
+        pump_until (() => fail_done);
+        Navigator.test_fail_next_load = false;
+        NoGit.UI.ErrorPresenter.set_test_hook (null);
+        assert (err_dlg != null && err_title != "");
+        err_dlg.close ();
+        pump (50);
+        var v_still = View.for_window (win);
+        assert (v_still != null && v_still.context != null && v_still.context.session == null);
+
         bool done = false;
-        NoGit.UI.RepositoryActions.open_path.begin (start, repo_b (), svc, false, (o, r) => {
+        NoGit.UI.RepositoryActions.open_path.begin (win, repo_b (), svc, false, (o, r) => {
             NoGit.UI.RepositoryActions.open_path.end (r);
             done = true;
         });
         pump_until (() => done && find_window_showing (repo_b ()) != null);
-        assert (find_window_showing (repo_b ()) != null);
-        assert (View.for_window (start) == null || !start.get_visible ());
-        find_window_showing (repo_b ()).close ();
+        assert (find_window_showing (repo_b ()) == win);
+        var v_after = View.for_window (win);
+        assert (v_after != null && v_after.context != null && v_after.context.session != null);
+        win.close ();
         pump (50);
     }
 
@@ -1069,7 +1103,7 @@ namespace NoGitTests {
         Test.add_func ("/repository_switching/panel_and_switcher", test_panel_and_switcher_entry_points);
         Test.add_func ("/repository_switching/open_from_main_window_switches_in_place", test_open_from_main_window_switches_in_place);
         Test.add_func ("/repository_switching/tool_titles_name_repository", test_tool_titles_name_repository);
-        Test.add_func ("/repository_switching/open_from_start_window", test_open_from_start_window_opens_main_and_closes);
+        Test.add_func ("/repository_switching/open_from_empty_main_window", test_open_from_empty_main_window);
         Test.add_func ("/repository_switching/add_group", test_add_group_creates_group);
         Test.add_func ("/repository_switching/wizard_close_button_completes", test_wizard_close_button_completes);
         Test.add_func ("/repository_switching/startup_decisions", test_startup_decisions);

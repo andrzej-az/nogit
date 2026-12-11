@@ -104,7 +104,7 @@ namespace NoGit.App {
             view.navigator = this;
             ViewContext? ctx = context;
             bool attached_demo = false;
-            if ((ctx == null || ctx.session == null) && ScreenRegistry.needs_repository (screen_id)) {
+            if (ctx == null && ScreenRegistry.needs_repository (screen_id)) {
                 // A repository screen opened without a repository (tests, --render-all, the
                 // gallery or another app-level window): show the demo repository.
                 ctx = new ViewContext (demo_services (), demo_session_sync ());
@@ -242,8 +242,7 @@ namespace NoGit.App {
                                              GLib.File repository,
                                              Gtk.Application? app) throws GLib.Error {
             var old_view = View.for_window (window);
-            if (old_view == null || old_view.context == null || old_view.context.session == null
-                || !is_main_screen (old_view.screen_id)) {
+            if (old_view == null || old_view.context == null || !is_main_screen (old_view.screen_id)) {
                 throw new GLib.IOError.INVALID_ARGUMENT ("This window does not show a repository");
             }
             foreach (var other in Gtk.Window.list_toplevels ()) {
@@ -265,7 +264,7 @@ namespace NoGit.App {
                 svc.sessions.release (session);
                 return;
             }
-            if (session == old_session) {
+            if (old_session != null && session == old_session) {
                 // Same repository: drop the reference just taken and keep the window as it is.
                 svc.sessions.release (session);
                 return;
@@ -280,8 +279,11 @@ namespace NoGit.App {
             string old_screen = old_view.screen_id;
             string? carried_page = old_view.carried_mode_page ();
             string? carried_filter = old_view.carried_repos_filter ();
-            var old_root = old_session.info.work_tree ?? old_session.info.git_dir;
-            var old_file = GLib.File.new_for_path (old_root.get_path ());
+            GLib.File? old_file = null;
+            if (old_session != null) {
+                var old_root = old_session.info.work_tree ?? old_session.info.git_dir;
+                old_file = GLib.File.new_for_path (old_root.get_path ());
+            }
             string new_path = repository.get_path () ?? repository.get_uri ();
 
             var context = new ViewContext (svc, session, true);
@@ -300,7 +302,11 @@ namespace NoGit.App {
             } catch (GLib.Error e) {
                 context.release ();
                 try {
-                    yield restore_screen (window, old_screen, old_file, svc, app);
+                    if (old_file != null) {
+                        yield restore_screen (window, old_screen, old_file, svc, app);
+                    } else {
+                        restore_empty_screen (window, old_screen, svc);
+                    }
                 } catch (GLib.Error restore_err) {
                     warning ("Could not restore the previous repository: %s", restore_err.message);
                     window.close ();
@@ -437,6 +443,19 @@ namespace NoGit.App {
                                            AppServices svc, Gtk.Application? app) throws GLib.Error {
             var session = yield svc.open_repository (file);
             var context = new ViewContext (svc, session, true);
+            var view = ScreenRegistry.create_view (screen_id);
+            view.navigator = this;
+            view.context = context;
+            try {
+                view.load_into (window, screen_id, ScreenRegistry.spec_for (screen_id));
+            } catch (GLib.Error e) {
+                context.release ();
+                throw e;
+            }
+        }
+
+        private void restore_empty_screen (Gtk.Window window, string screen_id, AppServices svc) throws GLib.Error {
+            var context = new ViewContext (svc, null, false);
             var view = ScreenRegistry.create_view (screen_id);
             view.navigator = this;
             view.context = context;

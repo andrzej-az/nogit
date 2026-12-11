@@ -81,7 +81,6 @@ ui_files = [
   'ui/panels/journal.ui',
   'ui/panels/repositories.ui',
   'ui/panels/working_files.ui',
-  'ui/start_window.ui',
   'ui/tool_agent_window.ui',
   'ui/tool_blame_window.ui',
   'ui/tool_compare_editor.ui',

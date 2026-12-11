@@ -170,18 +170,44 @@ namespace NoGitTests {
         return failure;
     }
 
-    /* A start window showing `err` the way a failed start-up open does. */
-    private static NoGit.UI.StartView start_window_showing (Navigator nav, AppServices services, GLib.Error err) throws GLib.Error {
-        var win = nav.build_window_for ("start_window", make_rb_app (), new ViewContext (services, null, false));
-        var sv = View.for_window (win) as NoGit.UI.StartView;
-        assert (sv != null);
+    /* An empty main window showing `err` via ErrorPresenter, the way a failed start-up open does. */
+    private static Gtk.Window empty_main_window_showing_error (
+        Navigator nav,
+        AppServices services,
+        GLib.Error err,
+        out Gtk.Window? err_dlg
+    ) throws GLib.Error {
+        var win = nav.build_window_for ("standard_history", make_rb_app (), new ViewContext (services, null, false));
+        assert (View.for_window (win) is NoGit.UI.MainWindowView);
         win.present ();
-        sv.show_error (err);
-        return sv;
+        Gtk.Window? captured = null;
+        NoGit.UI.ErrorPresenter.set_test_hook ((pres, dlg) => {
+            captured = dlg;
+        });
+        NoGit.UI.ErrorPresenter.present_dialog (
+            win, err, NoGit.UI.ErrorContext.REPO_OPEN, services.cached_git_version, _("Open Repository")
+        );
+        NoGit.UI.ErrorPresenter.set_test_hook (null);
+        assert (captured != null);
+        err_dlg = captured;
+        return win;
     }
 
-    private static Gtk.Label start_label (NoGit.UI.StartView sv, string id) {
-        var lbl = sv.builder.get_object (id) as Gtk.Label;
+    private static Gtk.Widget? find_named_widget (Gtk.Widget root, string name) {
+        if (root.get_name () == name) {
+            return root;
+        }
+        for (var c = root.get_first_child (); c != null; c = c.get_next_sibling ()) {
+            var found = find_named_widget (c, name);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static Gtk.Label dialog_label (Gtk.Window dlg, string name) {
+        var lbl = find_named_widget (dlg, name) as Gtk.Label;
         assert (lbl != null);
         return lbl;
     }
@@ -200,10 +226,12 @@ namespace NoGitTests {
             string repo = init_committed_repo (rb, "r1-repo");
             var err = open_expect_failure (services, repo);
             assert (err != null);
-            var sv = start_window_showing (nav, services, err);
-            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
-            assert (start_label (sv, "start_error_message").get_label () != "");
-            sv.window.close ();
+            Gtk.Window? dlg = null;
+            var win = empty_main_window_showing_error (nav, services, err, out dlg);
+            assert (dlg.get_visible ());
+            assert (dialog_label (dlg, "error_presenter_message").get_label () != "");
+            dlg.close ();
+            win.close ();
             drain_ui (5);
             rb.cleanup ();
         } catch (GLib.Error e) {
@@ -236,11 +264,13 @@ namespace NoGitTests {
             string repo = init_committed_repo (rb, "r2-repo");
             var err = open_expect_failure (services, repo);
             assert (err != null);
-            var sv = start_window_showing (nav, services, err);
-            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
-            assert ("2.30.0" in err.message);
-            assert ("2.38" in err.message);
-            sv.window.close ();
+            Gtk.Window? dlg = null;
+            var win = empty_main_window_showing_error (nav, services, err, out dlg);
+            assert (dlg.get_visible ());
+            assert ("2.30.0" in dialog_label (dlg, "error_presenter_message").get_label ());
+            assert ("2.38" in dialog_label (dlg, "error_presenter_message").get_label ());
+            dlg.close ();
+            win.close ();
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
@@ -267,23 +297,24 @@ namespace NoGitTests {
         try {
             var err = open_expect_failure (services, plain);
             assert (err != null);
-            var sv = start_window_showing (nav, services, err);
-            var start_win = sv.window;
-            assert (start_label (sv, "start_error_message").get_label () == "This folder isn't a git repository.");
+            Gtk.Window? dlg = null;
+            var win = empty_main_window_showing_error (nav, services, err, out dlg);
+            assert (dialog_label (dlg, "error_presenter_message").get_label () == "This folder isn't a git repository.");
+            dlg.close ();
+            drain_ui (5);
 
-            // The Init action on the same folder creates the repository (the start window's Init button).
+            // The Init action on the same folder creates the repository and opens it in the empty window.
             bool init_done = false;
-            NoGit.UI.RepositoryActions.init_path.begin (sv.window, plain, services, (o, r) => {
+            NoGit.UI.RepositoryActions.init_path.begin (win, plain, services, (o, r) => {
                 NoGit.UI.RepositoryActions.init_path.end (r);
                 init_done = true;
             });
             wait_cond ("R3 initialize plain folder", () => init_done);
             assert (FileUtils.test (Path.build_filename (plain, ".git"), FileTest.IS_DIR));
+            var mw = View.for_window (win);
+            assert (mw != null && mw.context != null && mw.context.session != null);
 
-            // Init opened the repository in a main window and the start window closed itself.
-            if (start_win != null) {
-                start_win.close ();
-            }
+            win.close ();
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
@@ -428,10 +459,12 @@ namespace NoGitTests {
         try {
             var err = open_expect_failure (services, repo);
             assert (err != null);
-            var sv = start_window_showing (nav, services, err);
-            assert (start_label (sv, "start_error_title").get_label () == "Broken HEAD");
-            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
-            sv.window.close ();
+            Gtk.Window? dlg = null;
+            var win = empty_main_window_showing_error (nav, services, err, out dlg);
+            assert (dialog_label (dlg, "error_presenter_title").get_label () == "Broken HEAD");
+            assert (dlg.get_visible ());
+            dlg.close ();
+            win.close ();
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
