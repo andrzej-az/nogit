@@ -61,8 +61,11 @@ gtk4_builder_tool = find_program('gtk4-builder-tool', required: true)
 ui_files = [
   'ui/dialogs_workflow.ui',
   'ui/main_log_window.ui',
+  'ui/main_menu.ui',
   'ui/main_standard_window.ui',
   'ui/main_working_tree_window.ui',
+  'ui/menus/files_context.ui',
+  'ui/menus/toolbar_menus.ui',
   'ui/prefs_window.ui',
   'ui/panels/agent_composer.ui',
   'ui/panels/agent_conversation.ui',

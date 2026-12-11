@@ -67,6 +67,7 @@ namespace NoGit.UI {
             );
             models.populate_panel_context (panel_ctx, Docking.WORKING_TREE_PROFILE);
             configure_working_tree_window (builder, window, null, panel_ctx);
+            MainMenus.install (builder, "wt_menubar", "wt");
         }
 
         protected override void cleanup () {

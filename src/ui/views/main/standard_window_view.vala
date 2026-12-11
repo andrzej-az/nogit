@@ -110,6 +110,7 @@ namespace NoGit.UI {
                 builder, window, repo_actions, view_actions, agents_tab_vm, spec.mode_page, dir.get_basename () ?? "",
                 hist_ctx, local_ctx, agents_ctx
             );
+            MainMenus.install (builder, "standard_menubar", "standard");
         }
 
         protected override void cleanup () {
@@ -299,7 +300,8 @@ namespace NoGit.UI {
                 mode_workspaces.set ("page_agents", agents_mounted.workspace);
             }
 
-            var panels_menu_sec = builder.get_object ("standard_panels_menu_section") as GLib.Menu;
+            MainMenus.ensure_loaded (builder);
+            var panels_menu_sec = builder.get_object ("panels_menu_section") as GLib.Menu;
             View.set_mode_workspaces_for (window, mode_workspaces);
 
             var win_ref = new WeakWindowRef (window);
@@ -387,6 +389,20 @@ namespace NoGit.UI {
                                 }
                             }
                         });
+                        var action_map = window as GLib.ActionMap;
+                        if (action_map != null) {
+                            string act_name = pm.page_name.replace ("page_", "mode_");
+                            if (action_map.lookup_action (act_name) == null) {
+                                var mode_act = new GLib.SimpleAction (act_name, null);
+                                mode_act.activate.connect (() => {
+                                    var b = btn_ref.get_obj () as Gtk.ToggleButton;
+                                    if (b != null) {
+                                        b.set_active (true);
+                                    }
+                                });
+                                action_map.add_action (mode_act);
+                            }
+                        }
                     }
                 }
 

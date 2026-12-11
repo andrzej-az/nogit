@@ -358,7 +358,6 @@ namespace NoGitTests {
         check_ui_specs ("main_standard_window.ui", {
             ExpectedWidgetSpec ("standard_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("standard_menubar", typeof (Gtk.PopoverMenuBar)),
-            ExpectedWidgetSpec ("standard_panels_menu_section", typeof (GLib.Menu)),
             ExpectedWidgetSpec ("standard_mode_local_files_btn", typeof (Gtk.ToggleButton)),
             ExpectedWidgetSpec ("standard_mode_history_btn", typeof (Gtk.ToggleButton)),
             ExpectedWidgetSpec ("standard_mode_agents_btn", typeof (Gtk.ToggleButton)),
@@ -383,6 +382,24 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("working_tree_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("wt_menubar", typeof (Gtk.PopoverMenuBar)),
             ExpectedWidgetSpec ("wt_workspace_paned", typeof (Gtk.Paned))
+        });
+
+        check_ui_specs ("main_menu.ui", {
+            ExpectedWidgetSpec ("main_menu_model", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("panels_menu_section", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("window_switch_section", typeof (GLib.Menu))
+        });
+        check_ui_specs ("menus/files_context.ui", {
+            ExpectedWidgetSpec ("files_context_menu", typeof (GLib.Menu))
+        });
+        check_ui_specs ("menus/toolbar_menus.ui", {
+            ExpectedWidgetSpec ("pull_menu", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("sync_menu", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("push_menu", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("stash_menu", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("apply_menu", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("wt_log_menu", typeof (GLib.Menu)),
+            ExpectedWidgetSpec ("gitflow_menu", typeof (GLib.Menu))
         });
 
         foreach (string prefix in new string[] { "log", "wt" }) {
@@ -2213,7 +2230,7 @@ namespace NoGitTests {
                 }
             }
 
-            assert (ui_count == 14);   // every layout in ui/ (the gallery and the Select Repository layouts are gone)
+            assert (ui_count == 15);   // every layout and top-level menu in ui/
             assert (checked_icons > 0);
         } catch (GLib.Error e) {
             error ("Failed to scan GResource .ui files: %s", e.message);
@@ -2385,7 +2402,7 @@ namespace NoGitTests {
         assert (staged.get_model () is Gtk.MultiSelection);
 
         // Context menu actions exist in .ui
-        var wt_menu = wt_b.get_object ("wt_files_context_menu") as GLib.MenuModel;
+        var wt_menu = wt_b.get_object ("files_context_menu") as GLib.MenuModel;
         foreach (unowned string act in new string[] {
             "repo.stage", "repo.unstage", "repo.discard",
             "repo.compare", "repo.blame", "repo.index_editor", "repo.scoped_log", "repo.copy_path"
@@ -6662,6 +6679,119 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_unified_main_menu_parity () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var app = make_test_app ();
+            var log_win = Navigator.build_window ("log_window", app);
+            var wt_win = Navigator.build_window ("working_tree_window", app);
+            var std_win = Navigator.build_window ("standard_history", app);
+            drain_window (log_win, 1500, 1600);
+            drain_window (wt_win, 1500, 1600);
+            drain_window (std_win, 1500, 1600);
+
+            var log_b = View.builder_of (log_win);
+            var wt_b = View.builder_of (wt_win);
+            var std_b = View.builder_of (std_win);
+            var log_menu = log_b.get_object ("main_menu_model") as GLib.MenuModel;
+            var wt_menu = wt_b.get_object ("main_menu_model") as GLib.MenuModel;
+            var std_menu = std_b.get_object ("main_menu_model") as GLib.MenuModel;
+            assert (log_menu != null && wt_menu != null && std_menu != null);
+
+            string[] required_actions = {
+                "app.repo_open", "app.repo_clone", "app.repo_init", "app.add_group",
+                "repo.repo_settings", "repo.refresh",
+                "repo.submodule_add", "repo.submodule_init_all", "repo.submodule_update_all",
+                "repo.submodule_update_remote", "repo.submodule_sync", "repo.manage_submodules",
+                "view.undo", "repo.undo_commit", "view.select_all", "repo.copy_sha", "app.preferences",
+                "win.mode_local_files", "win.mode_history", "win.mode_agents",
+                "view.show_recyclable", "view.show_aux", "view.show_unchanged", "view.show_ignored",
+                "win.reset_layout",
+                "repo.pull", "repo.sync", "repo.push", "repo.fetch",
+                "repo.stage", "repo.stage_all", "repo.index_editor", "repo.unstage",
+                "repo.discard", "repo.commit",
+                "repo.add_branch", "repo.add_tag", "repo.save_stash", "repo.apply_stash",
+                "repo.merge", "repo.rebase", "repo.interactive_rebase", "repo.git_flow", "repo.abort_operation",
+                "app.open_log", "repo.scoped_log", "repo.blame", "repo.investigate",
+                "repo.compare", "repo.conflict_solver", "app.agent_window",
+                "app.new_window", "app.shortcuts", "app.manual", "app.about"
+            };
+            foreach (unowned string act in required_actions) {
+                assert (menu_has_action (log_menu, act));
+                assert (menu_has_action (wt_menu, act));
+                assert (menu_has_action (std_menu, act));
+            }
+
+            // Action-missing visibility gating per window type
+            assert (View.for_window (log_win).view_actions.lookup_action ("show_recyclable") != null);
+            assert (View.repo_actions_of (log_win).lookup_action ("stage_all") == null);
+            assert (((GLib.ActionMap) log_win).lookup_action ("mode_history") == null);
+
+            assert (View.for_window (wt_win).view_actions.lookup_action ("show_recyclable") == null);
+            assert (View.repo_actions_of (wt_win).lookup_action ("stage_all") != null);
+            assert (((GLib.ActionMap) wt_win).lookup_action ("mode_history") == null);
+
+            assert (View.for_window (std_win).view_actions.lookup_action ("show_recyclable") != null);
+            assert (View.repo_actions_of (std_win).lookup_action ("stage_all") != null);
+            assert (((GLib.ActionMap) std_win).lookup_action ("mode_local_files") != null);
+            assert (((GLib.ActionMap) std_win).lookup_action ("mode_history") != null);
+            assert (((GLib.ActionMap) std_win).lookup_action ("mode_agents") != null);
+
+            // win.mode_* switches mode stack in Standard window
+            var std_stack = std_b.get_object ("main_mode_stack") as Gtk.Stack;
+            assert (std_stack.get_visible_child_name () == "page_history");
+            assert (((Gtk.Widget) std_win).activate_action_variant ("win.mode_local_files", null));
+            assert (std_stack.get_visible_child_name () == "page_local_files");
+            assert (((Gtk.Widget) std_win).activate_action_variant ("win.mode_agents", null));
+            assert (std_stack.get_visible_child_name () == "page_agents");
+            assert (((Gtk.Widget) std_win).activate_action_variant ("win.mode_history", null));
+            assert (std_stack.get_visible_child_name () == "page_history");
+
+            // Window switch section populated per window type
+            var log_win_sec = log_b.get_object ("window_switch_section") as GLib.MenuModel;
+            assert (menu_has_action (log_win_sec, "app.open_standard"));
+            assert (menu_has_action (log_win_sec, "app.open_wt"));
+            assert (!menu_has_action (log_win_sec, "app.open_log"));
+
+            var wt_win_sec = wt_b.get_object ("window_switch_section") as GLib.MenuModel;
+            assert (menu_has_action (wt_win_sec, "app.open_standard"));
+            assert (menu_has_action (wt_win_sec, "app.open_log"));
+            assert (!menu_has_action (wt_win_sec, "app.open_wt"));
+
+            var std_win_sec = std_b.get_object ("window_switch_section") as GLib.MenuModel;
+            assert (menu_has_action (std_win_sec, "app.open_log"));
+            assert (menu_has_action (std_win_sec, "app.open_wt"));
+            assert (!menu_has_action (std_win_sec, "app.open_standard"));
+
+            // Toolbar dropdown menu buttons bound across all 3 windows
+            foreach (unowned string btn_id in new string[] {
+                "log_pull_btn", "log_sync_btn", "log_push_btn", "log_stash_btn", "log_apply_btn", "log_gitflow_btn"
+            }) {
+                var mb = log_b.get_object (btn_id) as Gtk.MenuButton;
+                assert (mb != null && mb.get_menu_model () != null);
+            }
+            foreach (unowned string btn_id in new string[] {
+                "wt_pull_btn", "wt_sync_btn", "wt_push_btn", "wt_stash_btn", "wt_apply_btn", "wt_log_btn", "wt_gitflow_btn"
+            }) {
+                var mb = wt_b.get_object (btn_id) as Gtk.MenuButton;
+                assert (mb != null && mb.get_menu_model () != null);
+            }
+            foreach (unowned string btn_id in new string[] { "std_history_pull_btn", "std_local_pull_btn" }) {
+                var mb = std_b.get_object (btn_id) as Gtk.MenuButton;
+                assert (mb != null && mb.get_menu_model () != null);
+            }
+
+            std_win.close ();
+            wt_win.close ();
+            log_win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("unified main menu parity test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -6739,6 +6869,7 @@ namespace NoGitTests {
             test_agent_window_and_commit_generate);
         Test.add_func ("/windows/prefs_welcome_and_repo_settings",
             test_prefs_welcome_and_repo_settings);
+        Test.add_func ("/windows/unified_main_menu_parity", test_unified_main_menu_parity);
 
         return Test.run ();
     }

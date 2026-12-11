@@ -73,6 +73,7 @@ namespace NoGit.UI {
             );
             models.populate_panel_context (panel_ctx, Docking.LOG_PROFILE);
             configure_log_window (builder, window, null, panel_ctx);
+            MainMenus.install (builder, "log_menubar", "log");
             if (context.session.info.is_bare || context.session.info.work_tree == null) {
                 configure_bare_mode (builder, window, repo_actions);
             }
@@ -158,7 +159,7 @@ namespace NoGit.UI {
             }
             var menubar = builder.get_object ("log_menubar") as Gtk.PopoverMenuBar;
             if (menubar != null) {
-                var root_menu = builder.get_object ("log_menu_model") as GLib.Menu;
+                var root_menu = builder.get_object ("main_menu_model") as GLib.Menu;
                 if (root_menu != null) {
                     string tip = "Not available for bare repositories (requires a working tree)";
                     var win_sub = new GLib.Menu ();

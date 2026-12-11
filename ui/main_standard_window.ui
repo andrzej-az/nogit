@@ -2,120 +2,6 @@
 <interface>
   <requires lib="gtk" version="4.0"/>
 
-  <!-- Top Menubar Model -->
-  <menu id="standard_menu_model">
-    <submenu>
-      <attribute name="label" translatable="yes">Repository</attribute>
-      <item><attribute name="label" translatable="yes">Open...</attribute><attribute name="action">app.repo_open</attribute></item>
-      <item><attribute name="label" translatable="yes">Clone...</attribute><attribute name="action">app.repo_clone</attribute></item>
-      <item><attribute name="label" translatable="yes">Init...</attribute><attribute name="action">app.repo_init</attribute></item>
-      <item><attribute name="label" translatable="yes">Add Group...</attribute><attribute name="action">app.add_group</attribute></item>
-      <item><attribute name="label" translatable="yes">Repository Settings...</attribute><attribute name="action">repo.repo_settings</attribute></item>
-      <item><attribute name="label" translatable="yes">Refresh</attribute><attribute name="action">repo.refresh</attribute></item>
-      <submenu>
-        <attribute name="label" translatable="yes">Submodules</attribute>
-        <item><attribute name="label" translatable="yes">Add Submodule...</attribute><attribute name="action">repo.submodule_add</attribute></item>
-        <item><attribute name="label" translatable="yes">Initialise All Submodules</attribute><attribute name="action">repo.submodule_init_all</attribute></item>
-        <item><attribute name="label" translatable="yes">Update All Submodules</attribute><attribute name="action">repo.submodule_update_all</attribute></item>
-        <item><attribute name="label" translatable="yes">Update All to Remote Branch</attribute><attribute name="action">repo.submodule_update_remote</attribute></item>
-        <item><attribute name="label" translatable="yes">Sync Submodule URLs</attribute><attribute name="action">repo.submodule_sync</attribute></item>
-        <item><attribute name="label" translatable="yes">Manage Submodules...</attribute><attribute name="action">repo.manage_submodules</attribute></item>
-      </submenu>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">Edit</attribute>
-      <item><attribute name="label" translatable="yes">Undo</attribute><attribute name="action">view.undo</attribute></item>
-      <item><attribute name="label" translatable="yes">Undo Last Commit</attribute><attribute name="action">repo.undo_commit</attribute></item>
-      <item><attribute name="label" translatable="yes">Copy Commit SHA</attribute><attribute name="action">repo.copy_sha</attribute></item>
-      <item><attribute name="label" translatable="yes">Preferences...</attribute><attribute name="action">app.preferences</attribute></item>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">View</attribute>
-      <item><attribute name="label" translatable="yes">Local Files</attribute><attribute name="action">win.mode_local_files</attribute></item>
-      <item><attribute name="label" translatable="yes">History</attribute><attribute name="action">win.mode_history</attribute></item>
-      <item><attribute name="label" translatable="yes">Agents</attribute><attribute name="action">win.mode_agents</attribute></item>
-      <item><attribute name="label" translatable="yes">Show Recyclable Commits</attribute><attribute name="action">view.show_recyclable</attribute></item>
-      <section id="standard_panels_menu_section">
-        <attribute name="label" translatable="yes">Panels</attribute>
-      </section>
-      <section>
-        <item><attribute name="label" translatable="yes">Reset Layout</attribute><attribute name="action">win.reset_layout</attribute></item>
-      </section>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">Remote</attribute>
-      <item><attribute name="label" translatable="yes">Pull...</attribute><attribute name="action">repo.pull</attribute></item>
-      <item><attribute name="label" translatable="yes">Push...</attribute><attribute name="action">repo.push</attribute></item>
-      <item><attribute name="label" translatable="yes">Fetch...</attribute><attribute name="action">repo.fetch</attribute></item>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">Local</attribute>
-      <item><attribute name="label" translatable="yes">Stage</attribute><attribute name="action">repo.stage</attribute></item>
-      <item><attribute name="label" translatable="yes">Stage All</attribute><attribute name="action">repo.stage_all</attribute></item>
-      <item><attribute name="label" translatable="yes">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
-      <item><attribute name="label" translatable="yes">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
-      <item><attribute name="label" translatable="yes">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
-      <item><attribute name="label" translatable="yes">Conflict Solver...</attribute><attribute name="action">repo.conflict_solver</attribute></item>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">Branch</attribute>
-      <item><attribute name="label" translatable="yes">Add Branch...</attribute><attribute name="action">repo.add_branch</attribute></item>
-      <item><attribute name="label" translatable="yes">Add Tag...</attribute><attribute name="action">repo.add_tag</attribute></item>
-      <item><attribute name="label" translatable="yes">Save Stash...</attribute><attribute name="action">repo.save_stash</attribute></item>
-      <item><attribute name="label" translatable="yes">Apply Stash...</attribute><attribute name="action">repo.apply_stash</attribute></item>
-      <item><attribute name="label" translatable="yes">Merge...</attribute><attribute name="action">repo.merge</attribute></item>
-      <item><attribute name="label" translatable="yes">Rebase...</attribute><attribute name="action">repo.rebase</attribute></item>
-      <item><attribute name="label" translatable="yes">Interactive Rebase...</attribute><attribute name="action">repo.interactive_rebase</attribute></item>
-      <item><attribute name="label" translatable="yes">Abort Operation</attribute><attribute name="action">repo.abort_operation</attribute></item>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">Query</attribute>
-      <item><attribute name="label" translatable="yes">Log (Scoped File)...</attribute><attribute name="action">repo.scoped_log</attribute></item>
-      <item><attribute name="label" translatable="yes">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
-      <item><attribute name="label" translatable="yes">Investigate...</attribute><attribute name="action">repo.investigate</attribute></item>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">Tools</attribute>
-      <item><attribute name="label" translatable="yes">Compare Editor...</attribute><attribute name="action">repo.compare</attribute></item>
-      <item><attribute name="label" translatable="yes">AI Agent Window...</attribute><attribute name="action">app.agent_window</attribute></item>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">Window</attribute>
-      <item><attribute name="label" translatable="yes">New Window</attribute><attribute name="action">app.new_window</attribute></item>
-      <item><attribute name="label" translatable="yes">Log Window</attribute><attribute name="action">app.open_log</attribute></item>
-      <item><attribute name="label" translatable="yes">Working Tree Window</attribute><attribute name="action">app.open_wt</attribute></item>
-    </submenu>
-    <submenu>
-      <attribute name="label" translatable="yes">Help</attribute>
-      <item><attribute name="label" translatable="yes">Keyboard Shortcuts</attribute><attribute name="action">app.shortcuts</attribute></item>
-      <item><attribute name="label" translatable="yes">NoGit Manual</attribute><attribute name="action">app.manual</attribute></item>
-      <item><attribute name="label" translatable="yes">About NoGit</attribute><attribute name="action">app.about</attribute></item>
-    </submenu>
-  </menu>
-
-  <!-- Dropdown Menus -->
-  <menu id="standard_pull_menu">
-    <item><attribute name="label" translatable="yes">Pull (Fetch + Rebase/Merge)...</attribute><attribute name="action">repo.pull</attribute></item>
-    <item><attribute name="label" translatable="yes">Pull Options...</attribute><attribute name="action">repo.pull_dialog</attribute></item>
-    <item><attribute name="label" translatable="yes">Fetch Only</attribute><attribute name="action">repo.fetch</attribute></item>
-  </menu>
-  <menu id="standard_files_context_menu">
-    <section>
-      <item><attribute name="label" translatable="yes">Stage</attribute><attribute name="action">repo.stage</attribute></item>
-      <item><attribute name="label" translatable="yes">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
-      <item><attribute name="label" translatable="yes">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
-    </section>
-    <section>
-      <item><attribute name="label" translatable="yes">Open Compare...</attribute><attribute name="action">repo.compare</attribute></item>
-      <item><attribute name="label" translatable="yes">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
-      <item><attribute name="label" translatable="yes">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
-      <item><attribute name="label" translatable="yes">Scoped Log...</attribute><attribute name="action">repo.scoped_log</attribute></item>
-    </section>
-    <section>
-      <item><attribute name="label" translatable="yes">Copy Path</attribute><attribute name="action">repo.copy_path</attribute></item>
-    </section>
-  </menu>
-
   <object class="GtkApplicationWindow" id="standard_window">
     <property name="title">features-odyssey - NoGit</property>
     <property name="default-width">1600</property>
@@ -145,7 +31,6 @@
         <!-- Menubar -->
         <child>
           <object class="GtkPopoverMenuBar" id="standard_menubar">
-            <property name="menu-model">standard_menu_model</property>
             <style>
               <class name="sg-menubar"/>
             </style>
@@ -333,8 +218,7 @@
                           <class name="sg-toolbar"/>
                         </style>
                         <child>
-                          <object class="GtkMenuButton">
-                            <property name="menu-model">standard_pull_menu</property>
+                          <object class="GtkMenuButton" id="std_history_pull_btn">
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -553,8 +437,7 @@
                         <property name="spacing">4</property>
                         <style><class name="sg-toolbar"/></style>
                         <child>
-                          <object class="GtkMenuButton">
-                            <property name="menu-model">standard_pull_menu</property>
+                          <object class="GtkMenuButton" id="std_local_pull_btn">
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>

@@ -451,7 +451,7 @@ namespace NoGitTests {
 
             var builder = View.builder_of (win);
             assert (builder != null);
-            var menu_sec = builder.get_object ("standard_panels_menu_section") as GLib.Menu;
+            var menu_sec = builder.get_object ("panels_menu_section") as GLib.Menu;
             assert (menu_sec != null);
             assert (menu_sec.get_n_items () == profile.panel_order.length);
 
@@ -538,7 +538,7 @@ namespace NoGitTests {
             var b = View.builder_of (win);
             var ws_map = View.mode_workspaces_of (win);
             assert (b != null && ws_map != null);
-            var menu_sec = b.get_object ("standard_panels_menu_section") as GLib.Menu;
+            var menu_sec = b.get_object ("panels_menu_section") as GLib.Menu;
             assert (menu_sec != null);
 
             // Edit History mode
