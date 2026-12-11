@@ -120,12 +120,14 @@ No other screen goes away in any phase. The rest of the plan changes how screens
 
 ## Phase 1: remove the static sample mode (M)
 
+> **Detailed plan:** [phase-1-sample-mode-removal.md](phase-1-sample-mode-removal.md). The investigation found that the sample branches below are already unreachable. `Navigator.build` attaches the demo session to every repository screen, so current renders come from the live path. The real work is moving the fixture types out of live widgets and replacing `ViewContext.demo`.
+
 ### Problem
 
-Several views have **two code paths**:
+Several views had **dead sample branches** alongside their live `RepositorySession` path:
 
 1. **Live:** a view model over a `RepositorySession`.
-2. **"Static Sample Mode":** used for `--render-all` and tests without a session. It fills widgets directly from mock-up data in `Fixtures.SampleData`.
+2. **"Static Sample Mode":** originally built for `--render-all` and tests without a session, filling widgets directly from mock-up data in `Fixtures.SampleData` (later made unreachable once `Navigator.build` attached the demo session).
 
 Examples: `conflict_solver_view.vala:270` (`configure_conflict_solver`), `workflow_dialog_view.vala:69` (interactive rebase sample list), `commit_dialog_view.vala:20`, `add_branch_dialog_view.vala:56`, `agent_window_view.vala:63`, and 5 `context.demo` branches.
 

@@ -8,21 +8,21 @@ Dependency direction is strictly one-way (enforced at build/test time by [tests/
 
 ```text
 core <- git <- services <- viewmodels <- ui <- app
-                  ^
-fixtures --------/ (sample data for --demo and unit tests; never linked into core/git/services)
+          ^                                     ^
+          \--- fixtures (--demo and tests only) /
 ```
 
 - **`src/core/` (`NoGit.Core`):** Application ID (`dev.nogit.NoGit`), `BuildConfig` (`VERSION`, `VCS_TAG`, `LOCALEDIR`, `LIBEXECDIR`, `GETTEXT_DOMAIN`), `GitError`, `Oid`, `GitVersion`, utilities (`LruCache`, `JsonStore`, `Debouncer`, `StartupProfiler`, `PathUtil`, `Similarity`), and immutable domain models (`Commit`, `Diff`, `Ref`, `Status`, `Submodule`, `Worktree`, `Conflict`, `Blame`, `Investigate`, `Agent`).
 - **`src/git/` (`NoGit.Git`):** Abstract `GitBackend` / `GitOperations` interfaces, `GitRunner` (async NUL-delimited process execution, timeout/cancellation, `--encoding=UTF-8`), `BatchReader` (`git cat-file --batch`), `CliBackend` / `CliOperations`, `ErrorMapper`, `PatchBuilder`, `RefNameRules`, `GraphLayout`, and line-by-line parsers in `src/git/parsers/`.
 - **`src/services/` (`NoGit.Services`):**
-  - `AppServices`, `SettingsService` (`dev.nogit.NoGit.gschema.xml`), `SessionManager`, `RepositorySession` (live repository state owner).
+  - `AppServices` (including `in_memory`, true when `raw_backend is InMemoryBackend`), `SettingsService` (`dev.nogit.NoGit.gschema.xml`), `SessionManager`, `RepositorySession` (live repository state owner).
   - `CachedGitBackend` (`src/services/cache/cached_git_backend.vala`): commit/status/diff/graph caching over `GitBackend`.
   - `DirectoryTreeMonitor` & `RepositoryWatcher` (`src/services/watch/`): GLib `inotify` watching with automatic fallback to interval polling on network filesystems (`cifs`, `nfs`, `sshfs`, `fuse.*`, configurable via `NOGIT_TEST_FS_TYPE`), plus targeted `.git/modules/<name>/` monitoring (`RefreshScope.SUBMODULES`) skipping `objects/` and `logs/`.
   - `AskpassServer`, `CredentialService` (`libsecret`), `AutoFetchService`, `JobQueue`, `RepositoryOperations`.
   - `AgentService`, `ClaudeCodeProvider`, `CodexProvider`, `AgentProcess` (`src/services/agents/`).
-- **`src/fixtures/` (`NoGit.Fixtures`):** In-memory `FakeGitBackend` and deterministic fixture repositories used by `--demo` and unit tests.
+- **`src/fixtures/` (`NoGit.Fixtures`):** In-memory `FakeGitBackend` and deterministic fixture repositories, linked only by `app` (for `--demo`) and tests (never into `core`, `git`, `services`, `viewmodels`, or `ui`).
 - **`src/viewmodels/` (`NoGit.ViewModels`):** GTK-free observable GObjects backing every screen, panel, and tool (`GraphPanelViewModel`, `ChangesPanelViewModel`, `WorkingTreeViewModel`, `CommitBoxViewModel`, `ConflictSolverViewModel`, `CompareViewModel`, `IndexEditorViewModel`, `BlameViewModel`, `InvestigateViewModel`, `AgentWindowViewModel`, plus dialog/workflow VMs).
-- **`src/ui/` (`NoGit.UI`):** GTK 4 layer. Theme CSS & icon theme (`Theme`), custom Cairo renderers (`Renderers`), dockable workspace (`DockWorkspace`), reusable custom widgets (`GraphCanvas`, `DiffPanes`, `JournalCanvas`, `Confirm`, `OperationBanner`), `ShortcutRegistry`, `AccessibilityHelper`, `ShortcutsWindow`, factory binders (`PanelRows`, `StatusLists`, `CommitBoxBinder`, `ContextMenu`, `ErrorPresenter`, `OperationFeedback`, action installers), and one `View` subclass per `.ui` family.
+- **`src/ui/` (`NoGit.UI`):** GTK 4 layer. Theme CSS & icon theme (`Theme`), UI renderer models (`render_models.vala`), custom Cairo renderers (`Renderers`), dockable workspace (`DockWorkspace`), reusable custom widgets (`GraphCanvas`, `DiffPanes`, `JournalCanvas`, `Confirm`, `OperationBanner`), `ShortcutRegistry`, `AccessibilityHelper`, `ShortcutsWindow`, factory binders (`PanelRows`, `StatusLists`, `CommitBoxBinder`, `ContextMenu`, `ErrorPresenter`, `OperationFeedback`, action installers), and one `View` subclass per `.ui` family.
 - **`src/app/` (`NoGit.App`):** `Application` (`HANDLES_OPEN` single-instance + `--new-instance`), `Navigator` / `ScreenRegistry`, `Cli` (`--version`, `--list`, `--screen`, `--gallery`, `--render-all`, `--demo`), and `LauncherView`.
 
 ## 2. Data & Mutation Flow
