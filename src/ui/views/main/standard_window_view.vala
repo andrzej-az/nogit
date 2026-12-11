@@ -105,6 +105,7 @@ namespace NoGit.UI {
             );
             local_ctx.changes_vm = local_changes_vm;
             local_ctx.commit_box_vm = commit_box_vm;
+            local_ctx.journal_vm = journal_vm;
             local_ctx.status_vm = window_vm;
 
             var dir = session.info.work_tree ?? session.info.git_dir;
@@ -311,11 +312,6 @@ namespace NoGit.UI {
                 }
                 update_local_count (count, wt);
             }
-
-            var mini = builder.get_object ("standard_mini_graph") as Gtk.DrawingArea;
-            if (mini != null) {
-                JournalCanvas.attach (mini, journal);
-            }
         }
 
         private static void update_local_count (Gtk.Label? label, WorkingTreeViewModel? wt) {
@@ -417,8 +413,6 @@ namespace NoGit.UI {
                 mode_workspaces.set ("page_local_files", local_mounted.workspace);
                 ViewHelpers.strip_simple_header (local_mounted.panel_widgets.get ("directories"));
                 local_mounted.panel_widgets.get ("directories").add_css_class ("sg-pane-recessed");
-                ViewHelpers.strip_simple_header (local_mounted.panel_widgets.get ("recent_commits"));
-                local_mounted.panel_widgets.get ("recent_commits").add_css_class ("sg-pane");
                 local_mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
                 ViewHelpers.convert_to_subtoolbar (builder, "std_local_files_toolbar", "std_local_files_title_label", null, true);
             }

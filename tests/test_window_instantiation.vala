@@ -385,11 +385,9 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_local_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_files_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_files_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("std_local_panel_recent_commits", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("standard_local_dirs_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("standard_local_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_local_staged_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("standard_mini_graph", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("page_agents", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_agents_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("std_agents_panel_sessions", typeof (Gtk.Box)),
@@ -424,13 +422,9 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("wt_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_files_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_files_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("wt_panel_journal", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("wt_journal_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("wt_journal_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("wt_file_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("wt_unstaged_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("wt_staged_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("wt_journal_canvas", typeof (Gtk.DrawingArea))
+            ExpectedWidgetSpec ("wt_staged_list", typeof (Gtk.ListView))
         });
 
         foreach (string prefix in new string[] { "log", "wt" }) {
@@ -487,6 +481,17 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_commit_amend_check".printf (prefix), typeof (Gtk.CheckButton)),
                 ExpectedWidgetSpec ("%s_commit_push_check".printf (prefix), typeof (Gtk.CheckButton)),
                 ExpectedWidgetSpec ("%s_commit_btn".printf (prefix), typeof (Gtk.Button))
+            });
+        }
+
+        foreach (string prefix in new string[] { "wt", "std_local" }) {
+            check_panel_specs ("journal.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_journal".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_journal_toolbar".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_journal_title_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_journal_branch_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_journal_tracking_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_journal_canvas".printf (prefix), typeof (Gtk.DrawingArea))
             });
         }
 
@@ -720,7 +725,7 @@ namespace NoGitTests {
             assert (req_widget (wt_builder, "wt_unstaged_list").get_height () >= 85);
             assert (req_widget (wt_builder, "wt_staged_list").get_height () >= 85);
             assert (wt_paned.get_end_child ().get_height () >= 135);
-            assert (req_widget (wt_builder, "wt_journal_canvas").get_height () >= 180);
+            assert (req_widget (wt_builder, "wt_journal_placeholder").get_height () >= 180);
             wt_win.close ();
             drain_pending ();
         } catch (GLib.Error e) {
@@ -797,7 +802,7 @@ namespace NoGitTests {
             check_drawing_areas ("standard_history", {
                 "standard_graph_canvas",
                 "std_history_diff_ribbon",
-                "standard_mini_graph",
+                "std_local_journal_canvas",
                 "std_local_diff_ribbon"
             }, ref total);
             check_drawing_areas ("log_window", { "log_graph_canvas", "log_diff_ribbon" }, ref total);
@@ -1753,6 +1758,10 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("std_local_files_count_label")).get_label () == "6 Working Tree · 4 Staged");
             assert (((Gtk.Label) b.get_object ("std_local_commit_branch_label")).get_label ()
                     == "feature/2284-keyboard-command-shortcuts");
+            var j_branch = b.get_object ("std_local_journal_branch_label") as Gtk.Label;
+            var j_track = b.get_object ("std_local_journal_tracking_label") as Gtk.Label;
+            assert (j_branch != null && j_branch.get_label () != "");
+            assert (j_track != null && j_track.get_visible () && j_track.get_label () == "+5 ahead · 1 incoming");
             // Selecting a directory narrows the lists.
             var dirs = b.get_object ("standard_local_dirs_list") as Gtk.ListBox;
             Widgets.select_row (dirs, 4);   // sim

@@ -1637,7 +1637,7 @@ namespace NoGit.UI {
                     kinds.set ("files", new PanelRef (PanelKind.LEGACY));
                     kinds.set ("commit", new PanelRef (PanelKind.COMMIT_BOX));
                     kinds.set ("changes", new PanelRef.changes (true, false));
-                    kinds.set ("journal", new PanelRef (PanelKind.LEGACY));
+                    kinds.set ("journal", new PanelRef (PanelKind.JOURNAL));
 
                     _working_tree_profile = new DockProfile (
                         "working_tree_window",
@@ -1734,6 +1734,8 @@ namespace NoGit.UI {
                     foreach (string pid in order) {
                         if (pid == "commit") {
                             kinds.set (pid, new PanelRef (PanelKind.COMMIT_BOX));
+                        } else if (pid == "recent_commits") {
+                            kinds.set (pid, new PanelRef (PanelKind.JOURNAL));
                         } else if (pid == "changes") {
                             kinds.set (pid, new PanelRef.changes (true, false));
                         } else {

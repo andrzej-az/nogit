@@ -104,6 +104,7 @@ ui/main_working_tree_window.ui
 ui/prefs_window.ui
 ui/panels/changes.ui
 ui/panels/commit_box.ui
+ui/panels/journal.ui
 ui/panels/repositories.ui
 ui/start_window.ui
 ui/tool_agent_window.ui

@@ -66,7 +66,6 @@ namespace NoGit.UI {
             if (activity != null) {
                 status_vm.bind_property ("activity-text", activity, "label", GLib.BindingFlags.SYNC_CREATE);
             }
-            bind_journal (builder, journal_vm);
 
             var panel_ctx = new PanelContext (
                 builder,
@@ -81,6 +80,7 @@ namespace NoGit.UI {
             panel_ctx.branches_vm = branches_vm;
             panel_ctx.changes_vm = changes_vm;
             panel_ctx.commit_box_vm = commit_box_vm;
+            panel_ctx.journal_vm = journal_vm;
             panel_ctx.status_vm = status_vm;
             configure_working_tree_window (builder, window, null, panel_ctx);
         }
@@ -183,23 +183,6 @@ namespace NoGit.UI {
             return true;
         }
 
-        // ---- journal -----------------------------------------------------------------------------
-
-        private static void bind_journal (Gtk.Builder builder, JournalPanelViewModel vm) {
-            var branch = builder.get_object ("wt_journal_branch_label") as Gtk.Label;
-            if (branch != null) {
-                vm.bind_property ("branch-label", branch, "label", GLib.BindingFlags.SYNC_CREATE);
-            }
-            var tracking = builder.get_object ("wt_journal_tracking_label") as Gtk.Label;
-            if (tracking != null) {
-                vm.bind_property ("tracking-text", tracking, "label", GLib.BindingFlags.SYNC_CREATE);
-            }
-            var canvas = builder.get_object ("wt_journal_canvas") as Gtk.DrawingArea;
-            if (canvas != null) {
-                JournalCanvas.attach (canvas, vm);
-            }
-        }
-
         internal static DockWorkspace? configure_working_tree_window (
             Gtk.Builder builder,
             Gtk.Window? window = null,
@@ -228,12 +211,9 @@ namespace NoGit.UI {
                 return null;
             }
 
-            foreach (string pid in new string[] { "files", "journal" }) {
-                mounted.panel_widgets.get (pid).add_css_class ("sg-pane");
-            }
+            mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
 
             ViewHelpers.convert_to_subtoolbar (builder, "wt_files_toolbar", "wt_files_title_label", null, true);
-            ViewHelpers.convert_to_subtoolbar (builder, "wt_journal_toolbar", "wt_journal_title_label", null, true);
 
             return mounted.workspace;
         }

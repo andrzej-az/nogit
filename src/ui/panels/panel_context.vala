@@ -22,6 +22,7 @@ namespace NoGit.UI {
         public CommitDetailsViewModel? details_vm { get; set; default = null; }
         public ChangesPanelViewModel? changes_vm { get; set; default = null; }
         public CommitBoxViewModel? commit_box_vm { get; set; default = null; }
+        public JournalPanelViewModel? journal_vm { get; set; default = null; }
         public RepositoryStatusViewModel? status_vm { get; set; default = null; }
 
         public PanelContext (

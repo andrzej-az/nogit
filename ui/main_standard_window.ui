@@ -1071,34 +1071,7 @@
                                     <property name="orientation">vertical</property>
                                     <property name="width-request">380</property>
                                     <style><class name="sg-pane"/></style>
-                                    <!-- Commit Box (mounted from PanelCatalog) -->
-                                    <child>
-                                      <object class="GtkBox" id="std_local_panel_recent_commits">
-                                        <property name="orientation">vertical</property>
-                                        <property name="vexpand">true</property>
-                                        <child>
-                                          <object class="GtkBox">
-                                            <property name="orientation">horizontal</property>
-                                            <style><class name="sg-panel-header"/></style>
-                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Recent Commits</property><property name="xalign">0</property></object></child>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkScrolledWindow">
-                                            <property name="vexpand">true</property>
-                                            <property name="child">
-                                              <object class="GtkDrawingArea" id="standard_mini_graph">
-                                                <property name="accessible-role">list</property>
-                                                <property name="content-width">360</property>
-                                                <property name="content-height">200</property>
-                                                <property name="hexpand">true</property>
-                                                <property name="vexpand">true</property>
-                                              </object>
-                                            </property>
-                                          </object>
-                                        </child>
-                                      </object>
-                                    </child>
+                                    <!-- Commit Box + Recent Commits (mounted from PanelCatalog) -->
                                   </object>
                                 </property>
                               </object>

@@ -538,36 +538,11 @@
                   </object>
                 </property>
 
-                <!-- Bottom Journal -->
+                <!-- Bottom Journal (mounted from PanelCatalog) -->
                 <property name="end-child">
-                  <object class="GtkBox" id="wt_panel_journal">
-                    <property name="orientation">vertical</property>
-                    <style><class name="sg-pane"/></style>
-                    <child>
-                      <object class="GtkBox" id="wt_journal_toolbar">
-                        <property name="orientation">horizontal</property><property name="spacing">8</property>
-                        <style><class name="sg-panel-header"/></style>
-                        <child><object class="GtkLabel" id="wt_journal_title_label"><property name="label" translatable="yes">Journal</property></object></child>
-                        <child><object class="GtkLabel" id="wt_journal_branch_label"><property name="label" translatable="yes">▶ feature/2284-keyboard-command-shortcuts</property><style><class name="sg-pill-head"/></style></object></child>
-                        <child><object class="GtkLabel" id="wt_journal_tracking_label"><property name="label" translatable="yes">+3 ahead · 1 incoming</property><style><class name="sg-badge-ahead"/></style></object></child>
-                        <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                        <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkScrolledWindow">
-                        <property name="vexpand">true</property><property name="hexpand">true</property>
-                        <property name="child">
-                          <object class="GtkDrawingArea" id="wt_journal_canvas">
-                            <property name="accessible-role">list</property>
-                            <property name="content-width">1200</property>
-                            <property name="content-height">140</property>
-                            <property name="hexpand">true</property>
-                            <property name="vexpand">true</property>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
+                  <object class="GtkBox" id="wt_journal_placeholder">
+                    <property name="height-request">180</property>
+                    <property name="vexpand">true</property>
                   </object>
                 </property>
               </object>
