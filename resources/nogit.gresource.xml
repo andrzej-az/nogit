@@ -10,6 +10,7 @@
     <file>ui/panels/branches.ui</file>
     <file>ui/panels/changes.ui</file>
     <file>ui/panels/comments.ui</file>
+    <file>ui/panels/commit_box.ui</file>
     <file>ui/panels/commit_details.ui</file>
     <file>ui/panels/repositories.ui</file>
     <file>ui/start_window.ui</file>

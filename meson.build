@@ -67,6 +67,7 @@ ui_files = [
   'ui/panels/branches.ui',
   'ui/panels/changes.ui',
   'ui/panels/comments.ui',
+  'ui/panels/commit_box.ui',
   'ui/panels/commit_details.ui',
   'ui/panels/repositories.ui',
   'ui/start_window.ui',

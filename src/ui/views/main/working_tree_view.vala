@@ -68,18 +68,6 @@ namespace NoGit.UI {
             }
             bind_journal (builder, journal_vm);
 
-            CommitBoxBinder.bind (
-                builder,
-                window,
-                commit_box_vm,
-                "wt_commit_text",
-                "wt_commit_amend_check",
-                "wt_commit_btn",
-                "wt_commit_status_box",
-                "wt_commit_status_label",
-                "wt_commit_settings_btn"
-            );
-
             var panel_ctx = new PanelContext (
                 builder,
                 window,
@@ -92,6 +80,8 @@ namespace NoGit.UI {
             panel_ctx.repositories_vm = repositories_vm;
             panel_ctx.branches_vm = branches_vm;
             panel_ctx.changes_vm = changes_vm;
+            panel_ctx.commit_box_vm = commit_box_vm;
+            panel_ctx.status_vm = status_vm;
             configure_working_tree_window (builder, window, null, panel_ctx);
         }
 
@@ -238,12 +228,11 @@ namespace NoGit.UI {
                 return null;
             }
 
-            foreach (string pid in new string[] { "files", "commit", "journal" }) {
+            foreach (string pid in new string[] { "files", "journal" }) {
                 mounted.panel_widgets.get (pid).add_css_class ("sg-pane");
             }
 
             ViewHelpers.convert_to_subtoolbar (builder, "wt_files_toolbar", "wt_files_title_label", null, true);
-            ViewHelpers.convert_to_subtoolbar (builder, "wt_commit_toolbar", "wt_commit_title_label", null, true);
             ViewHelpers.convert_to_subtoolbar (builder, "wt_journal_toolbar", "wt_journal_title_label", null, true);
 
             return mounted.workspace;

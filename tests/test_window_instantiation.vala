@@ -385,13 +385,10 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_local_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_files_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_files_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("std_local_panel_commit", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_local_commit_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_panel_recent_commits", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("standard_local_dirs_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("standard_local_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_local_staged_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("standard_local_commit_text", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("standard_mini_graph", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("page_agents", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_agents_workspace_paned", typeof (Gtk.Paned)),
@@ -427,16 +424,12 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("wt_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_files_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_files_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("wt_panel_commit", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("wt_commit_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("wt_commit_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("wt_panel_journal", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("wt_file_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("wt_unstaged_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_staged_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("wt_commit_text", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("wt_journal_canvas", typeof (Gtk.DrawingArea))
         });
 
@@ -482,6 +475,18 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_diff_left".printf (prefix), typeof (Gtk.TextView)),
                 ExpectedWidgetSpec ("%s_diff_right".printf (prefix), typeof (Gtk.TextView)),
                 ExpectedWidgetSpec ("%s_diff_ribbon".printf (prefix), typeof (Gtk.DrawingArea))
+            });
+        }
+
+        foreach (string prefix in new string[] { "wt", "std_local" }) {
+            check_panel_specs ("commit_box.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_commit".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_commit_toolbar".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_commit_branch_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_commit_text".printf (prefix), typeof (Gtk.TextView)),
+                ExpectedWidgetSpec ("%s_commit_amend_check".printf (prefix), typeof (Gtk.CheckButton)),
+                ExpectedWidgetSpec ("%s_commit_push_check".printf (prefix), typeof (Gtk.CheckButton)),
+                ExpectedWidgetSpec ("%s_commit_btn".printf (prefix), typeof (Gtk.Button))
             });
         }
 
@@ -708,7 +713,7 @@ namespace NoGitTests {
             var wt_win = wt_builder.get_object ("working_tree_window") as Gtk.Window;
             assert (wt_win != null);
             drain_window (wt_win, 1500, 1600);
-            var wt_paned = find_vertical_paned_containing (req_widget (wt_builder, "wt_commit_text"));
+            var wt_paned = find_vertical_paned_containing (req_widget (wt_builder, "wt_commit_placeholder"));
             assert (wt_paned != null);
             assert (wt_paned.get_position () == 310);
             assert (wt_paned.get_start_child ().get_height () >= 305);
@@ -2582,7 +2587,7 @@ namespace NoGitTests {
         var push_chk = std_b.get_object ("std_local_commit_push_check") as Gtk.CheckButton;
         assert (push_chk != null && push_chk.get_sensitive ());
 
-        var std_tv = std_b.get_object ("standard_local_commit_text") as Gtk.TextView;
+        var std_tv = std_b.get_object ("std_local_commit_text") as Gtk.TextView;
         var std_amend = std_b.get_object ("std_local_commit_amend_check") as Gtk.CheckButton;
         var std_btn = std_b.get_object ("std_local_commit_btn") as Gtk.Button;
         std_tv.get_buffer ().set_text ("Standard box commit", -1);
@@ -2616,6 +2621,10 @@ namespace NoGitTests {
         fake.fail_next (new NoGit.Core.GitError.HOOK_FAILED ("pre-commit failed in test"), "commit");
         var wt_tv = wt_b.get_object ("wt_commit_text") as Gtk.TextView;
         var wt_btn = wt_b.get_object ("wt_commit_btn") as Gtk.Button;
+        var wt_branch_lbl = wt_b.get_object ("wt_commit_branch_label") as Gtk.Label;
+        var wt_push_chk = wt_b.get_object ("wt_commit_push_check") as Gtk.CheckButton;
+        assert (wt_branch_lbl != null && wt_branch_lbl.get_label () != "");
+        assert (wt_push_chk != null && wt_push_chk.get_visible ());
         wt_tv.get_buffer ().set_text ("WT retry commit", -1);
         assert (wt_btn.get_sensitive ());
 
@@ -4409,9 +4418,45 @@ namespace NoGitTests {
             assert (fake.push_calls == 1);
 
             OperationFeedback.set_test_hook (null);
-            fake.reset_state ();
+            wait_window_cond ("push op finished", () => !session.operations.busy);
             log_win.close ();
             std_win.close ();
+            drain_pending ();
+
+            // 3. Working Tree push-after-commit checkbox + branch pill
+            fake.reset_state ();
+            fake.primary_state.conflict_by_path.clear ();
+            fake.primary_state.rebuild_status ();
+            fake.reset_counts ();
+            bool reset_refreshed = false;
+            ulong rrid = session.refreshed.connect (() => { reset_refreshed = true; });
+            session.request_refresh (NoGit.Services.RefreshScope.STATUS);
+            wait_window_cond ("wt push status ready", () => reset_refreshed && !session.is_refreshing);
+            session.disconnect (rrid);
+
+            var wt_win = Navigator.get_default ().build_window_for (
+                "working_tree_window",
+                make_test_app (),
+                new ViewContext (demo_services, session, false)
+            );
+            drain_window (wt_win, 1500, 1600);
+            var wt_b = View.builder_of (wt_win);
+            var wt_view = View.for_window (wt_win) as WorkingTreeView;
+            assert (wt_view != null && wt_view.commit_box_vm != null);
+            var wt_branch_lbl = wt_b.get_object ("wt_commit_branch_label") as Gtk.Label;
+            var wt_push_chk = wt_b.get_object ("wt_commit_push_check") as Gtk.CheckButton;
+            var wt_msg = wt_b.get_object ("wt_commit_text") as Gtk.TextView;
+            var wt_commit_btn = wt_b.get_object ("wt_commit_btn") as Gtk.Button;
+            assert (wt_branch_lbl != null && wt_branch_lbl.get_label () != "");
+            assert (wt_push_chk != null && wt_push_chk.get_sensitive ());
+            wt_push_chk.set_active (true);
+            wt_msg.get_buffer ().set_text ("WT commit and push", -1);
+            wait_window_cond ("wt commit button sensitive", () => wt_commit_btn.get_sensitive ());
+            wt_commit_btn.clicked ();
+            wait_window_cond ("wt push-after-commit completes", () => fake.push_calls == 1 && !session.operations.busy);
+            wt_win.close ();
+
+            fake.reset_state ();
             drain_pending ();
         } catch (GLib.Error e) {
             error ("Unexpected error in push dialog & commit+push test: %s", e.message);

@@ -520,86 +520,10 @@
                           </object>
                         </property>
 
-                        <!-- Top-Right Commit Composer -->
+                        <!-- Top-Right Commit Composer (mounted from PanelCatalog) -->
                         <property name="end-child">
-                          <object class="GtkBox" id="wt_panel_commit">
-                            <property name="orientation">vertical</property>
+                          <object class="GtkBox" id="wt_commit_placeholder">
                             <property name="width-request">360</property>
-                            <style><class name="sg-pane"/></style>
-                            <child>
-                              <object class="GtkBox" id="wt_commit_toolbar">
-                                <property name="orientation">horizontal</property><property name="spacing">6</property>
-                                <style><class name="sg-panel-header"/></style>
-                                <child><object class="GtkLabel" id="wt_commit_title_label"><property name="label" translatable="yes">Commit</property><property name="xalign">0</property></object></child>
-                                <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                <child><object class="GtkButton"><property name="tooltip-text" translatable="yes">Generate commit message</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
-                                <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <property name="spacing">8</property>
-                                <property name="vexpand">true</property>
-                                <property name="margin-top">8</property>
-                                <property name="margin-bottom">8</property>
-                                <property name="margin-start">8</property>
-                                <property name="margin-end">8</property>
-                                <child>
-                                  <object class="GtkFrame">
-                                    <property name="vexpand">true</property>
-                                    <property name="child">
-                                      <object class="GtkScrolledWindow">
-                                        <property name="vexpand">true</property>
-                                        <property name="child">
-                                          <object class="GtkTextView" id="wt_commit_text">
-                                            <property name="wrap-mode">word-char</property>
-                                            <property name="left-margin">6</property>
-                                            <property name="right-margin">6</property>
-                                            <property name="top-margin">6</property>
-                                            <property name="buffer">
-                                              <object class="GtkTextBuffer">
-                                                <property name="text">Document keyboard safeguards and refine the throttle review</property>
-                                              </object>
-                                            </property>
-                                          </object>
-                                        </property>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox" id="wt_commit_status_box">
-                                    <property name="orientation">horizontal</property>
-                                    <property name="spacing">8</property>
-                                    <property name="visible">false</property>
-                                    <child>
-                                      <object class="GtkLabel" id="wt_commit_status_label">
-                                        <property name="xalign">0</property>
-                                        <property name="wrap">true</property>
-                                        <property name="hexpand">true</property>
-                                        <style><class name="sg-muted"/></style>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkButton" id="wt_commit_settings_btn">
-                                        <property name="label" translatable="yes">Repository Settings…</property>
-                                        <property name="visible">false</property>
-                                        <style><class name="flat"/></style>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="orientation">horizontal</property><property name="spacing">8</property>
-                                    <child><object class="GtkCheckButton" id="wt_commit_amend_check"><property name="label" translatable="yes">Amend last commit</property></object></child>
-                                    <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                    <child><object class="GtkButton" id="wt_commit_btn"><property name="label" translatable="yes">Commit</property><style><class name="sg-primary-btn"/></style></object></child>
-                                  </object>
-                                </child>
-                              </object>
-                            </child>
                           </object>
                         </property>
                       </object>

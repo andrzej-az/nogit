@@ -104,6 +104,8 @@ namespace NoGit.UI {
                 view_actions
             );
             local_ctx.changes_vm = local_changes_vm;
+            local_ctx.commit_box_vm = commit_box_vm;
+            local_ctx.status_vm = window_vm;
 
             var dir = session.info.work_tree ?? session.info.git_dir;
             bound_agent_pane = configure_standard_window (
@@ -172,7 +174,6 @@ namespace NoGit.UI {
             bind_label (builder, "std_history_push_badge", vm, "push-count-text", true);
             bind_label (builder, "std_local_push_badge", vm, "push-count-text", true);
             bind_label (builder, "standard_status_right_label", vm, "status-text", false);
-            bind_label (builder, "std_local_commit_branch_label", vm, "commit-branch", false);
             // Status bar: "Ready · History mode" (activity of the repository, visible mode).
             var status = builder.get_object ("standard_status_label") as Gtk.Label;
             var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
@@ -311,30 +312,6 @@ namespace NoGit.UI {
                 update_local_count (count, wt);
             }
 
-            CommitBoxBinder.bind (
-                builder,
-                window,
-                commit_box,
-                "standard_local_commit_text",
-                "std_local_commit_amend_check",
-                "std_local_commit_btn",
-                "std_local_commit_status_box",
-                "std_local_commit_status_label",
-                "std_local_commit_settings_btn"
-            );
-            var push_chk = builder.get_object ("std_local_commit_push_check") as Gtk.CheckButton;
-            if (push_chk != null) {
-                commit_box.bind_property (
-                    "push-after-commit", push_chk, "active",
-                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
-                );
-            }
-            var std_win_ref = new WeakWindowRef (window);
-            commit_box.commit_and_push_requested.connect ((src, oid) => {
-                RemoteActions.trigger_push_after_commit (
-                    std_win_ref.get_window (), src.session, oid
-                );
-            });
             var mini = builder.get_object ("standard_mini_graph") as Gtk.DrawingArea;
             if (mini != null) {
                 JournalCanvas.attach (mini, journal);
@@ -443,9 +420,7 @@ namespace NoGit.UI {
                 ViewHelpers.strip_simple_header (local_mounted.panel_widgets.get ("recent_commits"));
                 local_mounted.panel_widgets.get ("recent_commits").add_css_class ("sg-pane");
                 local_mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
-                local_mounted.panel_widgets.get ("commit").add_css_class ("sg-pane");
                 ViewHelpers.convert_to_subtoolbar (builder, "std_local_files_toolbar", "std_local_files_title_label", null, true);
-                ViewHelpers.convert_to_subtoolbar (builder, "std_local_commit_toolbar", null, null, false);
             }
 
             var agents_mounted = ViewHelpers.mount_dock_workspace (
