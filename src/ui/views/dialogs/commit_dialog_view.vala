@@ -12,15 +12,11 @@ namespace NoGit.UI {
         public CommitDialogViewModel? view_model { get; private set; }
 
         protected override void configure () {
-            if (context != null && context.session != null) {
-                var settings = context.services != null ? context.services.settings : null;
-                view_model = new CommitDialogViewModel.for_session (context.session, settings);
-            } else {
-                view_model = new CommitDialogViewModel (
-                    SampleRepository.commit_local_entries (),
-                    SampleRepository.commit_staged_entries ()
-                );
+            if (context == null || context.session == null) {
+                return;
             }
+            var settings = context.services != null ? context.services.settings : null;
+            view_model = new CommitDialogViewModel.for_session (context.session, settings);
             bind_widgets (builder, window, view_model, context);
         }
 

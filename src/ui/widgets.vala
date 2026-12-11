@@ -192,74 +192,6 @@ namespace NoGit.UI {
             return "sg-muted";
         }
 
-        public static Gtk.ListBoxRow make_file_row (
-            FileEntry file_info,
-            int state_width = 74,
-            int dir_width_chars = 22,
-            int dir_width_request = -1,
-            bool show_state = true,
-            bool show_checkbox = false,
-            bool checked = false,
-            bool alt = false
-        ) {
-            var row = new Gtk.ListBoxRow ();
-            if (alt) {
-                row.add_css_class ("sg-row-alt");
-            }
-
-            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-            if (show_checkbox) {
-                var chk = new Gtk.CheckButton ();
-                chk.set_active (checked);
-                box.append (chk);
-            }
-
-            string state = file_info.state;
-            string icon_name = (file_info.icon_name != "") ? file_info.icon_name : state_icon_name (state);
-            var img = new Gtk.Image.from_icon_name (icon_name);
-            img.set_pixel_size (14);
-            box.append (img);
-
-            var name_lbl = make_label (
-                file_info.name,
-                null,
-                0.0f,
-                true,
-                Pango.EllipsizeMode.END
-            );
-            box.append (name_lbl);
-
-            if (show_state) {
-                string css = state_css_class (state);
-                if (css == "sg-muted") {
-                    var state_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-                    if (state_width >= 0) {
-                        state_box.set_size_request (state_width, -1);
-                    }
-                    state_box.append (make_label (state, "sg-muted"));
-                    box.append (state_box);
-                } else {
-                    box.append (make_pill (state, css, state_width));
-                }
-            }
-
-            string rel_dir = file_info.relative_dir;
-            var dir_lbl = make_label (
-                rel_dir,
-                "sg-muted",
-                show_state ? 0.0f : 1.0f,
-                false,
-                Pango.EllipsizeMode.END,
-                false,
-                dir_width_request,
-                dir_width_chars
-            );
-            box.append (dir_lbl);
-
-            row.set_child (box);
-            return row;
-        }
-
         /**
          * Recycled widget slots for virtualised file {@link Gtk.ListView}s (Status lists, Commit
          * files, Stage View, Commit dialog). Shared so scrolling 50,000 rows allocates ~25 rows.
@@ -668,28 +600,6 @@ namespace NoGit.UI {
                 }
                 offset += line_chars;
                 pos = end_pos;
-            }
-        }
-
-        private class BlameSpan {
-            public int line_start;
-            public int meta_chars;
-            public int ln_chars;
-            public int code_chars;
-            public BlameLine entry;
-
-            public BlameSpan (
-                int line_start,
-                int meta_chars,
-                int ln_chars,
-                int code_chars,
-                BlameLine entry
-            ) {
-                this.line_start = line_start;
-                this.meta_chars = meta_chars;
-                this.ln_chars = ln_chars;
-                this.code_chars = code_chars;
-                this.entry = entry;
             }
         }
 
