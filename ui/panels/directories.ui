@@ -10,7 +10,6 @@
         <property name="spacing">6</property>
         <style><class name="sg-panel-header"/></style>
         <child><object class="GtkLabel"><property name="label" translatable="yes">Directories</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-        <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">13</property></object></child>
       </object>
     </child>
     <child>

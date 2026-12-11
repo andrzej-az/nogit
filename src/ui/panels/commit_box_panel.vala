@@ -40,6 +40,32 @@ namespace NoGit.UI {
                 );
             }
 
+            var ai_btn = ctx.builder.get_object ("%s_commit_ai_btn".printf (p)) as Gtk.Button;
+            if (ai_btn != null) {
+                if (ctx.window != null && ctx.view_context != null && ctx.view_context.services != null) {
+                    CommitBoxBinder.bind_ai_provider_visibility (
+                        ai_btn, ctx.window, ctx.view_context.services
+                    );
+                    var win_ref = new WeakWindowRef (ctx.window);
+                    var vm_ref = new WeakObjectRef (ctx.commit_box_vm);
+                    var svc_ref = new WeakObjectRef (ctx.view_context.services);
+                    ai_btn.clicked.connect (() => {
+                        var v = vm_ref.get_obj () as CommitBoxViewModel;
+                        var s = svc_ref.get_obj () as NoGit.Services.AppServices;
+                        if (v == null || s == null) {
+                            return;
+                        }
+                        if (v.generating_message) {
+                            v.cancel_generate ();
+                            return;
+                        }
+                        run_ai_generate.begin (win_ref.get_window (), s, v);
+                    });
+                } else {
+                    ai_btn.set_visible (false);
+                }
+            }
+
             if (ctx.window != null) {
                 var win_ref = new WeakWindowRef (ctx.window);
                 ctx.commit_box_vm.commit_and_push_requested.connect ((src, oid) => {
@@ -49,6 +75,21 @@ namespace NoGit.UI {
                         oid
                     );
                 });
+            }
+        }
+
+        private static async void run_ai_generate (
+            Gtk.Window? parent,
+            NoGit.Services.AppServices services,
+            CommitBoxViewModel vm
+        ) {
+            NoGit.Core.AgentProviderId prov;
+            string prompt;
+            if (yield CommitBoxBinder.prepare_ai_commit_prompt (parent, services, vm.session, out prov, out prompt)) {
+                yield vm.generate_message_async (services.agents, prov, prompt);
+                if (vm.generate_error != null && vm.generate_error != "") {
+                    yield Confirm.inform (parent, _("Generate Commit Message"), vm.generate_error);
+                }
             }
         }
     }

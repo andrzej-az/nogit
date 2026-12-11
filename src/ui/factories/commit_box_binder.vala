@@ -1,3 +1,5 @@
+using NoGit.Core;
+using NoGit.Services;
 using NoGit.ViewModels;
 
 namespace NoGit.UI {
@@ -216,6 +218,75 @@ namespace NoGit.UI {
                     settings_btn.set_visible (false);
                 }
                 box.set_visible (false);
+            }
+        }
+
+        /** Binds AI Generate button visibility to configured provider availability. */
+        public static void bind_ai_provider_visibility (
+            Gtk.Button btn,
+            Gtk.Window window,
+            AppServices services
+        ) {
+            btn.set_visible (PromptPresets.active_provider (services.agents, services.settings) != null);
+            var btn_ref = new WeakObjectRef (btn);
+            var svc_ref = new WeakObjectRef (services);
+            ulong set_sig = services.settings.changed.connect ((key) => {
+                var b = btn_ref.get_obj () as Gtk.Button;
+                var s = svc_ref.get_obj () as AppServices;
+                if (b != null && s != null && (key == "ai-providers-enabled" || key == "ai-default-provider")) {
+                    b.set_visible (PromptPresets.active_provider (s.agents, s.settings) != null);
+                }
+            });
+            ((Gtk.Widget) window).destroy.connect (() => {
+                var s = svc_ref.get_obj () as AppServices;
+                if (s != null && set_sig != 0) {
+                    s.settings.disconnect (set_sig);
+                    set_sig = 0;
+                }
+            });
+        }
+
+        /** Resolves active AI provider and requests one-time preset consent before generation. */
+        public static async bool prepare_ai_commit_prompt (
+            Gtk.Window? parent,
+            AppServices services,
+            RepositorySession session,
+            out AgentProviderId provider,
+            out string prompt
+        ) {
+            provider = AgentProviderId.CLAUDE_CODE;
+            prompt = "";
+            var active = PromptPresets.active_provider (services.agents, services.settings);
+            if (active == null) {
+                return false;
+            }
+            provider = (AgentProviderId) active;
+            try {
+                var preview = yield PromptPresets.build_commit_message_preview (
+                    session, services.settings, null
+                );
+                if (PromptPresets.needs_preset_consent (services.settings, PromptPresetId.COMMIT_MESSAGE)) {
+                    var res = yield Confirm.ask_with_option (
+                        parent,
+                        _("Generate Commit Message?"),
+                        preview.consent_body (),
+                        _("Don't ask again for this preset"),
+                        false,
+                        _("Send"),
+                        _("Cancel")
+                    );
+                    if (!res.confirmed) {
+                        return false;
+                    }
+                    PromptPresets.confirm_preset (
+                        services.settings, PromptPresetId.COMMIT_MESSAGE, res.option_checked
+                    );
+                }
+                prompt = preview.prompt;
+                return true;
+            } catch (GLib.Error e) {
+                yield Confirm.inform (parent, _("Generate Commit Message"), e.message);
+                return false;
             }
         }
     }

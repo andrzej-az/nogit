@@ -315,6 +315,10 @@ namespace NoGit.ViewModels {
 
         public FileRowStore files { get; private set; }
         public string filter_text { get; set; default = ""; }
+        public bool show_modified { get; set; default = true; }
+        public bool show_added { get; set; default = true; }
+        public bool show_removed { get; set; default = true; }
+        public bool show_untracked { get; set; default = true; }
         public FileRow? selected { get; set; }
         /** Commit the files belong to (null when nothing or working tree is shown). */
         public Oid? commit_oid { get; private set; }
@@ -333,6 +337,10 @@ namespace NoGit.ViewModels {
         construct {
             files = new FileRowStore ();
             notify["filter-text"].connect (on_filter_changed);
+            notify["show-modified"].connect (on_filter_changed);
+            notify["show-added"].connect (on_filter_changed);
+            notify["show-removed"].connect (on_filter_changed);
+            notify["show-untracked"].connect (on_filter_changed);
         }
 
         public override void dispose_vm () {
@@ -412,7 +420,8 @@ namespace NoGit.ViewModels {
                 var filt_s = new Gee.ArrayList<bool> ();
                 for (int i = 0; i < working_entries.length; i++) {
                     var e = working_entries[i];
-                    if (needle != "" && !(needle in e.path.casefold ())) {
+                    if ((needle != "" && !(needle in e.path.casefold ()))
+                        || !matches_working_filter (e)) {
                         continue;
                     }
                     bool s = working_staged[i];
@@ -437,7 +446,8 @@ namespace NoGit.ViewModels {
             } else {
                 var filt_c = new Gee.ArrayList<FileChange> ();
                 foreach (var ch in changes) {
-                    if (needle != "" && !(needle in ch.path.casefold ())) {
+                    if ((needle != "" && !(needle in ch.path.casefold ()))
+                        || !matches_change_filter (ch.kind)) {
                         continue;
                     }
                     int pos = filt_c.size;
@@ -467,6 +477,30 @@ namespace NoGit.ViewModels {
                 selected = files.target_row (0);
             } else {
                 selected = null;
+            }
+        }
+
+        private bool matches_working_filter (StatusEntry e) {
+            if (e.worktree_status == FileStatus.UNTRACKED && !e.staged) {
+                return show_untracked;
+            }
+            if (e.worktree_status == FileStatus.ADDED || e.index_status == FileStatus.ADDED) {
+                return show_added;
+            }
+            if (e.worktree_status == FileStatus.DELETED || e.index_status == FileStatus.DELETED) {
+                return show_removed;
+            }
+            return show_modified;
+        }
+
+        private bool matches_change_filter (ChangeKind kind) {
+            switch (kind) {
+                case ChangeKind.ADDED:
+                    return show_added;
+                case ChangeKind.DELETED:
+                    return show_removed;
+                default:
+                    return show_modified;
             }
         }
 

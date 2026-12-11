@@ -435,9 +435,9 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_diff_mode_unified".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_diff_mode_side".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_diff_ignore_ws".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_diff_word_wrap".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_diff_prev_btn".printf (prefix), typeof (Gtk.Button)),
                 ExpectedWidgetSpec ("%s_diff_next_btn".printf (prefix), typeof (Gtk.Button)),
-                ExpectedWidgetSpec ("%s_compare_head_strip".printf (prefix), typeof (Gtk.Box)),
                 ExpectedWidgetSpec ("%s_diff_left".printf (prefix), typeof (Gtk.TextView)),
                 ExpectedWidgetSpec ("%s_diff_right".printf (prefix), typeof (Gtk.TextView)),
                 ExpectedWidgetSpec ("%s_diff_ribbon".printf (prefix), typeof (Gtk.DrawingArea))
@@ -504,12 +504,8 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_panel_graph".printf (prefix), typeof (Gtk.Box)),
                 ExpectedWidgetSpec ("%s_graph_toolbar".printf (prefix), typeof (Gtk.Box)),
                 ExpectedWidgetSpec ("%s_graph_title_label".printf (prefix), typeof (Gtk.Label)),
-                ExpectedWidgetSpec ("%s_graph_scope_dropdown".printf (prefix), typeof (Gtk.DropDown)),
                 ExpectedWidgetSpec ("%s_graph_filter_entry".printf (prefix), typeof (Gtk.SearchEntry)),
-                ExpectedWidgetSpec ("%s_graph_regex_toggle".printf (prefix), typeof (Gtk.ToggleButton)),
-                ExpectedWidgetSpec ("%s_graph_anchor_toggle".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_graph_head_btn".printf (prefix), typeof (Gtk.Button)),
-                ExpectedWidgetSpec ("%s_graph_menu_btn".printf (prefix), typeof (Gtk.Button)),
                 ExpectedWidgetSpec ("%s_graph_canvas".printf (prefix), typeof (Gtk.DrawingArea))
             });
         }
@@ -1723,8 +1719,20 @@ namespace NoGitTests {
             assert (log_stats != null && log_stats.get_visible () && log_stats.get_label () != "");
             var log_files_cnt = log_b.get_object ("log_files_count_label") as Gtk.Label;
             assert (log_files_cnt != null && log_files_cnt.get_visible () && log_files_cnt.get_label () != "");
-            var log_scope = log_b.get_object ("log_graph_scope_dropdown") as Gtk.DropDown;
-            assert (log_scope != null && log_scope.get_visible ());
+            var log_head_btn = log_b.get_object ("log_graph_head_btn") as Gtk.Button;
+            assert (log_head_btn != null && log_head_btn.get_visible ());
+            var log_wrap = log_b.get_object ("log_diff_word_wrap") as Gtk.ToggleButton;
+            var log_diff_left = log_b.get_object ("log_diff_left") as Gtk.TextView;
+            var log_diff_right = log_b.get_object ("log_diff_right") as Gtk.TextView;
+            assert (log_wrap != null && log_diff_left != null && log_diff_right != null);
+            assert (!log_wrap.get_active ());
+            assert (log_diff_left.get_wrap_mode () == Gtk.WrapMode.NONE);
+            log_wrap.set_active (true);
+            drain_pending ();
+            assert (log_diff_left.get_wrap_mode () == Gtk.WrapMode.WORD_CHAR);
+            assert (log_diff_right.get_wrap_mode () == Gtk.WrapMode.WORD_CHAR);
+            log_wrap.set_active (false);
+            drain_pending ();
             var canvas = log_b.get_object ("log_graph_canvas") as Gtk.DrawingArea;
             var gc = GraphCanvas.of (canvas);
             assert (gc != null);
@@ -1817,11 +1825,7 @@ namespace NoGitTests {
             assert (count_listview_items (files) == (int) view.files_vm.total_count && view.files_vm.total_count > 0);
             assert (((Gtk.Label) b.get_object ("std_history_changes_title_label")).get_label ().has_suffix ("(Modified)"));
             var hist_head_btn = b.get_object ("std_history_graph_head_btn") as Gtk.Button;
-            var hist_regex = b.get_object ("std_history_graph_regex_toggle") as Gtk.ToggleButton;
-            var hist_anchor = b.get_object ("std_history_graph_anchor_toggle") as Gtk.ToggleButton;
             assert (hist_head_btn != null && hist_head_btn.get_visible ());
-            assert (hist_regex != null && hist_regex.get_visible ());
-            assert (hist_anchor != null && hist_anchor.get_visible ());
             if (view.graph_vm.row_count > 1) {
                 int non_head = (view.graph_vm.head_row () == view.graph_vm.row_count - 1) ? 0 : view.graph_vm.row_count - 1;
                 view.graph_vm.selected_index = non_head;
@@ -1830,6 +1834,33 @@ namespace NoGitTests {
                 assert (view.graph_vm.selected_index == view.graph_vm.head_row ());
                 drain_pending ();
             }
+            var hist_wrap = b.get_object ("std_history_diff_word_wrap") as Gtk.ToggleButton;
+            var hist_left = b.get_object ("std_history_diff_left") as Gtk.TextView;
+            assert (hist_wrap != null && hist_left != null && !hist_wrap.get_active ());
+            hist_wrap.set_active (true);
+            drain_pending ();
+            assert (hist_left.get_wrap_mode () == Gtk.WrapMode.WORD_CHAR);
+            hist_wrap.set_active (false);
+            drain_pending ();
+            var hist_mod = b.get_object ("std_history_files_filter_modified") as Gtk.ToggleButton;
+            var hist_add = b.get_object ("std_history_files_filter_added") as Gtk.ToggleButton;
+            var hist_rem = b.get_object ("std_history_files_filter_removed") as Gtk.ToggleButton;
+            var hist_unt = b.get_object ("std_history_files_filter_untracked") as Gtk.ToggleButton;
+            assert (hist_mod != null && hist_add != null && hist_rem != null && hist_unt != null);
+            int total_hist_files = (int) view.files_vm.total_count;
+            assert (count_listview_items (files) == total_hist_files);
+            hist_mod.set_active (false);
+            hist_add.set_active (false);
+            hist_rem.set_active (false);
+            hist_unt.set_active (false);
+            drain_pending ();
+            assert (count_listview_items (files) == 0);
+            hist_mod.set_active (true);
+            hist_add.set_active (true);
+            hist_rem.set_active (true);
+            hist_unt.set_active (true);
+            drain_pending ();
+            assert (count_listview_items (files) == total_hist_files);
             // Local Files: directories, lists, counts, commit branch.
             assert (count_listbox_rows (b.get_object ("std_local_dirs_list") as Gtk.ListBox) == 5);
             assert (count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView) == 6);
@@ -1837,10 +1868,39 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("std_local_files_count_label")).get_label () == "6 Working Tree · 4 Staged");
             var std_regex = b.get_object ("std_local_files_regex_btn") as Gtk.ToggleButton;
             var std_mod = b.get_object ("std_local_files_filter_modified") as Gtk.ToggleButton;
+            var std_file_filter = b.get_object ("std_local_file_filter_entry") as Gtk.SearchEntry;
             var std_hidden_lbl = b.get_object ("std_local_files_hidden_label") as Gtk.Label;
-            assert (std_regex != null && std_regex.get_visible ());
-            assert (std_mod != null && std_mod.get_visible () && std_mod.get_active ());
+            assert (std_regex != null && std_mod != null && std_file_filter != null);
             assert (std_hidden_lbl != null && !std_hidden_lbl.get_visible ());
+            std_mod.set_active (false);
+            drain_pending ();
+            assert (!view.working_tree_vm.show_modified);
+            int without_mod = count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView);
+            assert (without_mod < 6);
+            std_mod.set_active (true);
+            drain_pending ();
+            assert (view.working_tree_vm.show_modified);
+            assert (count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView) == 6);
+            std_regex.set_active (true);
+            std_file_filter.set_text ("^[^/]+$");
+            std_file_filter.search_changed ();
+            drain_pending ();
+            assert (view.working_tree_vm.regex_filter);
+            int root_only = count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView);
+            assert (root_only > 0 && root_only < 6);
+            std_file_filter.set_text ("");
+            std_file_filter.search_changed ();
+            std_regex.set_active (false);
+            drain_pending ();
+            assert (count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView) == 6);
+            var std_local_wrap = b.get_object ("std_local_diff_word_wrap") as Gtk.ToggleButton;
+            var std_local_left = b.get_object ("std_local_diff_left") as Gtk.TextView;
+            assert (std_local_wrap != null && std_local_left != null && !std_local_wrap.get_active ());
+            std_local_wrap.set_active (true);
+            drain_pending ();
+            assert (std_local_left.get_wrap_mode () == Gtk.WrapMode.WORD_CHAR);
+            std_local_wrap.set_active (false);
+            drain_pending ();
             assert (((Gtk.Label) b.get_object ("std_local_commit_branch_label")).get_label ()
                     == "feature/2284-keyboard-command-shortcuts");
             var j_branch = b.get_object ("std_local_journal_branch_label") as Gtk.Label;
@@ -2506,11 +2566,9 @@ namespace NoGitTests {
         var s_stage = std_b.get_object ("std_local_hunk_stage_btn") as Gtk.Button;
         var s_unstage = std_b.get_object ("std_local_hunk_unstage_btn") as Gtk.Button;
         var s_discard = std_b.get_object ("std_local_hunk_discard_btn") as Gtk.Button;
-        var s_head = std_b.get_object ("std_local_compare_head_strip") as Gtk.Widget;
         assert (s_stage != null && s_stage.get_sensitive ());
         assert (s_unstage != null && !s_unstage.get_sensitive ());
         assert (s_discard != null && s_discard.get_sensitive ());
-        assert (s_head != null && s_head.get_visible ());
 
         // Select text on block 0 in wt_diff_left -> DiffPanes.selected_rows () maps to row range -> >> Stage stages only block 0
         var left = wt_b.get_object ("wt_diff_left") as Gtk.TextView;

@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 13:50+0100\n"
+"POT-Creation-Date: 2026-12-11 15:05+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -21,8 +21,8 @@ msgstr ""
 
 #. TRANSLATORS: %s is the repository name.
 #: data/dev.nogit.NoGit.desktop.in:3 data/dev.nogit.NoGit.metainfo.xml.in:6
-#: src/ui/main/main_window_view.vala:69 src/ui/main/main_window_view.vala:810
-#: src/ui/main/main_window_view.vala:817 src/ui/main/main_window_view.vala:824
+#: src/ui/main/main_window_view.vala:88 src/ui/main/main_window_view.vala:748
+#: src/ui/main/main_window_view.vala:755 src/ui/main/main_window_view.vala:762
 #, c-format
 msgid "NoGit"
 msgstr ""
@@ -89,29 +89,30 @@ msgid ""
 "AI coding agents."
 msgstr ""
 
-#: src/app/application.vala:429 src/ui/factories/repository_actions.vala:24
+#: src/app/application.vala:430 src/ui/factories/repository_switch.vala:61
+#: src/ui/factories/repository_actions.vala:24
 #: src/ui/factories/repository_actions.vala:61
 #: src/ui/factories/repository_actions.vala:93
 #, c-format
 msgid "Open Repository"
 msgstr ""
 
-#: src/app/application.vala:454
+#: src/app/application.vala:455
 #, c-format
 msgid "Stop %d running agent session%s?"
 msgstr ""
 
-#: src/app/application.vala:455
+#: src/app/application.vala:456
 #, c-format
 msgid "Active agent subprocesses cannot run after NoGit exits."
 msgstr ""
 
-#: src/app/application.vala:456
+#: src/app/application.vala:457
 #, c-format
 msgid "Stop all & Quit"
 msgstr ""
 
-#: src/app/application.vala:457 src/ui/factories/agent_pane_binder.vala:825
+#: src/app/application.vala:458 src/ui/factories/agent_pane_binder.vala:825
 #: src/ui/factories/agent_pane_binder.vala:1045
 #: src/ui/factories/branch_actions.vala:257
 #: src/ui/factories/branch_actions.vala:269
@@ -120,6 +121,7 @@ msgstr ""
 #: src/ui/factories/branch_actions.vala:491
 #: src/ui/factories/branch_actions.vala:526
 #: src/ui/factories/branch_actions.vala:542
+#: src/ui/factories/commit_box_binder.vala:276
 #: src/ui/factories/editor_helpers.vala:279
 #: src/ui/factories/error_presenter.vala:360
 #: src/ui/factories/history_actions.vala:684
@@ -136,9 +138,9 @@ msgstr ""
 #: src/ui/factories/operation_feedback.vala:470
 #: src/ui/factories/panel_rows.vala:311 src/ui/factories/panel_rows.vala:442
 #: src/ui/factories/panel_rows.vala:798
-#: src/ui/factories/repository_switch.vala:38
-#: src/ui/factories/repository_switch.vala:47
-#: src/ui/factories/repository_switch.vala:95
+#: src/ui/factories/repository_switch.vala:39
+#: src/ui/factories/repository_switch.vala:48
+#: src/ui/factories/repository_switch.vala:100
 #: src/ui/factories/repository_actions.vala:94
 #: src/ui/factories/repository_actions.vala:108
 #: src/ui/factories/remote_actions.vala:194
@@ -370,10 +372,10 @@ msgstr ""
 msgid "NoGit Credential Helper"
 msgstr ""
 
-#: src/app/screen_registry.vala:158 src/ui/docking.vala:1587
-#: src/ui/docking.vala:1644 src/ui/docking.vala:1689 src/ui/docking.vala:1749
+#: src/app/screen_registry.vala:158 src/ui/docking.vala:1584
+#: src/ui/docking.vala:1641 src/ui/docking.vala:1686 src/ui/docking.vala:1744
 #: ui/dialogs_workflow.ui:3171 ui/dialogs_workflow.ui:3183
-#: ui/dialogs_workflow.ui:3637 ui/panels/commit_box.ui:123
+#: ui/dialogs_workflow.ui:3637 ui/panels/commit_box.ui:118
 #: ui/tool_blame_window.ui:349 ui/tool_scoped_git_log.ui:272
 #, c-format
 msgid "Commit"
@@ -416,97 +418,97 @@ msgid "Add Submodule"
 msgstr ""
 
 #. TRANSLATORS: %s is the dock panel title.
-#: src/ui/docking.vala:763
+#: src/ui/docking.vala:760
 #, c-format
 msgid "Hide %s"
 msgstr ""
 
-#: src/ui/docking.vala:1235
+#: src/ui/docking.vala:1232
 #, c-format
 msgid "All panels are hidden"
 msgstr ""
 
-#: src/ui/docking.vala:1239
+#: src/ui/docking.vala:1236
 #, c-format
 msgid "Restore Default Layout"
 msgstr ""
 
-#: src/ui/docking.vala:1584 src/ui/docking.vala:1641
+#: src/ui/docking.vala:1581 src/ui/docking.vala:1638
 #, c-format
 msgid "Repositories"
 msgstr ""
 
-#: src/ui/docking.vala:1585 src/ui/docking.vala:1642
+#: src/ui/docking.vala:1582 src/ui/docking.vala:1639
 #: ui/tool_scoped_git_log.ui:184
 #, c-format
 msgid "Branches"
 msgstr ""
 
-#: src/ui/docking.vala:1586 src/ui/docking.vala:1688 ui/panels/graph.ui:18
+#: src/ui/docking.vala:1583 src/ui/docking.vala:1685 ui/panels/graph.ui:18
 #: ui/tool_scoped_git_log.ui:220
 #, c-format
 msgid "Graph"
 msgstr ""
 
-#: src/ui/docking.vala:1588 src/ui/docking.vala:1643
+#: src/ui/docking.vala:1585 src/ui/docking.vala:1640
 #: ui/tool_scoped_git_log.ui:335
 #, c-format
 msgid "Files"
 msgstr ""
 
-#: src/ui/docking.vala:1589
+#: src/ui/docking.vala:1586
 #, c-format
 msgid "Comments"
 msgstr ""
 
-#: src/ui/docking.vala:1590 src/ui/docking.vala:1645 src/ui/docking.vala:1691
-#: src/ui/docking.vala:1751 ui/panels/changes.ui:17
+#: src/ui/docking.vala:1587 src/ui/docking.vala:1642 src/ui/docking.vala:1688
+#: src/ui/docking.vala:1746 ui/panels/changes.ui:17
 #, c-format
 msgid "Changes"
 msgstr ""
 
-#: src/ui/docking.vala:1646 ui/panels/journal.ui:17
+#: src/ui/docking.vala:1643 ui/panels/journal.ui:17
 #, c-format
 msgid "Journal"
 msgstr ""
 
-#: src/ui/docking.vala:1687 src/ui/shortcut_registry.vala:139
+#: src/ui/docking.vala:1684 src/ui/shortcut_registry.vala:139
 #: src/ui/shortcut_registry.vala:140 src/ui/shortcut_registry.vala:141
-#: src/ui/shortcut_registry.vala:142 src/ui/main/main_window_view.vala:655
-#: src/ui/main/main_window_view.vala:815 ui/dialogs_workflow.ui:3465
+#: src/ui/shortcut_registry.vala:142 src/ui/main/main_window_view.vala:607
+#: src/ui/main/main_window_view.vala:753 ui/dialogs_workflow.ui:3465
 #: ui/main_chrome_standard.ui:124 ui/main_chrome_standard.ui:206
 #: ui/main_menu.ui:42
 #, c-format
 msgid "History"
 msgstr ""
 
-#: src/ui/docking.vala:1690 src/ui/docking.vala:1748
+#: src/ui/docking.vala:1687 src/ui/docking.vala:1743
 #, c-format
 msgid "Changed files"
 msgstr ""
 
-#: src/ui/docking.vala:1747 ui/panels/directories.ui:12
+#: src/ui/docking.vala:1742 ui/panels/directories.ui:12
 #, c-format
 msgid "Directories"
 msgstr ""
 
-#: src/ui/docking.vala:1750
+#: src/ui/docking.vala:1745
 #, c-format
 msgid "Recent Commits"
 msgstr ""
 
-#: src/ui/docking.vala:1801 src/ui/factories/agent_pane_binder.vala:120
+#: src/ui/docking.vala:1794 src/ui/factories/agent_pane_binder.vala:120
 #: ui/panels/agent_sessions.ui:48
 #, c-format
 msgid "Sessions"
 msgstr ""
 
-#: src/ui/docking.vala:1802
+#: src/ui/docking.vala:1795
 #, c-format
 msgid "Conversation"
 msgstr ""
 
-#: src/ui/docking.vala:1803
+#: src/ui/docking.vala:1796
 #, c-format
 msgid "Prompt Composer"
 msgstr ""
@@ -516,8 +518,14 @@ msgstr ""
 msgid "No review comments"
 msgstr ""
 
+#: src/ui/panels/commit_box_panel.vala:91
+#: src/ui/factories/commit_box_binder.vala:288
+#, c-format
+msgid "Generate Commit Message"
+msgstr ""
+
 #. TRANSLATORS: counts of unstaged and staged files in the Working Files panel header.
-#: src/ui/panels/working_files_panel.vala:64
+#: src/ui/panels/working_files_panel.vala:71
 #, c-format
 msgid "%u Working Tree · %u Staged"
 msgstr ""
@@ -683,6 +691,7 @@ msgid "Idle"
 msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:754
+#: src/ui/factories/commit_box_binder.vala:275
 #, c-format
 msgid "Send"
 msgstr ""
@@ -880,19 +889,29 @@ msgstr ""
 msgid "Force Delete"
 msgstr ""
 
-#: src/ui/factories/commit_box_binder.vala:179
+#: src/ui/factories/commit_box_binder.vala:181
 #: src/ui/views/dialogs/commit_dialog_view.vala:302
 #, c-format
 msgid "Configure user.name and user.email before committing."
 msgstr ""
 
-#: src/ui/factories/commit_box_binder.vala:188
+#: src/ui/factories/commit_box_binder.vala:190
 #: src/viewmodels/dialogs/commit_dialog_vm.vala:256
 #, c-format
 msgid "Resolve the conflicted file before committing."
 msgid_plural "Resolve the %u conflicted files before committing."
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/ui/factories/commit_box_binder.vala:271
+#, c-format
+msgid "Generate Commit Message?"
+msgstr ""
+
+#: src/ui/factories/commit_box_binder.vala:273
+#, c-format
+msgid "Don't ask again for this preset"
+msgstr ""
 
 #. TRANSLATORS: %s is a short commit SHA.
 #: src/ui/factories/commit_panels.vala:190
@@ -903,7 +922,7 @@ msgid "Commit %s"
 msgstr ""
 
 #: src/ui/factories/commit_panels.vala:287
-#: src/ui/main/main_window_view.vala:335
+#: src/ui/main/main_window_view.vala:294
 #, c-format
 msgid "%u file"
 msgid_plural "%u files"
@@ -1539,7 +1558,7 @@ msgid "Messages from remote"
 msgstr ""
 
 #: src/ui/factories/operation_feedback.vala:491
-#: src/ui/views/dialogs/commit_dialog_view.vala:557
+#: src/ui/views/dialogs/commit_dialog_view.vala:541
 #: src/ui/widgets/operation_banner.vala:103
 #: src/ui/widgets/operation_banner.vala:486
 #, c-format
@@ -1664,7 +1683,7 @@ msgid "Open"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:556
-#: src/ui/factories/repository_switch.vala:38
+#: src/ui/factories/repository_switch.vala:39
 #: src/ui/factories/repo_switcher.vala:122
 #, c-format
 msgid "Open in New Window"
@@ -1936,21 +1955,20 @@ msgstr ""
 msgid "Show Changes"
 msgstr ""
 
-#: src/ui/factories/repository_switch.vala:47
-#: src/ui/factories/repository_switch.vala:95
+#: src/ui/factories/repository_switch.vala:48
+#: src/ui/factories/repository_switch.vala:100
 #, c-format
 msgid "Discard and Switch"
 msgstr ""
 
-#: src/ui/factories/repository_switch.vala:57
-#: src/ui/factories/repository_switch.vala:119
-#, c-format
-msgid "Unable to Open Repository"
-msgstr ""
-
-#: src/ui/factories/repository_switch.vala:104
+#: src/ui/factories/repository_switch.vala:110
 #, c-format
 msgid "Unable to Switch Window"
+msgstr ""
+
+#: src/ui/factories/repository_switch.vala:125
+#, c-format
+msgid "Unable to Open Repository"
 msgstr ""
 
 #: src/ui/factories/repository_actions.vala:69
@@ -2107,7 +2125,7 @@ msgstr ""
 
 #: src/ui/factories/remote_actions.vala:356 ui/dialogs_workflow.ui:2654
 #: ui/main_chrome_standard.ui:246 ui/main_chrome_standard.ui:400
-#: ui/panels/commit_box.ui:112
+#: ui/panels/commit_box.ui:107
 #, c-format
 msgid "Push"
 msgstr ""
@@ -2571,7 +2589,7 @@ msgid "Refresh Repository"
 msgstr ""
 
 #: src/ui/shortcut_registry.vala:99 ui/dialogs_workflow.ui:3596
-#: ui/panels/commit_box.ui:94
+#: ui/panels/commit_box.ui:89
 #, c-format
 msgid "Repository Settings…"
 msgstr ""
@@ -2696,7 +2714,7 @@ msgstr ""
 #: src/ui/shortcut_registry.vala:130 src/ui/shortcut_registry.vala:131
 #: src/ui/shortcut_registry.vala:132 src/ui/shortcut_registry.vala:133
 #: src/ui/shortcut_registry.vala:134 src/ui/shortcut_registry.vala:135
-#: src/ui/shortcut_registry.vala:136 src/ui/main/main_window_view.vala:426
+#: src/ui/shortcut_registry.vala:136 src/ui/main/main_window_view.vala:360
 #: src/ui/views/tools/index_editor_view.vala:173
 #: src/viewmodels/tools/blame_vm.vala:41 src/viewmodels/tools/blame_vm.vala:221
 #: src/viewmodels/tools/compare_vm.vala:323 ui/prefs_window.ui:454
@@ -2878,8 +2896,8 @@ msgid "Step Back in History"
 msgstr ""
 
 #: src/ui/shortcut_registry.vala:169 src/ui/shortcut_registry.vala:170
-#: src/ui/shortcut_registry.vala:171 src/ui/main/main_window_view.vala:654
-#: src/ui/main/main_window_view.vala:822 ui/main_chrome_standard.ui:149
+#: src/ui/shortcut_registry.vala:171 src/ui/main/main_window_view.vala:606
+#: src/ui/main/main_window_view.vala:760 ui/main_chrome_standard.ui:149
 #: ui/main_chrome_standard.ui:528 ui/main_menu.ui:47
 #: ui/panels/history_sidebar.ui:114
 #, c-format
@@ -2909,14 +2927,9 @@ msgstr ""
 msgid "Continue"
 msgstr ""
 
-#: src/ui/views/dialogs/commit_dialog_view.vala:555
+#: src/ui/views/dialogs/commit_dialog_view.vala:539
 #, c-format
 msgid "Use generated message"
-msgstr ""
-
-#: src/ui/views/dialogs/commit_dialog_view.vala:629
-#, c-format
-msgid "Generate Commit Message"
 msgstr ""
 
 #: src/ui/views/dialogs/input_dialog_view.vala:42
@@ -3255,7 +3268,7 @@ msgstr ""
 msgid "Cannot Start Interactive Rebase"
 msgstr ""
 
-#: src/ui/main/main_menus.vala:73 src/ui/main/main_menus.vala:77
+#: src/ui/main/main_menus.vala:87 src/ui/main/main_menus.vala:91
 #: ui/tool_agent_window.ui:27 ui/tool_blame_window.ui:35
 #: ui/tool_compare_editor.ui:34 ui/tool_conflict_solver.ui:42
 #: ui/tool_index_editor.ui:40 ui/tool_investigate.ui:34
@@ -3264,8 +3277,8 @@ msgstr ""
 msgid "Standard Window"
 msgstr ""
 
-#: src/ui/main/main_menus.vala:74 src/ui/main/main_menus.vala:82
-#: src/ui/main/main_window_view.vala:369 src/ui/widgets/graph_canvas.vala:362
+#: src/ui/main/main_menus.vala:88 src/ui/main/main_menus.vala:96
+#: src/ui/main/main_window_view.vala:328 src/ui/widgets/graph_canvas.vala:362
 #: ui/tool_agent_window.ui:29 ui/tool_blame_window.ui:37
 #: ui/tool_compare_editor.ui:36 ui/tool_conflict_solver.ui:44
 #: ui/tool_index_editor.ui:42 ui/tool_scoped_git_log.ui:33
@@ -3273,7 +3286,7 @@ msgstr ""
 msgid "Working Tree Window"
 msgstr ""
 
-#: src/ui/main/main_menus.vala:78 src/ui/main/main_menus.vala:81
+#: src/ui/main/main_menus.vala:92 src/ui/main/main_menus.vala:95
 #: ui/tool_agent_window.ui:28 ui/tool_blame_window.ui:36
 #: ui/tool_compare_editor.ui:35 ui/tool_conflict_solver.ui:43
 #: ui/tool_index_editor.ui:41 ui/tool_investigate.ui:35
@@ -3287,12 +3300,12 @@ msgstr ""
 msgid "No repository open. Use Repository → Open, Clone or Initialize."
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:94 src/ui/main/main_window_view.vala:120
+#: src/ui/main/main_window_view.vala:113 src/ui/main/main_window_view.vala:139
 #, c-format
 msgid "No repository open"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:265
+#: src/ui/main/main_window_view.vala:224
 #: src/ui/views/tools/scoped_log_view.vala:106
 #: src/viewmodels/tools/investigate_vm.vala:20 ui/prefs_window.ui:453
 #: ui/tool_investigate.ui:24 ui/tool_investigate.ui:170
@@ -3301,7 +3314,7 @@ msgid "Log"
 msgstr ""
 
 #. TRANSLATORS: First %d is filtered match count, second %d is loaded commit count before pause.
-#: src/ui/main/main_window_view.vala:314
+#: src/ui/main/main_window_view.vala:273
 #: src/viewmodels/panels/graph_panel_vm.vala:388
 #, c-format
 msgid "%d match in the first %d commits"
@@ -3310,7 +3323,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: First %d is filtered visible commit count, second %d is total loaded commit count.
-#: src/ui/main/main_window_view.vala:317
+#: src/ui/main/main_window_view.vala:276
 #, c-format
 msgid "%d of %d commit shown"
 msgid_plural "%d of %d commits shown"
@@ -3318,43 +3331,43 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: Status bar count when paged log loading paused.
-#: src/ui/main/main_window_view.vala:321
+#: src/ui/main/main_window_view.vala:280
 #, c-format
 msgid "Loaded %d commit · scroll for more"
 msgid_plural "Loaded %d commits · scroll for more"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/main/main_window_view.vala:323
+#: src/ui/main/main_window_view.vala:282
 #, c-format
 msgid "All %d commit"
 msgid_plural "All %d commits"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/main/main_window_view.vala:325
+#: src/ui/main/main_window_view.vala:284
 #, c-format
 msgid "%d commit shown"
 msgid_plural "%d commits shown"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/main/main_window_view.vala:327 src/ui/main/main_window_view.vala:507
+#: src/ui/main/main_window_view.vala:286 src/ui/main/main_window_view.vala:430
 #, c-format
 msgid " · Sparse checkout"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:328 src/ui/main/main_window_view.vala:510
+#: src/ui/main/main_window_view.vala:287 src/ui/main/main_window_view.vala:433
 #, c-format
 msgid " · Polling (network folder)"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:329
+#: src/ui/main/main_window_view.vala:288
 #, c-format
 msgid " · Bare"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:381
+#: src/ui/main/main_window_view.vala:340
 #, c-format
 msgid ""
 "Bare repository mode: working-tree actions and Working Tree / Standard "
@@ -3362,12 +3375,12 @@ msgid ""
 msgstr ""
 
 #. TRANSLATORS: First %s is repo directory name, second is optional status suffix.
-#: src/ui/main/main_window_view.vala:513
+#: src/ui/main/main_window_view.vala:436
 #, c-format
 msgid "%s · Index vs. Working Tree%s"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:653 src/ui/main/main_window_view.vala:808
+#: src/ui/main/main_window_view.vala:605 src/ui/main/main_window_view.vala:746
 #: ui/main_chrome_standard.ui:90 ui/main_chrome_standard.ui:362
 #: ui/main_menu.ui:37
 #, c-format
@@ -3375,22 +3388,22 @@ msgid "Local Files"
 msgstr ""
 
 #. TRANSLATORS: First %s is status activity (e.g. "Ready"), second %s is the active mode name.
-#: src/ui/main/main_window_view.vala:658
+#: src/ui/main/main_window_view.vala:610
 #, c-format
 msgid "%s · %s mode"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:810
+#: src/ui/main/main_window_view.vala:748
 #, c-format
 msgid "%s - NoGit (Local Files)"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:817
+#: src/ui/main/main_window_view.vala:755
 #, c-format
 msgid "%s - NoGit (History)"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:824
+#: src/ui/main/main_window_view.vala:762
 #, c-format
 msgid "%s - NoGit (Agents)"
 msgstr ""
@@ -5425,7 +5438,7 @@ msgstr ""
 #: src/viewmodels/dialogs/repo_settings_vm.vala:841
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:37
 #: src/viewmodels/main/working_tree_vm.vala:67
-#: src/viewmodels/panels/files_panel_vm.vala:501
+#: src/viewmodels/panels/files_panel_vm.vala:535
 #: src/viewmodels/tools/compare_vm.vala:182
 #: src/viewmodels/tools/conflict_solver_vm.vala:976 ui/tool_index_editor.ui:436
 #, c-format
@@ -5436,7 +5449,7 @@ msgstr ""
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:29
 #: src/viewmodels/main/operation_banner_vm.vala:23
 #: src/viewmodels/main/working_tree_vm.vala:38
-#: src/viewmodels/panels/files_panel_vm.vala:500
+#: src/viewmodels/panels/files_panel_vm.vala:534
 #, c-format
 msgid "Conflict"
 msgstr ""
@@ -5506,28 +5519,28 @@ msgstr ""
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:33
 #: src/viewmodels/main/working_tree_vm.vala:45
 #: src/viewmodels/main/working_tree_vm.vala:63
-#: src/viewmodels/panels/files_panel_vm.vala:496
+#: src/viewmodels/panels/files_panel_vm.vala:530
 #, c-format
 msgid "Deleted"
 msgstr ""
 
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:34
 #: src/viewmodels/main/working_tree_vm.vala:64
-#: src/viewmodels/panels/files_panel_vm.vala:495
+#: src/viewmodels/panels/files_panel_vm.vala:529
 #, c-format
 msgid "Added"
 msgstr ""
 
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:35
 #: src/viewmodels/main/working_tree_vm.vala:65
-#: src/viewmodels/panels/files_panel_vm.vala:497
+#: src/viewmodels/panels/files_panel_vm.vala:531
 #, c-format
 msgid "Renamed"
 msgstr ""
 
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:36
 #: src/viewmodels/main/working_tree_vm.vala:66
-#: src/viewmodels/panels/files_panel_vm.vala:499
+#: src/viewmodels/panels/files_panel_vm.vala:533
 #, c-format
 msgid "Type changed"
 msgstr ""
@@ -6173,14 +6186,14 @@ msgid_plural "%d files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/main/working_tree_vm.vala:1020
+#: src/viewmodels/main/working_tree_vm.vala:1083
 #: src/viewmodels/tools/compare_vm.vala:334
 #: src/viewmodels/tools/index_editor_vm.vala:525
 #, c-format
 msgid "No changes"
 msgstr ""
 
-#: src/viewmodels/main/working_tree_vm.vala:1021
+#: src/viewmodels/main/working_tree_vm.vala:1084
 #, c-format
 msgid "%u changed file"
 msgid_plural "%u changed files"
@@ -6349,7 +6362,7 @@ msgstr ""
 msgid "parents "
 msgstr ""
 
-#: src/viewmodels/panels/files_panel_vm.vala:498
+#: src/viewmodels/panels/files_panel_vm.vala:532
 #, c-format
 msgid "Copied"
 msgstr ""
@@ -7811,7 +7824,7 @@ msgstr ""
 msgid "Recent commit messages by current user"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3516 ui/panels/commit_box.ui:107
+#: ui/dialogs_workflow.ui:3516 ui/panels/commit_box.ui:102
 msgid "Amend last commit"
 msgstr ""
 
@@ -8484,48 +8497,35 @@ msgstr ""
 msgid "Side by Side"
 msgstr ""
 
-#: ui/panels/changes.ui:74 ui/tool_compare_editor.ui:23
-#: ui/tool_compare_editor.ui:173
-msgid "Compact"
-msgstr ""
-
-#: ui/panels/changes.ui:80 ui/tool_compare_editor.ui:24
+#: ui/panels/changes.ui:74 ui/tool_compare_editor.ui:24
 #: ui/tool_compare_editor.ui:185 ui/tool_conflict_solver.ui:30
 #: ui/tool_index_editor.ui:22 ui/tool_index_editor.ui:190
 #: ui/tool_scoped_git_log.ui:393
 msgid "Word-Wrap"
 msgstr ""
 
-#: ui/panels/changes.ui:86 ui/tool_compare_editor.ui:197
+#: ui/panels/changes.ui:80 ui/tool_compare_editor.ui:197
 #: ui/tool_index_editor.ui:202 ui/tool_scoped_git_log.ui:394
 msgid "Ignore WS"
 msgstr ""
 
-#: ui/panels/changes.ui:92 ui/tool_scoped_git_log.ui:395
+#: ui/panels/changes.ui:86 ui/tool_scoped_git_log.ui:395
 msgid "Jump to previous change"
 msgstr ""
 
-#: ui/panels/changes.ui:104 ui/tool_scoped_git_log.ui:396
+#: ui/panels/changes.ui:98 ui/tool_scoped_git_log.ui:396
 msgid "Jump to next change"
-msgstr ""
-
-#: ui/panels/changes.ui:116
-msgid "Open Changes options menu"
-msgstr ""
-
-#: ui/panels/changes.ui:140
-msgid "Compare against HEAD"
 msgstr ""
 
 #: ui/panels/commit_box.ui:17
 msgid "Commit to:"
 msgstr ""
 
-#: ui/panels/commit_box.ui:34
+#: ui/panels/commit_box.ui:35
 msgid "AI Commit Message"
 msgstr ""
 
-#: ui/panels/commit_box.ui:113
+#: ui/panels/commit_box.ui:108
 msgid "Push after committing"
 msgstr ""
 
@@ -8553,36 +8553,12 @@ msgstr ""
 msgid "Show untracked files"
 msgstr ""
 
-#: ui/panels/graph.ui:26
-msgid "All my branches"
-msgstr ""
-
-#: ui/panels/graph.ui:27
-msgid "Current branch"
-msgstr ""
-
-#: ui/panels/graph.ui:28
-msgid "All branches + tags"
-msgstr ""
-
-#: ui/panels/graph.ui:41 ui/tool_scoped_git_log.ui:226
+#: ui/panels/graph.ui:28 ui/tool_scoped_git_log.ui:226
 msgid "Filter"
 msgstr ""
 
-#: ui/panels/graph.ui:48
-msgid "Regular expression filter"
-msgstr ""
-
-#: ui/panels/graph.ui:54
-msgid "Pin filter anchor"
-msgstr ""
-
-#: ui/panels/graph.ui:61
+#: ui/panels/graph.ui:35
 msgid "Jump to HEAD"
-msgstr ""
-
-#: ui/panels/graph.ui:66
-msgid "Open Graph options menu"
 msgstr ""
 
 #: ui/panels/history_sidebar.ui:17
@@ -8899,6 +8875,10 @@ msgstr ""
 #: ui/tool_compare_editor.ui:17 ui/tool_conflict_solver.ui:21
 #: ui/tool_index_editor.ui:18
 msgid "Find & Replace..."
+msgstr ""
+
+#: ui/tool_compare_editor.ui:23 ui/tool_compare_editor.ui:173
+msgid "Compact"
 msgstr ""
 
 #: ui/tool_compare_editor.ui:25 ui/tool_conflict_solver.ui:31

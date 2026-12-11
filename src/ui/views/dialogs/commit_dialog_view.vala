@@ -474,24 +474,8 @@ namespace NoGit.UI {
             var vm_ref = new WeakObjectRef (vm);
             var win_ref = new WeakWindowRef (window);
 
-            bool show = PromptPresets.active_provider (services.agents, services.settings) != null;
-            gen_btn.set_visible (show);
+            CommitBoxBinder.bind_ai_provider_visibility (gen_btn, window, services);
             vm.bind_property ("generate-button-label", gen_btn, "label", GLib.BindingFlags.SYNC_CREATE);
-
-            ulong set_sig = services.settings.changed.connect ((key) => {
-                var b = btn_ref.get_obj () as Gtk.Button;
-                var s = svc_ref.get_obj () as NoGit.Services.AppServices;
-                if (b != null && s != null && (key == "ai-providers-enabled" || key == "ai-default-provider")) {
-                    b.set_visible (PromptPresets.active_provider (s.agents, s.settings) != null);
-                }
-            });
-            ((Gtk.Widget) window).destroy.connect (() => {
-                var s = svc_ref.get_obj () as NoGit.Services.AppServices;
-                if (s != null && set_sig != 0) {
-                    s.settings.disconnect (set_sig);
-                    set_sig = 0;
-                }
-            });
 
             if (gen_err_lbl != null) {
                 var err_ref = new WeakObjectRef (gen_err_lbl);
@@ -601,32 +585,13 @@ namespace NoGit.UI {
             NoGit.Services.AppServices services,
             CommitDialogViewModel vm
         ) {
-            var prov = PromptPresets.active_provider (services.agents, services.settings);
-            if (prov == null || vm.session == null) {
+            if (vm.session == null) {
                 return;
             }
-            try {
-                var preview = yield PromptPresets.build_commit_message_preview (
-                    vm.session, services.settings, null
-                );
-                if (PromptPresets.needs_preset_consent (services.settings, PromptPresetId.COMMIT_MESSAGE)) {
-                    var res = yield Confirm.ask_with_option (
-                        parent,
-                        "Generate Commit Message?",
-                        preview.consent_body (),
-                        "Don't ask again for this preset",
-                        false,
-                        "Send",
-                        "Cancel"
-                    );
-                    if (!res.confirmed) {
-                        return;
-                    }
-                    PromptPresets.confirm_preset (services.settings, PromptPresetId.COMMIT_MESSAGE, res.option_checked);
-                }
-                yield vm.generate_message_async (services.agents, prov, preview.prompt);
-            } catch (GLib.Error e) {
-                yield Confirm.inform (parent, _("Generate Commit Message"), e.message);
+            NoGit.Core.AgentProviderId prov;
+            string prompt;
+            if (yield CommitBoxBinder.prepare_ai_commit_prompt (parent, services, vm.session, out prov, out prompt)) {
+                yield vm.generate_message_async (services.agents, prov, prompt);
             }
         }
     }

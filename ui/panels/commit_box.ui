@@ -30,7 +30,8 @@
           </object>
         </child>
         <child>
-          <object class="GtkButton">
+          <object class="GtkButton" id="@P@_commit_ai_btn">
+            <property name="visible">false</property>
             <property name="tooltip-text" translatable="yes">AI Commit Message</property>
             <style><class name="flat"/></style>
             <property name="child">
@@ -39,12 +40,6 @@
                 <property name="pixel-size">14</property>
               </object>
             </property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkImage">
-            <property name="icon-name">open-menu-symbolic</property>
-            <property name="pixel-size">13</property>
           </object>
         </child>
       </object>

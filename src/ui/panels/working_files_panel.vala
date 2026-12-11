@@ -29,6 +29,13 @@ namespace NoGit.UI {
                 StatusLists.bind (files_list, staged_list, filter, ctx.working_tree_vm, ctx.changes_vm, menu);
             }
 
+            bind_filter_toggle (ctx, "%s_files_regex_btn".printf (p), "regex-filter");
+            bind_filter_toggle (ctx, "%s_files_filter_modified".printf (p), "show-modified");
+            bind_filter_toggle (ctx, "%s_files_filter_added".printf (p), "show-added");
+            bind_filter_toggle (ctx, "%s_files_filter_removed".printf (p), "show-removed");
+            bind_filter_toggle (ctx, "%s_files_filter_untracked".printf (p), "show-untracked");
+            bind_filter_toggle (ctx, "%s_files_filter_conflicts".printf (p), "show-conflicts");
+
             var count = ctx.builder.get_object ("%s_files_count_label".printf (p)) as Gtk.Label;
             if (count != null) {
                 var count_ref = new WeakObjectRef (count);
@@ -62,6 +69,16 @@ namespace NoGit.UI {
                 uint staged = wt.staged.get_n_items () + wt.staged_hidden;
                 /* TRANSLATORS: counts of unstaged and staged files in the Working Files panel header. */
                 label.set_label (_("%u Working Tree · %u Staged").printf (unstaged, staged));
+            }
+        }
+
+        private static void bind_filter_toggle (PanelContext ctx, string widget_id, string prop_name) {
+            var btn = ctx.builder.get_object (widget_id) as Gtk.ToggleButton;
+            if (btn != null && ctx.working_tree_vm != null) {
+                ctx.working_tree_vm.bind_property (
+                    prop_name, btn, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
             }
         }
 

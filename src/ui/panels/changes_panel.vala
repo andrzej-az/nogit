@@ -14,11 +14,10 @@ namespace NoGit.UI {
             var discard_btn = ctx.builder.get_object ("%s_hunk_discard_btn".printf (p)) as Gtk.Button;
             var unified = ctx.builder.get_object ("%s_diff_mode_unified".printf (p)) as Gtk.ToggleButton;
             var side = ctx.builder.get_object ("%s_diff_mode_side".printf (p)) as Gtk.ToggleButton;
+            var word_wrap = ctx.builder.get_object ("%s_diff_word_wrap".printf (p)) as Gtk.ToggleButton;
             var ignore_ws = ctx.builder.get_object ("%s_diff_ignore_ws".printf (p)) as Gtk.ToggleButton;
             var prev_btn = ctx.builder.get_object ("%s_diff_prev_btn".printf (p)) as Gtk.Button;
             var next_btn = ctx.builder.get_object ("%s_diff_next_btn".printf (p)) as Gtk.Button;
-            var menu_btn = ctx.builder.get_object ("%s_changes_menu_btn".printf (p)) as Gtk.Widget;
-            var compare_strip = ctx.builder.get_object ("%s_compare_head_strip".printf (p)) as Gtk.Widget;
             var left = ctx.builder.get_object ("%s_diff_left".printf (p)) as Gtk.TextView;
             var right = ctx.builder.get_object ("%s_diff_right".printf (p)) as Gtk.TextView;
             var ribbon = ctx.builder.get_object ("%s_diff_ribbon".printf (p)) as Gtk.DrawingArea;
@@ -38,17 +37,11 @@ namespace NoGit.UI {
             if (discard_btn != null) {
                 discard_btn.set_visible (pref.hunk_buttons);
             }
-            if (compare_strip != null) {
-                compare_strip.set_visible (pref.hunk_buttons);
-            }
             if (prev_btn != null) {
                 prev_btn.set_visible (pref.diff_nav);
             }
             if (next_btn != null) {
                 next_btn.set_visible (pref.diff_nav);
-            }
-            if (menu_btn != null) {
-                menu_btn.set_visible (pref.diff_nav);
             }
 
             ViewHelpers.convert_to_subtoolbar (
@@ -84,6 +77,20 @@ namespace NoGit.UI {
 
             if (left != null && right != null) {
                 DiffPanes.attach (left, right, ribbon, ctx.changes_vm, pref.register_view_actions);
+                if (word_wrap != null) {
+                    bool default_wrap = (ctx.view_context != null && ctx.view_context.services != null)
+                        ? ctx.view_context.services.settings.diff_word_wrap
+                        : false;
+                    EditorHelpers.bind_word_wrap (
+                        word_wrap,
+                        pref.register_view_actions ? ctx.view_actions : null,
+                        { left, right }
+                    );
+                    word_wrap.set_active (default_wrap);
+                    Gtk.WrapMode init_mode = default_wrap ? Gtk.WrapMode.WORD_CHAR : Gtk.WrapMode.NONE;
+                    left.set_wrap_mode (init_mode);
+                    right.set_wrap_mode (init_mode);
+                }
                 if (pref.hunk_buttons && ctx.window != null) {
                     DiffPanes.bind_patch_toolbar (
                         ctx.window,
