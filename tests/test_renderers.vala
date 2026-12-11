@@ -1,6 +1,5 @@
 using NoGit.UI;
 using NoGit.App;
-using NoGit.Fixtures;
 
 namespace NoGitTests {
 
@@ -92,7 +91,7 @@ namespace NoGitTests {
         {
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
-            Renderers.draw_commit_graph (null, cr, w, h, SampleData.graph_commits ());
+            Renderers.draw_commit_graph (null, cr, w, h, RenderSamples.graph_commits ());
             assert (surf.status () == Cairo.Status.SUCCESS);
             assert (cr.status () == Cairo.Status.SUCCESS);
             assert (has_non_zero_bytes (render_to_bytes (surf)));
@@ -102,7 +101,7 @@ namespace NoGitTests {
         {
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
-            Renderers.draw_journal_graph (null, cr, w, h, SampleData.journal_commits ());
+            Renderers.draw_journal_graph (null, cr, w, h, RenderSamples.journal_commits ());
             assert (surf.status () == Cairo.Status.SUCCESS);
             assert (cr.status () == Cairo.Status.SUCCESS);
             assert (has_non_zero_bytes (render_to_bytes (surf)));
@@ -112,7 +111,7 @@ namespace NoGitTests {
         {
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
-            Renderers.draw_diff_ribbons (null, cr, w, h, SampleData.default_diff_ribbons ());
+            Renderers.draw_diff_ribbons (null, cr, w, h, RenderSamples.default_diff_ribbons ());
             assert (surf.status () == Cairo.Status.SUCCESS);
             assert (cr.status () == Cairo.Status.SUCCESS);
             assert (has_non_zero_bytes (render_to_bytes (surf)));
@@ -122,7 +121,7 @@ namespace NoGitTests {
         {
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
-            Renderers.draw_conflict_ribbons (null, cr, w, h, SampleData.conflict_left_ribbons ());
+            Renderers.draw_conflict_ribbons (null, cr, w, h, RenderSamples.conflict_left_ribbons ());
             assert (surf.status () == Cairo.Status.SUCCESS);
             assert (cr.status () == Cairo.Status.SUCCESS);
             assert (has_non_zero_bytes (render_to_bytes (surf)));
@@ -132,7 +131,7 @@ namespace NoGitTests {
         {
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
-            Renderers.draw_conflict_ribbons (null, cr, w, h, SampleData.conflict_right_ribbons ());
+            Renderers.draw_conflict_ribbons (null, cr, w, h, RenderSamples.conflict_right_ribbons ());
             assert (surf.status () == Cairo.Status.SUCCESS);
             assert (cr.status () == Cairo.Status.SUCCESS);
             assert (has_non_zero_bytes (render_to_bytes (surf)));
@@ -142,7 +141,7 @@ namespace NoGitTests {
         {
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
-            Renderers.draw_overview_stripe (null, cr, w, h, SampleData.default_overview_markers ());
+            Renderers.draw_overview_stripe (null, cr, w, h, RenderSamples.default_overview_markers ());
             assert (surf.status () == Cairo.Status.SUCCESS);
             assert (cr.status () == Cairo.Status.SUCCESS);
             assert (has_non_zero_bytes (render_to_bytes (surf)));
@@ -167,33 +166,33 @@ namespace NoGitTests {
             int h = sizes[i, 1];
 
             var s1 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
-            Renderers.draw_commit_graph (null, new Cairo.Context (s1), w, h, SampleData.graph_commits ());
+            Renderers.draw_commit_graph (null, new Cairo.Context (s1), w, h, RenderSamples.graph_commits ());
             assert (has_non_zero_bytes (render_to_bytes (s1)));
 
             var s2 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
-            Renderers.draw_journal_graph (null, new Cairo.Context (s2), w, h, SampleData.journal_commits ());
+            Renderers.draw_journal_graph (null, new Cairo.Context (s2), w, h, RenderSamples.journal_commits ());
             assert (has_non_zero_bytes (render_to_bytes (s2)));
 
             var s3 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
-            Renderers.draw_diff_ribbons (null, new Cairo.Context (s3), w, h, SampleData.default_diff_ribbons ());
+            Renderers.draw_diff_ribbons (null, new Cairo.Context (s3), w, h, RenderSamples.default_diff_ribbons ());
             assert (has_non_zero_bytes (render_to_bytes (s3)));
 
             var s4 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
-            Renderers.draw_conflict_ribbons (null, new Cairo.Context (s4), w, h, SampleData.conflict_left_ribbons ());
+            Renderers.draw_conflict_ribbons (null, new Cairo.Context (s4), w, h, RenderSamples.conflict_left_ribbons ());
             assert (has_non_zero_bytes (render_to_bytes (s4)));
 
             var s5 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
-            Renderers.draw_overview_stripe (null, new Cairo.Context (s5), w, h, SampleData.default_overview_markers ());
+            Renderers.draw_overview_stripe (null, new Cairo.Context (s5), w, h, RenderSamples.default_overview_markers ());
             assert (has_non_zero_bytes (render_to_bytes (s5)));
         }
 
         // Empty lists still paint clean background without errors
-        var empty_commits = new Gee.ArrayList<GraphCommit> ();
+        var empty_commits = new Gee.ArrayList<CommitGraphRow> ();
         var e1 = new Cairo.ImageSurface (Cairo.Format.ARGB32, 240, 200);
         Renderers.draw_commit_graph (null, new Cairo.Context (e1), 240, 200, empty_commits);
         assert (has_non_zero_bytes (render_to_bytes (e1)));
 
-        var empty_journal = new Gee.ArrayList<JournalCommit> ();
+        var empty_journal = new Gee.ArrayList<JournalGraphRow> ();
         var e2 = new Cairo.ImageSurface (Cairo.Format.ARGB32, 240, 200);
         Renderers.draw_journal_graph (null, new Cairo.Context (e2), 240, 200, empty_journal);
         assert (has_non_zero_bytes (render_to_bytes (e2)));
@@ -220,11 +219,11 @@ namespace NoGitTests {
             { 50, -4 }
         };
 
-        var gc = SampleData.graph_commits ();
-        var jc = SampleData.journal_commits ();
-        var dr = SampleData.default_diff_ribbons ();
-        var cl = SampleData.conflict_left_ribbons ();
-        var om = SampleData.default_overview_markers ();
+        var gc = RenderSamples.graph_commits ();
+        var jc = RenderSamples.journal_commits ();
+        var dr = RenderSamples.default_diff_ribbons ();
+        var cl = RenderSamples.conflict_left_ribbons ();
+        var om = RenderSamples.default_overview_markers ();
 
         for (int i = 0; i < bad_dims.length[0]; i++) {
             int bw = bad_dims[i, 0];
@@ -244,12 +243,12 @@ namespace NoGitTests {
     }
 
     private static void test_journal_multi_incoming_and_zero_ahead () {
-        var multi_incoming = new Gee.ArrayList<JournalCommit> ();
-        multi_incoming.add (new JournalCommit ("a1", "ahead", true, false, "Stuart Corrans", "SC", "Today", "Ahead commit", {}));
-        multi_incoming.add (new JournalCommit ("i1", "incoming", false, true, "Clara Lindqvist", "CL", "Today", "Incoming 1", {}));
-        multi_incoming.add (new JournalCommit ("i2", "incoming", false, false, "Clara Lindqvist", "CL", "Today", "Incoming 2", {}));
-        multi_incoming.add (new JournalCommit ("i3", "incoming", false, false, "Clara Lindqvist", "CL", "Today", "Incoming 3", {}));
-        multi_incoming.add (new JournalCommit ("c1", "common", false, false, "Henrik Lind", "HR", "Yesterday", "Common base", {}));
+        var multi_incoming = new Gee.ArrayList<JournalGraphRow> ();
+        multi_incoming.add (new JournalGraphRow ("ahead", true, "SC", "Today", "Ahead commit", {}));
+        multi_incoming.add (new JournalGraphRow ("incoming", false, "CL", "Today", "Incoming 1", {}));
+        multi_incoming.add (new JournalGraphRow ("incoming", false, "CL", "Today", "Incoming 2", {}));
+        multi_incoming.add (new JournalGraphRow ("incoming", false, "CL", "Today", "Incoming 3", {}));
+        multi_incoming.add (new JournalGraphRow ("common", false, "HR", "Yesterday", "Common base", {}));
 
         int w = 320;
         int h = 150;
@@ -272,10 +271,10 @@ namespace NoGitTests {
         assert (g > r && g > b);
 
         // Zero-ahead case: starts directly with >= 2 incoming commits above common ancestor
-        var zero_ahead = new Gee.ArrayList<JournalCommit> ();
-        zero_ahead.add (new JournalCommit ("i1", "incoming", false, true, "Clara Lindqvist", "CL", "Today", "Incoming 1", {}));
-        zero_ahead.add (new JournalCommit ("i2", "incoming", false, false, "Clara Lindqvist", "CL", "Today", "Incoming 2", {}));
-        zero_ahead.add (new JournalCommit ("c1", "common", false, false, "Henrik Lind", "HR", "Yesterday", "Common base", {}));
+        var zero_ahead = new Gee.ArrayList<JournalGraphRow> ();
+        zero_ahead.add (new JournalGraphRow ("incoming", false, "CL", "Today", "Incoming 1", {}));
+        zero_ahead.add (new JournalGraphRow ("incoming", false, "CL", "Today", "Incoming 2", {}));
+        zero_ahead.add (new JournalGraphRow ("common", false, "HR", "Yesterday", "Common base", {}));
 
         var s2 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, 120);
         Renderers.draw_journal_graph (null, new Cairo.Context (s2), w, 120, zero_ahead);
@@ -290,8 +289,8 @@ namespace NoGitTests {
     }
 
     private static void test_commit_graph_many_lanes_avoids_metadata_overlap () {
-        var commits = new Gee.ArrayList<GraphCommit> ();
-        commits.add (new GraphCommit (
+        var commits = new Gee.ArrayList<CommitGraphRow> ();
+        commits.add (new CommitGraphRow (
             "4e1167f1",
             { "c1" },
             11,
@@ -299,14 +298,11 @@ namespace NoGitTests {
             false,
             {},
             "Pass",
-            "Stuart Corrans",
             "SC",
             "Today 14:22",
-            "Implement multi-lane Cairo commit graph rendering with safe truncation for very long commit subjects",
-            "Long message",
-            {}
+            "Implement multi-lane Cairo commit graph rendering with safe truncation for very long commit subjects"
         ));
-        commits.add (new GraphCommit (
+        commits.add (new CommitGraphRow (
             "c1",
             {},
             0,
@@ -314,12 +310,9 @@ namespace NoGitTests {
             false,
             {},
             "Pass",
-            "Clara Lindqvist",
             "CL",
             "2d ago",
-            "Base",
-            "Base message",
-            {}
+            "Base"
         ));
 
         // At 360px width with lane 11: cursor_x = 16 + 12*15 + 14 + 6 = 216
@@ -341,21 +334,18 @@ namespace NoGitTests {
         assert (r == 30 && g == 30 && b == 33);
 
         // UTF-8 multi-byte ref pill and subject truncation must not emit Pango/GLib warnings
-        var utf8_commits = new Gee.ArrayList<GraphCommit> ();
-        utf8_commits.add (new GraphCommit (
+        var utf8_commits = new Gee.ArrayList<CommitGraphRow> ();
+        utf8_commits.add (new CommitGraphRow (
             "u8000001",
             {},
             11,
             true,
             false,
-            { new RefPill ("origin = ▶ feature/café—résumé—very-long-branch-name-for-truncation", "head") },
+            { new RefPillSpec ("origin = ▶ feature/café—résumé—very-long-branch-name-for-truncation", "head") },
             "Pass",
-            "Stuart Corrans",
             "SC",
             "Today 14:22",
-            "Café — résumé 🚀 multi-byte UTF-8 commit subject truncation check",
-            "Msg",
-            {}
+            "Café — résumé 🚀 multi-byte UTF-8 commit subject truncation check"
         ));
         var su8 = new Cairo.ImageSurface (Cairo.Format.ARGB32, 360, 40);
         Renderers.draw_commit_graph (null, new Cairo.Context (su8), 360, 40, utf8_commits);
@@ -363,8 +353,8 @@ namespace NoGitTests {
 
         // Gap before right-aligned metadata (between x=216 and right metadata) remains clean
         // At 340px with lane 14 (cursor_x = 261), right metadata must be suppressed cleanly
-        var commits14 = new Gee.ArrayList<GraphCommit> ();
-        commits14.add (new GraphCommit (
+        var commits14 = new Gee.ArrayList<CommitGraphRow> ();
+        commits14.add (new CommitGraphRow (
             "4e1167f1",
             { "c1" },
             14,
@@ -372,12 +362,9 @@ namespace NoGitTests {
             false,
             {},
             "Pass",
-            "Stuart Corrans",
             "SC",
             "Today 14:22",
-            "Short",
-            "Msg",
-            {}
+            "Short"
         ));
         commits14.add (commits.get (1));
 
@@ -418,7 +405,7 @@ namespace NoGitTests {
             { 12, 6 },
             { 14, 16 }
         };
-        var markers = SampleData.default_overview_markers ();
+        var markers = RenderSamples.default_overview_markers ();
         for (int i = 0; i < tiny_dims.length[0]; i++) {
             int w = tiny_dims[i, 0];
             int h = tiny_dims[i, 1];

@@ -449,14 +449,14 @@ namespace NoGit.UI {
                 }
                 var v = vm_ref.get_obj () as ChangesPanelViewModel;
                 var tv = view_ref.get_obj () as Gtk.TextView;
-                var markers = new Gee.ArrayList<NoGit.Fixtures.RibbonSpec> ();
+                var markers = new Gee.ArrayList<RibbonSpec> ();
                 double t0 = 0.0;
                 double t1 = 1.0;
                 if (v != null && v.rows.size > 0) {
                     double n = v.rows.size;
                     foreach (var b in v.blocks) {
                         string kind = b.kind == DiffRowKind.ADDED ? "added" : (b.kind == DiffRowKind.REMOVED ? "removed" : "modified");
-                        markers.add (new NoGit.Fixtures.RibbonSpec.marker (b.first_row / n, (b.last_row - b.first_row + 1) / n, kind));
+                        markers.add (new RibbonSpec.marker (b.first_row / n, (b.last_row - b.first_row + 1) / n, kind));
                     }
                 }
                 var sw = tv != null ? tv.get_ancestor (typeof (Gtk.ScrolledWindow)) as Gtk.ScrolledWindow : null;
@@ -523,8 +523,8 @@ namespace NoGit.UI {
                     right.get_buffer ().set_text ("", -1);
                 }
             } else {
-                var left_lines = new Gee.ArrayList<NoGit.Fixtures.DiffLine> ();
-                var right_lines = new Gee.ArrayList<NoGit.Fixtures.DiffLine> ();
+                var left_lines = new Gee.ArrayList<DiffTextLine> ();
+                var right_lines = new Gee.ArrayList<DiffTextLine> ();
                 foreach (var row in vm.rows) {
                     left_lines.add (side_line (row.left_no, row.left_text, row.kind, true));
                     right_lines.add (side_line (row.right_no, row.right_text, row.kind, false));
@@ -1144,9 +1144,9 @@ namespace NoGit.UI {
         }
 
         /* Display line for one side, in the form Widgets.populate_diff_side understands. */
-        private static NoGit.Fixtures.DiffLine side_line (int number, string? text, DiffRowKind kind, bool left) {
+        private static DiffTextLine side_line (int number, string? text, DiffRowKind kind, bool left) {
             if (text == null) {
-                return new NoGit.Fixtures.DiffLine (0, "empty", "");
+                return new DiffTextLine (0, "empty", "");
             }
             string style;
             switch (kind) {
@@ -1155,7 +1155,7 @@ namespace NoGit.UI {
                 case DiffRowKind.REMOVED: style = "removed"; break;
                 default: style = "normal"; break;
             }
-            return new NoGit.Fixtures.DiffLine (number, style, text);
+            return new DiffTextLine (number, style, text);
         }
 
         private void on_scroll_to_row (int row) {

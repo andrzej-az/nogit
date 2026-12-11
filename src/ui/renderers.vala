@@ -1,4 +1,3 @@
-using NoGit.Fixtures;
 using NoGit.ViewModels;
 using NoGit.Git;
 
@@ -445,7 +444,7 @@ namespace NoGit.UI {
             double cursor_x,
             double cy,
             double max_right,
-            Gee.List<RefPill> refs,
+            Gee.List<RefPillSpec> refs,
             string subject,
             bool is_head,
             bool is_selected
@@ -601,7 +600,7 @@ namespace NoGit.UI {
             Cairo.Context cr,
             int width,
             int height,
-            Gee.List<GraphCommit> commits
+            Gee.List<CommitGraphRow> commits
         ) {
             if (!prepare_context (cr, width, height)) {
                 return;
@@ -929,7 +928,7 @@ namespace NoGit.UI {
             Cairo.Context cr,
             int width,
             int height,
-            Gee.List<JournalCommit> commits
+            Gee.List<JournalGraphRow> commits
         ) {
             if (!prepare_context (cr, width, height)) {
                 return;

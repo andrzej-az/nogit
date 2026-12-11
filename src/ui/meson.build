@@ -2,6 +2,7 @@
 nogit_ui_lib = static_library('nogit_ui',
   files(
     'theme.vala',
+    'render_models.vala',
     'renderers.vala',
     'docking.vala',
     'widgets.vala',

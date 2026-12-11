@@ -296,7 +296,7 @@ test('theme_and_icons', t_theme, suite: 'unit')
 
 t_renderers = executable(
   'test-renderers',
-  ['support/repo_builder.vala', 'test_renderers.vala'],
+  ['support/repo_builder.vala', 'support/render_samples.vala', 'test_renderers.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )

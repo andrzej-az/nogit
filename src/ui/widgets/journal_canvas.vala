@@ -12,7 +12,7 @@ namespace NoGit.UI {
 
         private GLib.WeakRef da_ref;
         private GLib.WeakRef vm_ref;
-        private Gee.ArrayList<NoGit.Fixtures.JournalCommit> commits = new Gee.ArrayList<NoGit.Fixtures.JournalCommit> ();
+        private Gee.ArrayList<JournalGraphRow> commits = new Gee.ArrayList<JournalGraphRow> ();
 
         public static void attach (Gtk.DrawingArea da, JournalPanelViewModel vm) {
             var jc = new JournalCanvas ();
@@ -38,20 +38,20 @@ namespace NoGit.UI {
             if (vm == null || da == null) {
                 return;
             }
-            commits = new Gee.ArrayList<NoGit.Fixtures.JournalCommit> ();
+            commits = new Gee.ArrayList<JournalGraphRow> ();
             for (uint i = 0; i < vm.rows.get_n_items (); i++) {
                 var row = (JournalRow) vm.rows.get_item (i);
                 string[] labels;
                 string[] kinds;
                 vm.pills_for (row, out labels, out kinds);
-                var pills = new NoGit.Fixtures.RefPill[labels.length];
+                var pills = new RefPillSpec[labels.length];
                 for (int k = 0; k < labels.length; k++) {
-                    pills[k] = new NoGit.Fixtures.RefPill (labels[k], kinds[k]);
+                    pills[k] = new RefPillSpec (labels[k], kinds[k]);
                 }
                 var c = row.commit;
-                commits.add (new NoGit.Fixtures.JournalCommit (
-                    c.oid.short_hex (), row.state, row.is_head, row.state == "incoming",
-                    c.author.name, Format.initials (c.author.name),
+                commits.add (new JournalGraphRow (
+                    row.state, row.is_head,
+                    Format.initials (c.author.name),
                     Format.relative_date (c.author.when), c.subject, pills));
             }
             da.set_content_height (int.max (180, commits.size * ROW_HEIGHT));

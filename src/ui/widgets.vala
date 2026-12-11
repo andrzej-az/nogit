@@ -1,5 +1,3 @@
-using NoGit.Fixtures;
-
 namespace NoGit.UI {
 
     public delegate void DrawAreaCallback (Gtk.DrawingArea area, Cairo.Context cr, int width, int height);
@@ -486,8 +484,8 @@ namespace NoGit.UI {
 
         public static void populate_diff_side (
             Gtk.TextView? view,
-            Gee.List<DiffLine> lines,
-            Gee.List<DiffLine>? peer_lines = null,
+            Gee.List<DiffTextLine> lines,
+            Gee.List<DiffTextLine>? peer_lines = null,
             bool is_right_side = false
         ) {
             if (view == null) {
@@ -635,7 +633,7 @@ namespace NoGit.UI {
 
         public static void populate_agent_sessions_list (
             Gtk.ListBox? listbox,
-            Gee.List<AgentSession> sessions
+            Gee.List<NoGit.Fixtures.AgentSession> sessions
         ) {
             if (listbox == null) {
                 return;

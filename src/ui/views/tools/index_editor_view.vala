@@ -632,10 +632,10 @@ namespace NoGit.UI {
                 }
                 return;
             }
-            var head_lines = new Gee.ArrayList<NoGit.Fixtures.DiffLine> ();
-            var index_lines = new Gee.ArrayList<NoGit.Fixtures.DiffLine> ();
-            var index_vs_wt = new Gee.ArrayList<NoGit.Fixtures.DiffLine> ();
-            var wt_lines = new Gee.ArrayList<NoGit.Fixtures.DiffLine> ();
+            var head_lines = new Gee.ArrayList<DiffTextLine> ();
+            var index_lines = new Gee.ArrayList<DiffTextLine> ();
+            var index_vs_wt = new Gee.ArrayList<DiffTextLine> ();
+            var wt_lines = new Gee.ArrayList<DiffTextLine> ();
             foreach (var r in vm.rows) {
                 head_lines.add (line (r.head_no, r.head_text, r.staged_kind));
                 index_lines.add (line (r.index_no, r.index_text, r.staged_kind));
@@ -656,9 +656,9 @@ namespace NoGit.UI {
             }
         }
 
-        private static NoGit.Fixtures.DiffLine line (int number, string? text, DiffRowKind kind) {
+        private static DiffTextLine line (int number, string? text, DiffRowKind kind) {
             if (text == null) {
-                return new NoGit.Fixtures.DiffLine (0, "empty", "");
+                return new DiffTextLine (0, "empty", "");
             }
             string style;
             switch (kind) {
@@ -667,7 +667,7 @@ namespace NoGit.UI {
                 case DiffRowKind.REMOVED: style = "removed"; break;
                 default: style = "normal"; break;
             }
-            return new NoGit.Fixtures.DiffLine (number, style, text);
+            return new DiffTextLine (number, style, text);
         }
 
         private static void draw_ribbons (Cairo.Context cr, int w, int h, Gee.List<DiffBlock>? blocks,
