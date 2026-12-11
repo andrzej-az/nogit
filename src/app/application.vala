@@ -95,7 +95,7 @@ namespace NoGit.App {
 
             NoGit.UI.ShortcutRegistry.install_app_accels (this);
 
-            // Repository menu entries: the same in the main windows, the start window and here.
+            // Repository menu entries: shared across all main windows (including empty mode).
             var init_action = new GLib.SimpleAction ("repo_init", null);
             init_action.activate.connect (() => {
                 NoGit.UI.RepositoryActions.init_folder (window_for_repository_action (), services);
@@ -247,8 +247,9 @@ namespace NoGit.App {
             var active = get_active_window ();
             var active_view = (active != null) ? NoGit.UI.View.for_window (active) : null;
             var session = (active_view != null && active_view.context != null) ? active_view.context.session : null;
-            // Stage 11.8: a main window changes its type in place; no second window opens.
-            if (session != null && Navigator.is_main_screen (active_view.screen_id) && Navigator.is_main_screen (screen_id)) {
+            // Stage 11.8: any main window (even empty) changes its type in place; no second window opens.
+            if (active_view != null && Navigator.is_main_screen (active_view.screen_id)
+                && Navigator.is_main_screen (screen_id)) {
                 NoGit.UI.RepositorySwitch.request_screen.begin (active, screen_id);
                 return;
             }

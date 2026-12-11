@@ -71,7 +71,7 @@ namespace NoGit.UI {
         public static async bool request_screen (Gtk.Window window, string screen_id) {
             var view = View.for_window (window);
             ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : View.default_navigator;
-            if (nav == null || view == null || view.context == null || view.context.session == null) {
+            if (nav == null || view == null || view.context == null) {
                 return false;
             }
             if (view.screen_id == screen_id) {
@@ -79,26 +79,28 @@ namespace NoGit.UI {
                 return true;
             }
             var session = view.context.session;
-            var ops = session.operations;
-            var root = session.info.work_tree ?? session.info.git_dir;
-            string repo_name = GLib.Path.get_basename (root.get_path () ?? "");
-            var verdict = RepositorySwitchGuard.check (
-                repo_name,
-                ops != null && ops.busy,
-                ops != null && ops.network_busy,
-                ops != null ? ops.current_operation_title : null,
-                view.has_unsaved_edits (),
-                true
-            );
-            if (verdict.kind == SwitchVerdictKind.BLOCKED) {
-                yield Confirm.inform (window, verdict.title, verdict.message);
-                return false;
-            }
-            if (verdict.kind == SwitchVerdictKind.CONFIRM) {
-                bool ok = yield Confirm.ask (window, verdict.title, verdict.message,
-                                             _("Discard and Switch"), _("Cancel"));
-                if (!ok) {
+            if (session != null) {
+                var ops = session.operations;
+                var root = session.info.work_tree ?? session.info.git_dir;
+                string repo_name = GLib.Path.get_basename (root.get_path () ?? "");
+                var verdict = RepositorySwitchGuard.check (
+                    repo_name,
+                    ops != null && ops.busy,
+                    ops != null && ops.network_busy,
+                    ops != null ? ops.current_operation_title : null,
+                    view.has_unsaved_edits (),
+                    true
+                );
+                if (verdict.kind == SwitchVerdictKind.BLOCKED) {
+                    yield Confirm.inform (window, verdict.title, verdict.message);
                     return false;
+                }
+                if (verdict.kind == SwitchVerdictKind.CONFIRM) {
+                    bool ok = yield Confirm.ask (window, verdict.title, verdict.message,
+                                                 _("Discard and Switch"), _("Cancel"));
+                    if (!ok) {
+                        return false;
+                    }
                 }
             }
             try {

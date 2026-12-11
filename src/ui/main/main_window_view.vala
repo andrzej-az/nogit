@@ -46,20 +46,39 @@ namespace NoGit.UI {
             N_ ("No repository open. Use Repository → Open, Clone or Initialize.");
 
         protected override void configure () {
-            layout = MainLayout.for_screen (screen_id);
-            if (context == null || context.session == null) {
-                configure_empty ();
-                return;
-            }
-            models = new MainWindowModels (context);
-            if (layout.chrome == MainChromeKind.CLASSIC) {
-                if (layout.window_kind == "log") {
-                    configure_log ();
-                } else {
-                    configure_working_tree ();
+            try {
+                layout = MainLayout.for_screen (screen_id);
+                if (context == null || context.session == null) {
+                    configure_empty ();
+                    return;
                 }
-            } else {
-                configure_standard ();
+                models = new MainWindowModels (context, layout.chrome);
+                if (layout.chrome == MainChromeKind.CLASSIC) {
+                    if (layout.window_kind == "log") {
+                        configure_log ();
+                    } else {
+                        configure_working_tree ();
+                    }
+                } else {
+                    configure_standard ();
+                }
+                install_window_services ();
+                MainMenus.install (builder, layout.menubar_id, layout.window_kind);
+                if (layout.chrome == MainChromeKind.CLASSIC) {
+                    var profile = (layout.window_kind == "log")
+                        ? Docking.LOG_PROFILE
+                        : Docking.WORKING_TREE_PROFILE;
+                    MainMenus.populate_panels_menu (
+                        builder.get_object ("panels_menu_section") as GLib.Menu,
+                        profile
+                    );
+                }
+                if (layout.window_kind == "log"
+                    && (context.session.info.is_bare || context.session.info.work_tree == null)) {
+                    configure_bare_mode (builder, window, repo_actions);
+                }
+            } catch (GLib.Error e) {
+                critical ("Failed to configure main window '%s': %s", screen_id, e.message);
             }
         }
 
@@ -164,48 +183,8 @@ namespace NoGit.UI {
 
         // ---- Classic: Log ------------------------------------------------------------------------
 
-        private void configure_log () {
-            var session = context.session;
-            var settings = context.services.settings;
-            models.link_branch_visibility ();
-            models.link_commit_selection (context.inspect_commit);
-            install_log_tools (window, repo_actions, files_vm);
-            foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
-                var act = new GLib.SimpleAction (name, null);
-                act.set_enabled (false);
-                repo_actions.add_action (act);
-            }
-            BranchActions.install (window, repo_actions, session, branches_vm, graph_vm);
-            TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm);
-            HistoryActions.install (
-                window, repo_actions, view_actions, session, settings, status_vm, graph_vm
-            );
-            RemoteActions.install (window, repo_actions, session, settings);
-            SubmoduleActions.install (window, repo_actions, context.services, session);
-
-            var workspace_widget = builder.get_object ("chrome_workspace_paned") as Gtk.Widget;
-            OperationBanner.attach_before (
-                workspace_widget,
-                window,
-                banner_vm,
-                builder.get_object ("chrome_abort_btn") as Gtk.Button
-            );
-            SubmoduleSyncBanner.attach_before (
-                workspace_widget,
-                window,
-                sync_banner_vm,
-                context.services
-            );
-            CommitGraphOfferBanner.attach_before (
-                workspace_widget,
-                window,
-                session,
-                graph_vm
-            );
-            NetworkStatusBar.attach_after (builder.get_object ("chrome_status_activity_label") as Gtk.Widget, status_vm);
-            if (session.operations != null) {
-                OperationFeedback.attach (window, session.operations);
-            }
+        private void configure_log () throws GLib.Error {
+            models.prepare_log (context.inspect_commit);
             bind_log_status_bar (builder, window, status_vm, graph_vm, files_vm);
 
             var log_btn = builder.get_object ("chrome_log_btn") as Gtk.Widget;
@@ -226,7 +205,6 @@ namespace NoGit.UI {
             ViewHelpers.mount_dock_workspace (
                 builder,
                 "chrome_workspace_paned",
-                new PanelMountEntry[0],
                 Docking.LOG_PROFILE,
                 window,
                 null,
@@ -234,25 +212,6 @@ namespace NoGit.UI {
                 true,
                 panel_ctx
             );
-
-            MainMenus.install (builder, "chrome_menubar", "log");
-            if (session.info.is_bare || session.info.work_tree == null) {
-                configure_bare_mode (builder, window, repo_actions);
-            }
-        }
-
-        private static void install_log_tools (Gtk.Window window, GLib.SimpleActionGroup group, FilesPanelViewModel files) {
-            var f_ref = new WeakObjectRef (files);
-            ToolActions.install (window, group, () => {
-                var f = f_ref.get_obj () as FilesPanelViewModel;
-                if (f == null || f.selected == null) {
-                    return null;
-                }
-                if (f.selected.working_row != null) {
-                    return new FileTarget.from_working_row (f.selected.working_row);
-                }
-                return f.commit_oid != null ? new FileTarget.from_file_row (f.commit_oid, f.selected) : null;
-            });
         }
 
         private static void bind_log_status_bar (
@@ -394,35 +353,10 @@ namespace NoGit.UI {
 
         // ---- Classic: Working Tree ---------------------------------------------------------------
 
-        private void configure_working_tree () {
+        private void configure_working_tree () throws GLib.Error {
+            models.prepare_working_tree ();
             var session = context.session;
-            var settings = context.services.settings;
             bind_wt_status_bar (builder, working_tree_vm, status_vm, session);
-            install_wt_tools (window, repo_actions, working_tree_vm);
-            WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations);
-            BranchActions.install (window, repo_actions, session, branches_vm);
-            TagAndStashActions.install (window, repo_actions, session, branches_vm);
-            HistoryActions.install (window, repo_actions, view_actions, session, settings, status_vm, null, null, commit_box_vm);
-            RemoteActions.install (window, repo_actions, session, settings);
-            SubmoduleActions.install (window, repo_actions, context.services, session);
-
-            var workspace_widget = builder.get_object ("chrome_workspace_paned") as Gtk.Widget;
-            OperationBanner.attach_before (
-                workspace_widget,
-                window,
-                banner_vm,
-                builder.get_object ("chrome_abort_btn") as Gtk.Button
-            );
-            SubmoduleSyncBanner.attach_before (
-                workspace_widget,
-                window,
-                sync_banner_vm,
-                context.services
-            );
-            NetworkStatusBar.attach_after (builder.get_object ("chrome_status_activity_label") as Gtk.Widget, status_vm);
-            if (session.operations != null) {
-                OperationFeedback.attach (window, session.operations);
-            }
             window.set_title (status_vm.title_for (_("Working Tree")));
             var activity = builder.get_object ("chrome_status_activity_label") as Gtk.Label;
             if (activity != null) {
@@ -447,7 +381,6 @@ namespace NoGit.UI {
             ViewHelpers.mount_dock_workspace (
                 builder,
                 "chrome_workspace_paned",
-                new PanelMountEntry[0],
                 Docking.WORKING_TREE_PROFILE,
                 window,
                 null,
@@ -455,16 +388,6 @@ namespace NoGit.UI {
                 true,
                 panel_ctx
             );
-
-            MainMenus.install (builder, "chrome_menubar", "wt");
-        }
-
-        private static void install_wt_tools (Gtk.Window window, GLib.SimpleActionGroup group, WorkingTreeViewModel vm) {
-            var vm_ref = new WeakObjectRef (vm);
-            ToolActions.install (window, group, () => {
-                var v = vm_ref.get_obj () as WorkingTreeViewModel;
-                return (v != null && v.selected != null) ? new FileTarget.from_working_row (v.selected) : null;
-            });
         }
 
         private static void bind_wt_status_bar (
@@ -515,48 +438,15 @@ namespace NoGit.UI {
 
         // ---- Standard ----------------------------------------------------------------------------
 
-        private void configure_standard () {
+        private void configure_standard () throws GLib.Error {
+            models.prepare_standard ();
             var session = context.session;
-            var settings = context.services.settings;
             RepoSwitcher.attach (builder, window, repo_switcher_vm);
-            var init_win = window_vm; // ensure status_vm returns window_vm
-            if (init_win == null) {
+            if (window_vm == null) {
                 return;
             }
 
             bind_standard_header (builder, window_vm, working_tree_vm);
-            models.link_commit_selection ();
-            var mode_stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
-            install_standard_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
-            WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations,
-                                        mode_stack, "page_local_files");
-            BranchActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
-            TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
-            HistoryActions.install (window, repo_actions, view_actions, session, settings, window_vm, graph_vm, mode_stack, commit_box_vm);
-            RemoteActions.install (window, repo_actions, session, settings);
-            SubmoduleActions.install (window, repo_actions, context.services, session);
-            OperationBanner.attach_before (
-                mode_stack,
-                window,
-                banner_vm,
-                builder.get_object ("standard_abort_btn") as Gtk.Button
-            );
-            SubmoduleSyncBanner.attach_before (
-                mode_stack,
-                window,
-                sync_banner_vm,
-                context.services
-            );
-            CommitGraphOfferBanner.attach_before (
-                mode_stack,
-                window,
-                session,
-                graph_vm
-            );
-            NetworkStatusBar.attach_after (builder.get_object ("standard_status_label") as Gtk.Widget, window_vm);
-            if (session.operations != null) {
-                OperationFeedback.attach (window, session.operations);
-            }
 
             var hist_ctx = new PanelContext (
                 builder, window, Docking.STANDARD_HISTORY_PROFILE.id_prefix,
@@ -578,31 +468,93 @@ namespace NoGit.UI {
 
             var dir = session.info.work_tree ?? session.info.git_dir;
             configure_standard_chrome (
-                builder, window, spec.mode_page, dir.get_basename () ?? "",
+                builder, window, layout.initial_mode_page, dir.get_basename () ?? "",
                 hist_ctx, local_ctx, agents_ctx
             );
-            MainMenus.install (builder, "standard_menubar", "standard");
         }
 
-        private static void install_standard_tools (
+        // ---- Shared Window Installers (called once per non-empty window) -------------------------
+
+        private void install_window_services () {
+            var session = context.session;
+            var settings = context.services.settings;
+            var mode_stack = (layout.chrome == MainChromeKind.STANDARD)
+                ? builder.get_object ("main_mode_stack") as Gtk.Stack
+                : null;
+            string? wt_page = (layout.chrome == MainChromeKind.STANDARD) ? "page_local_files" : null;
+
+            install_file_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
+            if (working_tree_vm != null) {
+                WorkingTreeActions.install (
+                    window, repo_actions, working_tree_vm, session.operations, mode_stack, wt_page
+                );
+            } else {
+                foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
+                    var act = new GLib.SimpleAction (name, null);
+                    act.set_enabled (false);
+                    repo_actions.add_action (act);
+                }
+            }
+            BranchActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
+            TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
+            HistoryActions.install (
+                window, repo_actions, view_actions, session, settings, status_vm, graph_vm, mode_stack, commit_box_vm
+            );
+            RemoteActions.install (window, repo_actions, session, settings);
+            SubmoduleActions.install (window, repo_actions, context.services, session);
+
+            var banner_anchor = (layout.chrome == MainChromeKind.STANDARD)
+                ? (Gtk.Widget?) mode_stack
+                : (Gtk.Widget?) View.workspace_of (window);
+            OperationBanner.attach_before (
+                banner_anchor,
+                window,
+                banner_vm,
+                builder.get_object (layout.abort_btn_id) as Gtk.Button
+            );
+            SubmoduleSyncBanner.attach_before (
+                banner_anchor,
+                window,
+                sync_banner_vm,
+                context.services
+            );
+            if (graph_vm != null) {
+                CommitGraphOfferBanner.attach_before (banner_anchor, window, session, graph_vm);
+            }
+            NetworkStatusBar.attach_after (
+                builder.get_object (layout.status_label_id) as Gtk.Widget, status_vm
+            );
+            if (session.operations != null) {
+                OperationFeedback.attach (window, session.operations);
+            }
+        }
+
+        private static void install_file_tools (
             Gtk.Window window,
             GLib.SimpleActionGroup group,
             Gtk.Stack? stack,
-            FilesPanelViewModel files,
-            WorkingTreeViewModel wt
+            FilesPanelViewModel? files,
+            WorkingTreeViewModel? wt
         ) {
-            var stack_ref = new WeakObjectRef (stack);
-            var f_ref = new WeakObjectRef (files);
-            var wt_ref = new WeakObjectRef (wt);
+            var stack_ref = (stack != null) ? new WeakObjectRef (stack) : null;
+            var f_ref = (files != null) ? new WeakObjectRef (files) : null;
+            var wt_ref = (wt != null) ? new WeakObjectRef (wt) : null;
             ToolActions.install (window, group, () => {
-                var st = stack_ref.get_obj () as Gtk.Stack;
-                string page = st != null ? (st.get_visible_child_name () ?? "") : "";
-                if (page == "page_local_files") {
-                    var w = wt_ref.get_obj () as WorkingTreeViewModel;
+                string page = "";
+                if (stack_ref != null) {
+                    var st = stack_ref.get_obj () as Gtk.Stack;
+                    page = (st != null) ? (st.get_visible_child_name () ?? "") : "";
+                }
+                bool use_wt = (stack_ref != null) ? (page == "page_local_files") : (f_ref == null);
+                if (use_wt) {
+                    var w = (wt_ref != null) ? (wt_ref.get_obj () as WorkingTreeViewModel) : null;
                     return (w != null && w.selected != null) ? new FileTarget.from_working_row (w.selected) : null;
                 }
-                var f = f_ref.get_obj () as FilesPanelViewModel;
-                if (page == "page_history" && f != null && f.selected != null) {
+                if (stack_ref != null && page != "page_history") {
+                    return null;
+                }
+                var f = (f_ref != null) ? (f_ref.get_obj () as FilesPanelViewModel) : null;
+                if (f != null && f.selected != null) {
                     if (f.selected.working_row != null) {
                         return new FileTarget.from_working_row (f.selected.working_row);
                     }
@@ -693,13 +645,12 @@ namespace NoGit.UI {
             PanelContext hist_ctx,
             PanelContext local_ctx,
             PanelContext agents_ctx
-        ) {
+        ) throws GLib.Error {
             var mode_workspaces = new Gee.HashMap<string, DockWorkspace> ();
 
             var hist_mounted = ViewHelpers.mount_dock_workspace (
                 builder,
                 "std_history_workspace_paned",
-                new PanelMountEntry[0],
                 Docking.STANDARD_HISTORY_PROFILE,
                 window,
                 null,
@@ -715,7 +666,6 @@ namespace NoGit.UI {
             var local_mounted = ViewHelpers.mount_dock_workspace (
                 builder,
                 "std_local_workspace_paned",
-                new PanelMountEntry[0],
                 Docking.STANDARD_LOCAL_FILES_PROFILE,
                 window,
                 null,
@@ -732,7 +682,6 @@ namespace NoGit.UI {
             var agents_mounted = ViewHelpers.mount_dock_workspace (
                 builder,
                 "std_agents_workspace_paned",
-                new PanelMountEntry[0],
                 Docking.STANDARD_AGENTS_PROFILE,
                 window,
                 null,
@@ -749,17 +698,6 @@ namespace NoGit.UI {
             wire_standard_mode_switcher (builder, window, mode_workspaces, panels_menu_sec, mode_page, repo_name);
 
             var win_ref = new WeakWindowRef (window);
-            var stw_repo_actions = View.repo_actions_of (window);
-            if (stw_repo_actions != null && stw_repo_actions.lookup_action ("add_branch") == null) {
-                var act_add_branch = new GLib.SimpleAction ("add_branch", null);
-                act_add_branch.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        View.open_from (w, "add_branch_dialog", true);
-                    }
-                });
-                stw_repo_actions.add_action (act_add_branch);
-            }
             var add_branch_btn = builder.get_object ("std_btn_add_branch") as Gtk.Button;
             if (add_branch_btn != null) {
                 add_branch_btn.clicked.connect (() => {

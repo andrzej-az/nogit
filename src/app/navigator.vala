@@ -360,9 +360,9 @@ namespace NoGit.App {
          */
         public void switch_screen (Gtk.Window window, string screen_id) throws GLib.Error {
             var old_view = View.for_window (window);
-            if (old_view == null || old_view.context == null || old_view.context.session == null
+            if (old_view == null || old_view.context == null
                 || !is_main_screen (old_view.screen_id) || !is_main_screen (screen_id)) {
-                throw new GLib.IOError.INVALID_ARGUMENT ("This window does not show a repository");
+                throw new GLib.IOError.INVALID_ARGUMENT ("This window does not show a main screen");
             }
             foreach (var other in Gtk.Window.list_toplevels ()) {
                 if (other != window && other.transient_for == window && other.modal) {
@@ -372,7 +372,7 @@ namespace NoGit.App {
 
             var session = old_view.context.session;
             var svc = old_view.context.services;
-            string target = screen_for_session (session, screen_id);
+            string target = (session != null) ? screen_for_session (session, screen_id) : screen_id;
             if (old_view.screen_id == target) {
                 return;
             }
@@ -390,10 +390,14 @@ namespace NoGit.App {
             }
             string old_screen = old_view.screen_id;
 
-            // Two references are taken before the old view lets go: one for the new view, one for
-            // a rollback that rebuilds the old screen if the new one fails to load.
-            var context = new ViewContext (svc, session, svc.sessions.retain (session));
-            var rollback = new ViewContext (svc, session, svc.sessions.retain (session));
+            // Two references are taken before the old view lets go when a session is open: one for
+            // the new view, one for a rollback if the new screen fails to load.
+            var context = (session != null)
+                ? new ViewContext (svc, session, svc.sessions.retain (session))
+                : new ViewContext (svc, null, false);
+            var rollback = (session != null)
+                ? new ViewContext (svc, session, svc.sessions.retain (session))
+                : new ViewContext (svc, null, false);
             var new_view = ScreenRegistry.create_view (target);
             new_view.navigator = this;
             new_view.context = context;

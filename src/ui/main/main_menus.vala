@@ -62,6 +62,20 @@ namespace NoGit.UI {
             }
         }
 
+        /** Populates `View -> Panels` from `profile.panel_order`. */
+        public static void populate_panels_menu (GLib.Menu? section, DockProfile profile) {
+            if (section == null) {
+                return;
+            }
+            section.remove_all ();
+            foreach (string pid in profile.panel_order) {
+                section.append (
+                    profile.panel_titles.get (pid),
+                    "win.panel_%s".printf (pid)
+                );
+            }
+        }
+
         /** Populates `Window -> <other windows>` for "log", "wt", or "standard". */
         public static void populate_window_section (GLib.Menu? section, string window_kind) {
             if (section == null) {

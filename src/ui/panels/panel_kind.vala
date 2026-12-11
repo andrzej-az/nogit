@@ -2,10 +2,8 @@ namespace NoGit.UI {
 
     /**
      * Canonical panel types shared across Log, Working Tree, and Standard window layouts.
-     * Panels still embedded in the legacy window .ui files remain LEGACY until extracted.
      */
     public enum PanelKind {
-        LEGACY,
         REPOSITORIES,
         BRANCHES,
         GRAPH,
@@ -28,9 +26,11 @@ namespace NoGit.UI {
      */
     public class PanelRef : GLib.Object {
         public PanelKind kind { get; construct; }
-        /** Repositories: show active branch pill; Branches: graph-visibility checkboxes vs groups. */
-        public bool branch_visibility { get; set; default = false; }
-        /** Changes: working-tree hunk stage/unstage/discard + Compare against HEAD controls. */
+        /** Repositories: show the active branch pill in rows. */
+        public bool show_repo_branch { get; set; default = false; }
+        /** Branches: include graph-visibility checkboxes alongside branch rows. */
+        public bool graph_visibility_checkboxes { get; set; default = false; }
+        /** Changes: working-tree hunk stage/unstage/discard controls. */
         public bool hunk_buttons { get; set; default = false; }
         /** Changes: commit-diff previous/next navigation and stats badge. */
         public bool diff_nav { get; set; default = true; }
@@ -43,12 +43,12 @@ namespace NoGit.UI {
 
         public PanelRef.repositories (bool show_branch) {
             Object (kind: PanelKind.REPOSITORIES);
-            this.branch_visibility = show_branch;
+            this.show_repo_branch = show_branch;
         }
 
         public PanelRef.branches (bool with_checkboxes) {
             Object (kind: PanelKind.BRANCHES);
-            this.branch_visibility = with_checkboxes;
+            this.graph_visibility_checkboxes = with_checkboxes;
         }
 
         public PanelRef.changes (bool hunk_buttons, bool diff_nav, bool register_view_actions = true) {
@@ -68,35 +68,35 @@ namespace NoGit.UI {
         public static string? template_resource (PanelKind kind) {
             switch (kind) {
                 case PanelKind.REPOSITORIES:
-                    return "/dev/nogit/NoGit/ui/panels/repositories.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/repositories.ui";
                 case PanelKind.BRANCHES:
-                    return "/dev/nogit/NoGit/ui/panels/branches.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/branches.ui";
                 case PanelKind.GRAPH:
-                    return "/dev/nogit/NoGit/ui/panels/graph.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/graph.ui";
                 case PanelKind.COMMIT_DETAILS:
-                    return "/dev/nogit/NoGit/ui/panels/commit_details.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/commit_details.ui";
                 case PanelKind.COMMIT_FILES:
-                    return "/dev/nogit/NoGit/ui/panels/commit_files.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/commit_files.ui";
                 case PanelKind.WORKING_FILES:
-                    return "/dev/nogit/NoGit/ui/panels/working_files.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/working_files.ui";
                 case PanelKind.COMMENTS:
-                    return "/dev/nogit/NoGit/ui/panels/comments.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/comments.ui";
                 case PanelKind.CHANGES:
-                    return "/dev/nogit/NoGit/ui/panels/changes.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/changes.ui";
                 case PanelKind.COMMIT_BOX:
-                    return "/dev/nogit/NoGit/ui/panels/commit_box.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/commit_box.ui";
                 case PanelKind.JOURNAL:
-                    return "/dev/nogit/NoGit/ui/panels/journal.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/journal.ui";
                 case PanelKind.HISTORY_SIDEBAR:
-                    return "/dev/nogit/NoGit/ui/panels/history_sidebar.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/history_sidebar.ui";
                 case PanelKind.DIRECTORIES:
-                    return "/dev/nogit/NoGit/ui/panels/directories.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/directories.ui";
                 case PanelKind.AGENT_SESSIONS:
-                    return "/dev/nogit/NoGit/ui/panels/agent_sessions.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/agent_sessions.ui";
                 case PanelKind.AGENT_CONVERSATION:
-                    return "/dev/nogit/NoGit/ui/panels/agent_conversation.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/agent_conversation.ui";
                 case PanelKind.AGENT_COMPOSER:
-                    return "/dev/nogit/NoGit/ui/panels/agent_composer.ui";
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/agent_composer.ui";
                 default:
                     return null;
             }
@@ -137,19 +137,24 @@ namespace NoGit.UI {
             }
         }
 
-        public static Gtk.Widget? load_widget (PanelRef pref, Gtk.Builder builder, string prefix) {
+        public static Gtk.Widget load_widget (
+            PanelRef pref,
+            Gtk.Builder builder,
+            string prefix
+        ) throws GLib.Error {
             string? resource = template_resource (pref.kind);
             string? root_id = root_object_id (pref.kind, prefix);
             if (resource == null || root_id == null) {
-                return null;
+                throw new GLib.IOError.NOT_FOUND ("No template mapping for panel kind %d", (int) pref.kind);
             }
-            try {
-                PanelTemplate.load (builder, resource, prefix);
-            } catch (GLib.Error e) {
-                warning ("Failed to load panel template '%s': %s", resource, e.message);
-                return null;
+            PanelTemplate.load (builder, resource, prefix);
+            var widget = builder.get_object (root_id) as Gtk.Widget;
+            if (widget == null) {
+                throw new GLib.IOError.FAILED (
+                    "Panel template '%s' did not define root widget '%s'", resource, root_id
+                );
             }
-            return builder.get_object (root_id) as Gtk.Widget;
+            return widget;
         }
 
         public static void bind (PanelRef pref, PanelContext ctx) {
@@ -202,14 +207,6 @@ namespace NoGit.UI {
                 default:
                     break;
             }
-        }
-
-        public static Gtk.Widget? mount (PanelRef pref, PanelContext ctx) {
-            var widget = load_widget (pref, ctx.builder, ctx.prefix);
-            if (widget != null) {
-                bind (pref, ctx);
-            }
-            return widget;
         }
     }
 }

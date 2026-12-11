@@ -46,14 +46,13 @@ namespace NoGit.UI {
         internal static DockMountResult? mount_dock_workspace (
             Gtk.Builder builder,
             string workspace_paned_id,
-            PanelMountEntry[] panel_entries,
             DockProfile profile,
             Gtk.Window? window = null,
             string? layout_path = null,
             bool install_actions = true,
             bool attach_close_flush = true,
             PanelContext? panel_ctx = null
-        ) {
+        ) throws GLib.Error {
             var profiler = NoGit.Core.StartupProfiler.get_default ();
             int64 t0 = profiler.is_enabled () ? GLib.get_monotonic_time () : 0;
             var workspace_paned = builder.get_object (workspace_paned_id) as Gtk.Paned;
@@ -65,43 +64,22 @@ namespace NoGit.UI {
                 return null;
             }
 
-            PanelMountEntry[] resolved;
-            if (panel_entries.length > 0) {
-                resolved = panel_entries;
-            } else {
-                resolved = new PanelMountEntry[profile.panel_order.length];
-                for (int i = 0; i < profile.panel_order.length; i++) {
-                    resolved[i] = new PanelMountEntry (profile.panel_order[i], "");
-                }
-            }
-
             var panel_widgets = new Gee.HashMap<string, Gtk.Widget> ();
             var specs = new Gee.ArrayList<PanelSpec> ();
-            foreach (var entry in resolved) {
-                var pref = profile.panel_kinds.get (entry.panel_id);
-                Gtk.Widget? widget = null;
-                if (pref != null && pref.kind != PanelKind.LEGACY) {
-                    widget = PanelCatalog.load_widget (pref, builder, profile.id_prefix);
-                } else {
-                    widget = builder.get_object (entry.object_id) as Gtk.Widget;
+            foreach (string pid in profile.panel_order) {
+                var pref = profile.panel_kinds.get (pid);
+                if (pref == null) {
+                    throw new GLib.IOError.NOT_FOUND (
+                        "Profile '%s' is missing PanelRef for panel '%s'", profile.screen_id, pid
+                    );
                 }
-                if (widget == null) {
-                    return null;
-                }
-                string title = profile.panel_titles.get (entry.panel_id);
-                panel_widgets.set (entry.panel_id, widget);
-                specs.add (new PanelSpec (entry.panel_id, title, widget));
+                var widget = PanelCatalog.load_widget (pref, builder, profile.id_prefix);
+                string title = profile.panel_titles.get (pid);
+                panel_widgets.set (pid, widget);
+                specs.add (new PanelSpec (pid, title, widget));
             }
 
             foreach (var spec in specs) {
-                var parent = spec.widget.get_parent ();
-                var notebook = (parent != null) ? (parent.get_parent () as Gtk.Notebook) : null;
-                if (notebook != null) {
-                    int page_num = notebook.page_num (spec.widget);
-                    if (page_num >= 0) {
-                        notebook.remove_page (page_num);
-                    }
-                }
                 Docking.detach_widget (spec.widget);
                 spec.widget.set_size_request (-1, -1);
                 spec.widget.set_hexpand (true);
@@ -123,9 +101,9 @@ namespace NoGit.UI {
             }
             if (panel_ctx != null) {
                 panel_ctx.workspace = workspace;
-                foreach (var entry in resolved) {
-                    var pref = profile.panel_kinds.get (entry.panel_id);
-                    if (pref != null && pref.kind != PanelKind.LEGACY) {
+                foreach (string pid in profile.panel_order) {
+                    var pref = profile.panel_kinds.get (pid);
+                    if (pref != null) {
                         PanelCatalog.bind (pref, panel_ctx);
                     }
                 }
@@ -183,15 +161,7 @@ namespace NoGit.UI {
                 ws.install_window_actions (app_win);
             }
             View.set_workspace_for (window, ws);
-            if (panels_menu_sec != null) {
-                panels_menu_sec.remove_all ();
-                foreach (string pid in ws.profile.panel_order) {
-                    panels_menu_sec.append (
-                        ws.profile.panel_titles.get (pid),
-                        "win.panel_%s".printf (pid)
-                    );
-                }
-            }
+            MainMenus.populate_panels_menu (panels_menu_sec, ws.profile);
         }
 
         public static void wire_close_button (Gtk.Builder builder, string button_id, Gtk.Window window) {

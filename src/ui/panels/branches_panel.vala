@@ -8,7 +8,7 @@ namespace NoGit.UI {
                 return;
             }
             var list = ctx.builder.get_object ("%s_branches_list".printf (ctx.prefix)) as Gtk.ListView;
-            if (pref.branch_visibility) {
+            if (pref.graph_visibility_checkboxes) {
                 PanelRows.bind_local_branches (list, ctx.branches_vm, true);
             } else {
                 PanelRows.bind_branches_with_groups (list, ctx.branches_vm);

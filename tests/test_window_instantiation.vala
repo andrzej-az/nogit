@@ -6749,9 +6749,33 @@ namespace NoGitTests {
             assert (!menu_has_action (wt_win_sec, "app.open_wt"));
 
             var std_win_sec = std_b.get_object ("window_switch_section") as GLib.MenuModel;
-            assert (menu_has_action (std_win_sec, "app.open_log"));
+            assert (std_win_sec != null && menu_has_action (std_win_sec, "app.open_log"));
             assert (menu_has_action (std_win_sec, "app.open_wt"));
             assert (!menu_has_action (std_win_sec, "app.open_standard"));
+
+            // View -> Panels populated from the active profile in every window type (and on mode switches)
+            var log_panels_sec = log_b.get_object ("panels_menu_section") as GLib.MenuModel;
+            assert (log_panels_sec != null && log_panels_sec.get_n_items () == Docking.LOG_PROFILE.panel_order.length);
+            foreach (unowned string pid in Docking.LOG_PROFILE.panel_order) {
+                assert (menu_has_action (log_panels_sec, "win.panel_%s".printf (pid)));
+            }
+            var wt_panels_sec = wt_b.get_object ("panels_menu_section") as GLib.MenuModel;
+            assert (wt_panels_sec != null && wt_panels_sec.get_n_items () == Docking.WORKING_TREE_PROFILE.panel_order.length);
+            foreach (unowned string pid in Docking.WORKING_TREE_PROFILE.panel_order) {
+                assert (menu_has_action (wt_panels_sec, "win.panel_%s".printf (pid)));
+            }
+            var std_panels_sec = std_b.get_object ("panels_menu_section") as GLib.MenuModel;
+            assert (std_panels_sec != null && std_panels_sec.get_n_items () == Docking.STANDARD_HISTORY_PROFILE.panel_order.length);
+            foreach (unowned string pid in Docking.STANDARD_HISTORY_PROFILE.panel_order) {
+                assert (menu_has_action (std_panels_sec, "win.panel_%s".printf (pid)));
+            }
+
+            // Peek-only VM properties do not allocate VMs unused by the current layout
+            var log_view = View.for_window (log_win) as MainWindowView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
+            assert (log_view != null && !log_view.has_unsaved_edits ());
+            assert (log_view.working_tree_vm == null && log_view.commit_box_vm == null && log_view.journal_vm == null);
+            assert (wt_view != null && wt_view.graph_vm == null && wt_view.details_vm == null && wt_view.files_vm == null);
 
             // Toolbar dropdown menu buttons bound across all 3 windows
             foreach (unowned string btn_id in new string[] {

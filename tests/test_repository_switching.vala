@@ -522,6 +522,25 @@ namespace NoGitTests {
         var empty_v = View.for_window (empty_win);
         assert (empty_v != null && empty_v.context != null && empty_v.context.session == null);
         assert (empty_win.get_title () == "NoGit");
+
+        // An empty main window can switch its chrome type in-place (Standard -> Log -> Working Tree).
+        try {
+            Navigator.get_default ().switch_screen (empty_win, "log_window");
+            pump (80);
+            var empty_log = View.for_window (empty_win);
+            assert (empty_log != null && empty_log.screen_id == "log_window");
+            assert (empty_log.context != null && empty_log.context.session == null);
+            assert (empty_win.get_title () == "NoGit");
+
+            Navigator.get_default ().switch_screen (empty_win, "working_tree_window");
+            pump (80);
+            var empty_wt = View.for_window (empty_win);
+            assert (empty_wt != null && empty_wt.screen_id == "working_tree_window");
+            assert (empty_wt.context != null && empty_wt.context.session == null);
+            assert (empty_win.get_title () == "NoGit");
+        } catch (GLib.Error e) {
+            error ("empty window switch_screen failed: %s", e.message);
+        }
         close_all_windows (app);
         // The demo registry is shared by the other cases of this process: put the entries back.
         foreach (string path in listed) {

@@ -85,16 +85,6 @@ namespace NoGit.UI {
         }
     }
 
-    internal class PanelMountEntry : GLib.Object {
-        public string panel_id { get; private set; }
-        public string object_id { get; private set; }
-
-        public PanelMountEntry (string panel_id, string object_id) {
-            this.panel_id = panel_id;
-            this.object_id = object_id;
-        }
-    }
-
     internal class DockMountResult : GLib.Object {
         public DockWorkspace workspace { get; private set; }
         public Gee.Map<string, Gtk.Widget> panel_widgets { get; private set; }

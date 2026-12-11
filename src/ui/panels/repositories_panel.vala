@@ -14,7 +14,7 @@ namespace NoGit.UI {
                 ctx.repositories_vm,
                 ctx.window,
                 ctx.screen_id,
-                pref.branch_visibility,
+                pref.show_repo_branch,
                 filter
             );
             if (ctx.workspace != null) {

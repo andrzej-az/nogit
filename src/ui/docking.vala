@@ -104,9 +104,6 @@ namespace NoGit.UI {
             var set_copy = new Gee.HashSet<string> ();
             foreach (string pid in panel_order) {
                 set_copy.add (pid);
-                if (!this.panel_kinds.has_key (pid)) {
-                    this.panel_kinds.set (pid, new PanelRef (PanelKind.LEGACY));
-                }
             }
             this.panel_set = set_copy;
         }
@@ -1712,8 +1709,6 @@ namespace NoGit.UI {
                             kinds.set (pid, new PanelRef (PanelKind.COMMIT_FILES));
                         } else if (pid == "changes") {
                             kinds.set (pid, new PanelRef.changes (false, true, false));
-                        } else {
-                            kinds.set (pid, new PanelRef (PanelKind.LEGACY));
                         }
                     }
 
@@ -1772,8 +1767,6 @@ namespace NoGit.UI {
                             kinds.set (pid, new PanelRef (PanelKind.JOURNAL));
                         } else if (pid == "changes") {
                             kinds.set (pid, new PanelRef.changes (true, false));
-                        } else {
-                            kinds.set (pid, new PanelRef (PanelKind.LEGACY));
                         }
                     }
 
@@ -1817,8 +1810,6 @@ namespace NoGit.UI {
                             kinds.set (pid, new PanelRef (PanelKind.AGENT_CONVERSATION));
                         } else if (pid == "composer") {
                             kinds.set (pid, new PanelRef (PanelKind.AGENT_COMPOSER));
-                        } else {
-                            kinds.set (pid, new PanelRef (PanelKind.LEGACY));
                         }
                     }
 
