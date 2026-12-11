@@ -13,6 +13,7 @@
     <file>ui/panels/commit_box.ui</file>
     <file>ui/panels/commit_details.ui</file>
     <file>ui/panels/commit_files.ui</file>
+    <file>ui/panels/directories.ui</file>
     <file>ui/panels/graph.ui</file>
     <file>ui/panels/history_sidebar.ui</file>
     <file>ui/panels/journal.ui</file>

@@ -49,7 +49,6 @@ namespace NoGit.UI {
 
             bind_header (builder, window_vm, working_tree_vm);
             CommitPanels.bind_links (graph_vm, details_vm, files_vm, history_changes_vm);
-            bind_local_files (builder, window, window_vm, working_tree_vm, local_changes_vm, journal_vm, commit_box_vm);
             var mode_stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
             install_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
             WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations,
@@ -246,15 +245,6 @@ namespace NoGit.UI {
         private static bool uint_to_visible (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
             dst.set_boolean (src.get_uint () > 0);
             return true;
-        }
-
-        // ---- Local Files mode --------------------------------------------------------------------
-
-        private static void bind_local_files (Gtk.Builder builder, Gtk.Window window,
-                                              StandardWindowViewModel window_vm,
-                                              WorkingTreeViewModel wt, ChangesPanelViewModel changes,
-                                              JournalPanelViewModel journal, CommitBoxViewModel commit_box) {
-            StatusLists.bind_directories (builder.get_object ("standard_local_dirs_list") as Gtk.ListBox, wt);
         }
 
         internal static AgentPaneWidgets? configure_standard_window (

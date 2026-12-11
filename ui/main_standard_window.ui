@@ -717,35 +717,10 @@
                             <property name="resize-end-child">true</property>
                             <property name="shrink-end-child">false</property>
 
-                            <!-- Left Directories Tree -->
+                            <!-- Left Directories Tree (mounted from PanelCatalog) -->
                             <property name="start-child">
-                              <object class="GtkBox" id="std_local_panel_directories">
-                                <property name="orientation">vertical</property>
+                              <object class="GtkBox" id="std_local_directories_placeholder">
                                 <property name="width-request">210</property>
-                                <style><class name="sg-sidebar"/></style>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="orientation">horizontal</property>
-                                    <property name="spacing">6</property>
-                                    <style><class name="sg-panel-header"/></style>
-                                    <child><object class="GtkLabel"><property name="label" translatable="yes">Directories</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                    <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">13</property></object></child>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkScrolledWindow">
-                                    <property name="vexpand">true</property>
-                                    <property name="child">
-                                      <object class="GtkListBox" id="standard_local_dirs_list">
-                                        <property name="selection-mode">single</property>
-                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label">. (features-odyssey)</property><property name="xalign">0</property></object></child></object></property></object></child>
-                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label" translatable="yes">console/web/templates</property><property name="xalign">0</property></object></child></object></property></object></child>
-                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label" translatable="yes">docs</property><property name="xalign">0</property></object></child></object></property></object></child>
-                                        <child><object class="GtkListBoxRow"><property name="child"><object class="GtkBox"><property name="orientation">horizontal</property><property name="spacing">6</property><child><object class="GtkImage"><property name="icon-name">sg-folder-symbolic</property><property name="pixel-size">14</property></object></child><child><object class="GtkLabel"><property name="label" translatable="yes">sim</property><property name="xalign">0</property></object></child></object></property></object></child>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </child>
                               </object>
                             </property>
 

@@ -368,8 +368,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_history_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("page_local_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_workspace_paned", typeof (Gtk.Paned)),
-            ExpectedWidgetSpec ("std_local_panel_directories", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("standard_local_dirs_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("page_agents", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_agents_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("std_agents_panel_sessions", typeof (Gtk.Box)),
@@ -526,6 +524,11 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_history_recyclable_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("std_history_expander_agents", typeof (Gtk.Expander)),
             ExpectedWidgetSpec ("std_history_agents_list", typeof (Gtk.ListBox))
+        });
+
+        check_panel_specs ("directories.ui", "std_local", {
+            ExpectedWidgetSpec ("std_local_panel_directories", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_dirs_list", typeof (Gtk.ListBox))
         });
 
         // PanelTemplate must reject ids that lack the @P@_ prefix.
@@ -1803,7 +1806,7 @@ namespace NoGitTests {
                 drain_pending ();
             }
             // Local Files: directories, lists, counts, commit branch.
-            assert (count_listbox_rows (b.get_object ("standard_local_dirs_list") as Gtk.ListBox) == 5);
+            assert (count_listbox_rows (b.get_object ("std_local_dirs_list") as Gtk.ListBox) == 5);
             assert (count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView) == 6);
             assert (count_listview_items (b.get_object ("std_local_staged_list") as Gtk.ListView) == 4);
             assert (((Gtk.Label) b.get_object ("std_local_files_count_label")).get_label () == "6 Working Tree · 4 Staged");
@@ -1820,7 +1823,7 @@ namespace NoGitTests {
             assert (j_branch != null && j_branch.get_label () != "");
             assert (j_track != null && j_track.get_visible () && j_track.get_label () == "+5 ahead · 1 incoming");
             // Selecting a directory narrows the lists.
-            var dirs = b.get_object ("standard_local_dirs_list") as Gtk.ListBox;
+            var dirs = b.get_object ("std_local_dirs_list") as Gtk.ListBox;
             Widgets.select_row (dirs, 4);   // sim
             assert (view.working_tree_vm.directory == "sim");
             assert (((Gtk.Label) b.get_object ("std_local_files_count_label")).get_label () == "2 Working Tree · 0 Staged");

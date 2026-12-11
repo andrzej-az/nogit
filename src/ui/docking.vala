@@ -1738,7 +1738,9 @@ namespace NoGit.UI {
 
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     foreach (string pid in order) {
-                        if (pid == "commit") {
+                        if (pid == "directories") {
+                            kinds.set (pid, new PanelRef (PanelKind.DIRECTORIES));
+                        } else if (pid == "commit") {
                             kinds.set (pid, new PanelRef (PanelKind.COMMIT_BOX));
                         } else if (pid == "files") {
                             kinds.set (pid, new PanelRef (PanelKind.WORKING_FILES));
