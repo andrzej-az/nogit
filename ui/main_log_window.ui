@@ -458,54 +458,9 @@
                         <property name="shrink-end-child">false</property>
                         <style><class name="sg-pane"/></style>
 
-                        <!-- Commit Audit -->
+                        <!-- Commit Audit (mounted from PanelCatalog) -->
                         <property name="start-child">
-                          <object class="GtkBox" id="log_panel_commit">
-                            <property name="orientation">vertical</property>
-                            <child>
-                              <object class="GtkBox">
-                                <property name="orientation">horizontal</property><property name="spacing">6</property>
-                                <style><class name="sg-panel-header"/></style>
-                                <child><object class="GtkLabel"><property name="label" translatable="yes">Commit</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkScrolledWindow">
-                                <property name="vexpand">true</property>
-                                <property name="child">
-                                  <object class="GtkBox" id="log_commit_header">
-                                    <property name="orientation">vertical</property>
-                                    <property name="spacing">6</property>
-                                    <property name="margin-top">8</property>
-                                    <property name="margin-bottom">8</property>
-                                    <property name="margin-start">10</property>
-                                    <property name="margin-end">10</property>
-                                    <child>
-                                      <object class="GtkBox">
-                                        <property name="orientation">horizontal</property><property name="spacing">10</property>
-                                        <child><object class="GtkLabel"><property name="label" translatable="yes">SC</property><property name="width-request">42</property><property name="height-request">42</property><style><class name="sg-avatar"/></style></object></child>
-                                        <child>
-                                          <object class="GtkBox">
-                                            <property name="orientation">vertical</property><property name="spacing">2</property>
-                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Commit 4e1167f1</property><property name="xalign">0</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label" translatable="yes">by Stuart Corrans, Today 14:22</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                            <child><object class="GtkLabel"><property name="label" translatable="yes">parent c29a8f10</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                          </object>
-                                        </child>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label">Bind Ctrl+Shift+P to propulsion preset &amp; update throttle view</property>
-                                        <property name="wrap">true</property><property name="xalign">0</property>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
-                          </object>
+                          <object class="GtkBox"/>
                         </property>
 
                         <!-- Files | Comments Notebook -->

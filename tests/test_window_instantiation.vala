@@ -370,7 +370,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_history_panel_graph", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_graph_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_graph_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("std_history_panel_commit", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_files_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_files_title_label", typeof (Gtk.Label)),
@@ -382,7 +381,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("standard_history_reflog_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_agents_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("standard_graph_canvas", typeof (Gtk.DrawingArea)),
-            ExpectedWidgetSpec ("standard_history_commit_header", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("standard_history_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_diff_left", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("standard_diff_right", typeof (Gtk.TextView)),
@@ -427,14 +425,12 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_panel_graph", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_graph_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_graph_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("log_panel_commit", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_panel_changes", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("log_graph_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("log_graph_canvas", typeof (Gtk.DrawingArea)),
-            ExpectedWidgetSpec ("log_commit_header", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook)),
             ExpectedWidgetSpec ("log_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("log_diff_left", typeof (Gtk.TextView)),
@@ -484,6 +480,13 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_panel_comments", typeof (Gtk.ScrolledWindow)),
             ExpectedWidgetSpec ("log_comments_list", typeof (Gtk.ListBox))
         });
+
+        foreach (string prefix in new string[] { "log", "std_history" }) {
+            check_panel_specs ("commit_details.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_commit".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_commit_header".printf (prefix), typeof (Gtk.Box))
+            });
+        }
 
         // PanelTemplate must reject ids that lack the @P@_ prefix.
         {

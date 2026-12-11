@@ -69,10 +69,7 @@ namespace NoGit.UI {
             });
 
             if (header != null) {
-                var header_ref = new WeakObjectRef (header);
-                details.header_changed.connect (() => {
-                    render_header (header_ref.get_obj () as Gtk.Box, d_ref.get_obj () as CommitDetailsViewModel);
-                });
+                bind_details_header (details, header);
             }
             if (files_list != null) {
                 bind_files_list (files_list, files, files_with_state);
@@ -98,6 +95,20 @@ namespace NoGit.UI {
                 }
                 // The graph may still be loading: show its first selection without the debounce.
                 first_selection_immediate (graph, details, files);
+            }
+        }
+
+        public static void bind_details_header (CommitDetailsViewModel details, Gtk.Box? header) {
+            if (header == null) {
+                return;
+            }
+            var header_ref = new WeakObjectRef (header);
+            var d_ref = new WeakObjectRef (details);
+            details.header_changed.connect (() => {
+                render_header (header_ref.get_obj () as Gtk.Box, d_ref.get_obj () as CommitDetailsViewModel);
+            });
+            if (details.has_commit || details.is_working_tree) {
+                render_header (header, details);
             }
         }
 

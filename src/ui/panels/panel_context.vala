@@ -19,6 +19,7 @@ namespace NoGit.UI {
 
         public RepositoriesPanelViewModel? repositories_vm { get; set; default = null; }
         public BranchesPanelViewModel? branches_vm { get; set; default = null; }
+        public CommitDetailsViewModel? details_vm { get; set; default = null; }
 
         public PanelContext (
             Gtk.Builder builder,

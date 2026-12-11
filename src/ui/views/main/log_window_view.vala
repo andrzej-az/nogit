@@ -86,6 +86,7 @@ namespace NoGit.UI {
             );
             panel_ctx.repositories_vm = repositories_vm;
             panel_ctx.branches_vm = branches_vm;
+            panel_ctx.details_vm = details_vm;
             configure_log_window (builder, window, null, panel_ctx);
             if (context.session.info.is_bare || context.session.info.work_tree == null) {
                 configure_bare_mode (builder, window, repo_actions);
@@ -105,7 +106,7 @@ namespace NoGit.UI {
                                                 ChangesPanelViewModel changes,
                                                 NoGit.Core.Commit? initial_override = null) {
             CommitPanels.bind (graph, details, files, changes,
-                               builder.get_object ("log_commit_header") as Gtk.Box,
+                               null,
                                builder.get_object ("log_files_list") as Gtk.ListView,
                                builder.get_object ("log_files_filter_entry") as Gtk.SearchEntry,
                                true, initial_override,
@@ -333,10 +334,6 @@ namespace NoGit.UI {
             if (mounted == null) {
                 return null;
             }
-
-            var commit_w = mounted.panel_widgets.get ("commit");
-            ViewHelpers.strip_simple_header (commit_w);
-            commit_w.add_css_class ("sg-pane");
 
             ViewHelpers.convert_to_subtoolbar (builder, "log_graph_toolbar", "log_graph_title_label", null, true);
             ViewHelpers.convert_to_subtoolbar (

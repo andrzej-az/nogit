@@ -1581,7 +1581,7 @@ namespace NoGit.UI {
                     kinds.set ("repositories", new PanelRef.repositories (true));
                     kinds.set ("branches", new PanelRef.branches (true));
                     kinds.set ("graph", new PanelRef (PanelKind.LEGACY));
-                    kinds.set ("commit", new PanelRef (PanelKind.LEGACY));
+                    kinds.set ("commit", new PanelRef (PanelKind.COMMIT_DETAILS));
                     kinds.set ("files", new PanelRef (PanelKind.LEGACY));
                     kinds.set ("comments", new PanelRef (PanelKind.COMMENTS));
                     kinds.set ("changes", new PanelRef (PanelKind.LEGACY));
@@ -1678,7 +1678,7 @@ namespace NoGit.UI {
 
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     foreach (string pid in order) {
-                        kinds.set (pid, new PanelRef (PanelKind.LEGACY));
+                        kinds.set (pid, new PanelRef (pid == "commit" ? PanelKind.COMMIT_DETAILS : PanelKind.LEGACY));
                     }
 
                     _standard_history_profile = new DockProfile (

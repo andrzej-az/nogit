@@ -82,9 +82,21 @@ namespace NoGit.UI {
                 OperationFeedback.attach (window, session.operations);
             }
 
+            var hist_ctx = new PanelContext (
+                builder,
+                window,
+                Docking.STANDARD_HISTORY_PROFILE.id_prefix,
+                screen_id,
+                context,
+                repo_actions,
+                view_actions
+            );
+            hist_ctx.details_vm = details_vm;
+
             var dir = session.info.work_tree ?? session.info.git_dir;
             bound_agent_pane = configure_standard_window (
-                builder, window, repo_actions, view_actions, agents_tab_vm, spec.mode_page, dir.get_basename () ?? ""
+                builder, window, repo_actions, view_actions, agents_tab_vm, spec.mode_page, dir.get_basename () ?? "",
+                hist_ctx
             );
             // After configure: the dock setup renames the changes toolbar titles.
             DiffPanes.bind_toolbar (history_changes_vm,
@@ -271,7 +283,7 @@ namespace NoGit.UI {
             GraphCanvas.bind_toolbar (builder.get_object ("standard_graph_filter_entry") as Gtk.SearchEntry, null, graph);
 
             CommitPanels.bind (graph, details, files, changes,
-                               builder.get_object ("standard_history_commit_header") as Gtk.Box,
+                               null,
                                builder.get_object ("standard_history_files_list") as Gtk.ListView,
                                null, false, null,
                                builder.get_object ("standard_history_files_hidden_label") as Gtk.Label);
@@ -382,7 +394,8 @@ namespace NoGit.UI {
             GLib.SimpleActionGroup view_actions,
             AgentRepoTabViewModel? agents_tab,
             string? mode_page,
-            string repo_name
+            string repo_name,
+            PanelContext? hist_ctx = null
         ) {
             AgentPaneWidgets? bound_pane = null;
             if (agents_tab != null) {
@@ -429,13 +442,12 @@ namespace NoGit.UI {
                 window,
                 null,
                 false,
-                false
+                false,
+                hist_ctx
             );
             if (hist_mounted != null) {
                 mode_workspaces.set ("page_history", hist_mounted.workspace);
                 hist_mounted.panel_widgets.get ("sidebar").add_css_class ("sg-pane-recessed");
-                ViewHelpers.strip_simple_header (hist_mounted.panel_widgets.get ("commit"));
-                hist_mounted.panel_widgets.get ("commit").add_css_class ("sg-pane");
                 hist_mounted.panel_widgets.get ("graph").add_css_class ("sg-pane");
                 hist_mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
                 hist_mounted.panel_widgets.get ("changes").add_css_class ("sg-pane");
