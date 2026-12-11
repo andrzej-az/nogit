@@ -10,27 +10,21 @@ namespace NoGit.UI {
     public class WorkingTreeView : View {
         protected override bool owns_title { get { return true; } }
 
-        public RepositoriesPanelViewModel? repositories_vm { get; private set; }
-        public BranchesPanelViewModel? branches_vm { get; private set; }
-        public WorkingTreeViewModel? working_tree_vm { get; private set; }
-        public ChangesPanelViewModel? changes_vm { get; private set; }
-        public JournalPanelViewModel? journal_vm { get; private set; }
-        public CommitBoxViewModel? commit_box_vm { get; private set; }
-        public RepositoryStatusViewModel? status_vm { get; private set; }
-        public OperationBannerViewModel? banner_vm { get; private set; }
-        public SubmoduleSyncBannerViewModel? sync_banner_vm { get; private set; }
+        private MainWindowModels? models = null;
+
+        public RepositoriesPanelViewModel? repositories_vm { get { return models != null ? models.repositories_vm : null; } }
+        public BranchesPanelViewModel? branches_vm { get { return models != null ? models.branches_vm : null; } }
+        public WorkingTreeViewModel? working_tree_vm { get { return models != null ? models.working_tree_vm : null; } }
+        public ChangesPanelViewModel? changes_vm { get { return models != null ? models.local_changes_vm : null; } }
+        public JournalPanelViewModel? journal_vm { get { return models != null ? models.journal_vm : null; } }
+        public CommitBoxViewModel? commit_box_vm { get { return models != null ? models.commit_box_vm : null; } }
+        public RepositoryStatusViewModel? status_vm { get { return models != null ? models.status_vm : null; } }
+        public OperationBannerViewModel? banner_vm { get { return models != null ? models.banner_vm : null; } }
+        public SubmoduleSyncBannerViewModel? sync_banner_vm { get { return models != null ? models.sync_banner_vm : null; } }
 
         protected override void configure () {
             var session = context.session;
-            repositories_vm = new RepositoriesPanelViewModel (context.services, session);
-            branches_vm = new BranchesPanelViewModel (session);
-            working_tree_vm = new WorkingTreeViewModel (session);
-            changes_vm = new ChangesPanelViewModel (session, context.services.settings);
-            journal_vm = new JournalPanelViewModel (session);
-            commit_box_vm = new CommitBoxViewModel (session, context.services.settings);
-            status_vm = new RepositoryStatusViewModel (session);
-            banner_vm = new OperationBannerViewModel (session);
-            sync_banner_vm = new SubmoduleSyncBannerViewModel (session, context.services.settings);
+            models = new MainWindowModels (context);
 
             bind_status_bar (builder, working_tree_vm, status_vm, session);
             install_tools (window, repo_actions, working_tree_vm);
@@ -71,52 +65,14 @@ namespace NoGit.UI {
                 repo_actions,
                 view_actions
             );
-            panel_ctx.repositories_vm = repositories_vm;
-            panel_ctx.branches_vm = branches_vm;
-            panel_ctx.changes_vm = changes_vm;
-            panel_ctx.commit_box_vm = commit_box_vm;
-            panel_ctx.working_tree_vm = working_tree_vm;
-            panel_ctx.journal_vm = journal_vm;
-            panel_ctx.status_vm = status_vm;
+            models.populate_panel_context (panel_ctx, Docking.WORKING_TREE_PROFILE);
             configure_working_tree_window (builder, window, null, panel_ctx);
         }
 
         protected override void cleanup () {
-            if (repositories_vm != null) {
-                repositories_vm.dispose_vm ();
-                repositories_vm = null;
-            }
-            if (branches_vm != null) {
-                branches_vm.dispose_vm ();
-                branches_vm = null;
-            }
-            if (working_tree_vm != null) {
-                working_tree_vm.dispose_vm ();
-                working_tree_vm = null;
-            }
-            if (changes_vm != null) {
-                changes_vm.dispose_vm ();
-                changes_vm = null;
-            }
-            if (journal_vm != null) {
-                journal_vm.dispose_vm ();
-                journal_vm = null;
-            }
-            if (commit_box_vm != null) {
-                commit_box_vm.dispose_vm ();
-                commit_box_vm = null;
-            }
-            if (status_vm != null) {
-                status_vm.dispose_vm ();
-                status_vm = null;
-            }
-            if (banner_vm != null) {
-                banner_vm.dispose_vm ();
-                banner_vm = null;
-            }
-            if (sync_banner_vm != null) {
-                sync_banner_vm.dispose_vm ();
-                sync_banner_vm = null;
+            if (models != null) {
+                models.dispose_all ();
+                models = null;
             }
         }
 

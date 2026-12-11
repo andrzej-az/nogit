@@ -16,6 +16,7 @@ namespace NoGit.UI {
         public GLib.SimpleActionGroup repo_actions { get; construct; }
         public GLib.SimpleActionGroup view_actions { get; construct; }
         public DockWorkspace? workspace { get; set; default = null; }
+        public MainWindowModels? models { get; set; default = null; }
 
         public RepositoriesPanelViewModel? repositories_vm { get; set; default = null; }
         public BranchesPanelViewModel? branches_vm { get; set; default = null; }

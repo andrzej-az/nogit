@@ -10,35 +10,28 @@ namespace NoGit.UI {
     public class LogWindowView : View {
         protected override bool owns_title { get { return true; } }
 
-        public RepositoriesPanelViewModel? repositories_vm { get; private set; }
-        public BranchesPanelViewModel? branches_vm { get; private set; }
-        public GraphPanelViewModel? graph_vm { get; private set; }
-        public CommitDetailsViewModel? details_vm { get; private set; }
-        public FilesPanelViewModel? files_vm { get; private set; }
-        public ChangesPanelViewModel? changes_vm { get; private set; }
-        public RepositoryStatusViewModel? status_vm { get; private set; }
-        public OperationBannerViewModel? banner_vm { get; private set; }
-        public SubmoduleSyncBannerViewModel? sync_banner_vm { get; private set; }
+        private MainWindowModels? models = null;
+
+        public RepositoriesPanelViewModel? repositories_vm { get { return models != null ? models.repositories_vm : null; } }
+        public BranchesPanelViewModel? branches_vm { get { return models != null ? models.branches_vm : null; } }
+        public GraphPanelViewModel? graph_vm { get { return models != null ? models.graph_vm : null; } }
+        public CommitDetailsViewModel? details_vm { get { return models != null ? models.details_vm : null; } }
+        public FilesPanelViewModel? files_vm { get { return models != null ? models.files_vm : null; } }
+        public ChangesPanelViewModel? changes_vm { get { return models != null ? models.history_changes_vm : null; } }
+        public RepositoryStatusViewModel? status_vm { get { return models != null ? models.status_vm : null; } }
+        public OperationBannerViewModel? banner_vm { get { return models != null ? models.banner_vm : null; } }
+        public SubmoduleSyncBannerViewModel? sync_banner_vm { get { return models != null ? models.sync_banner_vm : null; } }
 
         protected override void configure () {
-            repositories_vm = new RepositoriesPanelViewModel (context.services, context.session);
-            branches_vm = new BranchesPanelViewModel (context.session);
-            graph_vm = new GraphPanelViewModel (context.session, context.services.settings);
-            link_branch_visibility (branches_vm, graph_vm);
-
-            details_vm = new CommitDetailsViewModel (context.session);
-            files_vm = new FilesPanelViewModel ();
-            changes_vm = new ChangesPanelViewModel (context.session, context.services.settings);
-            bind_commit_panels (builder, graph_vm, details_vm, files_vm, changes_vm, context.inspect_commit);
+            models = new MainWindowModels (context);
+            models.link_branch_visibility ();
+            models.link_commit_selection (context.inspect_commit);
             install_tools (window, repo_actions, files_vm);
             foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
                 var act = new GLib.SimpleAction (name, null);
                 act.set_enabled (false);
                 repo_actions.add_action (act);
             }
-            status_vm = new RepositoryStatusViewModel (context.session);
-            banner_vm = new OperationBannerViewModel (context.session);
-            sync_banner_vm = new SubmoduleSyncBannerViewModel (context.session, context.services.settings);
             BranchActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
             TagAndStashActions.install (window, repo_actions, context.session, branches_vm, graph_vm);
             HistoryActions.install (
@@ -78,23 +71,11 @@ namespace NoGit.UI {
                 repo_actions,
                 view_actions
             );
-            panel_ctx.repositories_vm = repositories_vm;
-            panel_ctx.branches_vm = branches_vm;
-            panel_ctx.graph_vm = graph_vm;
-            panel_ctx.details_vm = details_vm;
-            panel_ctx.files_vm = files_vm;
-            panel_ctx.changes_vm = changes_vm;
+            models.populate_panel_context (panel_ctx, Docking.LOG_PROFILE);
             configure_log_window (builder, window, null, panel_ctx);
             if (context.session.info.is_bare || context.session.info.work_tree == null) {
                 configure_bare_mode (builder, window, repo_actions);
             }
-        }
-
-        private static void bind_commit_panels (Gtk.Builder builder, GraphPanelViewModel graph,
-                                                CommitDetailsViewModel details, FilesPanelViewModel files,
-                                                ChangesPanelViewModel changes,
-                                                NoGit.Core.Commit? initial_override = null) {
-            CommitPanels.bind_links (graph, details, files, changes, initial_override);
         }
 
         /* Title, activity, the selected commit's file count and how many commits the graph shows. */
@@ -245,41 +226,9 @@ namespace NoGit.UI {
         }
 
         protected override void cleanup () {
-            if (repositories_vm != null) {
-                repositories_vm.dispose_vm ();
-                repositories_vm = null;
-            }
-            if (branches_vm != null) {
-                branches_vm.dispose_vm ();
-                branches_vm = null;
-            }
-            if (graph_vm != null) {
-                graph_vm.dispose_vm ();
-                graph_vm = null;
-            }
-            if (details_vm != null) {
-                details_vm.dispose_vm ();
-                details_vm = null;
-            }
-            if (files_vm != null) {
-                files_vm.dispose_vm ();
-                files_vm = null;
-            }
-            if (changes_vm != null) {
-                changes_vm.dispose_vm ();
-                changes_vm = null;
-            }
-            if (status_vm != null) {
-                status_vm.dispose_vm ();
-                status_vm = null;
-            }
-            if (banner_vm != null) {
-                banner_vm.dispose_vm ();
-                banner_vm = null;
-            }
-            if (sync_banner_vm != null) {
-                sync_banner_vm.dispose_vm ();
-                sync_banner_vm = null;
+            if (models != null) {
+                models.dispose_all ();
+                models = null;
             }
         }
 

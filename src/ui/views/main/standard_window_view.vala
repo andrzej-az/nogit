@@ -10,44 +10,36 @@ namespace NoGit.UI {
     public class StandardWindowView : View {
         protected override bool owns_title { get { return true; } }
 
-        public StandardWindowViewModel? window_vm { get; private set; }
-        public BranchesPanelViewModel? branches_vm { get; private set; }
-        public ReflogListViewModel? reflog_vm { get; private set; }
-        public GraphPanelViewModel? graph_vm { get; private set; }
-        public CommitDetailsViewModel? details_vm { get; private set; }
-        public FilesPanelViewModel? files_vm { get; private set; }
-        public ChangesPanelViewModel? history_changes_vm { get; private set; }
-        public WorkingTreeViewModel? working_tree_vm { get; private set; }
-        public ChangesPanelViewModel? local_changes_vm { get; private set; }
-        public JournalPanelViewModel? journal_vm { get; private set; }
-        public CommitBoxViewModel? commit_box_vm { get; private set; }
-        public OperationBannerViewModel? banner_vm { get; private set; }
-        public SubmoduleSyncBannerViewModel? sync_banner_vm { get; private set; }
-        public AgentRepoTabViewModel? agents_tab_vm { get; private set; }
-        public RepositorySwitcherViewModel? repo_switcher_vm { get; private set; }
+        private MainWindowModels? models = null;
+
+        public StandardWindowViewModel? window_vm { get { return models != null ? models.window_vm : null; } }
+        public BranchesPanelViewModel? branches_vm { get { return models != null ? models.branches_vm : null; } }
+        public ReflogListViewModel? reflog_vm { get { return models != null ? models.reflog_vm : null; } }
+        public GraphPanelViewModel? graph_vm { get { return models != null ? models.graph_vm : null; } }
+        public CommitDetailsViewModel? details_vm { get { return models != null ? models.details_vm : null; } }
+        public FilesPanelViewModel? files_vm { get { return models != null ? models.files_vm : null; } }
+        public ChangesPanelViewModel? history_changes_vm { get { return models != null ? models.history_changes_vm : null; } }
+        public WorkingTreeViewModel? working_tree_vm { get { return models != null ? models.working_tree_vm : null; } }
+        public ChangesPanelViewModel? local_changes_vm { get { return models != null ? models.local_changes_vm : null; } }
+        public JournalPanelViewModel? journal_vm { get { return models != null ? models.journal_vm : null; } }
+        public CommitBoxViewModel? commit_box_vm { get { return models != null ? models.commit_box_vm : null; } }
+        public OperationBannerViewModel? banner_vm { get { return models != null ? models.banner_vm : null; } }
+        public SubmoduleSyncBannerViewModel? sync_banner_vm { get { return models != null ? models.sync_banner_vm : null; } }
+        public AgentRepoTabViewModel? agents_tab_vm { get { return models != null ? models.agents_tab_vm : null; } }
+        public RepositorySwitcherViewModel? repo_switcher_vm { get { return models != null ? models.repo_switcher_vm : null; } }
 
         protected override void configure () {
             var session = context.session;
             var settings = context.services.settings;
-            repo_switcher_vm = new RepositorySwitcherViewModel (context.services, session);
+            models = new MainWindowModels (context);
             RepoSwitcher.attach (builder, window, repo_switcher_vm);
-            window_vm = new StandardWindowViewModel (session);
-            branches_vm = new BranchesPanelViewModel (session);
-            reflog_vm = new ReflogListViewModel (session);
-            graph_vm = new GraphPanelViewModel (session, settings);
-            details_vm = new CommitDetailsViewModel (session);
-            files_vm = new FilesPanelViewModel ();
-            history_changes_vm = new ChangesPanelViewModel (session, settings);
-            working_tree_vm = new WorkingTreeViewModel (session);
-            local_changes_vm = new ChangesPanelViewModel (session, settings);
-            journal_vm = new JournalPanelViewModel (session);
-            commit_box_vm = new CommitBoxViewModel (session, settings);
-            banner_vm = new OperationBannerViewModel (session);
-            sync_banner_vm = new SubmoduleSyncBannerViewModel (session, settings);
-            agents_tab_vm = new AgentRepoTabViewModel (session, context.services.agents, settings);
+            var _init_win = window_vm; // ensure status_vm returns window_vm
+            if (_init_win == null) {
+                return;
+            }
 
             bind_header (builder, window_vm, working_tree_vm);
-            CommitPanels.bind_links (graph_vm, details_vm, files_vm, history_changes_vm);
+            models.link_commit_selection ();
             var mode_stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
             install_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
             WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations,
@@ -89,13 +81,7 @@ namespace NoGit.UI {
                 repo_actions,
                 view_actions
             );
-            hist_ctx.branches_vm = branches_vm;
-            hist_ctx.reflog_vm = reflog_vm;
-            hist_ctx.agents_tab_vm = agents_tab_vm;
-            hist_ctx.details_vm = details_vm;
-            hist_ctx.graph_vm = graph_vm;
-            hist_ctx.files_vm = files_vm;
-            hist_ctx.changes_vm = history_changes_vm;
+            models.populate_panel_context (hist_ctx, Docking.STANDARD_HISTORY_PROFILE);
 
             var local_ctx = new PanelContext (
                 builder,
@@ -106,11 +92,7 @@ namespace NoGit.UI {
                 repo_actions,
                 view_actions
             );
-            local_ctx.changes_vm = local_changes_vm;
-            local_ctx.commit_box_vm = commit_box_vm;
-            local_ctx.working_tree_vm = working_tree_vm;
-            local_ctx.journal_vm = journal_vm;
-            local_ctx.status_vm = window_vm;
+            models.populate_panel_context (local_ctx, Docking.STANDARD_LOCAL_FILES_PROFILE);
 
             var agents_ctx = new PanelContext (
                 builder,
@@ -121,7 +103,7 @@ namespace NoGit.UI {
                 repo_actions,
                 view_actions
             );
-            agents_ctx.agents_tab_vm = agents_tab_vm;
+            models.populate_panel_context (agents_ctx, Docking.STANDARD_AGENTS_PROFILE);
 
             var dir = session.info.work_tree ?? session.info.git_dir;
             configure_standard_window (
@@ -131,28 +113,10 @@ namespace NoGit.UI {
         }
 
         protected override void cleanup () {
-            ViewModel?[] vms = { window_vm, branches_vm, reflog_vm, graph_vm, details_vm, files_vm,
-                                 history_changes_vm, working_tree_vm, local_changes_vm, journal_vm,
-                                 commit_box_vm, banner_vm, sync_banner_vm, agents_tab_vm, repo_switcher_vm };
-            repo_switcher_vm = null;
-            foreach (var vm in vms) {
-                if (vm != null) {
-                    vm.dispose_vm ();
-                }
+            if (models != null) {
+                models.dispose_all ();
+                models = null;
             }
-            window_vm = null;
-            branches_vm = null;
-            reflog_vm = null;
-            graph_vm = null;
-            details_vm = null;
-            files_vm = null;
-            history_changes_vm = null;
-            working_tree_vm = null;
-            local_changes_vm = null;
-            journal_vm = null;
-            commit_box_vm = null;
-            banner_vm = null;
-            agents_tab_vm = null;
         }
 
         /* Tool windows open for the selected file of the visible mode (History: commit file, Local Files: working file). */
