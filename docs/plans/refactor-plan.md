@@ -80,7 +80,9 @@ Check the rest. They are either missing features or API kept alive only for test
   Keep `docs/architecture.md` as the single living document.
 - `docs/architecture.md` still names `LauncherView`, which has been removed. The layering comment in `meson.build` points to `git-backend.md §1.1`.
 
-### 0.5 Remove the Start window (decided 2026-12-09)
+### 0.5 Remove the Start window (decided 2026-12-09; implemented 2026-12-11)
+
+> **Status: implemented** in Phase 2 (`ef25eff`). `StartView`, `ui/start_window.ui`, and `tests/baseline/start_window.png` are deleted; start-up with no repository or open errors now shows an empty `MainWindowView` (`session == null`) with `ErrorPresenter.present_dialog`.
 
 The Start window (`start_window`: `ui/start_window.ui`, `src/ui/views/setup/start_view.vala`) is the only screen this plan removes. It does three jobs today, and each needs a home before it goes:
 
@@ -149,6 +151,8 @@ As a result, `nogit_ui` links `nogit_fixtures`, and the release binary ships 7.5
 ---
 
 ## Phase 2: one main window built from panels (L, biggest payoff)
+
+> **Status: implemented** (2026-12-11). **Detailed plan:** [phase-2-main-window-panels.md](phase-2-main-window-panels.md). Keeps screen, profile, and panel IDs plus saved layout files; unifies panels into `ui/panels/*.ui` via `PanelTemplate`/`PanelCatalog`, menus into `ui/main_menu.ui`/`ui/menus/*.ui`, view models into `MainWindowModels`, three main views into `MainWindowView` (`main_chrome_classic.ui` / `main_chrome_standard.ui`), and replaces the Start window with empty `MainWindowView` (§0.5).
 
 ### Problem
 

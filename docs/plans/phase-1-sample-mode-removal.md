@@ -1,6 +1,19 @@
 # Phase 1: remove the sample mode and fixture types from the UI
 
-Status: **plan** (2026-12-11). Part of [refactor-plan.md](refactor-plan.md), Phase 1. Builds on Phase 0 (uncommitted at the time of writing), which added the `InMemoryBackend` marker.
+Status: **implemented** (2026-12-11), commits `bea0e80`…`a8642fa`. Part of [refactor-plan.md](refactor-plan.md), Phase 1. Builds on Phase 0 (`90c06ab`), which added the `InMemoryBackend` marker. CI under headless Weston: 72/72 suites, visual included.
+
+## 0. Deviations made during implementation
+
+- **Merge/Rebase/Cherry-Pick dialog (step 1):** the Conflict Solver button's closure now holds the view model weakly (`WeakObjectRef`). The old closure held it strongly, which made a reference cycle. This fix was not in the plan.
+- **Agent window title (step 3):** with the hard-coded repository name gone from the `.ui`, `AgentWindowView` sets the title itself (`owns_title`, "AI Agents — %s"). The header label follows the window title. This adds one translatable string, and `po/nogit.pot` was regenerated in the same commit. Other mock-up labels in `tool_agent_window.ui` that the view overwrites at runtime are still there (§8).
+- **`demo` vs backend check (step 4):** the temporary `assert (demo == services.in_memory)` left no trace in the commits. A check against the old test files afterwards found two call sites where the flag did not match the backend:
+  - `test_window_instantiation.vala:3282`: `false` with `FakeGitBackend`.
+  - `:4636`: `true` with `CliBackend`.
+
+  Neither opens a screen that reads the flag (Preferences, Welcome Wizard, Repository Settings), so no test changed behaviour. All other call sites matched.
+- **Seed data (step 6):** `SampleData.commit_local_files`, `commit_staged_files` and the `CommitDialogFile` class were removed too. §2.4 listed them as seed data to keep, but their only user was `SampleRepository.commit_*_entries`, which fed the deleted sample commit-dialog branch.
+- **Theme test (step 6):** after its sample-data assertions moved to `test_fake_backend` (`/fixtures/sample_data_seeds`), `test_theme_and_icons` no longer links fixtures. Its remaining check is `/theme/palette_defaults`.
+- **Still in place:** the non-session `CommitDialogViewModel (local, staged)` constructor. Only `test_viewmodels.vala:24` uses it.
 
 ## 1. Goal
 
