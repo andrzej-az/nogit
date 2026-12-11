@@ -376,7 +376,7 @@ namespace NoGitTests {
             string[] ids = {
                 "wt_repos_list",
                 "wt_branches_list",
-                "wt_unstaged_list",
+                "wt_files_list",
                 "wt_commit_text",
                 "wt_diff_left",
                 "wt_journal_canvas"

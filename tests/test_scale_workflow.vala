@@ -418,7 +418,7 @@ namespace NoGitTests {
         post.start ();
         drain_scale (25);
         // Scroll the unstaged list end to end: rows are bound lazily by the ListView factory.
-        var unstaged_list = wt_view.builder.get_object ("wt_unstaged_list") as Gtk.ListView;
+        var unstaged_list = wt_view.builder.get_object ("wt_files_list") as Gtk.ListView;
         if (unstaged_list != null) {
             unstaged_list.scroll_to (wt_view.working_tree_vm.unstaged.get_n_items () - 1, Gtk.ListScrollFlags.NONE, null);
             drain_scale (10);

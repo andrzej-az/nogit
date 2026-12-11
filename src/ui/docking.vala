@@ -1634,7 +1634,7 @@ namespace NoGit.UI {
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     kinds.set ("repositories", new PanelRef.repositories (false));
                     kinds.set ("branches", new PanelRef.branches (false));
-                    kinds.set ("files", new PanelRef (PanelKind.LEGACY));
+                    kinds.set ("files", new PanelRef (PanelKind.WORKING_FILES));
                     kinds.set ("commit", new PanelRef (PanelKind.COMMIT_BOX));
                     kinds.set ("changes", new PanelRef.changes (true, false));
                     kinds.set ("journal", new PanelRef (PanelKind.JOURNAL));
@@ -1734,6 +1734,8 @@ namespace NoGit.UI {
                     foreach (string pid in order) {
                         if (pid == "commit") {
                             kinds.set (pid, new PanelRef (PanelKind.COMMIT_BOX));
+                        } else if (pid == "files") {
+                            kinds.set (pid, new PanelRef (PanelKind.WORKING_FILES));
                         } else if (pid == "recent_commits") {
                             kinds.set (pid, new PanelRef (PanelKind.JOURNAL));
                         } else if (pid == "changes") {

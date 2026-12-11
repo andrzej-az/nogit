@@ -73,6 +73,8 @@ namespace NoGit.UI {
                     return "/dev/nogit/NoGit/ui/panels/branches.ui";
                 case PanelKind.COMMIT_DETAILS:
                     return "/dev/nogit/NoGit/ui/panels/commit_details.ui";
+                case PanelKind.WORKING_FILES:
+                    return "/dev/nogit/NoGit/ui/panels/working_files.ui";
                 case PanelKind.COMMENTS:
                     return "/dev/nogit/NoGit/ui/panels/comments.ui";
                 case PanelKind.CHANGES:
@@ -97,6 +99,8 @@ namespace NoGit.UI {
                     return "%s_panel_commit".printf (prefix);
                 case PanelKind.COMMENTS:
                     return "%s_panel_comments".printf (prefix);
+                case PanelKind.WORKING_FILES:
+                    return "%s_panel_files".printf (prefix);
                 case PanelKind.CHANGES:
                     return "%s_panel_changes".printf (prefix);
                 case PanelKind.JOURNAL:
@@ -134,6 +138,9 @@ namespace NoGit.UI {
                     break;
                 case PanelKind.COMMENTS:
                     CommentsPanel.bind (ctx);
+                    break;
+                case PanelKind.WORKING_FILES:
+                    WorkingFilesPanel.bind (ctx);
                     break;
                 case PanelKind.CHANGES:
                     ChangesPanel.bind (ctx, pref);

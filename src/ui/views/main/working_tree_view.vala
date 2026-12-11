@@ -32,11 +32,6 @@ namespace NoGit.UI {
             banner_vm = new OperationBannerViewModel (session);
             sync_banner_vm = new SubmoduleSyncBannerViewModel (session, context.services.settings);
 
-            StatusLists.bind (builder.get_object ("wt_unstaged_list") as Gtk.ListView,
-                              builder.get_object ("wt_staged_list") as Gtk.ListView,
-                              builder.get_object ("wt_file_filter_entry") as Gtk.SearchEntry,
-                              working_tree_vm, changes_vm,
-                              builder.get_object ("wt_files_context_menu") as GLib.MenuModel);
             bind_status_bar (builder, working_tree_vm, status_vm, session);
             install_tools (window, repo_actions, working_tree_vm);
             WorkingTreeActions.install (window, repo_actions, working_tree_vm, session.operations);
@@ -80,6 +75,7 @@ namespace NoGit.UI {
             panel_ctx.branches_vm = branches_vm;
             panel_ctx.changes_vm = changes_vm;
             panel_ctx.commit_box_vm = commit_box_vm;
+            panel_ctx.working_tree_vm = working_tree_vm;
             panel_ctx.journal_vm = journal_vm;
             panel_ctx.status_vm = status_vm;
             configure_working_tree_window (builder, window, null, panel_ctx);
@@ -140,12 +136,6 @@ namespace NoGit.UI {
             if (counts != null) {
                 vm.bind_property ("summary-text", counts, "label", GLib.BindingFlags.SYNC_CREATE);
             }
-            // Files beyond the list limit (ignored files are not listed or counted yet).
-            var hidden = builder.get_object ("wt_files_hidden_label") as Gtk.Label;
-            if (hidden != null) {
-                vm.bind_property ("hidden-text", hidden, "label", GLib.BindingFlags.SYNC_CREATE);
-                vm.bind_property ("hidden-text", hidden, "visible", GLib.BindingFlags.SYNC_CREATE, not_empty);
-            }
             var right = builder.get_object ("wt_status_right_label") as Gtk.Label;
             if (right != null) {
                 var dir = session.info.work_tree ?? session.info.git_dir;
@@ -177,12 +167,6 @@ namespace NoGit.UI {
             return _("%s · Index vs. Working Tree%s%s").printf (base_name, sparse, net);
         }
 
-        private static bool not_empty (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
-            unowned string? text = src.get_string ();
-            dst.set_boolean (text != null && text != "");
-            return true;
-        }
-
         internal static DockWorkspace? configure_working_tree_window (
             Gtk.Builder builder,
             Gtk.Window? window = null,
@@ -210,10 +194,6 @@ namespace NoGit.UI {
             if (mounted == null) {
                 return null;
             }
-
-            mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
-
-            ViewHelpers.convert_to_subtoolbar (builder, "wt_files_toolbar", "wt_files_title_label", null, true);
 
             return mounted.workspace;
         }

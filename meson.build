@@ -71,6 +71,7 @@ ui_files = [
   'ui/panels/commit_details.ui',
   'ui/panels/journal.ui',
   'ui/panels/repositories.ui',
+  'ui/panels/working_files.ui',
   'ui/start_window.ui',
   'ui/tool_agent_window.ui',
   'ui/tool_blame_window.ui',

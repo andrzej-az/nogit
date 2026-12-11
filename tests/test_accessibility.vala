@@ -384,7 +384,7 @@ namespace NoGitTests {
             drain_a11y (5);
             assert (win.get_focus () != null && (win.get_focus () == filter || win.get_focus ().is_ancestor (filter)));
 
-            var unstaged = view.builder.get_object ("wt_unstaged_list") as Gtk.ListView;
+            var unstaged = view.builder.get_object ("wt_files_list") as Gtk.ListView;
             assert (unstaged != null);
             unstaged.grab_focus ();
             Widgets.select_listview_item (unstaged, 0);

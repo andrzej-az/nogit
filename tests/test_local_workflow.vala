@@ -173,7 +173,7 @@ namespace NoGitTests {
                 () => refreshed && list_has_working_path (wt_view.working_tree_vm.unstaged, "notes.txt"));
             assert (wt_view.working_tree_vm.staged.get_n_items () == 0);
 
-            var unstaged_list = wt_b.get_object ("wt_unstaged_list") as Gtk.ListView;
+            var unstaged_list = wt_b.get_object ("wt_files_list") as Gtk.ListView;
             assert (unstaged_list != null);
             Widgets.select_listview_item (unstaged_list, 0);
             wait_cond ("2 diff blocks loaded",

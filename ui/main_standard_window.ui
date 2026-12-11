@@ -983,85 +983,10 @@
                                 <property name="resize-end-child">false</property>
                                 <property name="shrink-end-child">false</property>
 
-                                <!-- Center Changed Files (Working Tree + Index Divider + Staged) -->
+                                <!-- Center Changed Files (mounted from PanelCatalog) -->
                                 <property name="start-child">
-                                  <object class="GtkBox" id="std_local_panel_files">
-                                    <property name="orientation">vertical</property>
-                                    <style><class name="sg-pane"/></style>
-                                    <child>
-                                      <object class="GtkBox" id="std_local_files_toolbar">
-                                        <property name="orientation">horizontal</property>
-                                        <property name="spacing">8</property>
-                                        <style>
-                                          <class name="sg-panel-header"/>
-                                          <class name="active"/>
-                                        </style>
-                                        <child><object class="GtkLabel" id="std_local_files_title_label"><property name="label" translatable="yes">Changed files ▾</property></object></child>
-                                        <child><object class="GtkLabel" id="std_local_files_count_label"><property name="label" translatable="yes">6 Working Tree · 4 Staged</property><style><class name="sg-muted"/></style></object></child>
-                                        <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                                        <child>
-                                          <object class="GtkSearchEntry" id="standard_local_file_filter">
-                                            <property name="placeholder-text" translatable="yes">Filter files...</property>
-                                            <property name="width-chars">18</property>
-                                          </object>
-                                        </child>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkPaned">
-                                        <property name="orientation">vertical</property>
-                                        <property name="position">195</property>
-                                        <property name="vexpand">true</property>
-                                        <property name="start-child">
-                                          <object class="GtkBox">
-                                            <property name="orientation">vertical</property>
-                                            <child>
-                                              <object class="GtkBox">
-                                                <property name="orientation">horizontal</property>
-                                                <property name="spacing">6</property>
-                                                <style><class name="sg-panel-header"/></style>
-                                                <child><object class="GtkLabel"><property name="label" translatable="yes">Working Tree</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                              </object>
-                                            </child>
-                                            <child>
-                                              <object class="GtkScrolledWindow">
-                                                <property name="vexpand">true</property>
-                                                <property name="child">
-                                                  <object class="GtkListView" id="standard_local_files_list">
-                                                    <property name="single-click-activate">false</property>
-                                                    <style><class name="sg-striped"/></style>
-                                                  </object>
-                                                </property>
-                                              </object>
-                                            </child>
-                                          </object>
-                                        </property>
-                                        <property name="end-child">
-                                          <object class="GtkBox">
-                                            <property name="orientation">vertical</property>
-                                            <child>
-                                              <object class="GtkBox">
-                                                <property name="orientation">horizontal</property>
-                                                <property name="spacing">6</property>
-                                                <style><class name="sg-panel-header"/></style>
-                                                <child><object class="GtkLabel"><property name="label" translatable="yes">Index (Staged)</property><property name="xalign">0</property><style><class name="sg-secondary"/></style></object></child>
-                                              </object>
-                                            </child>
-                                            <child>
-                                              <object class="GtkScrolledWindow">
-                                                <property name="vexpand">true</property>
-                                                <property name="child">
-                                                  <object class="GtkListView" id="standard_local_staged_list">
-                                                    <property name="single-click-activate">false</property>
-                                                    <style><class name="sg-striped"/></style>
-                                                  </object>
-                                                </property>
-                                              </object>
-                                            </child>
-                                          </object>
-                                        </property>
-                                      </object>
-                                    </child>
+                                  <object class="GtkBox">
+                                    <property name="vexpand">true</property>
                                   </object>
                                 </property>
 

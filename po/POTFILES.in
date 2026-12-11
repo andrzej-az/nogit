@@ -6,6 +6,7 @@ src/app/navigator.vala
 src/app/screen_registry.vala
 src/ui/docking.vala
 src/ui/panels/comments_panel.vala
+src/ui/panels/working_files_panel.vala
 src/ui/factories/agent_pane_binder.vala
 src/ui/factories/branch_actions.vala
 src/ui/factories/commit_box_binder.vala
@@ -106,6 +107,7 @@ ui/panels/changes.ui
 ui/panels/commit_box.ui
 ui/panels/journal.ui
 ui/panels/repositories.ui
+ui/panels/working_files.ui
 ui/start_window.ui
 ui/tool_agent_window.ui
 ui/tool_blame_window.ui

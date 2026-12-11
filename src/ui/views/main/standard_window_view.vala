@@ -105,6 +105,7 @@ namespace NoGit.UI {
             );
             local_ctx.changes_vm = local_changes_vm;
             local_ctx.commit_box_vm = commit_box_vm;
+            local_ctx.working_tree_vm = working_tree_vm;
             local_ctx.journal_vm = journal_vm;
             local_ctx.status_vm = window_vm;
 
@@ -295,33 +296,6 @@ namespace NoGit.UI {
                                               WorkingTreeViewModel wt, ChangesPanelViewModel changes,
                                               JournalPanelViewModel journal, CommitBoxViewModel commit_box) {
             StatusLists.bind_directories (builder.get_object ("standard_local_dirs_list") as Gtk.ListBox, wt);
-            StatusLists.bind (builder.get_object ("standard_local_files_list") as Gtk.ListView,
-                              builder.get_object ("standard_local_staged_list") as Gtk.ListView,
-                              builder.get_object ("standard_local_file_filter") as Gtk.SearchEntry,
-                              wt, changes,
-                              builder.get_object ("standard_files_context_menu") as GLib.MenuModel);
-            var count = builder.get_object ("std_local_files_count_label") as Gtk.Label;
-            if (count != null) {
-                var count_ref = new WeakObjectRef (count);
-                var wt_ref = new WeakObjectRef (wt);
-                GLib.ListModel[] models = { wt.unstaged, wt.staged };
-                foreach (var m in models) {
-                    m.items_changed.connect (() => {
-                        update_local_count (count_ref.get_obj () as Gtk.Label, wt_ref.get_obj () as WorkingTreeViewModel);
-                    });
-                }
-                update_local_count (count, wt);
-            }
-        }
-
-        private static void update_local_count (Gtk.Label? label, WorkingTreeViewModel? wt) {
-            if (label != null && wt != null) {
-                uint unstaged = wt.unstaged.get_n_items () + wt.unstaged_hidden;
-                uint staged = wt.staged.get_n_items () + wt.staged_hidden;
-                /* TRANSLATORS: counts of unstaged and staged files in the status bar. */
-                string text = _("%u Working Tree · %u Staged").printf (unstaged, staged);
-                label.set_label (wt.hidden_text != "" ? "%s — %s".printf (text, wt.hidden_text) : text);
-            }
         }
 
         internal static AgentPaneWidgets? configure_standard_window (
@@ -413,8 +387,6 @@ namespace NoGit.UI {
                 mode_workspaces.set ("page_local_files", local_mounted.workspace);
                 ViewHelpers.strip_simple_header (local_mounted.panel_widgets.get ("directories"));
                 local_mounted.panel_widgets.get ("directories").add_css_class ("sg-pane-recessed");
-                local_mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
-                ViewHelpers.convert_to_subtoolbar (builder, "std_local_files_toolbar", "std_local_files_title_label", null, true);
             }
 
             var agents_mounted = ViewHelpers.mount_dock_workspace (
