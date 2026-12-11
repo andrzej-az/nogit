@@ -367,14 +367,10 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("page_history", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("std_history_panel_sidebar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_history_panel_graph", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_history_graph_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_history_graph_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("standard_history_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_stashes_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_reflog_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_agents_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("standard_graph_canvas", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("page_local_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("std_local_panel_directories", typeof (Gtk.Box)),
@@ -396,11 +392,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("log_menubar", typeof (Gtk.PopoverMenuBar)),
             ExpectedWidgetSpec ("log_workspace_paned", typeof (Gtk.Paned)),
-            ExpectedWidgetSpec ("log_panel_graph", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("log_graph_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("log_graph_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("log_graph_filter_entry", typeof (Gtk.SearchEntry)),
-            ExpectedWidgetSpec ("log_graph_canvas", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook))
         });
 
@@ -510,6 +501,18 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_files_filter_untracked".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_files_list".printf (prefix), typeof (Gtk.ListView)),
                 ExpectedWidgetSpec ("%s_files_hidden_label".printf (prefix), typeof (Gtk.Label))
+            });
+            check_panel_specs ("graph.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_graph".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_graph_toolbar".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_graph_title_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_graph_scope_dropdown".printf (prefix), typeof (Gtk.DropDown)),
+                ExpectedWidgetSpec ("%s_graph_filter_entry".printf (prefix), typeof (Gtk.SearchEntry)),
+                ExpectedWidgetSpec ("%s_graph_regex_toggle".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_graph_anchor_toggle".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_graph_head_btn".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_graph_menu_btn".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_graph_canvas".printf (prefix), typeof (Gtk.DrawingArea))
             });
         }
 
@@ -708,11 +711,11 @@ namespace NoGitTests {
             var std_win = std_builder.get_object ("standard_window") as Gtk.Window;
             assert (std_win != null);
             drain_window (std_win, 1500, 1600);
-            var hist_paned = find_vertical_paned_containing (req_widget (std_builder, "standard_graph_canvas"));
+            var hist_paned = find_vertical_paned_containing (req_widget (std_builder, "std_history_graph_placeholder"));
             assert (hist_paned != null);
             assert (hist_paned.get_position () == 425);
             assert (hist_paned.get_start_child ().get_height () >= 420);
-            assert (req_widget (std_builder, "standard_graph_canvas").get_height () >= 380);
+            assert (req_widget (std_builder, "std_history_graph_placeholder").get_height () >= 380);
             assert (hist_paned.get_end_child ().get_height () >= 180);
             std_win.close ();
             drain_pending ();
@@ -722,11 +725,11 @@ namespace NoGitTests {
             var log_win = log_builder.get_object ("log_window") as Gtk.Window;
             assert (log_win != null);
             drain_window (log_win, 1500, 1600);
-            var log_paned = find_vertical_paned_containing (req_widget (log_builder, "log_graph_canvas"));
+            var log_paned = find_vertical_paned_containing (req_widget (log_builder, "log_graph_placeholder"));
             assert (log_paned != null);
             assert (log_paned.get_position () == 505);
             assert (log_paned.get_start_child ().get_height () >= 500);
-            assert (req_widget (log_builder, "log_graph_canvas").get_height () >= 430);
+            assert (req_widget (log_builder, "log_graph_placeholder").get_height () >= 430);
             assert (log_paned.get_end_child ().get_height () >= 180);
             log_win.close ();
             drain_pending ();
@@ -817,7 +820,7 @@ namespace NoGitTests {
         try {
             int total = 0;
             check_drawing_areas ("standard_history", {
-                "standard_graph_canvas",
+                "std_history_graph_canvas",
                 "std_history_diff_ribbon",
                 "std_local_journal_canvas",
                 "std_local_diff_ribbon"
@@ -1680,6 +1683,8 @@ namespace NoGitTests {
             assert (log_stats != null && log_stats.get_visible () && log_stats.get_label () != "");
             var log_files_cnt = log_b.get_object ("log_files_count_label") as Gtk.Label;
             assert (log_files_cnt != null && log_files_cnt.get_visible () && log_files_cnt.get_label () != "");
+            var log_scope = log_b.get_object ("log_graph_scope_dropdown") as Gtk.DropDown;
+            assert (log_scope != null && log_scope.get_visible ());
             var canvas = log_b.get_object ("log_graph_canvas") as Gtk.DrawingArea;
             var gc = GraphCanvas.of (canvas);
             assert (gc != null);
@@ -1771,6 +1776,20 @@ namespace NoGitTests {
             var files = b.get_object ("std_history_files_list") as Gtk.ListView;
             assert (count_listview_items (files) == (int) view.files_vm.total_count && view.files_vm.total_count > 0);
             assert (((Gtk.Label) b.get_object ("std_history_changes_title_label")).get_label ().has_suffix ("(Modified)"));
+            var hist_head_btn = b.get_object ("std_history_graph_head_btn") as Gtk.Button;
+            var hist_regex = b.get_object ("std_history_graph_regex_toggle") as Gtk.ToggleButton;
+            var hist_anchor = b.get_object ("std_history_graph_anchor_toggle") as Gtk.ToggleButton;
+            assert (hist_head_btn != null && hist_head_btn.get_visible ());
+            assert (hist_regex != null && hist_regex.get_visible ());
+            assert (hist_anchor != null && hist_anchor.get_visible ());
+            if (view.graph_vm.row_count > 1) {
+                int non_head = (view.graph_vm.head_row () == view.graph_vm.row_count - 1) ? 0 : view.graph_vm.row_count - 1;
+                view.graph_vm.selected_index = non_head;
+                assert (view.graph_vm.selected_index != view.graph_vm.head_row ());
+                hist_head_btn.clicked ();
+                assert (view.graph_vm.selected_index == view.graph_vm.head_row ());
+                drain_pending ();
+            }
             // Local Files: directories, lists, counts, commit branch.
             assert (count_listbox_rows (b.get_object ("standard_local_dirs_list") as Gtk.ListBox) == 5);
             assert (count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView) == 6);
@@ -3810,7 +3829,7 @@ namespace NoGitTests {
                 () => synced_c3 && undo_act.get_enabled () && std_view.graph_vm.row_count == 3);
 
             // 1. Inspect GraphCanvas context menu items (selects row first; normal vs HEAD row differ)
-            var canvas = b.get_object ("standard_graph_canvas") as Gtk.DrawingArea;
+            var canvas = b.get_object ("std_history_graph_canvas") as Gtk.DrawingArea;
             assert (canvas != null);
             var g_menu = canvas.get_data<GLib.Menu> ("nogit-graph-menu");
             assert (g_menu != null);

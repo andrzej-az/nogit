@@ -71,6 +71,8 @@ namespace NoGit.UI {
                     return "/dev/nogit/NoGit/ui/panels/repositories.ui";
                 case PanelKind.BRANCHES:
                     return "/dev/nogit/NoGit/ui/panels/branches.ui";
+                case PanelKind.GRAPH:
+                    return "/dev/nogit/NoGit/ui/panels/graph.ui";
                 case PanelKind.COMMIT_DETAILS:
                     return "/dev/nogit/NoGit/ui/panels/commit_details.ui";
                 case PanelKind.COMMIT_FILES:
@@ -96,6 +98,8 @@ namespace NoGit.UI {
                     return "%s_panel_repositories".printf (prefix);
                 case PanelKind.BRANCHES:
                     return "%s_panel_branches".printf (prefix);
+                case PanelKind.GRAPH:
+                    return "%s_panel_graph".printf (prefix);
                 case PanelKind.COMMIT_DETAILS:
                 case PanelKind.COMMIT_BOX:
                     return "%s_panel_commit".printf (prefix);
@@ -135,6 +139,9 @@ namespace NoGit.UI {
                     break;
                 case PanelKind.BRANCHES:
                     BranchesPanel.bind (ctx, pref);
+                    break;
+                case PanelKind.GRAPH:
+                    GraphPanel.bind (ctx);
                     break;
                 case PanelKind.COMMIT_DETAILS:
                     CommitDetailsPanel.bind (ctx);

@@ -383,66 +383,12 @@
                     <property name="resize-end-child">false</property>
                     <property name="shrink-end-child">false</property>
 
-                    <!-- Center Graph -->
+                    <!-- Center Graph (mounted from PanelCatalog) -->
                     <property name="start-child">
-                      <object class="GtkBox" id="log_panel_graph">
-                        <property name="orientation">vertical</property>
-                        <style><class name="sg-pane"/></style>
-                        <child>
-                          <object class="GtkBox" id="log_graph_toolbar">
-                            <property name="orientation">horizontal</property><property name="spacing">6</property>
-                            <style><class name="sg-panel-header"/><class name="active"/></style>
-                            <child><object class="GtkLabel" id="log_graph_title_label"><property name="label" translatable="yes">Graph</property></object></child>
-                            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                            <child>
-                              <object class="GtkSearchEntry" id="log_graph_filter_entry">
-                                <property name="placeholder-text" translatable="yes">Filter</property>
-                                <property name="width-chars">22</property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkToggleButton" id="log_graph_regex_toggle">
-                                <property name="label">.*</property>
-                                <property name="tooltip-text" translatable="yes">Regular expression filter</property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkToggleButton" id="log_graph_anchor_toggle">
-                                <property name="label">⚓</property>
-                                <property name="tooltip-text" translatable="yes">Pin filter anchor</property>
-                                <style><class name="flat"/></style>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkButton" id="log_graph_head_btn">
-                                <property name="label">HEAD</property>
-                                <property name="tooltip-text" translatable="yes">Jump to HEAD</property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkButton">
-                                <property name="tooltip-text" translatable="yes">Open Graph options menu</property>
-                                <style><class name="flat"/></style>
-                                <property name="child"><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">14</property></object></property>
-                              </object>
-                            </child>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkScrolledWindow">
-                            <property name="vexpand">true</property>
-                            <property name="hexpand">true</property>
-                            <property name="child">
-                              <object class="GtkDrawingArea" id="log_graph_canvas">
-                                <property name="accessible-role">list</property>
-                                <property name="content-width">800</property>
-                                <property name="content-height">450</property>
-                                <property name="hexpand">true</property>
-                                <property name="vexpand">true</property>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
+                      <object class="GtkBox" id="log_graph_placeholder">
+                        <property name="height-request">435</property>
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
                       </object>
                     </property>
 

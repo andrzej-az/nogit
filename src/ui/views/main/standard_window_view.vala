@@ -92,6 +92,7 @@ namespace NoGit.UI {
                 view_actions
             );
             hist_ctx.details_vm = details_vm;
+            hist_ctx.graph_vm = graph_vm;
             hist_ctx.files_vm = files_vm;
             hist_ctx.changes_vm = history_changes_vm;
 
@@ -267,12 +268,6 @@ namespace NoGit.UI {
                 });
             }
 
-            var canvas = builder.get_object ("standard_graph_canvas") as Gtk.DrawingArea;
-            if (canvas != null) {
-                GraphCanvas.attach (canvas, graph);
-            }
-            GraphCanvas.bind_toolbar (builder.get_object ("standard_graph_filter_entry") as Gtk.SearchEntry, null, graph);
-
             CommitPanels.bind_links (graph, details, files, changes);
         }
 
@@ -347,8 +342,6 @@ namespace NoGit.UI {
             if (hist_mounted != null) {
                 mode_workspaces.set ("page_history", hist_mounted.workspace);
                 hist_mounted.panel_widgets.get ("sidebar").add_css_class ("sg-pane-recessed");
-                hist_mounted.panel_widgets.get ("graph").add_css_class ("sg-pane");
-                ViewHelpers.convert_to_subtoolbar (builder, "std_history_graph_toolbar", "std_history_graph_title_label", null, true);
             }
 
             var local_mounted = ViewHelpers.mount_dock_workspace (

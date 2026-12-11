@@ -24,12 +24,6 @@ namespace NoGit.UI {
             repositories_vm = new RepositoriesPanelViewModel (context.services, context.session);
             branches_vm = new BranchesPanelViewModel (context.session);
             graph_vm = new GraphPanelViewModel (context.session, context.services.settings);
-            var canvas = builder.get_object ("log_graph_canvas") as Gtk.DrawingArea;
-            if (canvas != null) {
-                GraphCanvas.attach (canvas, graph_vm);
-            }
-            GraphCanvas.bind_toolbar (builder.get_object ("log_graph_filter_entry") as Gtk.SearchEntry,
-                                      builder.get_object ("log_graph_head_btn") as Gtk.Button, graph_vm);
             link_branch_visibility (branches_vm, graph_vm);
 
             details_vm = new CommitDetailsViewModel (context.session);
@@ -86,6 +80,7 @@ namespace NoGit.UI {
             );
             panel_ctx.repositories_vm = repositories_vm;
             panel_ctx.branches_vm = branches_vm;
+            panel_ctx.graph_vm = graph_vm;
             panel_ctx.details_vm = details_vm;
             panel_ctx.files_vm = files_vm;
             panel_ctx.changes_vm = changes_vm;
@@ -318,7 +313,6 @@ namespace NoGit.UI {
                 return null;
             }
 
-            ViewHelpers.convert_to_subtoolbar (builder, "log_graph_toolbar", "log_graph_title_label", null, true);
             return mounted.workspace;
         }
 

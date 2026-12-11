@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_graph">
+    <property name="orientation">vertical</property>
+    <style>
+      <class name="sg-pane"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="@P@_graph_toolbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">6</property>
+        <style>
+          <class name="sg-panel-header"/>
+          <class name="active"/>
+        </style>
+        <child>
+          <object class="GtkLabel" id="@P@_graph_title_label">
+            <property name="label" translatable="yes">Graph</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkDropDown" id="@P@_graph_scope_dropdown">
+            <property name="model">
+              <object class="GtkStringList">
+                <items>
+                  <item translatable="yes">All my branches</item>
+                  <item translatable="yes">Current branch</item>
+                  <item translatable="yes">All branches + tags</item>
+                </items>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSearchEntry" id="@P@_graph_filter_entry">
+            <property name="placeholder-text" translatable="yes">Filter</property>
+            <property name="width-chars">16</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_graph_regex_toggle">
+            <property name="label">.*</property>
+            <property name="tooltip-text" translatable="yes">Regular expression filter</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_graph_anchor_toggle">
+            <property name="label">⚓</property>
+            <property name="tooltip-text" translatable="yes">Pin filter anchor</property>
+            <style><class name="flat"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_graph_head_btn">
+            <property name="label">HEAD</property>
+            <property name="tooltip-text" translatable="yes">Jump to HEAD</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_graph_menu_btn">
+            <property name="tooltip-text" translatable="yes">Open Graph options menu</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">open-menu-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="hexpand">true</property>
+        <property name="child">
+          <object class="GtkDrawingArea" id="@P@_graph_canvas">
+            <property name="accessible-role">list</property>
+            <property name="content-width">780</property>
+            <property name="content-height">420</property>
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </object>
+</interface>
