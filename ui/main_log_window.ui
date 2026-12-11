@@ -526,80 +526,10 @@
               </object>
             </property>
 
-            <!-- Bottom Changes Diff -->
+            <!-- Bottom Changes Diff (mounted from PanelCatalog) -->
             <property name="end-child">
-              <object class="GtkBox" id="log_panel_changes">
-                <property name="orientation">vertical</property>
-                <style><class name="sg-pane"/></style>
-                <child>
-                  <object class="GtkBox" id="log_changes_toolbar">
-                    <property name="orientation">horizontal</property><property name="spacing">8</property>
-                    <style><class name="sg-panel-header"/></style>
-                    <child><object class="GtkLabel" id="log_changes_title_label"><property name="label">Changes of propulsion.html (Modified)</property></object></child>
-                    <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
-                    <child><object class="GtkToggleButton" id="log_diff_unified"><property name="label" translatable="yes">Unified</property><style><class name="sg-mode-tab"/></style></object></child>
-                    <child><object class="GtkToggleButton" id="log_diff_side"><property name="label" translatable="yes">Side by Side</property><property name="group">log_diff_unified</property><property name="active">true</property><style><class name="sg-mode-tab"/></style></object></child>
-                    <child><object class="GtkToggleButton"><property name="label" translatable="yes">Compact</property><style><class name="flat"/></style></object></child>
-                    <child><object class="GtkToggleButton"><property name="label" translatable="yes">Word-Wrap</property><style><class name="flat"/></style></object></child>
-                    <child><object class="GtkToggleButton" id="log_diff_ignore_ws"><property name="label" translatable="yes">Ignore WS</property><style><class name="flat"/></style></object></child>
-                    <child><object class="GtkButton" id="log_diff_prev_btn"><property name="tooltip-text" translatable="yes">Previous change</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-up-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
-                    <child><object class="GtkButton" id="log_diff_next_btn"><property name="tooltip-text" translatable="yes">Next change</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">go-down-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
-                    <child><object class="GtkButton"><property name="tooltip-text" translatable="yes">Open Changes options menu</property><style><class name="flat"/></style><property name="child"><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">14</property></object></property></object></child>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkBox">
-                    <property name="orientation">horizontal</property>
-                    <property name="vexpand">true</property>
-                    <child>
-                      <object class="GtkScrolledWindow">
-                        <property name="hexpand">true</property><property name="vexpand">true</property>
-                        <property name="child">
-                          <object class="GtkTextView" id="log_diff_left">
-                            <property name="editable">false</property>
-                            <property name="monospace">true</property>
-                            <property name="left-margin">8</property><property name="right-margin">8</property>
-                            <style><class name="sg-code-view"/></style>
-                            <property name="buffer">
-                              <object class="GtkTextBuffer">
-                                <property name="text">  4    &lt;span class="badge"&gt;Manual Mode&lt;/span&gt;
-  7    &lt;label for="throttle"&gt;Main Throttle (%)&lt;/label&gt;</property>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkDrawingArea" id="log_diff_ribbon">
-                        <property name="accessible-role">presentation</property>
-                        <property name="width-request">32</property>
-                        <property name="content-width">32</property>
-                        <property name="content-height">110</property>
-                        <property name="vexpand">true</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkScrolledWindow">
-                        <property name="hexpand">true</property><property name="vexpand">true</property>
-                        <property name="child">
-                          <object class="GtkTextView" id="log_diff_right">
-                            <property name="editable">false</property>
-                            <property name="monospace">true</property>
-                            <property name="left-margin">8</property><property name="right-margin">8</property>
-                            <style><class name="sg-code-view"/></style>
-                            <property name="buffer">
-                              <object class="GtkTextBuffer">
-                                <property name="text">  4    &lt;span class="badge shortcut" data-shortcut="Ctrl+Shift+P"&gt;Preset Mode&lt;/span&gt;
-  7    &lt;label for="throttle"&gt;Main Throttle (%) &lt;kbd&gt;Ctrl+Shift+P&lt;/kbd&gt;&lt;/label&gt;</property>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
+              <object class="GtkBox">
+                <property name="vexpand">true</property>
               </object>
             </property>
           </object>

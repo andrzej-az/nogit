@@ -1584,7 +1584,7 @@ namespace NoGit.UI {
                     kinds.set ("commit", new PanelRef (PanelKind.COMMIT_DETAILS));
                     kinds.set ("files", new PanelRef (PanelKind.LEGACY));
                     kinds.set ("comments", new PanelRef (PanelKind.COMMENTS));
-                    kinds.set ("changes", new PanelRef (PanelKind.LEGACY));
+                    kinds.set ("changes", new PanelRef.changes (false, true));
 
                     _log_profile = new DockProfile (
                         "log_window",
@@ -1636,7 +1636,7 @@ namespace NoGit.UI {
                     kinds.set ("branches", new PanelRef.branches (false));
                     kinds.set ("files", new PanelRef (PanelKind.LEGACY));
                     kinds.set ("commit", new PanelRef (PanelKind.LEGACY));
-                    kinds.set ("changes", new PanelRef (PanelKind.LEGACY));
+                    kinds.set ("changes", new PanelRef.changes (true, false));
                     kinds.set ("journal", new PanelRef (PanelKind.LEGACY));
 
                     _working_tree_profile = new DockProfile (
@@ -1678,7 +1678,13 @@ namespace NoGit.UI {
 
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     foreach (string pid in order) {
-                        kinds.set (pid, new PanelRef (pid == "commit" ? PanelKind.COMMIT_DETAILS : PanelKind.LEGACY));
+                        if (pid == "commit") {
+                            kinds.set (pid, new PanelRef (PanelKind.COMMIT_DETAILS));
+                        } else if (pid == "changes") {
+                            kinds.set (pid, new PanelRef.changes (false, true, false));
+                        } else {
+                            kinds.set (pid, new PanelRef (PanelKind.LEGACY));
+                        }
                     }
 
                     _standard_history_profile = new DockProfile (
@@ -1726,7 +1732,7 @@ namespace NoGit.UI {
 
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     foreach (string pid in order) {
-                        kinds.set (pid, new PanelRef (PanelKind.LEGACY));
+                        kinds.set (pid, pid == "changes" ? new PanelRef.changes (true, false) : new PanelRef (PanelKind.LEGACY));
                     }
 
                     _standard_local_files_profile = new DockProfile (

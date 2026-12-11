@@ -373,18 +373,12 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_history_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_files_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_files_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("std_history_panel_changes", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_history_changes_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_history_changes_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("standard_history_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_stashes_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_reflog_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_agents_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("standard_graph_canvas", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("standard_history_files_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("standard_diff_left", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("standard_diff_right", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("standard_diff_ribbon", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("page_local_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("std_local_panel_directories", typeof (Gtk.Box)),
@@ -394,17 +388,11 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_local_panel_commit", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_commit_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_panel_recent_commits", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_local_panel_changes", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_local_changes_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_local_changes_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("standard_local_dirs_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("standard_local_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_local_staged_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_local_commit_text", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("standard_mini_graph", typeof (Gtk.DrawingArea)),
-            ExpectedWidgetSpec ("standard_local_diff_left", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("standard_local_diff_right", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("standard_local_diff_ribbon", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("page_agents", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_agents_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("std_agents_panel_sessions", typeof (Gtk.Box)),
@@ -426,16 +414,10 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_graph_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_graph_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("log_panel_files", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("log_panel_changes", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("log_changes_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("log_changes_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("log_graph_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("log_graph_canvas", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook)),
-            ExpectedWidgetSpec ("log_files_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("log_diff_left", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("log_diff_right", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("log_diff_ribbon", typeof (Gtk.DrawingArea))
+            ExpectedWidgetSpec ("log_files_list", typeof (Gtk.ListView))
         });
 
         check_ui_specs ("main_working_tree_window.ui", {
@@ -448,9 +430,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("wt_panel_commit", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_commit_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_commit_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("wt_panel_changes", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("wt_changes_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("wt_changes_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("wt_panel_journal", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("wt_journal_title_label", typeof (Gtk.Label)),
@@ -458,9 +437,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("wt_unstaged_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_staged_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("wt_commit_text", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("wt_diff_left", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("wt_diff_right", typeof (Gtk.TextView)),
-            ExpectedWidgetSpec ("wt_diff_ribbon", typeof (Gtk.DrawingArea)),
             ExpectedWidgetSpec ("wt_journal_canvas", typeof (Gtk.DrawingArea))
         });
 
@@ -485,6 +461,27 @@ namespace NoGitTests {
             check_panel_specs ("commit_details.ui", prefix, {
                 ExpectedWidgetSpec ("%s_panel_commit".printf (prefix), typeof (Gtk.Box)),
                 ExpectedWidgetSpec ("%s_commit_header".printf (prefix), typeof (Gtk.Box))
+            });
+        }
+
+        foreach (string prefix in new string[] { "log", "wt", "std_history", "std_local" }) {
+            check_panel_specs ("changes.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_changes".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_changes_toolbar".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_changes_title_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_changes_stats_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_hunk_stage_btn".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_hunk_unstage_btn".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_hunk_discard_btn".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_diff_mode_unified".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_diff_mode_side".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_diff_ignore_ws".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_diff_prev_btn".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_diff_next_btn".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_compare_head_strip".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_diff_left".printf (prefix), typeof (Gtk.TextView)),
+                ExpectedWidgetSpec ("%s_diff_right".printf (prefix), typeof (Gtk.TextView)),
+                ExpectedWidgetSpec ("%s_diff_ribbon".printf (prefix), typeof (Gtk.DrawingArea))
             });
         }
 
@@ -683,12 +680,12 @@ namespace NoGitTests {
             var std_win = std_builder.get_object ("standard_window") as Gtk.Window;
             assert (std_win != null);
             drain_window (std_win, 1500, 1600);
-            var hist_paned = find_vertical_paned_containing (req_widget (std_builder, "standard_diff_left"));
+            var hist_paned = find_vertical_paned_containing (req_widget (std_builder, "standard_graph_canvas"));
             assert (hist_paned != null);
             assert (hist_paned.get_position () == 425);
             assert (hist_paned.get_start_child ().get_height () >= 420);
             assert (req_widget (std_builder, "standard_graph_canvas").get_height () >= 380);
-            assert (req_widget (std_builder, "standard_diff_left").get_height () >= 180);
+            assert (hist_paned.get_end_child ().get_height () >= 180);
             std_win.close ();
             drain_pending ();
 
@@ -697,12 +694,12 @@ namespace NoGitTests {
             var log_win = log_builder.get_object ("log_window") as Gtk.Window;
             assert (log_win != null);
             drain_window (log_win, 1500, 1600);
-            var log_paned = find_vertical_paned_containing (req_widget (log_builder, "log_diff_left"));
+            var log_paned = find_vertical_paned_containing (req_widget (log_builder, "log_graph_canvas"));
             assert (log_paned != null);
             assert (log_paned.get_position () == 505);
             assert (log_paned.get_start_child ().get_height () >= 500);
             assert (req_widget (log_builder, "log_graph_canvas").get_height () >= 430);
-            assert (req_widget (log_builder, "log_diff_left").get_height () >= 180);
+            assert (log_paned.get_end_child ().get_height () >= 180);
             log_win.close ();
             drain_pending ();
 
@@ -711,13 +708,13 @@ namespace NoGitTests {
             var wt_win = wt_builder.get_object ("working_tree_window") as Gtk.Window;
             assert (wt_win != null);
             drain_window (wt_win, 1500, 1600);
-            var wt_paned = find_vertical_paned_containing (req_widget (wt_builder, "wt_diff_left"));
+            var wt_paned = find_vertical_paned_containing (req_widget (wt_builder, "wt_commit_text"));
             assert (wt_paned != null);
             assert (wt_paned.get_position () == 310);
             assert (wt_paned.get_start_child ().get_height () >= 305);
             assert (req_widget (wt_builder, "wt_unstaged_list").get_height () >= 85);
             assert (req_widget (wt_builder, "wt_staged_list").get_height () >= 85);
-            assert (req_widget (wt_builder, "wt_diff_left").get_height () >= 135);
+            assert (wt_paned.get_end_child ().get_height () >= 135);
             assert (req_widget (wt_builder, "wt_journal_canvas").get_height () >= 180);
             wt_win.close ();
             drain_pending ();
@@ -794,9 +791,9 @@ namespace NoGitTests {
             int total = 0;
             check_drawing_areas ("standard_history", {
                 "standard_graph_canvas",
-                "standard_diff_ribbon",
+                "std_history_diff_ribbon",
                 "standard_mini_graph",
-                "standard_local_diff_ribbon"
+                "std_local_diff_ribbon"
             }, ref total);
             check_drawing_areas ("log_window", { "log_graph_canvas", "log_diff_ribbon" }, ref total);
             check_drawing_areas ("working_tree_window", { "wt_journal_canvas", "wt_diff_ribbon" }, ref total);
@@ -881,7 +878,7 @@ namespace NoGitTests {
             var std_win = Navigator.build_window ("standard_history", make_test_app ());
             var std_b = View.builder_of (std_win);
             assert (std_b != null);
-            var diff_right = std_b.get_object ("standard_diff_right") as Gtk.TextView;
+            var diff_right = std_b.get_object ("std_history_diff_right") as Gtk.TextView;
             assert (diff_right != null);
             var tag_table = diff_right.get_buffer ().get_tag_table ();
             assert (tag_table.lookup ("diff-added") != null);
@@ -1651,7 +1648,10 @@ namespace NoGitTests {
             assert (view != null && view.graph_vm != null);
             var vm = view.graph_vm;
             assert (vm.row_count > 0 && vm.selected_index == vm.head_row ());
-            var canvas = View.builder_of (win).get_object ("log_graph_canvas") as Gtk.DrawingArea;
+            var log_b = View.builder_of (win);
+            var log_stats = log_b.get_object ("log_changes_stats_label") as Gtk.Label;
+            assert (log_stats != null && log_stats.get_visible () && log_stats.get_label () != "");
+            var canvas = log_b.get_object ("log_graph_canvas") as Gtk.DrawingArea;
             var gc = GraphCanvas.of (canvas);
             assert (gc != null);
             assert (gc.adjustment.get_upper () >= vm.row_count * Renderers.GRAPH_ROW_HEIGHT - 0.5
@@ -2382,8 +2382,10 @@ namespace NoGitTests {
 
         var h_stage = wt_b.get_object ("wt_hunk_stage_btn") as Gtk.Button;
         var h_unstage = wt_b.get_object ("wt_hunk_unstage_btn") as Gtk.Button;
+        var h_discard = wt_b.get_object ("wt_hunk_discard_btn") as Gtk.Button;
         assert (h_stage != null && h_stage.get_sensitive ());
         assert (h_unstage != null && !h_unstage.get_sensitive ());
+        assert (h_discard != null && h_discard.get_visible () && h_discard.get_sensitive ());
 
         // Shown like in the app (and closed at the end): windows that were never shown are not
         // released by GTK on destroy (), which the finalization check below would flag.
@@ -2398,9 +2400,11 @@ namespace NoGitTests {
         var s_stage = std_b.get_object ("std_local_hunk_stage_btn") as Gtk.Button;
         var s_unstage = std_b.get_object ("std_local_hunk_unstage_btn") as Gtk.Button;
         var s_discard = std_b.get_object ("std_local_hunk_discard_btn") as Gtk.Button;
+        var s_head = std_b.get_object ("std_local_compare_head_strip") as Gtk.Widget;
         assert (s_stage != null && s_stage.get_sensitive ());
         assert (s_unstage != null && !s_unstage.get_sensitive ());
         assert (s_discard != null && s_discard.get_sensitive ());
+        assert (s_head != null && s_head.get_visible ());
 
         // Select text on block 0 in wt_diff_left -> DiffPanes.selected_rows () maps to row range -> >> Stage stages only block 0
         var left = wt_b.get_object ("wt_diff_left") as Gtk.TextView;

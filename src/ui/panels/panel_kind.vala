@@ -34,6 +34,8 @@ namespace NoGit.UI {
         public bool hunk_buttons { get; set; default = false; }
         /** Changes: commit-diff previous/next navigation and stats badge. */
         public bool diff_nav { get; set; default = true; }
+        /** Changes: register view.stage_hunk / unstage_hunk / revert_hunk actions on the window. */
+        public bool register_view_actions { get; set; default = true; }
 
         public PanelRef (PanelKind kind) {
             Object (kind: kind);
@@ -47,6 +49,13 @@ namespace NoGit.UI {
         public PanelRef.branches (bool with_checkboxes) {
             Object (kind: PanelKind.BRANCHES);
             this.branch_visibility = with_checkboxes;
+        }
+
+        public PanelRef.changes (bool hunk_buttons, bool diff_nav, bool register_view_actions = true) {
+            Object (kind: PanelKind.CHANGES);
+            this.hunk_buttons = hunk_buttons;
+            this.diff_nav = diff_nav;
+            this.register_view_actions = register_view_actions;
         }
     }
 
@@ -66,6 +75,8 @@ namespace NoGit.UI {
                     return "/dev/nogit/NoGit/ui/panels/commit_details.ui";
                 case PanelKind.COMMENTS:
                     return "/dev/nogit/NoGit/ui/panels/comments.ui";
+                case PanelKind.CHANGES:
+                    return "/dev/nogit/NoGit/ui/panels/changes.ui";
                 default:
                     return null;
             }
@@ -81,6 +92,8 @@ namespace NoGit.UI {
                     return "%s_panel_commit".printf (prefix);
                 case PanelKind.COMMENTS:
                     return "%s_panel_comments".printf (prefix);
+                case PanelKind.CHANGES:
+                    return "%s_panel_changes".printf (prefix);
                 default:
                     return null;
             }
@@ -114,6 +127,9 @@ namespace NoGit.UI {
                     break;
                 case PanelKind.COMMENTS:
                     CommentsPanel.bind (ctx);
+                    break;
+                case PanelKind.CHANGES:
+                    ChangesPanel.bind (ctx, pref);
                     break;
                 default:
                     break;

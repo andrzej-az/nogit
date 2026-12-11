@@ -92,37 +92,24 @@ namespace NoGit.UI {
                 view_actions
             );
             hist_ctx.details_vm = details_vm;
+            hist_ctx.changes_vm = history_changes_vm;
+
+            var local_ctx = new PanelContext (
+                builder,
+                window,
+                Docking.STANDARD_LOCAL_FILES_PROFILE.id_prefix,
+                screen_id,
+                context,
+                repo_actions,
+                view_actions
+            );
+            local_ctx.changes_vm = local_changes_vm;
 
             var dir = session.info.work_tree ?? session.info.git_dir;
             bound_agent_pane = configure_standard_window (
                 builder, window, repo_actions, view_actions, agents_tab_vm, spec.mode_page, dir.get_basename () ?? "",
-                hist_ctx
+                hist_ctx, local_ctx
             );
-            // After configure: the dock setup renames the changes toolbar titles.
-            DiffPanes.bind_toolbar (history_changes_vm,
-                                    builder.get_object ("std_history_changes_title_label") as Gtk.Label,
-                                    builder.get_object ("standard_diff_mode_unified") as Gtk.ToggleButton,
-                                    builder.get_object ("standard_diff_mode_side") as Gtk.ToggleButton,
-                                    builder.get_object ("standard_diff_ignore_ws") as Gtk.ToggleButton,
-                                    builder.get_object ("standard_diff_prev_btn") as Gtk.Button,
-                                    builder.get_object ("standard_diff_next_btn") as Gtk.Button);
-            DiffPanes.bind_toolbar (local_changes_vm,
-                                    builder.get_object ("std_local_changes_title_label") as Gtk.Label,
-                                    builder.get_object ("standard_local_diff_unified") as Gtk.ToggleButton,
-                                    builder.get_object ("standard_local_diff_side") as Gtk.ToggleButton,
-                                    builder.get_object ("standard_local_diff_ignore_ws") as Gtk.ToggleButton,
-                                    null, null);
-            var local_left = builder.get_object ("standard_local_diff_left") as Gtk.TextView;
-            if (local_left != null) {
-                DiffPanes.bind_patch_toolbar (
-                    window,
-                    local_left,
-                    local_changes_vm,
-                    builder.get_object ("std_local_hunk_stage_btn") as Gtk.Button,
-                    builder.get_object ("std_local_hunk_unstage_btn") as Gtk.Button,
-                    builder.get_object ("std_local_hunk_discard_btn") as Gtk.Button
-                );
-            }
         }
 
         protected override void cleanup () {
@@ -291,18 +278,6 @@ namespace NoGit.UI {
             if (count != null) {
                 files.bind_property ("total-count", count, "label", GLib.BindingFlags.SYNC_CREATE, files_count_text);
             }
-
-            var left = builder.get_object ("standard_diff_left") as Gtk.TextView;
-            var right = builder.get_object ("standard_diff_right") as Gtk.TextView;
-            if (left != null && right != null) {
-                DiffPanes.attach (left, right, builder.get_object ("standard_diff_ribbon") as Gtk.DrawingArea, changes, false);
-            }
-            // The title already carries the file state ("path (Modified)").
-            var state = builder.get_object ("std_history_changes_state_label") as Gtk.Widget;
-            if (state != null) {
-                state.set_visible (false);
-            }
-            bind_label (builder, "std_history_changes_stats_label", changes, "stats-text", true);
         }
 
         private static bool files_count_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
@@ -364,17 +339,6 @@ namespace NoGit.UI {
             if (mini != null) {
                 JournalCanvas.attach (mini, journal);
             }
-
-            var left = builder.get_object ("standard_local_diff_left") as Gtk.TextView;
-            var right = builder.get_object ("standard_local_diff_right") as Gtk.TextView;
-            if (left != null && right != null) {
-                DiffPanes.attach (left, right, builder.get_object ("standard_local_diff_ribbon") as Gtk.DrawingArea, changes);
-            }
-            // The title already says which sides are compared.
-            var kind = builder.get_object ("std_local_changes_kind_label") as Gtk.Widget;
-            if (kind != null) {
-                kind.set_visible (false);
-            }
         }
 
         private static void update_local_count (Gtk.Label? label, WorkingTreeViewModel? wt) {
@@ -395,7 +359,8 @@ namespace NoGit.UI {
             AgentRepoTabViewModel? agents_tab,
             string? mode_page,
             string repo_name,
-            PanelContext? hist_ctx = null
+            PanelContext? hist_ctx = null,
+            PanelContext? local_ctx = null
         ) {
             AgentPaneWidgets? bound_pane = null;
             if (agents_tab != null) {
@@ -450,16 +415,8 @@ namespace NoGit.UI {
                 hist_mounted.panel_widgets.get ("sidebar").add_css_class ("sg-pane-recessed");
                 hist_mounted.panel_widgets.get ("graph").add_css_class ("sg-pane");
                 hist_mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
-                hist_mounted.panel_widgets.get ("changes").add_css_class ("sg-pane");
                 ViewHelpers.convert_to_subtoolbar (builder, "std_history_graph_toolbar", "std_history_graph_title_label", null, true);
                 ViewHelpers.convert_to_subtoolbar (builder, "std_history_files_toolbar", "std_history_files_title_label", null, true);
-                ViewHelpers.convert_to_subtoolbar (
-                    builder,
-                    "std_history_changes_toolbar",
-                    "std_history_changes_title_label",
-                    null,   // bound to the changes view model
-                    false
-                );
             }
 
             var local_mounted = ViewHelpers.mount_dock_workspace (
@@ -476,7 +433,8 @@ namespace NoGit.UI {
                 window,
                 null,
                 false,
-                false
+                false,
+                local_ctx
             );
             if (local_mounted != null) {
                 mode_workspaces.set ("page_local_files", local_mounted.workspace);
@@ -486,16 +444,8 @@ namespace NoGit.UI {
                 local_mounted.panel_widgets.get ("recent_commits").add_css_class ("sg-pane");
                 local_mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
                 local_mounted.panel_widgets.get ("commit").add_css_class ("sg-pane");
-                local_mounted.panel_widgets.get ("changes").add_css_class ("sg-pane");
                 ViewHelpers.convert_to_subtoolbar (builder, "std_local_files_toolbar", "std_local_files_title_label", null, true);
                 ViewHelpers.convert_to_subtoolbar (builder, "std_local_commit_toolbar", null, null, false);
-                ViewHelpers.convert_to_subtoolbar (
-                    builder,
-                    "std_local_changes_toolbar",
-                    "std_local_changes_title_label",
-                    null,   // bound to the changes view model
-                    false
-                );
             }
 
             var agents_mounted = ViewHelpers.mount_dock_workspace (

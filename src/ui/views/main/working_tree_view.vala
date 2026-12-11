@@ -79,18 +79,6 @@ namespace NoGit.UI {
                 "wt_commit_status_label",
                 "wt_commit_settings_btn"
             );
-            var left = builder.get_object ("wt_diff_left") as Gtk.TextView;
-            var right = builder.get_object ("wt_diff_right") as Gtk.TextView;
-            if (left != null && right != null) {
-                DiffPanes.attach (left, right, builder.get_object ("wt_diff_ribbon") as Gtk.DrawingArea, changes_vm);
-                DiffPanes.bind_patch_toolbar (
-                    window,
-                    left,
-                    changes_vm,
-                    builder.get_object ("wt_hunk_stage_btn") as Gtk.Button,
-                    builder.get_object ("wt_hunk_unstage_btn") as Gtk.Button
-                );
-            }
 
             var panel_ctx = new PanelContext (
                 builder,
@@ -103,14 +91,8 @@ namespace NoGit.UI {
             );
             panel_ctx.repositories_vm = repositories_vm;
             panel_ctx.branches_vm = branches_vm;
+            panel_ctx.changes_vm = changes_vm;
             configure_working_tree_window (builder, window, null, panel_ctx);
-            // After configure: the dock setup renames the changes toolbar title.
-            DiffPanes.bind_toolbar (changes_vm,
-                                    builder.get_object ("wt_changes_title_label") as Gtk.Label,
-                                    builder.get_object ("wt_diff_unified") as Gtk.ToggleButton,
-                                    builder.get_object ("wt_diff_side") as Gtk.ToggleButton,
-                                    builder.get_object ("wt_diff_ignore_ws") as Gtk.ToggleButton,
-                                    null, null);
         }
 
         protected override void cleanup () {
@@ -256,20 +238,12 @@ namespace NoGit.UI {
                 return null;
             }
 
-            foreach (string pid in new string[] { "files", "commit", "changes", "journal" }) {
+            foreach (string pid in new string[] { "files", "commit", "journal" }) {
                 mounted.panel_widgets.get (pid).add_css_class ("sg-pane");
             }
 
             ViewHelpers.convert_to_subtoolbar (builder, "wt_files_toolbar", "wt_files_title_label", null, true);
             ViewHelpers.convert_to_subtoolbar (builder, "wt_commit_toolbar", "wt_commit_title_label", null, true);
-            ViewHelpers.convert_to_subtoolbar (
-                builder,
-                "wt_changes_toolbar",
-                "wt_changes_title_label",
-                null,   // bound to the changes view model
-                false,
-                true
-            );
             ViewHelpers.convert_to_subtoolbar (builder, "wt_journal_toolbar", "wt_journal_title_label", null, true);
 
             return mounted.workspace;

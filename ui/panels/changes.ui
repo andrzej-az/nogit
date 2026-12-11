@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_changes">
+    <property name="orientation">vertical</property>
+    <style>
+      <class name="sg-pane"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="@P@_changes_toolbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">8</property>
+        <style>
+          <class name="sg-panel-header"/>
+        </style>
+        <child>
+          <object class="GtkLabel" id="@P@_changes_title_label">
+            <property name="label" translatable="yes">Changes</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="@P@_changes_state_label">
+            <style><class name="sg-muted"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="@P@_changes_stats_label">
+            <style><class name="sg-badge-pass"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="@P@_changes_kind_label">
+            <style><class name="sg-muted"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_hunk_stage_btn">
+            <property name="label" translatable="yes">&gt;&gt; Stage</property>
+            <property name="tooltip-text" translatable="yes">Stage selected lines or current hunk</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_hunk_unstage_btn">
+            <property name="label" translatable="yes">&lt;&lt; Unstage</property>
+            <property name="tooltip-text" translatable="yes">Unstage selected lines or current hunk</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_hunk_discard_btn">
+            <property name="label" translatable="yes">× Discard</property>
+            <property name="tooltip-text" translatable="yes">Discard selected lines or current hunk</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_diff_mode_unified">
+            <property name="label" translatable="yes">Unified</property>
+            <style><class name="sg-mode-tab"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_diff_mode_side">
+            <property name="label" translatable="yes">Side by Side</property>
+            <property name="group">@P@_diff_mode_unified</property>
+            <property name="active">true</property>
+            <style><class name="sg-mode-tab"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton">
+            <property name="label" translatable="yes">Compact</property>
+            <style><class name="flat"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton">
+            <property name="label" translatable="yes">Word-Wrap</property>
+            <style><class name="flat"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_diff_ignore_ws">
+            <property name="label" translatable="yes">Ignore WS</property>
+            <style><class name="flat"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_diff_prev_btn">
+            <property name="tooltip-text" translatable="yes">Jump to previous change</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">go-up-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_diff_next_btn">
+            <property name="tooltip-text" translatable="yes">Jump to next change</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">go-down-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_changes_menu_btn">
+            <property name="tooltip-text" translatable="yes">Open Changes options menu</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">open-menu-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="vexpand">true</property>
+        <child>
+          <object class="GtkBox" id="@P@_compare_head_strip">
+            <property name="orientation">vertical</property>
+            <property name="width-request">30</property>
+            <property name="valign">fill</property>
+            <style><class name="sg-gutter"/></style>
+            <child>
+              <object class="GtkButton" id="@P@_compare_head_btn">
+                <property name="tooltip-text" translatable="yes">Compare against HEAD</property>
+                <property name="vexpand">true</property>
+                <style><class name="flat"/></style>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">2</property>
+                    <property name="valign">center</property>
+                    <child><object class="GtkLabel"><property name="label">▲</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">H</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">E</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">A</property></object></child>
+                    <child><object class="GtkLabel"><property name="label">D</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkScrolledWindow">
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+            <property name="child">
+              <object class="GtkTextView" id="@P@_diff_left">
+                <property name="editable">false</property>
+                <property name="monospace">true</property>
+                <property name="left-margin">8</property>
+                <property name="right-margin">8</property>
+                <style><class name="sg-code-view"/></style>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkDrawingArea" id="@P@_diff_ribbon">
+            <property name="accessible-role">presentation</property>
+            <property name="width-request">32</property>
+            <property name="content-width">32</property>
+            <property name="content-height">110</property>
+            <property name="vexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkScrolledWindow">
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+            <property name="child">
+              <object class="GtkTextView" id="@P@_diff_right">
+                <property name="editable">false</property>
+                <property name="monospace">true</property>
+                <property name="left-margin">8</property>
+                <property name="right-margin">8</property>
+                <style><class name="sg-code-view"/></style>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

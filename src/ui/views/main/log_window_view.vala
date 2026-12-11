@@ -87,18 +87,11 @@ namespace NoGit.UI {
             panel_ctx.repositories_vm = repositories_vm;
             panel_ctx.branches_vm = branches_vm;
             panel_ctx.details_vm = details_vm;
+            panel_ctx.changes_vm = changes_vm;
             configure_log_window (builder, window, null, panel_ctx);
             if (context.session.info.is_bare || context.session.info.work_tree == null) {
                 configure_bare_mode (builder, window, repo_actions);
             }
-            // After configure: the dock setup renames the changes toolbar title.
-            DiffPanes.bind_toolbar (changes_vm,
-                                    builder.get_object ("log_changes_title_label") as Gtk.Label,
-                                    builder.get_object ("log_diff_unified") as Gtk.ToggleButton,
-                                    builder.get_object ("log_diff_side") as Gtk.ToggleButton,
-                                    builder.get_object ("log_diff_ignore_ws") as Gtk.ToggleButton,
-                                    builder.get_object ("log_diff_prev_btn") as Gtk.Button,
-                                    builder.get_object ("log_diff_next_btn") as Gtk.Button);
         }
 
         private static void bind_commit_panels (Gtk.Builder builder, GraphPanelViewModel graph,
@@ -111,12 +104,6 @@ namespace NoGit.UI {
                                builder.get_object ("log_files_filter_entry") as Gtk.SearchEntry,
                                true, initial_override,
                                builder.get_object ("log_files_hidden_label") as Gtk.Label);
-
-            var left = builder.get_object ("log_diff_left") as Gtk.TextView;
-            var right = builder.get_object ("log_diff_right") as Gtk.TextView;
-            if (left != null && right != null) {
-                DiffPanes.attach (left, right, builder.get_object ("log_diff_ribbon") as Gtk.DrawingArea, changes);
-            }
         }
 
         /* Title, activity, the selected commit's file count and how many commits the graph shows. */
@@ -336,14 +323,6 @@ namespace NoGit.UI {
             }
 
             ViewHelpers.convert_to_subtoolbar (builder, "log_graph_toolbar", "log_graph_title_label", null, true);
-            ViewHelpers.convert_to_subtoolbar (
-                builder,
-                "log_changes_toolbar",
-                "log_changes_title_label",
-                null,   // bound to the changes view model
-                false,
-                true
-            );
             return mounted.workspace;
         }
 
