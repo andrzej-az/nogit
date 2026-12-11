@@ -370,15 +370,11 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("std_history_panel_graph", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_graph_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_graph_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("std_history_panel_files", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_history_files_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_history_files_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("standard_history_branches_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_stashes_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_reflog_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("standard_history_agents_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("standard_graph_canvas", typeof (Gtk.DrawingArea)),
-            ExpectedWidgetSpec ("standard_history_files_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("page_local_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("std_local_panel_directories", typeof (Gtk.Box)),
@@ -403,11 +399,9 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_panel_graph", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_graph_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_graph_title_label", typeof (Gtk.Label)),
-            ExpectedWidgetSpec ("log_panel_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_graph_filter_entry", typeof (Gtk.SearchEntry)),
             ExpectedWidgetSpec ("log_graph_canvas", typeof (Gtk.DrawingArea)),
-            ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook)),
-            ExpectedWidgetSpec ("log_files_list", typeof (Gtk.ListView))
+            ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook))
         });
 
         check_ui_specs ("main_working_tree_window.ui", {
@@ -500,6 +494,22 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_files_filter_conflicts".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_files_list".printf (prefix), typeof (Gtk.ListView)),
                 ExpectedWidgetSpec ("%s_staged_list".printf (prefix), typeof (Gtk.ListView))
+            });
+        }
+
+        foreach (string prefix in new string[] { "log", "std_history" }) {
+            check_panel_specs ("commit_files.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_files".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_files_toolbar".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_files_title_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_files_count_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_files_filter_entry".printf (prefix), typeof (Gtk.SearchEntry)),
+                ExpectedWidgetSpec ("%s_files_filter_modified".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_files_filter_added".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_files_filter_removed".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_files_filter_untracked".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_files_list".printf (prefix), typeof (Gtk.ListView)),
+                ExpectedWidgetSpec ("%s_files_hidden_label".printf (prefix), typeof (Gtk.Label))
             });
         }
 
@@ -1668,6 +1678,8 @@ namespace NoGitTests {
             var log_b = View.builder_of (win);
             var log_stats = log_b.get_object ("log_changes_stats_label") as Gtk.Label;
             assert (log_stats != null && log_stats.get_visible () && log_stats.get_label () != "");
+            var log_files_cnt = log_b.get_object ("log_files_count_label") as Gtk.Label;
+            assert (log_files_cnt != null && log_files_cnt.get_visible () && log_files_cnt.get_label () != "");
             var canvas = log_b.get_object ("log_graph_canvas") as Gtk.DrawingArea;
             var gc = GraphCanvas.of (canvas);
             assert (gc != null);
@@ -1756,7 +1768,7 @@ namespace NoGitTests {
             assert (count_listview_items (b.get_object ("standard_history_stashes_list") as Gtk.ListView) == 2);
             assert (count_listview_items (b.get_object ("standard_history_reflog_list") as Gtk.ListView) == 3);
             assert (view.graph_vm.row_count > 0 && view.details_vm.has_commit);
-            var files = b.get_object ("standard_history_files_list") as Gtk.ListView;
+            var files = b.get_object ("std_history_files_list") as Gtk.ListView;
             assert (count_listview_items (files) == (int) view.files_vm.total_count && view.files_vm.total_count > 0);
             assert (((Gtk.Label) b.get_object ("std_history_changes_title_label")).get_label ().has_suffix ("(Modified)"));
             // Local Files: directories, lists, counts, commit branch.
@@ -4250,12 +4262,16 @@ namespace NoGitTests {
             var std_win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var std_b = View.builder_of (std_win);
             var std_view = View.for_window (std_win) as StandardWindowView;
-            var std_files = std_b.get_object ("standard_history_files_list") as Gtk.ListView;
-            var std_hidden = std_b.get_object ("standard_history_files_hidden_label") as Gtk.Label;
-            assert (std_view != null && std_files != null && std_hidden != null);
+            var std_files = std_b.get_object ("std_history_files_list") as Gtk.ListView;
+            var std_hidden = std_b.get_object ("std_history_files_hidden_label") as Gtk.Label;
+            var std_filter = std_b.get_object ("std_history_files_filter_entry") as Gtk.SearchEntry;
+            assert (std_view != null && std_files != null && std_hidden != null && std_filter != null);
             wait_window_cond ("standard history files loaded all 250 rows",
                 () => std_view.files_vm != null && std_view.files_vm.total_count == 250 && count_listview_items (std_files) == 250);
             assert (!std_hidden.get_visible ());
+            std_filter.set_text ("file_250");
+            wait_window_cond ("standard history filter narrows list to file_250",
+                () => count_listview_items (std_files) == 1 && !std_hidden.get_visible ());
             std_win.close ();
 
             drain_pending ();

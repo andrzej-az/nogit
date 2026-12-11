@@ -705,46 +705,7 @@
                                     <style>
                                       <class name="sg-pane"/>
                                     </style>
-                                    <!-- Commit Details (mounted from PanelCatalog) -->
-                                    <child>
-                                      <object class="GtkBox" id="std_history_panel_files">
-                                        <property name="orientation">vertical</property>
-                                        <property name="vexpand">true</property>
-                                        <child>
-                                          <object class="GtkBox" id="std_history_files_toolbar">
-                                            <property name="orientation">horizontal</property>
-                                            <property name="spacing">6</property>
-                                            <style>
-                                              <class name="sg-panel-header"/>
-                                            </style>
-                                            <child><object class="GtkLabel" id="std_history_files_title_label"><property name="label" translatable="yes">Changed files ▾</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
-                                            <child><object class="GtkLabel" id="std_history_files_count_label"><property name="label" translatable="yes">2 files</property><style><class name="sg-muted"/></style></object></child>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkScrolledWindow">
-                                            <property name="vexpand">true</property>
-                                            <property name="child">
-                                              <object class="GtkListView" id="standard_history_files_list">
-                                                <property name="single-click-activate">false</property>
-                                                <style><class name="sg-striped"/></style>
-                                              </object>
-                                            </property>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkLabel" id="standard_history_files_hidden_label">
-                                            <property name="visible">false</property>
-                                            <property name="xalign">0</property>
-                                            <property name="margin-start">8</property>
-                                            <property name="margin-end">8</property>
-                                            <property name="margin-top">4</property>
-                                            <property name="margin-bottom">4</property>
-                                            <style><class name="sg-muted"/></style>
-                                          </object>
-                                        </child>
-                                      </object>
-                                    </child>
+                                    <!-- Commit Details + Files (mounted from PanelCatalog) -->
                                   </object>
                                 </property>
                               </object>

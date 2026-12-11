@@ -92,6 +92,7 @@ namespace NoGit.UI {
                 view_actions
             );
             hist_ctx.details_vm = details_vm;
+            hist_ctx.files_vm = files_vm;
             hist_ctx.changes_vm = history_changes_vm;
 
             var local_ctx = new PanelContext (
@@ -272,21 +273,7 @@ namespace NoGit.UI {
             }
             GraphCanvas.bind_toolbar (builder.get_object ("standard_graph_filter_entry") as Gtk.SearchEntry, null, graph);
 
-            CommitPanels.bind (graph, details, files, changes,
-                               null,
-                               builder.get_object ("standard_history_files_list") as Gtk.ListView,
-                               null, false, null,
-                               builder.get_object ("standard_history_files_hidden_label") as Gtk.Label);
-            var count = builder.get_object ("std_history_files_count_label") as Gtk.Label;
-            if (count != null) {
-                files.bind_property ("total-count", count, "label", GLib.BindingFlags.SYNC_CREATE, files_count_text);
-            }
-        }
-
-        private static bool files_count_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
-            uint n = src.get_uint ();
-            dst.set_string (ngettext ("%u file", "%u files", n).printf (n));
-            return true;
+            CommitPanels.bind_links (graph, details, files, changes);
         }
 
         // ---- Local Files mode --------------------------------------------------------------------
@@ -361,9 +348,7 @@ namespace NoGit.UI {
                 mode_workspaces.set ("page_history", hist_mounted.workspace);
                 hist_mounted.panel_widgets.get ("sidebar").add_css_class ("sg-pane-recessed");
                 hist_mounted.panel_widgets.get ("graph").add_css_class ("sg-pane");
-                hist_mounted.panel_widgets.get ("files").add_css_class ("sg-pane");
                 ViewHelpers.convert_to_subtoolbar (builder, "std_history_graph_toolbar", "std_history_graph_title_label", null, true);
-                ViewHelpers.convert_to_subtoolbar (builder, "std_history_files_toolbar", "std_history_files_title_label", null, true);
             }
 
             var local_mounted = ViewHelpers.mount_dock_workspace (

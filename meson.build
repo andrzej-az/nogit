@@ -69,6 +69,7 @@ ui_files = [
   'ui/panels/comments.ui',
   'ui/panels/commit_box.ui',
   'ui/panels/commit_details.ui',
+  'ui/panels/commit_files.ui',
   'ui/panels/journal.ui',
   'ui/panels/repositories.ui',
   'ui/panels/working_files.ui',

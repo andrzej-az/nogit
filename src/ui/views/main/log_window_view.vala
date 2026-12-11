@@ -87,6 +87,7 @@ namespace NoGit.UI {
             panel_ctx.repositories_vm = repositories_vm;
             panel_ctx.branches_vm = branches_vm;
             panel_ctx.details_vm = details_vm;
+            panel_ctx.files_vm = files_vm;
             panel_ctx.changes_vm = changes_vm;
             configure_log_window (builder, window, null, panel_ctx);
             if (context.session.info.is_bare || context.session.info.work_tree == null) {
@@ -98,12 +99,7 @@ namespace NoGit.UI {
                                                 CommitDetailsViewModel details, FilesPanelViewModel files,
                                                 ChangesPanelViewModel changes,
                                                 NoGit.Core.Commit? initial_override = null) {
-            CommitPanels.bind (graph, details, files, changes,
-                               null,
-                               builder.get_object ("log_files_list") as Gtk.ListView,
-                               builder.get_object ("log_files_filter_entry") as Gtk.SearchEntry,
-                               true, initial_override,
-                               builder.get_object ("log_files_hidden_label") as Gtk.Label);
+            CommitPanels.bind_links (graph, details, files, changes, initial_override);
         }
 
         /* Title, activity, the selected commit's file count and how many commits the graph shows. */
