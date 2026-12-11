@@ -139,34 +139,6 @@ namespace NoGit.Fixtures {
         }
     }
 
-    public class CommitDialogFile : GLib.Object {
-        public string name { get; private set; }
-        public string relative_dir { get; private set; }
-        public string path { get; private set; }
-        public string state { get; private set; }
-        public bool staged { get; private set; }
-        public string icon_name { get; private set; }
-        public bool checked { get; set; }
-
-        public CommitDialogFile (
-            string name,
-            string relative_dir,
-            string path,
-            string state,
-            bool staged,
-            string icon_name,
-            bool checked = true
-        ) {
-            this.name = name;
-            this.relative_dir = relative_dir;
-            this.path = path;
-            this.state = state;
-            this.staged = staged;
-            this.icon_name = icon_name;
-            this.checked = checked;
-        }
-    }
-
     public class GraphCommit : GLib.Object {
         public string sha { get; private set; }
         public Gee.ArrayList<string> parents { get; private set; }
@@ -271,46 +243,6 @@ namespace NoGit.Fixtures {
             this.line_no = line_no;
             this.kind = kind;
             this.text = text;
-        }
-    }
-
-    public class RibbonSpec : GLib.Object {
-        public double left_start { get; private set; }
-        public double left_end { get; private set; }
-        public double right_start { get; private set; }
-        public double right_end { get; private set; }
-        public string kind { get; private set; }
-        public string? glyph { get; private set; }
-        public double y { get; private set; }
-        public double h { get; private set; }
-
-        public RibbonSpec.diff (
-            double left_start,
-            double left_end,
-            double right_start,
-            double right_end,
-            string kind,
-            string? glyph = null
-        ) {
-            this.left_start = left_start;
-            this.left_end = left_end;
-            this.right_start = right_start;
-            this.right_end = right_end;
-            this.kind = kind;
-            this.glyph = glyph;
-            this.y = left_start;
-            this.h = left_end - left_start;
-        }
-
-        public RibbonSpec.marker (double y, double h, string kind) {
-            this.y = y;
-            this.h = h;
-            this.left_start = y;
-            this.left_end = y + h;
-            this.right_start = y;
-            this.right_end = y + h;
-            this.kind = kind;
-            this.glyph = null;
         }
     }
 
@@ -465,46 +397,6 @@ namespace NoGit.Fixtures {
         }
     }
 
-    public class InvestigateCandidate : GLib.Object {
-        public string similarity { get; private set; }
-        public int similarity_pct { get; private set; }
-        public string sha { get; private set; }
-        public string author { get; private set; }
-        public string initials { get; private set; }
-        public string date { get; private set; }
-        public string file_path { get; private set; }
-        public string line_range { get; private set; }
-        public string commit_subject { get; private set; }
-        public string snippet_old { get; private set; }
-        public string snippet_new { get; private set; }
-
-        public InvestigateCandidate (
-            string similarity,
-            int similarity_pct,
-            string sha,
-            string author,
-            string initials,
-            string date,
-            string file_path,
-            string line_range,
-            string commit_subject,
-            string snippet_old,
-            string snippet_new
-        ) {
-            this.similarity = similarity;
-            this.similarity_pct = similarity_pct;
-            this.sha = sha;
-            this.author = author;
-            this.initials = initials;
-            this.date = date;
-            this.file_path = file_path;
-            this.line_range = line_range;
-            this.commit_subject = commit_subject;
-            this.snippet_old = snippet_old;
-            this.snippet_new = snippet_new;
-        }
-    }
-
     public class SampleData : GLib.Object {
         private static Gee.ArrayList<RepoEntry>? _repositories = null;
         private static Gee.HashMap<string, Gee.ArrayList<BranchEntry>>? _branch_tree = null;
@@ -515,7 +407,6 @@ namespace NoGit.Fixtures {
         private static Gee.ArrayList<DiffLine>? _propulsion_diff_right = null;
         private static ConflictPaneData? _conflict_panes = null;
         private static Gee.ArrayList<BlameLine>? _blame_lines = null;
-        private static Gee.ArrayList<InvestigateCandidate>? _investigate_candidates = null;
         private static Gee.ArrayList<AgentSession>? _agent_sessions = null;
 
         public static Gee.ArrayList<RepoEntry> repositories () {
@@ -1185,43 +1076,6 @@ namespace NoGit.Fixtures {
             return _blame_lines;
         }
 
-        public static Gee.ArrayList<InvestigateCandidate> investigate_candidates () {
-            if (_investigate_candidates != null) {
-                return _investigate_candidates;
-            }
-            var list = new Gee.ArrayList<InvestigateCandidate> ();
-            list.add (new InvestigateCandidate (
-                "94%", 94, "21d0c4a7", "Daria Novak", "DG", "11d ago",
-                "console/web/templates/controls.html", "lines 18–26",
-                "Archive legacy controls.html markup into propulsion template",
-                "<div class=\"metric\">Chamber: 24.5 MPa</div>\n<div class=\"metric\">Nozzle Temp: 1,390 K</div>",
-                "<div class=\"metric\">Chamber: 24.8 MPa</div>\n<div class=\"metric\">Nozzle Temp: 1,420 K</div>"
-            ));
-            list.add (new InvestigateCandidate (
-                "78%", 78, "38b4e109", "Clara Lindqvist", "CL", "6d ago",
-                "flight/burn_panel.html", "lines 42–49",
-                "Integrate orbital burn abort guardrails with flight sequencer",
-                "<div class=\"guard-box\">Abort Guard: Standby</div>",
-                "<div class=\"metric guard-status\">Abort Guard: Armed (RCS Ready)</div>"
-            ));
-            list.add (new InvestigateCandidate (
-                "61%", 61, "61e02c88", "Stuart Corrans", "SC", "3d ago",
-                "sim/throttle_widget.html", "lines 9–15",
-                "Wire command palette action IDs to NoGit-style keymap",
-                "<button data-action=\"preset\">Preset</button>",
-                "<span class=\"badge shortcut\" data-shortcut=\"Ctrl+Shift+P\">Preset Mode</span>"
-            ));
-            list.add (new InvestigateCandidate (
-                "45%", 45, "01c9d311", "Stuart Corrans", "SC", "21d ago",
-                "console/docs/console.md", "lines 3–10",
-                "Initialize Odyssey flight console propulsion module",
-                "Propulsion throttle defaults to 72% manual mode.",
-                "<input id=\"throttle\" type=\"range\" min=\"0\" max=\"100\" step=\"2\" value=\"76\" />"
-            ));
-            _investigate_candidates = list;
-            return _investigate_candidates;
-        }
-
         public static Gee.ArrayList<AgentSession> agent_sessions () {
             if (_agent_sessions != null) {
                 return _agent_sessions;
@@ -1339,170 +1193,6 @@ namespace NoGit.Fixtures {
             list.add (new FileEntry ("release.toml", "Staged", ".", "release.toml", true, "sg-file-modified-symbolic"));
             _local_files = list;
             return _local_files;
-        }
-
-        public static Gee.ArrayList<CommitDialogFile> commit_local_files () {
-            var list = new Gee.ArrayList<CommitDialogFile> ();
-            list.add (new CommitDialogFile ("propulsion.html", "console/web/templates", "console/web/templates/propulsion.html", "Modified", false, "sg-file-modified-symbolic", true));
-            list.add (new CommitDialogFile ("console.md", "console/docs", "console/docs/console.md", "Modified", false, "sg-file-modified-symbolic", true));
-            list.add (new CommitDialogFile ("ground-station-notes.md", "docs", "docs/ground-station-notes.md", "Untracked", false, "sg-file-untracked-symbolic", true));
-            list.add (new CommitDialogFile ("mission-preview.json", "sim", "sim/mission-preview.json", "Modified", false, "sg-file-modified-symbolic", true));
-            list.add (new CommitDialogFile ("nominal.csv", "sim", "sim/nominal.csv", "Added", false, "sg-file-added-symbolic", true));
-            list.add (new CommitDialogFile ("throttle_preset.vala", "console/src", "console/src/throttle_preset.vala", "Modified", false, "sg-file-modified-symbolic", true));
-            list.add (new CommitDialogFile ("abort_guard.json", "sim", "sim/abort_guard.json", "Modified", false, "sg-file-modified-symbolic", true));
-            list.add (new CommitDialogFile ("README.md", ".", "README.md", "Modified", false, "sg-file-modified-symbolic", true));
-            return list;
-        }
-
-        public static Gee.ArrayList<CommitDialogFile> commit_staged_files () {
-            var list = new Gee.ArrayList<CommitDialogFile> ();
-            list.add (new CommitDialogFile ("features-review.md", "docs", "docs/features-review.md", "Staged", true, "sg-file-added-symbolic", true));
-            list.add (new CommitDialogFile ("deployment-checklist.md", "docs", "docs/deployment-checklist.md", "Staged", true, "sg-file-modified-symbolic", true));
-            list.add (new CommitDialogFile ("mission-control.md", "docs", "docs/mission-control.md", "Staged", true, "sg-file-modified-symbolic", true));
-            list.add (new CommitDialogFile ("release.toml", ".", "release.toml", "Staged", true, "sg-file-modified-symbolic", true));
-            return list;
-        }
-
-        public static string[] branch_suggestions () {
-            return {
-                "feature/",
-                "bugfix/",
-                "hotfix/",
-                "release/4.2.x",
-                "feature/keyboard-shortcuts"
-            };
-        }
-
-        public static Gee.ArrayList<DiffLine> index_editor_staged_lines () {
-            var left = propulsion_diff_left ();
-            var right = propulsion_diff_right ();
-            var staged = new Gee.ArrayList<DiffLine> ();
-            for (int i = 0; i < right.size; i++) {
-                var item = right.get (i);
-                if (item.line_no <= 12) {
-                    staged.add (new DiffLine (item.line_no, item.kind, item.text));
-                } else if (i < left.size) {
-                    var l = left.get (i);
-                    staged.add (new DiffLine (l.line_no, l.kind, l.text));
-                }
-            }
-            return staged;
-        }
-
-        public static Gee.ArrayList<GraphCommit> investigate_nav_commits () {
-            var shas = new Gee.HashSet<string> ();
-            shas.add ("4e1167f1");
-            shas.add ("c29a8f10");
-            shas.add ("9f31be04");
-            shas.add ("61e02c88");
-            shas.add ("52a7d91c");
-            shas.add ("38b4e109");
-            shas.add ("21d0c4a7");
-            shas.add ("0a7e4f20");
-            shas.add ("01c9d311");
-            var result = new Gee.ArrayList<GraphCommit> ();
-            foreach (var c in graph_commits ()) {
-                if (shas.contains (c.sha)) {
-                    result.add (c);
-                }
-            }
-            return result;
-        }
-
-        public static Gee.ArrayList<GraphCommit> scoped_log_commits () {
-            var result = new Gee.ArrayList<GraphCommit> ();
-            foreach (var c in graph_commits ()) {
-                bool match = c.sha == "c29a8f10" || c.sha == "01c9d311";
-                if (!match) {
-                    foreach (var f in c.files) {
-                        if (f.name == "propulsion.html" || f.name == "controls.html" || f.name == "release.toml") {
-                            match = true;
-                            break;
-                        }
-                    }
-                }
-                if (match) {
-                    result.add (c);
-                }
-            }
-            return result;
-        }
-
-        public static Gee.ArrayList<FileEntry> scoped_log_files () {
-            var list = new Gee.ArrayList<FileEntry> ();
-            foreach (var f in graph_commits ().get (0).files) {
-                list.add (f);
-            }
-            list.add (new FileEntry ("controls.html", "Renamed", "console/web/templates"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> default_diff_ribbons () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.diff (0.16, 0.24, 0.16, 0.24, "modified", ">>"));
-            list.add (new RibbonSpec.diff (0.34, 0.48, 0.34, 0.48, "modified", ">>"));
-            list.add (new RibbonSpec.diff (0.68, 0.70, 0.66, 0.87, "added", ">>"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> propulsion_ribbons () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.diff (0.17, 0.24, 0.17, 0.24, "modified", ">>"));
-            list.add (new RibbonSpec.diff (0.35, 0.47, 0.35, 0.47, "modified", ">>"));
-            list.add (new RibbonSpec.diff (0.70, 0.72, 0.70, 0.88, "added", ">>"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> index_left_ribbons () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.diff (0.17, 0.24, 0.17, 0.24, "modified", ">>"));
-            list.add (new RibbonSpec.diff (0.35, 0.47, 0.35, 0.47, "modified", ">>"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> index_right_ribbons () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.diff (0.70, 0.72, 0.70, 0.88, "added", "<<"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> conflict_left_ribbons () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.diff (0.20, 0.42, 0.18, 0.66, "conflict", ">>"));
-            list.add (new RibbonSpec.diff (0.74, 0.84, 0.78, 0.88, "modified", ">>"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> conflict_right_ribbons () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.diff (0.18, 0.66, 0.20, 0.42, "conflict", "<<"));
-            list.add (new RibbonSpec.diff (0.78, 0.88, 0.74, 0.84, "modified", "<<"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> default_overview_markers () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.marker (0.14, 0.05, "modified"));
-            list.add (new RibbonSpec.marker (0.28, 0.08, "conflict"));
-            list.add (new RibbonSpec.marker (0.48, 0.06, "modified"));
-            list.add (new RibbonSpec.marker (0.68, 0.10, "added"));
-            list.add (new RibbonSpec.marker (0.86, 0.04, "conflict"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> propulsion_overview_markers () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.marker (0.18, 0.05, "modified"));
-            list.add (new RibbonSpec.marker (0.36, 0.09, "modified"));
-            list.add (new RibbonSpec.marker (0.70, 0.16, "added"));
-            return list;
-        }
-
-        public static Gee.ArrayList<RibbonSpec> conflict_overview_markers () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.marker (0.22, 0.32, "conflict"));
-            list.add (new RibbonSpec.marker (0.84, 0.06, "modified"));
-            return list;
         }
     }
 }

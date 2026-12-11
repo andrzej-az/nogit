@@ -407,25 +407,6 @@ namespace NoGit.Fixtures {
             config_snapshot = new ConfigSnapshot (cfg);
         }
 
-        public static Gee.List<StatusEntry> commit_local_entries () {
-            var list = new Gee.ArrayList<StatusEntry> ();
-            foreach (var f in SampleData.commit_local_files ()) {
-                list.add (status_entry_from_file (f.path, f.state, f.staged));
-            }
-            return list;
-        }
-
-        public static Gee.List<StatusEntry> commit_staged_entries () {
-            var list = new Gee.ArrayList<StatusEntry> ();
-            foreach (var f in SampleData.commit_staged_files ()) {
-                FileStatus idx = (f.icon_name == "sg-file-added-symbolic")
-                    ? FileStatus.ADDED
-                    : FileStatus.MODIFIED;
-                list.add (new StatusEntry (f.path, null, idx, FileStatus.UNMODIFIED));
-            }
-            return list;
-        }
-
         private static StatusEntry status_entry_from_file (string path, string state, bool is_staged) {
             string lower = state.ascii_down ();
             if (lower == "conflict") {

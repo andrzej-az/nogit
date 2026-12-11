@@ -232,9 +232,33 @@ namespace NoGitTests {
         });
     }
 
+    private static void test_sample_data_seeds () {
+        assert (SampleData.repositories ().size == 6);
+        assert (SampleData.branch_tree ().has_key ("My History"));
+        assert (SampleData.branch_tree ().has_key ("Local Branches"));
+        assert (SampleData.branch_tree ().has_key ("origin"));
+        assert (SampleData.branch_tree ().has_key ("Tags"));
+        assert (SampleData.branch_tree ().has_key ("Other Refs"));
+        assert (SampleData.branch_tree ().has_key ("Stashes"));
+        assert (SampleData.branch_tree ().has_key ("Reflog"));
+        assert (SampleData.branch_tree ().has_key ("Recyclable Commits"));
+
+        assert (SampleData.graph_commits ().size >= 12);
+        assert (SampleData.journal_commits ().size >= 5);
+        assert (SampleData.local_files ().size == 10);
+        assert (SampleData.propulsion_diff_left ().size == 17);
+        assert (SampleData.propulsion_diff_right ().size == 17);
+        assert (SampleData.conflict_panes ().ours.lines.size == 10);
+        assert (SampleData.conflict_panes ().working.lines.size == 16);
+        assert (SampleData.conflict_panes ().theirs.lines.size == 10);
+        assert (SampleData.agent_sessions ().size == 4);
+        assert (SampleData.blame_lines ().size == 16);
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/fixtures/fake_backend", test_fake_backend_data_and_graph);
+        Test.add_func ("/fixtures/sample_data_seeds", test_sample_data_seeds);
         return Test.run ();
     }
 }

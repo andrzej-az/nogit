@@ -294,7 +294,7 @@ test('layering', t_layering, suite: 'unit',
 t_theme = executable(
   'test-theme-and-icons',
   ['test_theme_and_icons.vala'],
-  dependencies: [nogit_app_dep, nogit_fixtures_dep],
+  dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
 test('theme_and_icons', t_theme, suite: 'unit')
