@@ -562,30 +562,6 @@
                             <child type="tab">
                               <object class="GtkLabel"><property name="label" translatable="yes">Files</property></object>
                             </child>
-                            <child>
-                              <object class="GtkScrolledWindow" id="log_panel_comments">
-                                <property name="vexpand">true</property>
-                                <property name="child">
-                                  <object class="GtkListBox" id="log_comments_list">
-                                    <property name="selection-mode">none</property>
-                                    <child>
-                                      <object class="GtkListBoxRow">
-                                        <property name="child">
-                                          <object class="GtkBox">
-                                            <property name="orientation">vertical</property><property name="spacing">4</property>
-                                            <child><object class="GtkLabel"><property name="label" translatable="yes">PR #419 · Review Comment (Maya Singh)</property><property name="xalign">0</property></object></child>
-                                            <child><object class="GtkLabel"><property name="label" translatable="yes">Verified Ctrl+Shift+P shortcut aria-hint on HIL console bench.</property><property name="wrap">true</property><property name="xalign">0</property><style><class name="sg-muted"/></style></object></child>
-                                          </object>
-                                        </property>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
-                            <child type="tab">
-                              <object class="GtkLabel"><property name="label" translatable="yes">Comments</property></object>
-                            </child>
                           </object>
                         </property>
                       </object>

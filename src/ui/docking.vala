@@ -1583,7 +1583,7 @@ namespace NoGit.UI {
                     kinds.set ("graph", new PanelRef (PanelKind.LEGACY));
                     kinds.set ("commit", new PanelRef (PanelKind.LEGACY));
                     kinds.set ("files", new PanelRef (PanelKind.LEGACY));
-                    kinds.set ("comments", new PanelRef (PanelKind.LEGACY));
+                    kinds.set ("comments", new PanelRef (PanelKind.COMMENTS));
                     kinds.set ("changes", new PanelRef (PanelKind.LEGACY));
 
                     _log_profile = new DockProfile (

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkScrolledWindow" id="@P@_panel_comments">
+    <property name="vexpand">true</property>
+    <property name="child">
+      <object class="GtkListBox" id="@P@_comments_list">
+        <property name="selection-mode">none</property>
+      </object>
+    </property>
+  </object>
+</interface>

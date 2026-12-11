@@ -5,6 +5,7 @@ src/app/cli.vala
 src/app/navigator.vala
 src/app/screen_registry.vala
 src/ui/docking.vala
+src/ui/panels/comments_panel.vala
 src/ui/factories/agent_pane_binder.vala
 src/ui/factories/branch_actions.vala
 src/ui/factories/commit_box_binder.vala

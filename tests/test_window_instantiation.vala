@@ -429,7 +429,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_graph_title_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("log_panel_commit", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_panel_files", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("log_panel_comments", typeof (Gtk.ScrolledWindow)),
             ExpectedWidgetSpec ("log_panel_changes", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_toolbar", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_changes_title_label", typeof (Gtk.Label)),
@@ -438,7 +437,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("log_commit_header", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("log_right_notebook", typeof (Gtk.Notebook)),
             ExpectedWidgetSpec ("log_files_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("log_comments_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("log_diff_left", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("log_diff_right", typeof (Gtk.TextView)),
             ExpectedWidgetSpec ("log_diff_ribbon", typeof (Gtk.DrawingArea))
@@ -481,6 +479,11 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_branches_list".printf (prefix), typeof (Gtk.ListView))
             });
         }
+
+        check_panel_specs ("comments.ui", "log", {
+            ExpectedWidgetSpec ("log_panel_comments", typeof (Gtk.ScrolledWindow)),
+            ExpectedWidgetSpec ("log_comments_list", typeof (Gtk.ListBox))
+        });
 
         // PanelTemplate must reject ids that lack the @P@_ prefix.
         {

@@ -111,15 +111,6 @@ namespace NoGit.UI {
                                true, initial_override,
                                builder.get_object ("log_files_hidden_label") as Gtk.Label);
 
-            var comments = builder.get_object ("log_comments_list") as Gtk.ListBox;
-            if (comments != null) {
-                // Review comments need a hosting integration (not part of git); none yet.
-                Widgets.clear_listbox (comments);
-                var row = new Gtk.ListBoxRow ();
-                row.set_child (Widgets.make_label (_("No review comments"), "sg-muted"));
-                comments.append (row);
-            }
-
             var left = builder.get_object ("log_diff_left") as Gtk.TextView;
             var right = builder.get_object ("log_diff_right") as Gtk.TextView;
             if (left != null && right != null) {

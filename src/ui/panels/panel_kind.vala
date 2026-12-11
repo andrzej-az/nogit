@@ -62,6 +62,8 @@ namespace NoGit.UI {
                     return "/dev/nogit/NoGit/ui/panels/repositories.ui";
                 case PanelKind.BRANCHES:
                     return "/dev/nogit/NoGit/ui/panels/branches.ui";
+                case PanelKind.COMMENTS:
+                    return "/dev/nogit/NoGit/ui/panels/comments.ui";
                 default:
                     return null;
             }
@@ -73,6 +75,8 @@ namespace NoGit.UI {
                     return "%s_panel_repositories".printf (prefix);
                 case PanelKind.BRANCHES:
                     return "%s_panel_branches".printf (prefix);
+                case PanelKind.COMMENTS:
+                    return "%s_panel_comments".printf (prefix);
                 default:
                     return null;
             }
@@ -100,6 +104,9 @@ namespace NoGit.UI {
                     break;
                 case PanelKind.BRANCHES:
                     BranchesPanel.bind (ctx, pref);
+                    break;
+                case PanelKind.COMMENTS:
+                    CommentsPanel.bind (ctx);
                     break;
                 default:
                     break;
