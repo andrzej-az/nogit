@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_sessions">
+    <property name="orientation">vertical</property>
+    <property name="width-request">260</property>
+    <style><class name="sg-sidebar"/></style>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">6</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <property name="margin-start">8</property>
+        <property name="margin-end">8</property>
+        <child>
+          <object class="GtkButton" id="@P@_new_codex_btn">
+            <style><class name="sg-primary-btn"/></style>
+            <property name="child">
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">6</property>
+                <property name="halign">center</property>
+                <child><object class="GtkImage"><property name="icon-name">sg-ai-sparkle-symbolic</property><property name="pixel-size">15</property></object></child>
+                <child><object class="GtkLabel"><property name="label" translatable="yes">New Codex Conversation</property></object></child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_new_claude_btn">
+            <property name="child">
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">6</property>
+                <property name="halign">center</property>
+                <child><object class="GtkImage"><property name="icon-name">sg-agents-symbolic</property><property name="pixel-size">15</property></object></child>
+                <child><object class="GtkLabel"><property name="label" translatable="yes">New Claude Conversation</property></object></child>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <style><class name="sg-panel-header"/></style>
+        <child><object class="GtkLabel" id="@P@_sessions_header_label"><property name="label" translatable="yes">Sessions</property><property name="xalign">0</property></object></child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="child">
+          <object class="GtkListBox" id="@P@_sessions_list">
+            <property name="selection-mode">single</property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </object>
+</interface>

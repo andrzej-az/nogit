@@ -7,6 +7,9 @@
     <file>ui/main_standard_window.ui</file>
     <file>ui/main_working_tree_window.ui</file>
     <file>ui/prefs_window.ui</file>
+    <file>ui/panels/agent_composer.ui</file>
+    <file>ui/panels/agent_conversation.ui</file>
+    <file>ui/panels/agent_sessions.ui</file>
     <file>ui/panels/branches.ui</file>
     <file>ui/panels/changes.ui</file>
     <file>ui/panels/comments.ui</file>

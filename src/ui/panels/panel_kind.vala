@@ -91,6 +91,12 @@ namespace NoGit.UI {
                     return "/dev/nogit/NoGit/ui/panels/history_sidebar.ui";
                 case PanelKind.DIRECTORIES:
                     return "/dev/nogit/NoGit/ui/panels/directories.ui";
+                case PanelKind.AGENT_SESSIONS:
+                    return "/dev/nogit/NoGit/ui/panels/agent_sessions.ui";
+                case PanelKind.AGENT_CONVERSATION:
+                    return "/dev/nogit/NoGit/ui/panels/agent_conversation.ui";
+                case PanelKind.AGENT_COMPOSER:
+                    return "/dev/nogit/NoGit/ui/panels/agent_composer.ui";
                 default:
                     return null;
             }
@@ -120,6 +126,12 @@ namespace NoGit.UI {
                     return "%s_panel_sidebar".printf (prefix);
                 case PanelKind.DIRECTORIES:
                     return "%s_panel_directories".printf (prefix);
+                case PanelKind.AGENT_SESSIONS:
+                    return "%s_panel_sessions".printf (prefix);
+                case PanelKind.AGENT_CONVERSATION:
+                    return "%s_panel_conversation".printf (prefix);
+                case PanelKind.AGENT_COMPOSER:
+                    return "%s_panel_composer".printf (prefix);
                 default:
                     return null;
             }
@@ -177,6 +189,15 @@ namespace NoGit.UI {
                     break;
                 case PanelKind.DIRECTORIES:
                     DirectoriesPanel.bind (ctx);
+                    break;
+                case PanelKind.AGENT_SESSIONS:
+                    AgentSessionsPanel.bind (ctx);
+                    break;
+                case PanelKind.AGENT_CONVERSATION:
+                    AgentConversationPanel.bind (ctx);
+                    break;
+                case PanelKind.AGENT_COMPOSER:
+                    AgentComposerPanel.bind (ctx);
                     break;
                 default:
                     break;

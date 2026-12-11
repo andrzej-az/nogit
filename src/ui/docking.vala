@@ -1787,7 +1787,15 @@ namespace NoGit.UI {
 
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     foreach (string pid in order) {
-                        kinds.set (pid, new PanelRef (PanelKind.LEGACY));
+                        if (pid == "sessions") {
+                            kinds.set (pid, new PanelRef (PanelKind.AGENT_SESSIONS));
+                        } else if (pid == "conversation") {
+                            kinds.set (pid, new PanelRef (PanelKind.AGENT_CONVERSATION));
+                        } else if (pid == "composer") {
+                            kinds.set (pid, new PanelRef (PanelKind.AGENT_COMPOSER));
+                        } else {
+                            kinds.set (pid, new PanelRef (PanelKind.LEGACY));
+                        }
                     }
 
                     _standard_agents_profile = new DockProfile (

@@ -25,7 +25,6 @@ namespace NoGit.UI {
         public SubmoduleSyncBannerViewModel? sync_banner_vm { get; private set; }
         public AgentRepoTabViewModel? agents_tab_vm { get; private set; }
         public RepositorySwitcherViewModel? repo_switcher_vm { get; private set; }
-        private AgentPaneWidgets? bound_agent_pane = null;
 
         protected override void configure () {
             var session = context.session;
@@ -113,15 +112,25 @@ namespace NoGit.UI {
             local_ctx.journal_vm = journal_vm;
             local_ctx.status_vm = window_vm;
 
+            var agents_ctx = new PanelContext (
+                builder,
+                window,
+                Docking.STANDARD_AGENTS_PROFILE.id_prefix,
+                screen_id,
+                context,
+                repo_actions,
+                view_actions
+            );
+            agents_ctx.agents_tab_vm = agents_tab_vm;
+
             var dir = session.info.work_tree ?? session.info.git_dir;
-            bound_agent_pane = configure_standard_window (
+            configure_standard_window (
                 builder, window, repo_actions, view_actions, agents_tab_vm, spec.mode_page, dir.get_basename () ?? "",
-                hist_ctx, local_ctx
+                hist_ctx, local_ctx, agents_ctx
             );
         }
 
         protected override void cleanup () {
-            bound_agent_pane = null;
             ViewModel?[] vms = { window_vm, branches_vm, reflog_vm, graph_vm, details_vm, files_vm,
                                  history_changes_vm, working_tree_vm, local_changes_vm, journal_vm,
                                  commit_box_vm, banner_vm, sync_banner_vm, agents_tab_vm, repo_switcher_vm };
@@ -247,7 +256,7 @@ namespace NoGit.UI {
             return true;
         }
 
-        internal static AgentPaneWidgets? configure_standard_window (
+        internal static void configure_standard_window (
             Gtk.Builder builder,
             Gtk.Window window,
             GLib.SimpleActionGroup repo_actions,
@@ -256,15 +265,9 @@ namespace NoGit.UI {
             string? mode_page,
             string repo_name,
             PanelContext? hist_ctx = null,
-            PanelContext? local_ctx = null
+            PanelContext? local_ctx = null,
+            PanelContext? agents_ctx = null
         ) {
-            AgentPaneWidgets? bound_pane = null;
-            if (agents_tab != null) {
-                bound_pane = AgentPaneBinder.widgets_from_builder (builder, "std_agents");
-                AgentPaneBinder.bind (window, bound_pane, agents_tab);
-                AgentPaneBinder.install_actions (window, repo_actions, view_actions, agents_tab, bound_pane);
-            }
-
             // Dock workspaces for all 3 StandardWindow modes
             var mode_workspaces = new Gee.HashMap<string, DockWorkspace> ();
 
@@ -325,22 +328,11 @@ namespace NoGit.UI {
                 window,
                 null,
                 false,
-                false
+                false,
+                agents_ctx
             );
             if (agents_mounted != null) {
                 mode_workspaces.set ("page_agents", agents_mounted.workspace);
-                agents_mounted.panel_widgets.get ("sessions").add_css_class ("sg-pane-recessed");
-                agents_mounted.panel_widgets.get ("composer").add_css_class ("sg-pane-recessed");
-                agents_mounted.panel_widgets.get ("conversation").add_css_class ("sg-pane");
-                ViewHelpers.convert_to_subtoolbar (builder, "std_agents_conversation_toolbar", null, null, false);
-                var prompt_scroll = builder.get_object ("std_agents_prompt_scroll") as Gtk.Widget;
-                if (prompt_scroll != null) {
-                    prompt_scroll.set_vexpand (true);
-                }
-                var composer_sep = builder.get_object ("std_agents_composer_sep") as Gtk.Widget;
-                if (composer_sep != null) {
-                    Docking.detach_widget (composer_sep);
-                }
             }
 
             var panels_menu_sec = builder.get_object ("standard_panels_menu_section") as GLib.Menu;
@@ -470,7 +462,6 @@ namespace NoGit.UI {
                     }
                 });
             }
-            return bound_pane;
         }
 
         /* The mode button of each mode page; choosing it switches the page and its menus. */

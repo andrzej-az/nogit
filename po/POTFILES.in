@@ -103,6 +103,9 @@ ui/main_log_window.ui
 ui/main_standard_window.ui
 ui/main_working_tree_window.ui
 ui/prefs_window.ui
+ui/panels/agent_composer.ui
+ui/panels/agent_conversation.ui
+ui/panels/agent_sessions.ui
 ui/panels/changes.ui
 ui/panels/commit_box.ui
 ui/panels/commit_files.ui

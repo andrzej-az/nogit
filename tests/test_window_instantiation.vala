@@ -369,16 +369,7 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("page_local_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("page_agents", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_agents_workspace_paned", typeof (Gtk.Paned)),
-            ExpectedWidgetSpec ("std_agents_panel_sessions", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_agents_panel_conversation", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_agents_conversation_toolbar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_agents_composer_sep", typeof (Gtk.Separator)),
-            ExpectedWidgetSpec ("std_agents_panel_composer", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_agents_prompt_scroll", typeof (Gtk.ScrolledWindow)),
-            ExpectedWidgetSpec ("standard_agents_list", typeof (Gtk.ListBox)),
-            ExpectedWidgetSpec ("standard_agents_log_box", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("standard_agents_prompt_view", typeof (Gtk.TextView))
+            ExpectedWidgetSpec ("std_agents_workspace_paned", typeof (Gtk.Paned))
         });
 
         check_ui_specs ("main_log_window.ui", {
@@ -529,6 +520,40 @@ namespace NoGitTests {
         check_panel_specs ("directories.ui", "std_local", {
             ExpectedWidgetSpec ("std_local_panel_directories", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_dirs_list", typeof (Gtk.ListBox))
+        });
+
+        check_panel_specs ("agent_sessions.ui", "std_agents", {
+            ExpectedWidgetSpec ("std_agents_panel_sessions", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_new_codex_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_agents_new_claude_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_agents_sessions_header_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("std_agents_sessions_list", typeof (Gtk.ListBox))
+        });
+
+        check_panel_specs ("agent_conversation.ui", "std_agents", {
+            ExpectedWidgetSpec ("std_agents_panel_conversation", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_conversation_toolbar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_title_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("std_agents_branch_label", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("std_agents_status_badge", typeof (Gtk.Label)),
+            ExpectedWidgetSpec ("std_agents_compare_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_agents_merge_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_agents_open_wt_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_agents_stop_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_agents_log_scroll", typeof (Gtk.ScrolledWindow)),
+            ExpectedWidgetSpec ("std_agents_log_box", typeof (Gtk.Box))
+        });
+
+        check_panel_specs ("agent_composer.ui", "std_agents", {
+            ExpectedWidgetSpec ("std_agents_panel_composer", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_agents_model_drop", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("std_agents_effort_drop", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("std_agents_sandbox_drop", typeof (Gtk.DropDown)),
+            ExpectedWidgetSpec ("std_agents_prompt_scroll", typeof (Gtk.ScrolledWindow)),
+            ExpectedWidgetSpec ("std_agents_prompt_view", typeof (Gtk.TextView)),
+            ExpectedWidgetSpec ("std_agents_mic_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_agents_steer_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_agents_resume_btn", typeof (Gtk.Button))
         });
 
         // PanelTemplate must reject ids that lack the @P@_ prefix.
@@ -6346,7 +6371,7 @@ namespace NoGitTests {
         var sb = View.builder_of (std_win);
         var std_mic = sb.get_object ("std_agents_mic_btn") as Gtk.Button;
         assert (std_mic != null && !std_mic.get_visible ());
-        var std_agents = sb.get_object ("standard_agents_list") as Gtk.ListBox;
+        var std_agents = sb.get_object ("std_agents_sessions_list") as Gtk.ListBox;
         assert (std_agents != null && count_listbox_rows (std_agents) >= 1);
 
         // 3. Commit Dialog Generate Message one-time consent + fills commit message
