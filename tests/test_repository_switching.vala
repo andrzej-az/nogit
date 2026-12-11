@@ -187,6 +187,54 @@ namespace NoGitTests {
         pump (50);
     }
 
+    /*
+     * A Standard window on its Agents page binds the agent pane again after a repository switch,
+     * and the old pane (wired to the disposed view model) is released.
+     */
+    private static void test_agents_page_rebinds_after_switch () {
+        const string PANE_KEY = "nogit-agent-pane-std_agents";
+        var win = open_screen ("standard_agents", repo_a ());
+        pump (50);
+        var old_pane_ref = GLib.WeakRef (win.get_data<GLib.Object> (PANE_KEY));
+        assert (old_pane_ref.get () != null);
+
+        switch_to (win, repo_b ());
+        pump (100);
+
+        unowned GLib.Object? new_pane = win.get_data<GLib.Object> (PANE_KEY);
+        assert (new_pane != null);
+        assert (old_pane_ref.get () == null);   // released, not kept alongside the new one
+        var view = View.for_window (win) as MainWindowView;
+        assert (view != null && view.agents_tab_vm != null);
+        win.close ();
+        pump (50);
+    }
+
+    /* Number of handlers connected to `signal_name` on `obj` (block + unblock: counts without disconnecting). */
+    private static uint count_signal_handlers (GLib.Object obj, string signal_name) {
+        uint sig_id = GLib.Signal.lookup (signal_name, obj.get_type ());
+        uint n = GLib.SignalHandler.block_matched (obj, GLib.SignalMatchType.ID, sig_id, 0, null, null, null);
+        GLib.SignalHandler.unblock_matched (obj, GLib.SignalMatchType.ID, sig_id, 0, null, null, null);
+        return n;
+    }
+
+    /* Repeated switches of a Working Tree window (commit box with an AI button) leave no settings handlers behind. */
+    private static void test_switches_leave_no_settings_handlers () {
+        var win = open_screen ("working_tree_window", repo_a ());
+        switch_to (win, repo_b ());
+        pump (50);
+        var settings = View.for_window (win).context.services.settings;
+        uint handlers = count_signal_handlers (settings, "changed");
+        for (int i = 0; i < 6; i++) {
+            switch_to (win, (i % 2 == 0) ? repo_a () : repo_b ());
+            pump (20);
+        }
+        pump (100);
+        assert (count_signal_handlers (settings, "changed") == handlers);
+        win.close ();
+        pump (50);
+    }
+
     private static Gtk.Builder builder_or_fail (Gtk.Window win) {
         var b = View.builder_of (win);
         assert (b != null);
@@ -1116,6 +1164,8 @@ namespace NoGitTests {
         Test.add_func ("/repository_switching/same_repository_no_op", test_switch_to_same_repository_is_a_no_op);
         Test.add_func ("/repository_switching/refused_with_modal_dialog", test_switch_refused_while_dialog_open);
         Test.add_func ("/repository_switching/twenty_switches_no_residue", test_twenty_switches_leave_no_residue);
+        Test.add_func ("/repository_switching/agents_page_rebinds_after_switch", test_agents_page_rebinds_after_switch);
+        Test.add_func ("/repository_switching/switches_leave_no_settings_handlers", test_switches_leave_no_settings_handlers);
         Test.add_func ("/repository_switching/entry_point_carry_over_and_amend_guard", test_entry_point_carries_state_and_guards_amend);
         Test.add_func ("/repository_switching/entry_point_new_window", test_entry_point_new_window);
         Test.add_func ("/repository_switching/standard_amend_guard", test_standard_amend_guard);

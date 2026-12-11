@@ -87,6 +87,10 @@ fi
 if [[ "$scale" == 0 ]]; then
   test_args+=(--no-suite scale)
 fi
+# CI renders in the environment the baselines were captured in, so it is strict: 0.01 % of a
+# 1600x900 screen is about 140 pixels, less than any new control. The test's own default (0.2 %)
+# stays for local runs on machines whose fonts differ. Override with NOGIT_VISUAL_MAX_DIFF.
+export NOGIT_VISUAL_MAX_DIFF="${NOGIT_VISUAL_MAX_DIFF:-0.0001}"
 G_DEBUG=fatal-warnings meson test -C "${BUILD}" "${test_args[@]}"
 
 step "Packaging, i18n, and install-layout verification"

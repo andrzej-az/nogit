@@ -36,6 +36,116 @@ But:
 - Behaviour at 1024×640.
 - Keyboard navigation through the new chrome templates.
 
+## Fix status (2026-12-11, after the fixes)
+
+Every finding is fixed. All 104 suites pass under headless Weston with the Cairo renderer, visual included.
+
+| # | Finding | Status | Evidence |
+|---|---|---|---|
+| 1 | View → Panels empty in Log and Working Tree | Fixed | `MainMenus.populate_panels_menu` runs for both chromes (`main_window_view.vala`, `main_menus.vala`). The parity test expects one `win.panel_*` item per panel of each window's profile. |
+| 2 | Installers called once per window type | Fixed | One `install_window_services ()` (`main_window_view.vala`), called once after the chrome-specific setup. |
+| 3 | Stale baselines behind the 0.2 % tolerance | Fixed | `log_window`, `standard_history`, `standard_local_files` and `working_tree_window` re-baselined after an eye check. Each diff is toolbar-only and matches finding 4: Log gains the Graph scope dropdown and HEAD button, Standard gains the graph filter, the Changes bar loses Compact, and the Working Tree and Standard Local commit boxes gain the branch pill. The other 23 baselines are byte-identical. The tolerance is unchanged. |
+| 4 | Dead controls spread by the panel merge | Fixed | `1edb1ef`: Word-Wrap, the file filters and the AI button are wired, and the mock-ups are removed. A scan of every panel and chrome fragment finds no interactive control without a binding or an action. |
+| 5 | Greyed items in the unified menu | Fixed | The type-specific items carry `hidden-when="action-missing"`. The parity test compares each window's visible items with its expected set. Log keeps Stage, Unstage and Discard disabled, as before Phase 2, because the classic toolbar binds to them. |
+| 6 | Reading a view-model property creates it | Fixed | The `*_vm` properties return fields and never create. `status_vm` is chosen by chrome kind, not by call order. |
+| 7 | An empty window can't change type in place | Fixed | `switch_screen` accepts a null session. `test_repository_switching` covers Log and Working Tree from an empty window. |
+| 8 | Migration scaffolding | Fixed | `PanelKind.LEGACY` and `PanelMountEntry` have no references. |
+| Nits | Option names, unknown screen ids, resource prefix, template failure | Fixed | `PanelRef` options are `show_repo_branch` and `graph_visibility_checkboxes`. `MainLayout.for_screen` throws on an unknown id. Resource paths use `Theme.RESOURCE_PREFIX`. `PanelCatalog` throws a template error instead of warning. |
+
+**Found while fixing (not in the original review):**
+- **Finalization regression, introduced by the review-fix commit:** the refresh action's closure sat in an instance method, which captures the view. The window and its builder then never finalized. The closure moved to `install_refresh_action`, a static helper. This is the rule in `view.vala`.
+- **Test contamination:** `unified_main_menu_parity` shut down the navigator's shared demo services in its cleanup, so later tests in the same binary got a closed `SessionManager`. It now tears down only services it owns.
+- **Conflicting assertions:** the Log stage actions. `robustness_repo` r8 and `step52` disagreed. The Log toolbar binds to those actions, so they stay as disabled actions. `step52` now asserts that.
+
+**Still open:**
+- The fixes are not committed. They are on top of `1edb1ef`.
+- Timing-sensitive checks (`perf_20k_clone_and_fetch`) can fail when the suites run in parallel. They passed on the final run.
+
+## Round 2 review (2026-12-11, of the fixes)
+
+**Scope:** `2a82929` and `1edb1ef`, plus the uncommitted fixes listed above.
+
+**Verdict:** not ready to merge.
+- **Round-1 findings:** fixed.
+- **New must-fix regression:** the Agents page is not re-bound after a repository switch (R1). It came in with step 2.2.11 and was missed in round 1.
+- **New should-fix items:** R2 and R3.
+
+| # | Severity | Finding | Evidence |
+|---|---|---|---|
+| R1 | Must fix | **Agents page not bound after a repository switch in a Standard window** | Confirmed with a temporary probe, removed afterwards (see below). |
+| R2 | Should fix | **AI button visibility handlers pile up on every switch** | Code reading; see below |
+| R3 | Should fix | **`configure ()` swallows errors**, so a failed panel load leaves a half-built window and the navigator never rolls back | `main_window_view.vala` `configure ()` |
+| R4 | Nice to fix | **Invalid regex hides every working file** | `WorkingTreeViewModel` |
+| R5 | Nit | **`view.word_wrap` only toggles the History Changes panel in Standard** | `EditorHelpers.bind_word_wrap` |
+| R6 | Process | **The visual tolerance is unchanged** | Finding 3 can happen again |
+
+### R1. The Agents page is not bound after a repository switch in a Standard window
+
+`AgentSessionsPanel.bind` (`src/ui/panels/agent_panels.vala`) stores the bound widgets on the **window** with `set_data ("nogit-agent-pane-<prefix>", …)`. It returns early if that key is already set, and clears it only on the window's `destroy`.
+
+`View.detach` (`view.vala:351`) clears only what was registered with `WindowAttachments`, so after a switch the old pane is still there:
+- **The new view's Agents page is never bound.**
+- **The old `AgentPaneWidgets` stays alive,** still wired to the disposed `AgentRepoTabViewModel`.
+
+The probe opened `standard_agents` on repo A, switched the window to repo B, and compared the window data. Result: `pane_before=true pane_after=true same_pane=true new_tab_vm=true`. The pane is the same object, but the view has a new view model.
+
+Before Phase 2, `StandardWindowView` kept the pane on the view (`bound_agent_pane`) and cleared it in `cleanup ()`. No test switches a Standard window while on its Agents page, so round 1 did not catch it.
+
+**Fix:** keep the pane on the view or the panel context, released in `cleanup ()`. If it must live on the window, register the key with `WindowAttachments.of (window).track_data (key)` so `detach` clears it. Then add a switching test that checks the Agents page is bound to the new repository.
+
+### R2. AI button visibility handlers pile up on every switch
+
+`CommitBoxBinder.bind_ai_provider_visibility` connects to `services.settings.changed`. It disconnects only from `((Gtk.Widget) window).destroy`. `CommitBoxPanel.bind` calls it on every configure. Main windows are re-hosted (detach, then load into the same window) on repository and type switches. So each switch leaves:
+- one more settings handler, firing for the lifetime of the window and resolving dead weak refs;
+- one more window `destroy` handler.
+
+This is the case `WindowAttachments` exists for, and the 20-switch residue test does not count these handlers.
+
+**Fix:** tie both connections to the button's lifetime (`btn.destroy`), or register them with `WindowAttachments.track_handler`. The commit dialog's use (one window, never re-hosted) is fine either way.
+
+### R3. `configure ()` turns load errors into a `critical`
+
+`MainWindowView.configure ()` wraps the whole build in `try { … } catch (GLib.Error e) { critical (…); }`. Round 1 made panel template failures throw instead of warn, but here they still end as a log line. `View.load` / `load_into` returns a half-built window, and `Navigator.switch_repository` / `switch_screen` never reach their rollback, which runs only when the load throws.
+
+Tests notice, because `G_DEBUG=fatal-warnings` aborts on criticals. Users get a broken window.
+
+**Fix:** let `View.load` / `load_into` throw after `configure ()`. For example, `configure ()` stores the error in a protected field and the base class rethrows it. The navigator's existing rollback then runs.
+
+### R4. An invalid regex hides every working file
+
+With the `.*` toggle on, `WorkingTreeViewModel` compiles the filter text. A pattern that doesn't compile yet (such as a half-typed `[a-`) leaves `filter_regex` null, and `matches_path_filter` then returns `false` for every path. The Working Files list goes blank while the user is still typing.
+
+**Fix:** while the pattern is invalid, keep the previous result or fall back to a plain substring match, and mark the entry (for example with an `error` style class).
+
+### R5. `view.word_wrap` only reaches the History Changes panel
+
+`EditorHelpers.bind_word_wrap` adds the `view.word_wrap` action only if none exists. In Standard, both Changes panels (History and Local Files) bind in one window, so the shortcut always toggles the History panel's button, even on the Local Files page.
+
+**Fix:** have the action toggle the Changes panel of the visible mode, or register it per mode workspace.
+
+### R6. Visual tolerance
+
+The baselines were brought up to date, but `NOGIT_VISUAL_MAX_DIFF` is still `0.002`, so a new control can again slip under it (finding 3). Consider a byte-identical check for screens a commit says it doesn't change, or a smaller per-screen limit for the main windows.
+
+**Test run for round 2:** the 104/104 result above still stands. The probe was a temporary test case in `test_repository_switching.vala`. It was removed after the run, and the test binary was rebuilt without it.
+
+### Round 2 fix status (2026-12-11)
+
+All six round-2 findings are fixed. Each has a test, except R6, which changes how CI runs the visual suite.
+
+**Test run:** 104/104 suites pass. The run used headless Weston 2560×1440, `GSK_RENDERER=cairo`, `G_DEBUG=fatal-warnings`, and `NOGIT_VISUAL_MAX_DIFF=0.0001` (the new CI value), so all 27 screens match their baselines within 0.01 %.
+
+| # | Status | Change | Test |
+|---|---|---|---|
+| R1 | Fixed | `AgentPanelBinding` registers its window-data key with `WindowAttachments.track_data`, so `View.detach` clears it and the re-hosted view binds its own pane. The window `destroy` handler is gone. | New `/repository_switching/agents_page_rebinds_after_switch`: after a switch the pane is a new object, and the old one is finalized. Before the fix the probe showed the old pane surviving. |
+| R2 | Fixed | `CommitBoxBinder.bind_ai_provider_visibility` disconnects its settings handler on the **button's** `destroy`, not the window's. The unused `window` parameter is removed. | New `/repository_switching/switches_leave_no_settings_handlers`: the count of `settings::changed` handlers (counted with `SignalHandler.block_matched`) stays the same over 6 switches of a Working Tree window. |
+| R3 | Fixed | `View` has a `protected configure_error`. `MainWindowView.configure ()` stores the error instead of logging a `critical`. `load` and `load_into` then undo the view's partial state (cleanup, attachments, action groups, window pointer) and throw it; `load` also destroys the never-shown window. The context stays the caller's to release, so the navigator's existing rollback runs unchanged. | New `/windows/configure_error_propagates`: a view whose `configure ()` fails makes `load` throw that error and leaves no window behind. |
+| R4 | Fixed | `WorkingTreeViewModel` matches the filter as plain text while the regex doesn't compile, and exposes `filter_regex_invalid`. `WorkingFilesPanel` shows the filter entry with the `error` style and a tooltip meanwhile. | New `/viewmodels/working_tree_invalid_regex_falls_back_to_text`: `a[1` still finds `notes/a[1].txt`, and `a\[1\]` finds it as a regex. `standard_window_bindings` checks the error style appears and goes. |
+| R5 | Fixed | `EditorHelpers.bind_word_wrap`: one `word_wrap` action per action group toggles every wrap button bound to it. `ChangesPanel` always passes the view's actions; `register_view_actions` keeps governing only the hunk actions. | `standard_window_bindings`: activating `view.word_wrap` toggles both the History and the Local Files wrap buttons, and again toggles both back. |
+| R6 | Fixed | `ci.sh` exports `NOGIT_VISUAL_MAX_DIFF=0.0001` (0.01 %, about 140 pixels of a 1600×900 screen), unless it is already set. The test's own 0.2 % default stays for local runs on machines with other fonts. | The CI-style run above passes at that tolerance. |
+
+`po/nogit.pot` was regenerated for the new tooltip string. Everything is uncommitted, on top of `1edb1ef`.
+
 ## Must fix
 
 ### 1. View → Panels is empty in Log and Working Tree

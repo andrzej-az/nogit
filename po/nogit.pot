@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 15:05+0100\n"
+"POT-Creation-Date: 2026-12-11 17:19+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -21,8 +21,8 @@ msgstr ""
 
 #. TRANSLATORS: %s is the repository name.
 #: data/dev.nogit.NoGit.desktop.in:3 data/dev.nogit.NoGit.metainfo.xml.in:6
-#: src/ui/main/main_window_view.vala:88 src/ui/main/main_window_view.vala:748
-#: src/ui/main/main_window_view.vala:755 src/ui/main/main_window_view.vala:762
+#: src/ui/main/main_window_view.vala:90 src/ui/main/main_window_view.vala:775
+#: src/ui/main/main_window_view.vala:782 src/ui/main/main_window_view.vala:789
 #, c-format
 msgid "NoGit"
 msgstr ""
@@ -121,7 +121,7 @@ msgstr ""
 #: src/ui/factories/branch_actions.vala:491
 #: src/ui/factories/branch_actions.vala:526
 #: src/ui/factories/branch_actions.vala:542
-#: src/ui/factories/commit_box_binder.vala:276
+#: src/ui/factories/commit_box_binder.vala:278
 #: src/ui/factories/editor_helpers.vala:279
 #: src/ui/factories/error_presenter.vala:360
 #: src/ui/factories/history_actions.vala:684
@@ -474,10 +474,10 @@ msgstr ""
 
 #: src/ui/docking.vala:1684 src/ui/shortcut_registry.vala:139
 #: src/ui/shortcut_registry.vala:140 src/ui/shortcut_registry.vala:141
-#: src/ui/shortcut_registry.vala:142 src/ui/main/main_window_view.vala:607
-#: src/ui/main/main_window_view.vala:753 ui/dialogs_workflow.ui:3465
+#: src/ui/shortcut_registry.vala:142 src/ui/main/main_window_view.vala:634
+#: src/ui/main/main_window_view.vala:780 ui/dialogs_workflow.ui:3465
 #: ui/main_chrome_standard.ui:124 ui/main_chrome_standard.ui:206
-#: ui/main_menu.ui:42
+#: ui/main_menu.ui:39
 #, c-format
 msgid "History"
 msgstr ""
@@ -518,16 +518,21 @@ msgstr ""
 msgid "No review comments"
 msgstr ""
 
-#: src/ui/panels/commit_box_panel.vala:91
-#: src/ui/factories/commit_box_binder.vala:288
+#: src/ui/panels/commit_box_panel.vala:89
+#: src/ui/factories/commit_box_binder.vala:290
 #, c-format
 msgid "Generate Commit Message"
 msgstr ""
 
 #. TRANSLATORS: counts of unstaged and staged files in the Working Files panel header.
-#: src/ui/panels/working_files_panel.vala:71
+#: src/ui/panels/working_files_panel.vala:72
 #, c-format
 msgid "%u Working Tree · %u Staged"
+msgstr ""
+
+#: src/ui/panels/working_files_panel.vala:105
+#, c-format
+msgid "Not a valid regular expression; matching as plain text"
 msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:111
@@ -691,7 +696,7 @@ msgid "Idle"
 msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:754
-#: src/ui/factories/commit_box_binder.vala:275
+#: src/ui/factories/commit_box_binder.vala:277
 #, c-format
 msgid "Send"
 msgstr ""
@@ -903,12 +908,12 @@ msgid_plural "Resolve the %u conflicted files before committing."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/factories/commit_box_binder.vala:271
+#: src/ui/factories/commit_box_binder.vala:273
 #, c-format
 msgid "Generate Commit Message?"
 msgstr ""
 
-#: src/ui/factories/commit_box_binder.vala:273
+#: src/ui/factories/commit_box_binder.vala:275
 #, c-format
 msgid "Don't ask again for this preset"
 msgstr ""
@@ -922,7 +927,7 @@ msgid "Commit %s"
 msgstr ""
 
 #: src/ui/factories/commit_panels.vala:287
-#: src/ui/main/main_window_view.vala:294
+#: src/ui/main/main_window_view.vala:296
 #, c-format
 msgid "%u file"
 msgid_plural "%u files"
@@ -2537,7 +2542,7 @@ msgstr ""
 msgid "Open Log Window"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:90 ui/main_menu.ui:116
+#: src/ui/shortcut_registry.vala:90 ui/main_menu.ui:110
 #, c-format
 msgid "New Window"
 msgstr ""
@@ -2674,7 +2679,7 @@ msgstr ""
 msgid "Open Conflict Solver…"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:120 ui/main_menu.ui:28
+#: src/ui/shortcut_registry.vala:120 ui/main_menu.ui:27
 #, c-format
 msgid "Undo Last Commit"
 msgstr ""
@@ -2714,7 +2719,7 @@ msgstr ""
 #: src/ui/shortcut_registry.vala:130 src/ui/shortcut_registry.vala:131
 #: src/ui/shortcut_registry.vala:132 src/ui/shortcut_registry.vala:133
 #: src/ui/shortcut_registry.vala:134 src/ui/shortcut_registry.vala:135
-#: src/ui/shortcut_registry.vala:136 src/ui/main/main_window_view.vala:360
+#: src/ui/shortcut_registry.vala:136 src/ui/main/main_window_view.vala:362
 #: src/ui/views/tools/index_editor_view.vala:173
 #: src/viewmodels/tools/blame_vm.vala:41 src/viewmodels/tools/blame_vm.vala:221
 #: src/viewmodels/tools/compare_vm.vala:323 ui/prefs_window.ui:454
@@ -2896,9 +2901,9 @@ msgid "Step Back in History"
 msgstr ""
 
 #: src/ui/shortcut_registry.vala:169 src/ui/shortcut_registry.vala:170
-#: src/ui/shortcut_registry.vala:171 src/ui/main/main_window_view.vala:606
-#: src/ui/main/main_window_view.vala:760 ui/main_chrome_standard.ui:149
-#: ui/main_chrome_standard.ui:528 ui/main_menu.ui:47
+#: src/ui/shortcut_registry.vala:171 src/ui/main/main_window_view.vala:633
+#: src/ui/main/main_window_view.vala:787 ui/main_chrome_standard.ui:149
+#: ui/main_chrome_standard.ui:528 ui/main_menu.ui:44
 #: ui/panels/history_sidebar.ui:114
 #, c-format
 msgid "Agents"
@@ -3203,7 +3208,7 @@ msgstr ""
 msgid "Keyboard Shortcuts — NoGit"
 msgstr ""
 
-#: src/ui/views/dialogs/shortcuts_window.vala:22 ui/main_menu.ui:121
+#: src/ui/views/dialogs/shortcuts_window.vala:22 ui/main_menu.ui:115
 #: ui/prefs_window.ui:194
 #, c-format
 msgid "Keyboard Shortcuts"
@@ -3278,7 +3283,7 @@ msgid "Standard Window"
 msgstr ""
 
 #: src/ui/main/main_menus.vala:88 src/ui/main/main_menus.vala:96
-#: src/ui/main/main_window_view.vala:328 src/ui/widgets/graph_canvas.vala:362
+#: src/ui/main/main_window_view.vala:330 src/ui/widgets/graph_canvas.vala:362
 #: ui/tool_agent_window.ui:29 ui/tool_blame_window.ui:37
 #: ui/tool_compare_editor.ui:36 ui/tool_conflict_solver.ui:44
 #: ui/tool_index_editor.ui:42 ui/tool_scoped_git_log.ui:33
@@ -3300,12 +3305,12 @@ msgstr ""
 msgid "No repository open. Use Repository → Open, Clone or Initialize."
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:113 src/ui/main/main_window_view.vala:139
+#: src/ui/main/main_window_view.vala:115 src/ui/main/main_window_view.vala:141
 #, c-format
 msgid "No repository open"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:224
+#: src/ui/main/main_window_view.vala:226
 #: src/ui/views/tools/scoped_log_view.vala:106
 #: src/viewmodels/tools/investigate_vm.vala:20 ui/prefs_window.ui:453
 #: ui/tool_investigate.ui:24 ui/tool_investigate.ui:170
@@ -3314,7 +3319,7 @@ msgid "Log"
 msgstr ""
 
 #. TRANSLATORS: First %d is filtered match count, second %d is loaded commit count before pause.
-#: src/ui/main/main_window_view.vala:273
+#: src/ui/main/main_window_view.vala:275
 #: src/viewmodels/panels/graph_panel_vm.vala:388
 #, c-format
 msgid "%d match in the first %d commits"
@@ -3323,7 +3328,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: First %d is filtered visible commit count, second %d is total loaded commit count.
-#: src/ui/main/main_window_view.vala:276
+#: src/ui/main/main_window_view.vala:278
 #, c-format
 msgid "%d of %d commit shown"
 msgid_plural "%d of %d commits shown"
@@ -3331,43 +3336,43 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: Status bar count when paged log loading paused.
-#: src/ui/main/main_window_view.vala:280
+#: src/ui/main/main_window_view.vala:282
 #, c-format
 msgid "Loaded %d commit · scroll for more"
 msgid_plural "Loaded %d commits · scroll for more"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/main/main_window_view.vala:282
+#: src/ui/main/main_window_view.vala:284
 #, c-format
 msgid "All %d commit"
 msgid_plural "All %d commits"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/main/main_window_view.vala:284
+#: src/ui/main/main_window_view.vala:286
 #, c-format
 msgid "%d commit shown"
 msgid_plural "%d commits shown"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/main/main_window_view.vala:286 src/ui/main/main_window_view.vala:430
+#: src/ui/main/main_window_view.vala:288 src/ui/main/main_window_view.vala:432
 #, c-format
 msgid " · Sparse checkout"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:287 src/ui/main/main_window_view.vala:433
+#: src/ui/main/main_window_view.vala:289 src/ui/main/main_window_view.vala:435
 #, c-format
 msgid " · Polling (network folder)"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:288
+#: src/ui/main/main_window_view.vala:290
 #, c-format
 msgid " · Bare"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:340
+#: src/ui/main/main_window_view.vala:342
 #, c-format
 msgid ""
 "Bare repository mode: working-tree actions and Working Tree / Standard "
@@ -3375,35 +3380,35 @@ msgid ""
 msgstr ""
 
 #. TRANSLATORS: First %s is repo directory name, second is optional status suffix.
-#: src/ui/main/main_window_view.vala:436
+#: src/ui/main/main_window_view.vala:438
 #, c-format
 msgid "%s · Index vs. Working Tree%s"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:605 src/ui/main/main_window_view.vala:746
+#: src/ui/main/main_window_view.vala:632 src/ui/main/main_window_view.vala:773
 #: ui/main_chrome_standard.ui:90 ui/main_chrome_standard.ui:362
-#: ui/main_menu.ui:37
+#: ui/main_menu.ui:34
 #, c-format
 msgid "Local Files"
 msgstr ""
 
 #. TRANSLATORS: First %s is status activity (e.g. "Ready"), second %s is the active mode name.
-#: src/ui/main/main_window_view.vala:610
+#: src/ui/main/main_window_view.vala:637
 #, c-format
 msgid "%s · %s mode"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:748
+#: src/ui/main/main_window_view.vala:775
 #, c-format
 msgid "%s - NoGit (Local Files)"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:755
+#: src/ui/main/main_window_view.vala:782
 #, c-format
 msgid "%s - NoGit (History)"
 msgstr ""
 
-#: src/ui/main/main_window_view.vala:762
+#: src/ui/main/main_window_view.vala:789
 #, c-format
 msgid "%s - NoGit (Agents)"
 msgstr ""
@@ -6186,14 +6191,14 @@ msgid_plural "%d files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/main/working_tree_vm.vala:1083
+#: src/viewmodels/main/working_tree_vm.vala:1093
 #: src/viewmodels/tools/compare_vm.vala:334
 #: src/viewmodels/tools/index_editor_vm.vala:525
 #, c-format
 msgid "No changes"
 msgstr ""
 
-#: src/viewmodels/main/working_tree_vm.vala:1084
+#: src/viewmodels/main/working_tree_vm.vala:1094
 #, c-format
 msgid "%u changed file"
 msgid_plural "%u changed files"
@@ -7535,7 +7540,7 @@ msgid "Select All Unstaged Files"
 msgstr ""
 
 #: ui/dialogs_workflow.ui:1420 ui/main_chrome_classic.ui:83
-#: ui/main_chrome_standard.ui:426 ui/main_menu.ui:78
+#: ui/main_chrome_standard.ui:426 ui/main_menu.ui:72
 #: ui/menus/files_context.ui:8
 msgid "Stage"
 msgstr ""
@@ -7738,7 +7743,7 @@ msgstr ""
 msgid "Remember in keyring"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3128 ui/main_menu.ui:29
+#: ui/dialogs_workflow.ui:3128
 msgid "Select All"
 msgstr ""
 
@@ -7952,7 +7957,7 @@ msgid "Push ▾"
 msgstr ""
 
 #: ui/main_chrome_classic.ui:107 ui/main_chrome_standard.ui:452
-#: ui/main_menu.ui:85 ui/menus/files_context.ui:9
+#: ui/main_menu.ui:79 ui/menus/files_context.ui:9
 msgid "Unstage"
 msgstr ""
 
@@ -8033,184 +8038,157 @@ msgstr ""
 msgid "Manage Submodules..."
 msgstr ""
 
-#: ui/main_menu.ui:27 ui/tool_compare_editor.ui:15
-#: ui/tool_conflict_solver.ui:16 ui/tool_index_editor.ui:16
-msgid "Undo"
-msgstr ""
-
-#: ui/main_menu.ui:30 ui/tool_blame_window.ui:15 ui/tool_investigate.ui:15
-#: ui/tool_scoped_git_log.ui:14
-msgid "Copy Commit SHA"
-msgstr ""
-
-#: ui/main_menu.ui:31
+#: ui/main_menu.ui:28
 msgid "Preferences..."
 msgstr ""
 
-#: ui/main_menu.ui:34 ui/tool_agent_window.ui:21 ui/tool_blame_window.ui:20
+#: ui/main_menu.ui:31 ui/tool_agent_window.ui:21 ui/tool_blame_window.ui:20
 #: ui/tool_compare_editor.ui:20 ui/tool_conflict_solver.ui:24
 #: ui/tool_index_editor.ui:21 ui/tool_investigate.ui:19
 #: ui/tool_scoped_git_log.ui:18
 msgid "View"
 msgstr ""
 
-#: ui/main_menu.ui:54
+#: ui/main_menu.ui:51
 msgid "Show Recyclable Commits"
 msgstr ""
 
-#: ui/main_menu.ui:58
-msgid "Show Auxiliary Lanes"
-msgstr ""
-
-#: ui/main_menu.ui:59
-msgid "Show Unchanged Files"
-msgstr ""
-
-#: ui/main_menu.ui:60
-msgid "Show Ignored Files"
-msgstr ""
-
-#: ui/main_menu.ui:63
+#: ui/main_menu.ui:57
 msgid "Panels"
 msgstr ""
 
-#: ui/main_menu.ui:66
+#: ui/main_menu.ui:60
 msgid "Reset Layout"
 msgstr ""
 
-#: ui/main_menu.ui:70
+#: ui/main_menu.ui:64
 msgid "Remote"
 msgstr ""
 
-#: ui/main_menu.ui:71
+#: ui/main_menu.ui:65
 msgid "Pull..."
 msgstr ""
 
-#: ui/main_menu.ui:72
+#: ui/main_menu.ui:66
 msgid "Sync..."
 msgstr ""
 
-#: ui/main_menu.ui:73
+#: ui/main_menu.ui:67
 msgid "Push..."
 msgstr ""
 
-#: ui/main_menu.ui:74
+#: ui/main_menu.ui:68
 msgid "Fetch..."
 msgstr ""
 
-#: ui/main_menu.ui:77
+#: ui/main_menu.ui:71
 msgid "Local"
 msgstr ""
 
-#: ui/main_menu.ui:80 ui/tool_index_editor.ui:30
+#: ui/main_menu.ui:74 ui/tool_index_editor.ui:30
 msgid "Stage All"
 msgstr ""
 
-#: ui/main_menu.ui:84 ui/menus/files_context.ui:15
+#: ui/main_menu.ui:78 ui/menus/files_context.ui:15
 msgid "Index Editor..."
 msgstr ""
 
-#: ui/main_menu.ui:86 ui/menus/files_context.ui:10
+#: ui/main_menu.ui:80 ui/menus/files_context.ui:10
 msgid "Discard..."
 msgstr ""
 
-#: ui/main_menu.ui:87
+#: ui/main_menu.ui:81
 msgid "Commit..."
 msgstr ""
 
-#: ui/main_menu.ui:90
+#: ui/main_menu.ui:84
 msgid "Branch"
 msgstr ""
 
-#: ui/main_menu.ui:91
+#: ui/main_menu.ui:85
 msgid "Add Branch..."
 msgstr ""
 
-#: ui/main_menu.ui:92
+#: ui/main_menu.ui:86
 msgid "Add Tag..."
 msgstr ""
 
-#: ui/main_menu.ui:93 ui/menus/toolbar_menus.ui:19
+#: ui/main_menu.ui:87 ui/menus/toolbar_menus.ui:19
 msgid "Save Stash..."
 msgstr ""
 
-#: ui/main_menu.ui:94 ui/menus/toolbar_menus.ui:22
+#: ui/main_menu.ui:88 ui/menus/toolbar_menus.ui:22
 msgid "Apply Stash..."
 msgstr ""
 
-#: ui/main_menu.ui:95
+#: ui/main_menu.ui:89
 msgid "Merge..."
 msgstr ""
 
-#: ui/main_menu.ui:96
+#: ui/main_menu.ui:90
 msgid "Rebase..."
 msgstr ""
 
-#: ui/main_menu.ui:97
+#: ui/main_menu.ui:91
 msgid "Interactive Rebase..."
 msgstr ""
 
-#: ui/main_menu.ui:98
+#: ui/main_menu.ui:92
 msgid "Git-Flow..."
 msgstr ""
 
-#: ui/main_menu.ui:99
+#: ui/main_menu.ui:93
 msgid "Abort Operation"
 msgstr ""
 
-#: ui/main_menu.ui:102 ui/tool_scoped_git_log.ui:24
+#: ui/main_menu.ui:96 ui/tool_scoped_git_log.ui:24
 msgid "Query"
 msgstr ""
 
-#: ui/main_menu.ui:103
+#: ui/main_menu.ui:97
 msgid "Log..."
 msgstr ""
 
-#: ui/main_menu.ui:104
+#: ui/main_menu.ui:98
 msgid "Log (Scoped File)..."
 msgstr ""
 
-#: ui/main_menu.ui:105 ui/menus/files_context.ui:14
-#: ui/tool_scoped_git_log.ui:25
+#: ui/main_menu.ui:99 ui/menus/files_context.ui:14 ui/tool_scoped_git_log.ui:25
 msgid "Blame..."
 msgstr ""
 
-#: ui/main_menu.ui:106 ui/tool_blame_window.ui:31 ui/tool_scoped_git_log.ui:26
+#: ui/main_menu.ui:100 ui/tool_blame_window.ui:31 ui/tool_scoped_git_log.ui:26
 msgid "Investigate..."
 msgstr ""
 
-#: ui/main_menu.ui:109 ui/prefs_window.ui:216
+#: ui/main_menu.ui:103 ui/prefs_window.ui:216
 msgid "Tools"
 msgstr ""
 
-#: ui/main_menu.ui:110 ui/tool_scoped_git_log.ui:27
+#: ui/main_menu.ui:104 ui/tool_scoped_git_log.ui:27
 msgid "Compare Editor..."
 msgstr ""
 
-#: ui/main_menu.ui:111
+#: ui/main_menu.ui:105
 msgid "Conflict Solver..."
 msgstr ""
 
-#: ui/main_menu.ui:112
+#: ui/main_menu.ui:106
 msgid "AI Agent Window..."
 msgstr ""
 
-#: ui/main_menu.ui:115 ui/tool_agent_window.ui:26 ui/tool_blame_window.ui:34
+#: ui/main_menu.ui:109 ui/tool_agent_window.ui:26 ui/tool_blame_window.ui:34
 #: ui/tool_compare_editor.ui:33 ui/tool_conflict_solver.ui:41
 #: ui/tool_index_editor.ui:39 ui/tool_investigate.ui:33
 #: ui/tool_scoped_git_log.ui:30
 msgid "Window"
 msgstr ""
 
-#: ui/main_menu.ui:120
+#: ui/main_menu.ui:114
 msgid "Help"
 msgstr ""
 
-#: ui/main_menu.ui:122
-msgid "NoGit Manual"
-msgstr ""
-
-#: ui/main_menu.ui:123
+#: ui/main_menu.ui:116
 msgid "About NoGit"
 msgstr ""
 
@@ -8712,6 +8690,11 @@ msgstr ""
 msgid "Open File..."
 msgstr ""
 
+#: ui/tool_blame_window.ui:15 ui/tool_investigate.ui:15
+#: ui/tool_scoped_git_log.ui:14
+msgid "Copy Commit SHA"
+msgstr ""
+
 #: ui/tool_blame_window.ui:16
 msgid "Copy Line Annotation"
 msgstr ""
@@ -8865,6 +8848,11 @@ msgstr ""
 
 #: ui/tool_blame_window.ui:438
 msgid "Line 4 of 16 · Commit 4e1167f1 · Highlight: Age (Time)"
+msgstr ""
+
+#: ui/tool_compare_editor.ui:15 ui/tool_conflict_solver.ui:16
+#: ui/tool_index_editor.ui:16
+msgid "Undo"
 msgstr ""
 
 #: ui/tool_compare_editor.ui:16 ui/tool_conflict_solver.ui:17

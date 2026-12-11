@@ -78,7 +78,9 @@ namespace NoGit.UI {
                     configure_bare_mode (builder, window, repo_actions);
                 }
             } catch (GLib.Error e) {
-                critical ("Failed to configure main window '%s': %s", screen_id, e.message);
+                // View.load / load_into rethrow it, so the caller sees the failure and the
+                // navigator rolls back to the previous screen instead of leaving a half-built window.
+                configure_error = e.copy ();
             }
         }
 
@@ -483,17 +485,14 @@ namespace NoGit.UI {
                 : null;
             string? wt_page = (layout.chrome == MainChromeKind.STANDARD) ? "page_local_files" : null;
 
+            install_refresh_action (repo_actions, session);
             install_file_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
             if (working_tree_vm != null) {
                 WorkingTreeActions.install (
                     window, repo_actions, working_tree_vm, session.operations, mode_stack, wt_page
                 );
             } else {
-                foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
-                    var act = new GLib.SimpleAction (name, null);
-                    act.set_enabled (false);
-                    repo_actions.add_action (act);
-                }
+                install_disabled_index_actions (repo_actions);
             }
             BranchActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
             TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
@@ -526,6 +525,34 @@ namespace NoGit.UI {
             );
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);
+            }
+        }
+
+        /*
+         * Static on purpose: a lambda created in an instance method captures `this` (the view), and
+         * the action keeps the lambda alive for as long as the window. See View's lifecycle rules.
+         */
+        private static void install_refresh_action (GLib.SimpleActionGroup group, NoGit.Services.RepositorySession session) {
+            if (group.lookup_action ("refresh") != null) {
+                return;
+            }
+            var act_refresh = new GLib.SimpleAction ("refresh", null);
+            var s_ref = new WeakObjectRef (session);
+            act_refresh.activate.connect (() => {
+                var s = s_ref.get_obj () as NoGit.Services.RepositorySession;
+                if (s != null) {
+                    s.refresh_now.begin (NoGit.Services.RefreshScope.ALL);
+                }
+            });
+            group.add_action (act_refresh);
+        }
+
+        /* Log and bare repositories have no working-tree actions; the index actions stay visible but disabled. */
+        private static void install_disabled_index_actions (GLib.SimpleActionGroup group) {
+            foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
+                var act = new GLib.SimpleAction (name, null);
+                act.set_enabled (false);
+                group.add_action (act);
             }
         }
 

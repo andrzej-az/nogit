@@ -448,6 +448,8 @@ namespace NoGit.ViewModels {
         public StatusRowStore staged { get; private set; }
         public string filter_text { get; set; default = ""; }
         public bool regex_filter { get; set; default = false; }
+        /** True while `regex_filter` is on and the filter text does not compile; it then matches as plain text. */
+        public bool filter_regex_invalid { get; private set; default = false; }
         public bool show_modified { get; set; default = true; }
         public bool show_added { get; set; default = true; }
         public bool show_removed { get; set; default = true; }
@@ -974,12 +976,20 @@ namespace NoGit.ViewModels {
             string raw_filter = filter_text.strip ();
             string needle = raw_filter.casefold ();
             GLib.Regex? filter_regex = null;
+            bool use_regex = false;
+            bool invalid = false;
             if (regex_filter && raw_filter != "") {
                 try {
                     filter_regex = new GLib.Regex (raw_filter, GLib.RegexCompileFlags.CASELESS);
+                    use_regex = true;
                 } catch (GLib.RegexError e) {
-                    filter_regex = null;
+                    // Usually a pattern still being typed ("[a-"): match it as plain text until it
+                    // compiles, rather than hiding every file.
+                    invalid = true;
                 }
+            }
+            if (filter_regex_invalid != invalid) {
+                filter_regex_invalid = invalid;
             }
             var keep = selected;
             bool has_keep_keys = selection.size > 0;
@@ -1020,7 +1030,7 @@ namespace NoGit.ViewModels {
                     if (in_index) {
                         staged_n++;
                     }
-                    if (!matches_path_filter (e.path, needle, filter_regex, regex_filter)
+                    if (!matches_path_filter (e.path, needle, filter_regex, use_regex)
                         || !matches_entry_state (e)) {
                         continue;
                     }

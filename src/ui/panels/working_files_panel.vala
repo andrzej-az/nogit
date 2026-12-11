@@ -35,6 +35,7 @@ namespace NoGit.UI {
             bind_filter_toggle (ctx, "%s_files_filter_removed".printf (p), "show-removed");
             bind_filter_toggle (ctx, "%s_files_filter_untracked".printf (p), "show-untracked");
             bind_filter_toggle (ctx, "%s_files_filter_conflicts".printf (p), "show-conflicts");
+            bind_regex_error_style (filter, ctx.working_tree_vm);
 
             var count = ctx.builder.get_object ("%s_files_count_label".printf (p)) as Gtk.Label;
             if (count != null) {
@@ -79,6 +80,32 @@ namespace NoGit.UI {
                     prop_name, btn, "active",
                     GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
                 );
+            }
+        }
+
+        /* Red filter entry while the regex filter's pattern does not compile (it matches as plain text). */
+        private static void bind_regex_error_style (Gtk.SearchEntry? filter, WorkingTreeViewModel vm) {
+            if (filter == null) {
+                return;
+            }
+            var entry_ref = new WeakObjectRef (filter);
+            var vm_ref = new WeakObjectRef (vm);
+            vm.notify["filter-regex-invalid"].connect (() => {
+                apply_regex_error_style (entry_ref.get_obj () as Gtk.Widget, vm_ref.get_obj () as WorkingTreeViewModel);
+            });
+            apply_regex_error_style (filter, vm);
+        }
+
+        private static void apply_regex_error_style (Gtk.Widget? entry, WorkingTreeViewModel? vm) {
+            if (entry == null || vm == null) {
+                return;
+            }
+            if (vm.filter_regex_invalid) {
+                entry.add_css_class ("error");
+                entry.set_tooltip_text (_("Not a valid regular expression; matching as plain text"));
+            } else {
+                entry.remove_css_class ("error");
+                entry.set_tooltip_text (null);
             }
         }
 

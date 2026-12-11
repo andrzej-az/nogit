@@ -812,6 +812,39 @@ namespace NoGitTests {
         return null;
     }
 
+    /* Phase 2 review R4: a regex filter that does not compile matches as plain text, not "nothing". */
+    private static void test_working_tree_invalid_regex_falls_back_to_text () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        var session = open_fake_session (services, "/demo/features-odyssey");
+        var wt = new WorkingTreeViewModel (session);
+        fake.primary_state.worktree_files.set ("notes/a[1].txt", new Bytes ("a\n".data));
+        fake.primary_state.rebuild_status ();
+        bool refreshed = false;
+        session.refreshed.connect (() => { refreshed = true; });
+        session.request_refresh (RefreshScope.STATUS);
+        pump_until (() => refreshed);
+        assert (find_row (wt.unstaged, "notes/a[1].txt") != null);
+
+        wt.regex_filter = true;
+        wt.filter_text = "a[1";   // unbalanced bracket: not a valid regex yet
+        assert (wt.filter_regex_invalid);
+        assert (wt.unstaged.get_n_items () == 1);
+        assert (find_row (wt.unstaged, "notes/a[1].txt") != null);
+
+        wt.filter_text = "a\\[1\\]";   // the same file, as a valid regex
+        assert (!wt.filter_regex_invalid);
+        assert (wt.unstaged.get_n_items () == 1);
+        assert (find_row (wt.unstaged, "notes/a[1].txt") != null);
+
+        wt.regex_filter = false;   // plain text never reports an invalid regex
+        wt.filter_text = "a[1";
+        assert (!wt.filter_regex_invalid);
+        wt.dispose_vm ();
+        services.shutdown ();
+    }
+
     /* Review fixes (5.2): only files the trash refused are offered for permanent deletion. */
     private static void test_discard_trash_fallback_and_refusals () {
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
@@ -6076,6 +6109,7 @@ namespace NoGitTests {
             test_working_tree_stage_unstage_discard_and_selection);
         Test.add_func ("/viewmodels/stage_dialog_vm", test_stage_dialog_view_model);
         Test.add_func ("/viewmodels/discard_trash_fallback_and_refusals", test_discard_trash_fallback_and_refusals);
+        Test.add_func ("/viewmodels/working_tree_invalid_regex_falls_back_to_text", test_working_tree_invalid_regex_falls_back_to_text);
         Test.add_func ("/viewmodels/changes_panel_hunk_and_row_patching", test_changes_panel_hunk_and_row_patching);
         Test.add_func ("/viewmodels/hunk_stage_reloads_diff_once", test_hunk_stage_reloads_diff_once);
         Test.add_func ("/viewmodels/commit_box_vm_drafts_amend_identity_and_commit",

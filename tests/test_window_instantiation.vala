@@ -121,6 +121,32 @@ namespace NoGitTests {
         return _test_app;
     }
 
+    /* A view whose configure () fails the way a missing panel template does. */
+    private class FailingConfigureView : View {
+        protected override void configure () {
+            configure_error = new GLib.IOError.FAILED ("scripted configure failure");
+        }
+    }
+
+    /* A configure () failure reaches the caller: load throws and leaves no half-built window behind. */
+    private static void test_configure_error_propagates () {
+        var sandbox = new WindowTestSandbox ();
+        var app = make_test_app ();
+        uint windows_before = app.get_windows ().length ();
+        var view = new FailingConfigureView ();
+        view.context = new ViewContext (Navigator.get_default ().demo_services ());
+        string? message = null;
+        try {
+            view.load ("input_dialog", NoGit.App.ScreenRegistry.spec_for ("input_dialog"), app);
+        } catch (GLib.Error e) {
+            message = e.message;
+        }
+        drain_pending ();
+        assert (message == "scripted configure failure");
+        assert (app.get_windows ().length () == windows_before);
+        sandbox.cleanup ();
+    }
+
     private static void drain_pending () {
         var ctx = GLib.MainContext.default ();
         while (ctx.pending ()) {
@@ -1888,6 +1914,19 @@ namespace NoGitTests {
             assert (view.working_tree_vm.regex_filter);
             int root_only = count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView);
             assert (root_only > 0 && root_only < 6);
+            assert (!view.working_tree_vm.filter_regex_invalid && !std_file_filter.has_css_class ("error"));
+            // A pattern still being typed does not compile: the entry shows the error style until it
+            // does (the plain-text fallback itself is covered in test_viewmodels).
+            std_file_filter.set_text ("propulsion[");
+            std_file_filter.search_changed ();
+            drain_pending ();
+            assert (view.working_tree_vm.filter_regex_invalid);
+            assert (std_file_filter.has_css_class ("error"));
+            std_file_filter.set_text ("propulsion");
+            std_file_filter.search_changed ();
+            drain_pending ();
+            assert (!view.working_tree_vm.filter_regex_invalid && !std_file_filter.has_css_class ("error"));
+            assert (count_listview_items (b.get_object ("std_local_files_list") as Gtk.ListView) == 1);
             std_file_filter.set_text ("");
             std_file_filter.search_changed ();
             std_regex.set_active (false);
@@ -1901,6 +1940,16 @@ namespace NoGitTests {
             assert (std_local_left.get_wrap_mode () == Gtk.WrapMode.WORD_CHAR);
             std_local_wrap.set_active (false);
             drain_pending ();
+            // view.word_wrap (the shortcut) reaches both Changes panels, not only History's.
+            var std_hist_wrap = b.get_object ("std_history_diff_word_wrap") as Gtk.ToggleButton;
+            assert (std_hist_wrap != null && !std_hist_wrap.get_active () && !std_local_wrap.get_active ());
+            view.view_actions.activate_action ("word_wrap", null);
+            drain_pending ();
+            assert (std_hist_wrap.get_active () && std_local_wrap.get_active ());
+            assert (std_local_left.get_wrap_mode () == Gtk.WrapMode.WORD_CHAR);
+            view.view_actions.activate_action ("word_wrap", null);
+            drain_pending ();
+            assert (!std_hist_wrap.get_active () && !std_local_wrap.get_active ());
             assert (((Gtk.Label) b.get_object ("std_local_commit_branch_label")).get_label ()
                     == "feature/2284-keyboard-command-shortcuts");
             var j_branch = b.get_object ("std_local_journal_branch_label") as Gtk.Label;
@@ -2416,6 +2465,85 @@ namespace NoGitTests {
         return false;
     }
 
+    private static bool resolve_menu_action_installed (Gtk.Window win, GLib.Application? app, string full_action) {
+        int dot = full_action.index_of_char ('.');
+        if (dot <= 0) {
+            return false;
+        }
+        string prefix = full_action.substring (0, dot);
+        string name = full_action.substring (dot + 1);
+        var view = View.for_window (win);
+        switch (prefix) {
+            case "app":
+                return (app != null) && ((GLib.ActionMap) app).lookup_action (name) != null;
+            case "win":
+                return ((GLib.ActionMap) win).lookup_action (name) != null;
+            case "repo":
+                return (view != null && view.repo_actions != null) && view.repo_actions.lookup_action (name) != null;
+            case "view":
+                return (view != null && view.view_actions != null) && view.view_actions.lookup_action (name) != null;
+            default:
+                return false;
+        }
+    }
+
+    private static Gee.Set<string> collect_visible_menu_actions (
+        GLib.MenuModel? model,
+        Gtk.Window win,
+        GLib.Application? app,
+        Gee.Set<string>? out_actions = null
+    ) {
+        Gee.Set<string> result = out_actions ?? new Gee.HashSet<string> ();
+        if (model == null) {
+            return result;
+        }
+        int n = model.get_n_items ();
+        for (int i = 0; i < n; i++) {
+            var sub = model.get_item_link (i, GLib.Menu.LINK_SUBMENU);
+            if (sub != null) {
+                collect_visible_menu_actions (sub, win, app, result);
+            }
+            var sec = model.get_item_link (i, GLib.Menu.LINK_SECTION);
+            if (sec != null) {
+                collect_visible_menu_actions (sec, win, app, result);
+            }
+            string? act = null;
+            if (!model.get_item_attribute (i, GLib.Menu.ATTRIBUTE_ACTION, "s", out act) || act == null) {
+                continue;
+            }
+            string? hidden_when = null;
+            model.get_item_attribute (i, "hidden-when", "s", out hidden_when);
+            bool installed = resolve_menu_action_installed (win, app, act);
+            if (hidden_when == "action-missing" && !installed) {
+                continue;
+            }
+            if (!installed) {
+                error ("Visible menu action '%s' (hidden_when='%s') is not installed", act, hidden_when ?? "");
+            }
+            result.add (act);
+        }
+        return result;
+    }
+
+    private static void assert_visible_action_set (
+        Gee.Set<string> actual,
+        Gee.Collection<string> expected,
+        string label
+    ) {
+        var exp_set = new Gee.HashSet<string> ();
+        foreach (string e in expected) {
+            exp_set.add (e);
+            if (!actual.contains (e)) {
+                error ("%s: missing expected visible menu action '%s'", label, e);
+            }
+        }
+        foreach (string a in actual) {
+            if (!exp_set.contains (a)) {
+                error ("%s: unexpected visible menu action '%s'", label, a);
+            }
+        }
+    }
+
     private static void test_working_tree_step52_actions_menus_double_click_and_stage_dialog () {
         var fake = new NoGit.Fixtures.FakeGitBackend ();
         var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
@@ -2460,11 +2588,12 @@ namespace NoGitTests {
             assert (menu_has_action (wt_menu, act));
         }
 
-        // Log window registers stage/unstage/discard disabled
+        // Log window has no working tree: stage/unstage/discard exist but are disabled, because the
+        // classic toolbar buttons bind to them (greyed out, as before Phase 2).
         var log_actions = View.repo_actions_of (log_win);
         foreach (unowned string name in new string[] { "stage", "unstage", "discard" }) {
-            var a = log_actions.lookup_action (name) as GLib.SimpleAction;
-            assert (a != null && !a.get_enabled ());
+            var act = log_actions.lookup_action (name);
+            assert (act != null && !act.get_enabled ());
         }
 
         // Standard window gates stage/unstage/discard on page_local_files
@@ -6729,8 +6858,10 @@ namespace NoGitTests {
 
     private static void test_unified_main_menu_parity () {
         var sandbox = new WindowTestSandbox ();
+        NoGit.App.Application? app = null;
         try {
-            var app = make_test_app ();
+            app = new NoGit.App.Application (null, true, null, true);
+            ((GLib.Application) app).register (null);
             var log_win = Navigator.build_window ("log_window", app);
             var wt_win = Navigator.build_window ("working_tree_window", app);
             var std_win = Navigator.build_window ("standard_history", app);
@@ -6746,52 +6877,117 @@ namespace NoGitTests {
             var std_menu = std_b.get_object ("main_menu_model") as GLib.MenuModel;
             assert (log_menu != null && wt_menu != null && std_menu != null);
 
-            string[] required_actions = {
+            string[] common_app = {
                 "app.repo_open", "app.repo_clone", "app.repo_init", "app.add_group",
+                "app.preferences", "app.open_log", "app.agent_window",
+                "app.new_window", "app.shortcuts", "app.about"
+            };
+            string[] common_repo = {
                 "repo.repo_settings", "repo.refresh",
                 "repo.submodule_add", "repo.submodule_init_all", "repo.submodule_update_all",
                 "repo.submodule_update_remote", "repo.submodule_sync", "repo.manage_submodules",
-                "view.undo", "repo.undo_commit", "view.select_all", "repo.copy_sha", "app.preferences",
-                "win.mode_local_files", "win.mode_history", "win.mode_agents",
-                "view.show_recyclable", "view.show_aux", "view.show_unchanged", "view.show_ignored",
+                "repo.undo_commit",
                 "win.reset_layout",
                 "repo.pull", "repo.sync", "repo.push", "repo.fetch",
-                "repo.stage", "repo.stage_all", "repo.index_editor", "repo.unstage",
-                "repo.discard", "repo.commit",
+                "repo.index_editor", "repo.commit",
                 "repo.add_branch", "repo.add_tag", "repo.save_stash", "repo.apply_stash",
                 "repo.merge", "repo.rebase", "repo.interactive_rebase", "repo.git_flow", "repo.abort_operation",
-                "app.open_log", "repo.scoped_log", "repo.blame", "repo.investigate",
-                "repo.compare", "repo.conflict_solver", "app.agent_window",
-                "app.new_window", "app.shortcuts", "app.manual", "app.about"
+                "repo.scoped_log", "repo.blame", "repo.investigate",
+                "repo.compare", "repo.conflict_solver"
             };
-            foreach (unowned string act in required_actions) {
-                assert (menu_has_action (log_menu, act));
-                assert (menu_has_action (wt_menu, act));
-                assert (menu_has_action (std_menu, act));
+
+            var expected_log = new Gee.HashSet<string> ();
+            foreach (unowned string a in common_app) { expected_log.add (a); }
+            foreach (unowned string a in common_repo) { expected_log.add (a); }
+            expected_log.add ("view.show_recyclable");
+            // Disabled (no working tree), as before Phase 2: the classic toolbar binds to them.
+            foreach (unowned string a in new string[] { "repo.stage", "repo.unstage", "repo.discard" }) {
+                expected_log.add (a);
             }
+            expected_log.add ("app.open_standard");
+            expected_log.add ("app.open_wt");
+            foreach (unowned string pid in Docking.LOG_PROFILE.panel_order) {
+                expected_log.add ("win.panel_%s".printf (pid));
+            }
+            assert_visible_action_set (
+                collect_visible_menu_actions (log_menu, log_win, app), expected_log, "log_window"
+            );
 
-            // Action-missing visibility gating per window type
-            assert (View.for_window (log_win).view_actions.lookup_action ("show_recyclable") != null);
-            assert (View.repo_actions_of (log_win).lookup_action ("stage_all") == null);
-            assert (((GLib.ActionMap) log_win).lookup_action ("mode_history") == null);
+            var expected_wt = new Gee.HashSet<string> ();
+            foreach (unowned string a in common_app) { expected_wt.add (a); }
+            foreach (unowned string a in common_repo) { expected_wt.add (a); }
+            foreach (unowned string a in new string[] { "repo.stage", "repo.stage_all", "repo.unstage", "repo.discard" }) {
+                expected_wt.add (a);
+            }
+            expected_wt.add ("app.open_standard");
+            expected_wt.add ("app.open_log");
+            foreach (unowned string pid in Docking.WORKING_TREE_PROFILE.panel_order) {
+                expected_wt.add ("win.panel_%s".printf (pid));
+            }
+            assert_visible_action_set (
+                collect_visible_menu_actions (wt_menu, wt_win, app), expected_wt, "working_tree_window"
+            );
 
-            assert (View.for_window (wt_win).view_actions.lookup_action ("show_recyclable") == null);
-            assert (View.repo_actions_of (wt_win).lookup_action ("stage_all") != null);
-            assert (((GLib.ActionMap) wt_win).lookup_action ("mode_history") == null);
+            var expected_std = new Gee.HashSet<string> ();
+            foreach (unowned string a in common_app) { expected_std.add (a); }
+            foreach (unowned string a in common_repo) { expected_std.add (a); }
+            foreach (unowned string a in new string[] {
+                "win.mode_local_files", "win.mode_history", "win.mode_agents",
+                "view.show_recyclable",
+                "repo.stage", "repo.stage_all", "repo.unstage", "repo.discard",
+                "app.open_log", "app.open_wt"
+            }) {
+                expected_std.add (a);
+            }
+            foreach (unowned string pid in Docking.STANDARD_HISTORY_PROFILE.panel_order) {
+                expected_std.add ("win.panel_%s".printf (pid));
+            }
+            assert_visible_action_set (
+                collect_visible_menu_actions (std_menu, std_win, app), expected_std, "standard_history"
+            );
 
-            assert (View.for_window (std_win).view_actions.lookup_action ("show_recyclable") != null);
-            assert (View.repo_actions_of (std_win).lookup_action ("stage_all") != null);
-            assert (((GLib.ActionMap) std_win).lookup_action ("mode_local_files") != null);
-            assert (((GLib.ActionMap) std_win).lookup_action ("mode_history") != null);
-            assert (((GLib.ActionMap) std_win).lookup_action ("mode_agents") != null);
+            // Empty window (session == null): repo actions hidden via action-missing; only app + standard mode actions stay visible
+            var empty_services = new NoGit.Services.AppServices (
+                new NoGit.Fixtures.FakeGitBackend (),
+                new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ()),
+                null, 0, false, false
+            );
+            var empty_std_win = Navigator.get_default ().build_window_for (
+                "standard_history", app, new ViewContext (empty_services, null, false)
+            );
+            drain_pending ();
+            var empty_menu = View.builder_of (empty_std_win).get_object ("main_menu_model") as GLib.MenuModel;
+            var expected_empty = new Gee.HashSet<string> ();
+            foreach (unowned string a in common_app) { expected_empty.add (a); }
+            foreach (unowned string a in new string[] {
+                "win.mode_local_files", "win.mode_history", "win.mode_agents",
+                "win.reset_layout", "app.open_log", "app.open_wt"
+            }) {
+                expected_empty.add (a);
+            }
+            assert_visible_action_set (
+                collect_visible_menu_actions (empty_menu, empty_std_win, app), expected_empty, "empty_standard_window"
+            );
+            empty_std_win.close ();
+            empty_services.shutdown ();
+            drain_pending ();
 
-            // win.mode_* switches mode stack in Standard window
+            // win.mode_* switches mode stack in Standard window AND updates Panels section
             var std_stack = std_b.get_object ("main_mode_stack") as Gtk.Stack;
+            var std_panels_sec = std_b.get_object ("panels_menu_section") as GLib.MenuModel;
             assert (std_stack.get_visible_child_name () == "page_history");
             assert (((Gtk.Widget) std_win).activate_action_variant ("win.mode_local_files", null));
             assert (std_stack.get_visible_child_name () == "page_local_files");
+            assert (std_panels_sec.get_n_items () == Docking.STANDARD_LOCAL_FILES_PROFILE.panel_order.length);
+            foreach (unowned string pid in Docking.STANDARD_LOCAL_FILES_PROFILE.panel_order) {
+                assert (menu_has_action (std_panels_sec, "win.panel_%s".printf (pid)));
+            }
             assert (((Gtk.Widget) std_win).activate_action_variant ("win.mode_agents", null));
             assert (std_stack.get_visible_child_name () == "page_agents");
+            assert (std_panels_sec.get_n_items () == Docking.STANDARD_AGENTS_PROFILE.panel_order.length);
+            foreach (unowned string pid in Docking.STANDARD_AGENTS_PROFILE.panel_order) {
+                assert (menu_has_action (std_panels_sec, "win.panel_%s".printf (pid)));
+            }
             assert (((Gtk.Widget) std_win).activate_action_variant ("win.mode_history", null));
             assert (std_stack.get_visible_child_name () == "page_history");
 
@@ -6822,7 +7018,6 @@ namespace NoGitTests {
             foreach (unowned string pid in Docking.WORKING_TREE_PROFILE.panel_order) {
                 assert (menu_has_action (wt_panels_sec, "win.panel_%s".printf (pid)));
             }
-            var std_panels_sec = std_b.get_object ("panels_menu_section") as GLib.MenuModel;
             assert (std_panels_sec != null && std_panels_sec.get_n_items () == Docking.STANDARD_HISTORY_PROFILE.panel_order.length);
             foreach (unowned string pid in Docking.STANDARD_HISTORY_PROFILE.panel_order) {
                 assert (menu_has_action (std_panels_sec, "win.panel_%s".printf (pid)));
@@ -6864,6 +7059,12 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("unified main menu parity test failed: %s", e.message);
         } finally {
+            // Demo-mode services are the navigator's shared singleton: shutting them down here would
+            // leave every later test with a closed SessionManager. Only tear down services we own.
+            if (app != null && app.services != null && app.services != Navigator.get_default ().demo_services ()) {
+                app.services.shutdown ();
+            }
+            Navigator.get_default ().services = null;
             sandbox.cleanup ();
         }
     }
@@ -6996,6 +7197,7 @@ namespace NoGitTests {
             test_prefs_welcome_and_repo_settings);
         Test.add_func ("/windows/unified_main_menu_parity", test_unified_main_menu_parity);
         Test.add_func ("/windows/empty_main_window", test_empty_main_window);
+        Test.add_func ("/windows/configure_error_propagates", test_configure_error_propagates);
 
         return Test.run ();
     }

@@ -43,9 +43,7 @@ namespace NoGit.UI {
             var ai_btn = ctx.builder.get_object ("%s_commit_ai_btn".printf (p)) as Gtk.Button;
             if (ai_btn != null) {
                 if (ctx.window != null && ctx.view_context != null && ctx.view_context.services != null) {
-                    CommitBoxBinder.bind_ai_provider_visibility (
-                        ai_btn, ctx.window, ctx.view_context.services
-                    );
+                    CommitBoxBinder.bind_ai_provider_visibility (ai_btn, ctx.view_context.services);
                     var win_ref = new WeakWindowRef (ctx.window);
                     var vm_ref = new WeakObjectRef (ctx.commit_box_vm);
                     var svc_ref = new WeakObjectRef (ctx.view_context.services);

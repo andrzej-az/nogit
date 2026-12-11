@@ -224,7 +224,6 @@ namespace NoGit.UI {
         /** Binds AI Generate button visibility to configured provider availability. */
         public static void bind_ai_provider_visibility (
             Gtk.Button btn,
-            Gtk.Window window,
             AppServices services
         ) {
             btn.set_visible (PromptPresets.active_provider (services.agents, services.settings) != null);
@@ -237,7 +236,10 @@ namespace NoGit.UI {
                     b.set_visible (PromptPresets.active_provider (s.agents, s.settings) != null);
                 }
             });
-            ((Gtk.Widget) window).destroy.connect (() => {
+            // Tied to the button, not the window: main windows are re-hosted on repository and type
+            // switches (the window lives on, the button does not), so a window-level disconnect would
+            // leave one settings handler behind per switch.
+            btn.destroy.connect (() => {
                 var s = svc_ref.get_obj () as AppServices;
                 if (s != null && set_sig != 0) {
                     s.settings.disconnect (set_sig);

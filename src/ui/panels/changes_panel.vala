@@ -81,11 +81,9 @@ namespace NoGit.UI {
                     bool default_wrap = (ctx.view_context != null && ctx.view_context.services != null)
                         ? ctx.view_context.services.settings.diff_word_wrap
                         : false;
-                    EditorHelpers.bind_word_wrap (
-                        word_wrap,
-                        pref.register_view_actions ? ctx.view_actions : null,
-                        { left, right }
-                    );
+                    // Always the view's actions: unlike the hunk actions, one `word_wrap` action
+                    // serves every Changes panel of the window (see EditorHelpers.bind_word_wrap).
+                    EditorHelpers.bind_word_wrap (word_wrap, ctx.view_actions, { left, right });
                     word_wrap.set_active (default_wrap);
                     Gtk.WrapMode init_mode = default_wrap ? Gtk.WrapMode.WORD_CHAR : Gtk.WrapMode.NONE;
                     left.set_wrap_mode (init_mode);

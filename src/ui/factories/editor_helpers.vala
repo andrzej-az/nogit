@@ -308,18 +308,47 @@ namespace NoGit.UI {
                     }
                 });
             }
-            if (actions != null && actions.lookup_action ("word_wrap") == null && btn != null) {
-                var btn_ref = new WeakObjectRef (btn);
-                var act = new GLib.SimpleAction ("word_wrap", null);
-                act.activate.connect (() => {
-                    var b = btn_ref.get_obj () as Gtk.ToggleButton;
-                    if (b != null) {
-                        b.set_active (!b.get_active ());
-                    }
-                });
-                actions.add_action (act);
+            if (actions == null || btn == null) {
+                return;
             }
+            // One `word_wrap` action per action group toggles every wrap button bound to it, so in
+            // the Standard window (History and Local Files each have a Changes panel) the shortcut
+            // works on the visible page too, and both pages stay in step.
+            var existing = actions.lookup_action ("word_wrap");
+            if (existing != null) {
+                var known = existing.get_data<Gee.ArrayList<WeakObjectRef>> (WRAP_BUTTONS_KEY);
+                if (known != null) {
+                    known.add (new WeakObjectRef (btn));
+                }
+                return;
+            }
+            var buttons = new Gee.ArrayList<WeakObjectRef> ();
+            buttons.add (new WeakObjectRef (btn));
+            var act = new GLib.SimpleAction ("word_wrap", null);
+            act.set_data<Gee.ArrayList<WeakObjectRef>> (WRAP_BUTTONS_KEY, buttons);
+            act.activate.connect (() => {
+                Gtk.ToggleButton? first = null;
+                foreach (var r in buttons) {
+                    first = r.get_obj () as Gtk.ToggleButton;
+                    if (first != null) {
+                        break;
+                    }
+                }
+                if (first == null) {
+                    return;
+                }
+                bool target = !first.get_active ();
+                foreach (var r in buttons) {
+                    var b = r.get_obj () as Gtk.ToggleButton;
+                    if (b != null) {
+                        b.set_active (target);
+                    }
+                }
+            });
+            actions.add_action (act);
         }
+
+        private const string WRAP_BUTTONS_KEY = "nogit-word-wrap-buttons";
 
         public static bool selected_rows_in (Gtk.TextView? tv, out int first_row, out int last_row) {
             first_row = -1;

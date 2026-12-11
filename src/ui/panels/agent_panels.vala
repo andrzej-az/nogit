@@ -65,14 +65,11 @@ namespace NoGit.UI {
             var bound = AgentPaneBinder.widgets_from_builder (ctx.builder, p);
             AgentPaneBinder.bind (ctx.window, bound, ctx.agents_tab_vm);
             AgentPaneBinder.install_actions (ctx.window, ctx.repo_actions, ctx.view_actions, ctx.agents_tab_vm, bound);
+            // Window data, so the three agent panels bind the pane once. Registered with
+            // WindowAttachments: View.detach clears it, so a re-hosted window (repository or type
+            // switch) binds the new view's pane instead of keeping the old one.
             ctx.window.set_data (data_key, bound);
-            var win_ref = new WeakWindowRef (ctx.window);
-            ((Gtk.Widget) ctx.window).destroy.connect (() => {
-                var w = win_ref.get_window ();
-                if (w != null) {
-                    w.set_data (data_key, null);
-                }
-            });
+            WindowAttachments.of (ctx.window).track_data (data_key);
         }
     }
 }

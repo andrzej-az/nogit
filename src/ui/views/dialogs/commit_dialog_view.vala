@@ -474,7 +474,7 @@ namespace NoGit.UI {
             var vm_ref = new WeakObjectRef (vm);
             var win_ref = new WeakWindowRef (window);
 
-            CommitBoxBinder.bind_ai_provider_visibility (gen_btn, window, services);
+            CommitBoxBinder.bind_ai_provider_visibility (gen_btn, services);
             vm.bind_property ("generate-button-label", gen_btn, "label", GLib.BindingFlags.SYNC_CREATE);
 
             if (gen_err_lbl != null) {
