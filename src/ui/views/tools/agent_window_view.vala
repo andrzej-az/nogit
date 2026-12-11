@@ -11,23 +11,23 @@ namespace NoGit.UI {
         }
         private Gee.ArrayList<AgentPaneWidgets> bound_panes = new Gee.ArrayList<AgentPaneWidgets> ();
 
+        protected override bool owns_title { get { return true; } }
+
         protected override void configure () {
             var session = context.session;
             var services = context.services;
             window_vm = new AgentWindowViewModel (services.agents, services.settings, session);
-            if (!context.demo) {
-                // Ensure any other repos with open sessions get a tab as well
-                foreach (string rk in services.agents.known_repo_keys ()) {
-                    if (rk != session.repo_key) {
-                        var s = services.sessions.lookup (rk);
-                        if (s != null) {
-                            window_vm.open_or_select_repo (s);
-                        }
+            // Ensure any other repos with open sessions get a tab as well
+            foreach (string rk in services.agents.known_repo_keys ()) {
+                if (rk != session.repo_key) {
+                    var s = services.sessions.lookup (rk);
+                    if (s != null) {
+                        window_vm.open_or_select_repo (s);
                     }
                 }
             }
             window_vm.open_or_select_repo (session);
-            configure_agent_window (builder, window, repo_actions, view_actions, window_vm, context.demo, bound_panes);
+            configure_agent_window (builder, window, repo_actions, view_actions, window_vm, bound_panes);
         }
 
         protected override void cleanup () {
@@ -44,7 +44,6 @@ namespace NoGit.UI {
             GLib.SimpleActionGroup repo_actions,
             GLib.SimpleActionGroup view_actions,
             AgentWindowViewModel wvm,
-            bool is_demo,
             Gee.ArrayList<AgentPaneWidgets>? bound_panes = null
         ) {
             var nb = builder.get_object ("agent_repo_tabs") as Gtk.Notebook;
@@ -53,20 +52,8 @@ namespace NoGit.UI {
                 return;
             }
 
-            if (nb != null && !is_demo && nb.get_n_pages () >= 2) {
-                // Remove placeholder odyssey tab when running on live repositories
-                nb.remove_page (0);
-            } else if (nb != null && is_demo && nb.get_n_pages () >= 2) {
-                // Wire demo odyssey list cleanly if present
-                var odyssey_list = builder.get_object ("agent_odyssey_sessions_list") as Gtk.ListBox;
-                var ody_sessions = new Gee.ArrayList<NoGit.Fixtures.AgentSession> ();
-                foreach (var s in NoGit.Fixtures.SampleData.agent_sessions ()) {
-                    if (s.repo == "odyssey") {
-                        ody_sessions.add (s);
-                    }
-                }
-                Widgets.populate_agent_sessions_list (odyssey_list, ody_sessions);
-            }
+            /* TRANSLATORS: %s is the repository name. */
+            window.set_title (_("AI Agents — %s").printf (primary_tab.repo_name));
 
             var w = AgentPaneBinder.widgets_from_builder (builder, "agent");
             AgentPaneBinder.bind (window, w, primary_tab);
@@ -76,7 +63,7 @@ namespace NoGit.UI {
             }
 
             if (nb != null) {
-                int main_page_idx = is_demo ? 1 : 0;
+                int main_page_idx = 0;
                 var tab_lbl = get_tab_title_label (nb, main_page_idx);
                 if (tab_lbl != null) {
                     primary_tab.bind_property ("tab-title", tab_lbl, "label", GLib.BindingFlags.SYNC_CREATE);

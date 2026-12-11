@@ -631,67 +631,6 @@ namespace NoGit.UI {
             box.append (msg);
         }
 
-        public static void populate_agent_sessions_list (
-            Gtk.ListBox? listbox,
-            Gee.List<NoGit.Fixtures.AgentSession> sessions
-        ) {
-            if (listbox == null) {
-                return;
-            }
-            disable_horizontal_scroll (listbox);
-            clear_listbox (listbox);
-
-            for (int idx = 0; idx < sessions.size; idx++) {
-                var session = sessions.get (idx);
-                var row = new Gtk.ListBoxRow ();
-                if (idx % 2 == 1) {
-                    row.add_css_class ("sg-row-alt");
-                }
-                var col = new Gtk.Box (Gtk.Orientation.VERTICAL, 3);
-                var top = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-                top.append (make_label (session.title, null, 0.0f, true, Pango.EllipsizeMode.END));
-
-                string raw_status = session.status;
-                string status = (raw_status.length > 0)
-                    ? raw_status.substring (0, 1).ascii_up () + raw_status.substring (1).ascii_down ()
-                    : "Read";
-                string status_css = "sg-pill-remote";
-                string status_label = status;
-                if (status == "Running") {
-                    status_css = "sg-badge-pass";
-                    status_label = _("Running");
-                } else if (status == "Unread") {
-                    status_css = "sg-badge-ahead";
-                    status_label = _("Unread");
-                } else if (status == "Read") {
-                    status_label = _("Read");
-                } else if (status == "Done") {
-                    status_label = _("Done");
-                } else if (status == "Draft") {
-                    status_label = _("Draft");
-                } else if (status == "Paused") {
-                    status_label = _("Paused");
-                }
-                top.append (make_pill (status_label, status_css));
-                col.append (top);
-
-                string sub = "%s · %s · %s".printf (session.provider, session.branch, session.model);
-                var sub_lbl = make_label (
-                    sub,
-                    (idx > 0) ? "sg-muted" : "sg-secondary",
-                    0.0f,
-                    false,
-                    Pango.EllipsizeMode.END
-                );
-                sub_lbl.set_max_width_chars (34);
-                col.append (sub_lbl);
-
-                row.set_child (col);
-                listbox.append (row);
-            }
-            select_row (listbox, 0);
-        }
-
         private static Gsk.RenderNode? pump_layout_and_snapshot (
             Gtk.Widget widget,
             Gtk.WidgetPaintable paintable,
