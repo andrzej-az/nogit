@@ -366,11 +366,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("main_mode_stack", typeof (Gtk.Stack)),
             ExpectedWidgetSpec ("page_history", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_workspace_paned", typeof (Gtk.Paned)),
-            ExpectedWidgetSpec ("std_history_panel_sidebar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("standard_history_branches_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("standard_history_stashes_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("standard_history_reflog_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("standard_history_agents_list", typeof (Gtk.ListBox)),
             ExpectedWidgetSpec ("page_local_files", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_local_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("std_local_panel_directories", typeof (Gtk.Box)),
@@ -515,6 +510,23 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_graph_canvas".printf (prefix), typeof (Gtk.DrawingArea))
             });
         }
+
+        check_panel_specs ("history_sidebar.ui", "std_history", {
+            ExpectedWidgetSpec ("std_history_panel_sidebar", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_expander_my_history", typeof (Gtk.Expander)),
+            ExpectedWidgetSpec ("std_history_branches_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("std_history_expander_all_refs", typeof (Gtk.Expander)),
+            ExpectedWidgetSpec ("std_history_all_refs_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("std_history_expander_stashes", typeof (Gtk.Expander)),
+            ExpectedWidgetSpec ("std_history_stashes_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("std_history_expander_reflog", typeof (Gtk.Expander)),
+            ExpectedWidgetSpec ("std_history_reflog_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("std_history_reflog_show_all_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_history_expander_recyclable", typeof (Gtk.Expander)),
+            ExpectedWidgetSpec ("std_history_recyclable_list", typeof (Gtk.ListView)),
+            ExpectedWidgetSpec ("std_history_expander_agents", typeof (Gtk.Expander)),
+            ExpectedWidgetSpec ("std_history_agents_list", typeof (Gtk.ListBox))
+        });
 
         // PanelTemplate must reject ids that lack the @P@_ prefix.
         {
@@ -1768,10 +1780,10 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("standard_status_right_label")).get_label ()
                     .has_suffix ("HEAD 4e1167f1 · 5 ahead, 1 behind"));
             // History: branches, all refs (4 local + 5 remote + 5 tags), stashes, reflog, graph, files.
-            assert (count_listview_items (b.get_object ("standard_history_branches_list") as Gtk.ListView) == 4);
-            assert (count_listview_items (b.get_object ("standard_history_all_refs_list") as Gtk.ListView) == 14);
-            assert (count_listview_items (b.get_object ("standard_history_stashes_list") as Gtk.ListView) == 2);
-            assert (count_listview_items (b.get_object ("standard_history_reflog_list") as Gtk.ListView) == 3);
+            assert (count_listview_items (b.get_object ("std_history_branches_list") as Gtk.ListView) == 4);
+            assert (count_listview_items (b.get_object ("std_history_all_refs_list") as Gtk.ListView) == 14);
+            assert (count_listview_items (b.get_object ("std_history_stashes_list") as Gtk.ListView) == 2);
+            assert (count_listview_items (b.get_object ("std_history_reflog_list") as Gtk.ListView) == 3);
             assert (view.graph_vm.row_count > 0 && view.details_vm.has_commit);
             var files = b.get_object ("std_history_files_list") as Gtk.ListView;
             assert (count_listview_items (files) == (int) view.files_vm.total_count && view.files_vm.total_count > 0);
@@ -3118,7 +3130,7 @@ namespace NoGitTests {
             View.set_open_window_hook (win, null);
 
             // 2. Double-click branch row in Branches list to switch
-            var br_list = b.get_object ("standard_history_branches_list") as Gtk.ListView;
+            var br_list = b.get_object ("std_history_branches_list") as Gtk.ListView;
             assert (br_list != null);
             int target_pos = -1;
             for (uint i = 0; i < std_view.branches_vm.local_branches.get_n_items (); i++) {
@@ -3165,12 +3177,12 @@ namespace NoGitTests {
             InputDialogView.set_test_handler (null);
 
             // 4. Switch remote branch via All Refs list double-click, then prompt when local exists
-            var exp_all = b.get_object ("standard_expander_all_refs") as Gtk.Expander;
+            var exp_all = b.get_object ("std_history_expander_all_refs") as Gtk.Expander;
             if (exp_all != null) {
                 exp_all.set_expanded (true);
                 drain_window (win);
             }
-            var all_refs = b.get_object ("standard_history_all_refs_list") as Gtk.ListView;
+            var all_refs = b.get_object ("std_history_all_refs_list") as Gtk.ListView;
             assert (all_refs != null);
             uint n_local = std_view.branches_vm.local_branches.get_n_items ();
             int rem_pos = -1;
@@ -3611,12 +3623,12 @@ namespace NoGitTests {
             assert (!FileUtils.test (Path.build_filename (tmp, "untr57.txt"), FileTest.EXISTS));
 
             // 3. Stashes list double-click / "Show Changes" loads real commit & includes -u untracked files (Findings 5 & 6)
-            var exp_st = b.get_object ("standard_expander_stashes") as Gtk.Expander;
+            var exp_st = b.get_object ("std_history_expander_stashes") as Gtk.Expander;
             if (exp_st != null) {
                 exp_st.set_expanded (true);
                 drain_window (win);
             }
-            var stash_list = b.get_object ("standard_history_stashes_list") as Gtk.ListView;
+            var stash_list = b.get_object ("std_history_stashes_list") as Gtk.ListView;
             assert (stash_list != null && count_listview_items (stash_list) >= 1);
             Gtk.Window? opened_log = null;
             View.set_open_window_hook (win, (child) => {
@@ -6194,14 +6206,13 @@ namespace NoGitTests {
 
         Gtk.Window? reflog_win = null;
         View.set_open_window_hook (std_win, (child) => { reflog_win = child; });
-        var exp = std_b.get_object ("standard_expander_reflog") as Gtk.Expander;
+        var exp = std_b.get_object ("std_history_expander_reflog") as Gtk.Expander;
         assert (exp != null);
         exp.set_expanded (true);
         drain_pending ();
-        var show_all_btn = std_b.get_object ("standard_reflog_show_all_btn") as Gtk.Button;
+        var show_all_btn = std_b.get_object ("std_history_reflog_show_all_btn") as Gtk.Button;
         assert (show_all_btn != null);
-        bool activated = show_all_btn.activate_action_variant ("repo.show_reflog", new GLib.Variant.string ("HEAD"));
-        assert (activated);
+        show_all_btn.clicked ();
         drain_pending ();
         View.set_open_window_hook (std_win, null);
 

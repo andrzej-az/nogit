@@ -27,6 +27,8 @@ namespace NoGit.UI {
         public WorkingTreeViewModel? working_tree_vm { get; set; default = null; }
         public JournalPanelViewModel? journal_vm { get; set; default = null; }
         public RepositoryStatusViewModel? status_vm { get; set; default = null; }
+        public ReflogListViewModel? reflog_vm { get; set; default = null; }
+        public AgentRepoTabViewModel? agents_tab_vm { get; set; default = null; }
 
         public PanelContext (
             Gtk.Builder builder,

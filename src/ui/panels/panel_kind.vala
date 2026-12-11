@@ -87,6 +87,8 @@ namespace NoGit.UI {
                     return "/dev/nogit/NoGit/ui/panels/commit_box.ui";
                 case PanelKind.JOURNAL:
                     return "/dev/nogit/NoGit/ui/panels/journal.ui";
+                case PanelKind.HISTORY_SIDEBAR:
+                    return "/dev/nogit/NoGit/ui/panels/history_sidebar.ui";
                 default:
                     return null;
             }
@@ -112,6 +114,8 @@ namespace NoGit.UI {
                     return "%s_panel_changes".printf (prefix);
                 case PanelKind.JOURNAL:
                     return "%s_panel_journal".printf (prefix);
+                case PanelKind.HISTORY_SIDEBAR:
+                    return "%s_panel_sidebar".printf (prefix);
                 default:
                     return null;
             }
@@ -163,6 +167,9 @@ namespace NoGit.UI {
                     break;
                 case PanelKind.JOURNAL:
                     JournalPanel.bind (ctx);
+                    break;
+                case PanelKind.HISTORY_SIDEBAR:
+                    HistorySidebarPanel.bind (ctx);
                     break;
                 default:
                     break;

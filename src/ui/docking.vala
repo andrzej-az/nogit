@@ -1678,7 +1678,9 @@ namespace NoGit.UI {
 
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     foreach (string pid in order) {
-                        if (pid == "graph") {
+                        if (pid == "sidebar") {
+                            kinds.set (pid, new PanelRef (PanelKind.HISTORY_SIDEBAR));
+                        } else if (pid == "graph") {
                             kinds.set (pid, new PanelRef (PanelKind.GRAPH));
                         } else if (pid == "commit") {
                             kinds.set (pid, new PanelRef (PanelKind.COMMIT_DETAILS));

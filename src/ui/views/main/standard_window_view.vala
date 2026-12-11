@@ -48,7 +48,7 @@ namespace NoGit.UI {
             agents_tab_vm = new AgentRepoTabViewModel (session, context.services.agents, settings);
 
             bind_header (builder, window_vm, working_tree_vm);
-            bind_history (builder, branches_vm, reflog_vm, graph_vm, details_vm, files_vm, history_changes_vm);
+            CommitPanels.bind_links (graph_vm, details_vm, files_vm, history_changes_vm);
             bind_local_files (builder, window, window_vm, working_tree_vm, local_changes_vm, journal_vm, commit_box_vm);
             var mode_stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
             install_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
@@ -91,6 +91,9 @@ namespace NoGit.UI {
                 repo_actions,
                 view_actions
             );
+            hist_ctx.branches_vm = branches_vm;
+            hist_ctx.reflog_vm = reflog_vm;
+            hist_ctx.agents_tab_vm = agents_tab_vm;
             hist_ctx.details_vm = details_vm;
             hist_ctx.graph_vm = graph_vm;
             hist_ctx.files_vm = files_vm;
@@ -245,32 +248,6 @@ namespace NoGit.UI {
             return true;
         }
 
-        // ---- History mode ------------------------------------------------------------------------
-
-        private static void bind_history (Gtk.Builder builder, BranchesPanelViewModel branches,
-                                          ReflogListViewModel reflog, GraphPanelViewModel graph,
-                                          CommitDetailsViewModel details, FilesPanelViewModel files,
-                                          ChangesPanelViewModel changes) {
-            PanelRows.bind_local_branches (builder.get_object ("standard_history_branches_list") as Gtk.ListView,
-                                           branches, false);
-            PanelRows.bind_all_refs (builder.get_object ("standard_history_all_refs_list") as Gtk.ListView, branches);
-            PanelRows.bind_stashes (builder.get_object ("standard_history_stashes_list") as Gtk.ListView, branches);
-            PanelRows.bind_reflog (builder.get_object ("standard_history_reflog_list") as Gtk.ListView, reflog);
-            PanelRows.bind_recyclable_tips (builder.get_object ("standard_history_recyclable_list") as Gtk.ListView, reflog);
-            var reflog_all_btn = builder.get_object ("standard_reflog_show_all_btn") as Gtk.Button;
-            if (reflog_all_btn != null) {
-                var btn_ref = new WeakObjectRef (reflog_all_btn);
-                reflog_all_btn.clicked.connect (() => {
-                    var b = btn_ref.get_obj () as Gtk.Widget;
-                    if (b != null) {
-                        b.activate_action_variant ("repo.show_reflog", new GLib.Variant.string ("HEAD"));
-                    }
-                });
-            }
-
-            CommitPanels.bind_links (graph, details, files, changes);
-        }
-
         // ---- Local Files mode --------------------------------------------------------------------
 
         private static void bind_local_files (Gtk.Builder builder, Gtk.Window window,
@@ -296,27 +273,6 @@ namespace NoGit.UI {
                 bound_pane = AgentPaneBinder.widgets_from_builder (builder, "std_agents");
                 AgentPaneBinder.bind (window, bound_pane, agents_tab);
                 AgentPaneBinder.install_actions (window, repo_actions, view_actions, agents_tab, bound_pane);
-
-                var hist_list = builder.get_object ("standard_history_agents_list") as Gtk.ListBox;
-                if (hist_list != null) {
-                    var tab_ref = new WeakObjectRef (agents_tab);
-                    var stack = builder.get_object ("main_mode_stack") as Gtk.Stack;
-                    var stack_ref = new WeakObjectRef (stack);
-                    hist_list.bind_model (agents_tab.sessions, (item) => {
-                        return AgentPaneBinder.create_session_row (item as AgentSessionViewModel);
-                    });
-                    hist_list.row_activated.connect ((row) => {
-                        var t = tab_ref.get_obj () as AgentRepoTabViewModel;
-                        var st = stack_ref.get_obj () as Gtk.Stack;
-                        int idx = row.get_index ();
-                        if (t != null && idx >= 0 && (uint) idx < t.sessions.get_n_items ()) {
-                            t.selected_session = t.sessions.get_item ((uint) idx) as AgentSessionViewModel;
-                        }
-                        if (st != null) {
-                            st.set_visible_child_name ("page_agents");
-                        }
-                    });
-                }
             }
 
             // Dock workspaces for all 3 StandardWindow modes

@@ -107,6 +107,7 @@ ui/panels/changes.ui
 ui/panels/commit_box.ui
 ui/panels/commit_files.ui
 ui/panels/graph.ui
+ui/panels/history_sidebar.ui
 ui/panels/journal.ui
 ui/panels/repositories.ui
 ui/panels/working_files.ui
