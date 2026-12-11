@@ -1070,7 +1070,7 @@ namespace NoGit.ViewModels {
             on_commits_appended (prev_count);
         }
 
-        /** CommitSink: one streamed batch from FakeGitBackend / tests. */
+        /** CommitSink: one streamed batch from the backend / tests. */
         public void commits (Gee.List<Commit> batch) {
             if (load_cancel == null || load_cancel.is_cancelled ()) {
                 return;

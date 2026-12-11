@@ -44,7 +44,7 @@ subdir('data')
 nogit_schema_dir = meson.project_build_root() / 'data'
 
 # Layer libraries, each linking only the layers below it (see git-backend.md §1.1):
-#   core <- git <- services <- viewmodels <- ui <- app;  fixtures (sample data) <- viewmodels
+#   core <- git <- services <- viewmodels <- ui <- app;  fixtures <- app, tests
 subdir('src/core')
 subdir('src/git')
 subdir('src/askpass')

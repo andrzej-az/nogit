@@ -1,5 +1,4 @@
 using NoGit.Core;
-using NoGit.Fixtures;
 using NoGit.Git;
 using NoGit.Services;
 using NoGit.ViewModels;

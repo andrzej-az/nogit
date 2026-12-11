@@ -1,5 +1,3 @@
-using NoGit.Fixtures;
-
 namespace NoGit.UI {
 
     /** Shared widget plumbing used by several views (moved from WindowLoader). */

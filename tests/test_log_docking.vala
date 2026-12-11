@@ -1,6 +1,5 @@
 using NoGit.UI;
 using NoGit.App;
-using NoGit.Fixtures;
 
 namespace NoGitTests {
 

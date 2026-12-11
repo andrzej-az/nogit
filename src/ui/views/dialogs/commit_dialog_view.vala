@@ -1,5 +1,4 @@
 using NoGit.Core;
-using NoGit.Fixtures;
 using NoGit.ViewModels;
 
 namespace NoGit.UI {

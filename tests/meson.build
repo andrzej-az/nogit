@@ -271,10 +271,15 @@ headless_libs = ':'.join([
   nogit_fixtures_lib.full_path(),
   nogit_viewmodels_lib.full_path(),
 ])
+no_fixtures_libs = ':'.join([
+  nogit_ui_lib.full_path(),
+  nogit_viewmodels_lib.full_path(),
+])
 test('layering', t_layering, suite: 'unit',
   env: {
     'NOGIT_HEADLESS_BINS': headless_bins,
     'NOGIT_HEADLESS_LIBS': headless_libs,
+    'NOGIT_NO_FIXTURES_LIBS': no_fixtures_libs,
   },
   depends: [
     t_core_models, t_core_utils, t_settings,
@@ -282,14 +287,14 @@ test('layering', t_layering, suite: 'unit',
     t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions, t_services_operations, t_services_agents,
     t_viewmodels, t_credentials, askpass_exe,
     nogit_core_lib, nogit_git_lib, nogit_services_lib,
-    nogit_fixtures_lib, nogit_viewmodels_lib,
+    nogit_fixtures_lib, nogit_viewmodels_lib, nogit_ui_lib,
   ],
 )
 
 t_theme = executable(
   'test-theme-and-icons',
   ['test_theme_and_icons.vala'],
-  dependencies: [nogit_app_dep],
+  dependencies: [nogit_app_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
 test('theme_and_icons', t_theme, suite: 'unit')
@@ -321,7 +326,7 @@ test('main_windows_docking', t_main_windows_docking, suite: 'integration', timeo
 t_repository_switching = executable(
   'test-repository-switching',
   ['test_repository_switching.vala'],
-  dependencies: [nogit_app_dep],
+  dependencies: [nogit_app_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
 test('repository_switching', t_repository_switching, suite: 'integration', timeout: 180,
@@ -335,7 +340,7 @@ test('repository_switching', t_repository_switching, suite: 'integration', timeo
 t_window_instantiation = executable(
   'test-window-instantiation',
   ['support/repo_builder.vala', 'test_window_instantiation.vala'],
-  dependencies: [nogit_app_dep],
+  dependencies: [nogit_app_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
 test('window_instantiation', t_window_instantiation, suite: 'integration', timeout: 180,

@@ -8,7 +8,7 @@ nogit_app_lib = static_library('nogit_app',
     'screen_registry.vala',
     'cli.vala',
   ),
-  dependencies: [nogit_ui_dep],
+  dependencies: [nogit_ui_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
 nogit_app_dep = declare_dependency(
