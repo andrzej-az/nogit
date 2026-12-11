@@ -297,7 +297,7 @@ namespace NoGitTests {
         nav.services = services;
         try {
             var session = open_repo_sync (services, repo);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             Gtk.Window win;
             try {
                 win = nav.build_window_for ("log_window", app, ctx);
@@ -365,7 +365,7 @@ namespace NoGitTests {
         nav.services = services;
         try {
             var session = open_repo_sync (services, repo);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             Gtk.Window win;
             try {
                 win = nav.build_window_for ("working_tree_window", app, ctx);
@@ -446,7 +446,7 @@ namespace NoGitTests {
         nav.services = services;
         try {
             var session = open_repo_sync (services, repo);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             ctx.target = new FileTarget ("conf.txt");
             Gtk.Window win;
             try {

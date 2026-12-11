@@ -133,11 +133,11 @@ namespace NoGitTests {
             wait_adv ("privacy session ready", () => session != null && !session.is_refreshing);
 
             // Open Standard + Log + Preferences + Commit Dialog + Investigate with providers OFF
-            var log_win = nav.build_window_for ("log_window", make_adv_app (), new ViewContext (services, session, false, false));
-            var std_win = nav.build_window_for ("standard_history", make_adv_app (), new ViewContext (services, session, false, false));
-            var prefs_win = nav.build_window_for ("prefs_window", make_adv_app (), new ViewContext (services, session, false, false));
+            var log_win = nav.build_window_for ("log_window", make_adv_app (), new ViewContext (services, session, false));
+            var std_win = nav.build_window_for ("standard_history", make_adv_app (), new ViewContext (services, session, false));
+            var prefs_win = nav.build_window_for ("prefs_window", make_adv_app (), new ViewContext (services, session, false));
             var inv_win = nav.build_window_for ("investigate", make_adv_app (),
-                (new ViewContext (services, session, false, false)).for_child (new FileTarget ("a.txt", null, null, false, false, 1, 1)));
+                (new ViewContext (services, session, false)).for_child (new FileTarget ("a.txt", null, null, false, false, 1, 1)));
             log_win.present ();
             std_win.present ();
             prefs_win.present ();
@@ -226,8 +226,8 @@ namespace NoGitTests {
             wait_adv ("e2e session opened", () => session != null && !session.is_refreshing);
 
             // Open Log and Standard windows together simultaneously!
-            var log_win = nav.build_window_for ("log_window", make_adv_app (), new ViewContext (services, session, false, false));
-            var std_win = nav.build_window_for ("standard_history", make_adv_app (), new ViewContext (services, session, false, false));
+            var log_win = nav.build_window_for ("log_window", make_adv_app (), new ViewContext (services, session, false));
+            var std_win = nav.build_window_for ("standard_history", make_adv_app (), new ViewContext (services, session, false));
             log_win.present ();
             std_win.present ();
             WatchHelpers.settle (200);
@@ -324,7 +324,7 @@ namespace NoGitTests {
             }) + "\n");
             Environment.set_variable ("NOGIT_FAKE_SCRIPT", script_path, true);
 
-            var agent_win = nav.build_window_for ("agent_window", make_adv_app (), new ViewContext (services, session, false, false));
+            var agent_win = nav.build_window_for ("agent_window", make_adv_app (), new ViewContext (services, session, false));
             agent_win.present ();
             drain_adv (15);
             var av = View.for_window (agent_win) as AgentWindowView;
@@ -517,7 +517,7 @@ namespace NoGitTests {
             assert (big_prev.bytes_size > 132000);
             assert (big_prev.consent_body ().contains ("big_staged.txt"));
 
-            var commit_win = nav.build_window_for ("commit_dialog", make_adv_app (), new ViewContext (services, session, false, false));
+            var commit_win = nav.build_window_for ("commit_dialog", make_adv_app (), new ViewContext (services, session, false));
             commit_win.present ();
             var cb = View.builder_of (commit_win);
             var gen_btn = cb.get_object ("commit_generate_btn") as Gtk.Button;
@@ -534,7 +534,7 @@ namespace NoGitTests {
             drain_adv (10);
 
             // --- E2E 5: Preferences (Cancel vs OK) ---
-            var prefs_cancel = nav.build_window_for ("prefs_window", make_adv_app (), new ViewContext (services, session, false, false));
+            var prefs_cancel = nav.build_window_for ("prefs_window", make_adv_app (), new ViewContext (services, session, false));
             var pc_view = View.for_window (prefs_cancel) as PrefsView;
             prefs_cancel.present ();
             wait_adv ("prefs cancel loaded", () => !pc_view.view_model.loading_external);
@@ -551,7 +551,7 @@ namespace NoGitTests {
             GLib.FileUtils.get_contents (global_cfg, out cfg_after_cancel);
             assert ("orig@example.com" in cfg_after_cancel);
 
-            var prefs_ok = nav.build_window_for ("prefs_window", make_adv_app (), new ViewContext (services, session, false, false));
+            var prefs_ok = nav.build_window_for ("prefs_window", make_adv_app (), new ViewContext (services, session, false));
             var po_view = View.for_window (prefs_ok) as PrefsView;
             prefs_ok.present ();
             wait_adv ("prefs ok loaded", () => !po_view.view_model.loading_external);
@@ -570,7 +570,7 @@ namespace NoGitTests {
 
             // --- E2E 6: Welcome Wizard Step 3 explicit confirmation + failure keeps window open ---
             GLib.FileUtils.set_contents (global_cfg, "");
-            var wiz = nav.build_window_for ("welcome_wizard", make_adv_app (), new ViewContext (services, null, false, false));
+            var wiz = nav.build_window_for ("welcome_wizard", make_adv_app (), new ViewContext (services, null, false));
             View.set_open_window_hook (wiz, (c) => { if (c != null) c.close (); });
             var wv = View.for_window (wiz) as WelcomeWizardView;
             wiz.present ();
@@ -691,7 +691,7 @@ namespace NoGitTests {
             // Perf 3: 1,000 agent events/s through open Agent window without >50ms main-loop stall
             settings.set_provider_enabled ("claude", true);
             services.agents.use_fake_provider = true;
-            var agent_win = nav.build_window_for ("agent_window", make_adv_app (), new ViewContext (services, inv_sess, false, false));
+            var agent_win = nav.build_window_for ("agent_window", make_adv_app (), new ViewContext (services, inv_sess, false));
             agent_win.present ();
             drain_adv (10);
             var av = View.for_window (agent_win) as AgentWindowView;

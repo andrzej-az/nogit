@@ -229,7 +229,7 @@ namespace NoGitTests {
             wait_rw ("clone1 session ready",
                 () => session != null && session.head != null && session.refs != null && !session.is_refreshing);
 
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             wt_win = nav.build_window_for ("working_tree_window", make_rw_app (), ctx);
             log_win = nav.build_window_for ("log_window", make_rw_app (), ctx);
             wt_win.present ();
@@ -476,7 +476,7 @@ namespace NoGitTests {
             });
             wait_rw ("20k session ready",
                 () => session != null && session.head != null && !session.is_refreshing, 20000);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             wt_win = nav.build_window_for ("working_tree_window", make_rw_app (), ctx);
             log_win = nav.build_window_for ("log_window", make_rw_app (), ctx);
             wt_win.present ();
@@ -572,7 +572,7 @@ namespace NoGitTests {
             wait_rw ("part A session ready",
                 () => s1 != null && s1.head != null && !s1.is_refreshing);
 
-            var ctx = new ViewContext (services1, s1, false, false);
+            var ctx = new ViewContext (services1, s1, false);
             wt_win = nav.build_window_for ("working_tree_window", make_rw_app (), ctx);
             log_win = nav.build_window_for ("log_window", make_rw_app (), ctx);
             wt_win.present ();

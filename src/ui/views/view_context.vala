@@ -9,8 +9,6 @@ namespace NoGit.UI {
     public class ViewContext : GLib.Object {
         public AppServices services { get; construct; }
         public RepositorySession? session { get; construct; }
-        /** Demo data (FakeGitBackend): tests, --render-all, --demo. */
-        public bool demo { get; construct; }
         /**
          * True when this context owns one reference on `session` (taken by the navigator);
          * the view releases it when its window closes.
@@ -31,12 +29,10 @@ namespace NoGit.UI {
 
         public ViewContext (AppServices services,
                             RepositorySession? session = null,
-                            bool demo = false,
                             bool holds_session_ref = false) {
             Object (
                 services: services,
                 session: session,
-                demo: demo,
                 holds_session_ref: holds_session_ref
             );
         }
@@ -44,7 +40,7 @@ namespace NoGit.UI {
         /** Context for a window opened from this one: same session, with its own reference. */
         public ViewContext for_child (NoGit.ViewModels.FileTarget? child_target = null) {
             bool retained = session != null && services.sessions.retain (session);
-            var child = new ViewContext (services, session, demo, retained);
+            var child = new ViewContext (services, session, retained);
             child.target = child_target;
             return child;
         }

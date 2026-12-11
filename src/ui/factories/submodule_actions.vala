@@ -165,7 +165,7 @@ namespace NoGit.UI {
             }
             try {
                 var sub_session = yield services.open_repository (GLib.File.new_for_path (sub_worktree));
-                var ctx = new ViewContext (services, sub_session, false, false);
+                var ctx = new ViewContext (services, sub_session, false);
                 ctx.start_label = "HEAD";
                 if (sub_session.head != null && sub_session.head.oid != null) {
                     ctx.start_commit = sub_session.head.oid;

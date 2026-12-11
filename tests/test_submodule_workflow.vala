@@ -268,8 +268,8 @@ namespace NoGitTests {
             Gtk.Window log_win;
             Gtk.Window wt_win;
             try {
-                log_win = nav.build_window_for ("log_window", app, new ViewContext (services, session, false, false));
-                wt_win = nav.build_window_for ("working_tree_window", app, new ViewContext (services, session, false, false));
+                log_win = nav.build_window_for ("log_window", app, new ViewContext (services, session, false));
+                wt_win = nav.build_window_for ("working_tree_window", app, new ViewContext (services, session, false));
             } catch (GLib.Error e) {
                 error (e.message);
             }
@@ -655,7 +655,7 @@ namespace NoGitTests {
             nav.services = services;
             Gtk.Window log_win;
             try {
-                log_win = nav.build_window_for ("log_window", app, new ViewContext (services, session, false, false));
+                log_win = nav.build_window_for ("log_window", app, new ViewContext (services, session, false));
             } catch (GLib.Error e) {
                 error (e.message);
             }

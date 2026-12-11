@@ -22,10 +22,10 @@ namespace NoGit.UI {
         protected override void configure () {
             if (context != null && context.session != null) {
                 view_model = new RepoSettingsViewModel (context.session);
-                if (!context.demo) {
+                if (!context.services.in_memory) {
                     view_model.load_lfs_info_async.begin ();
-                    view_model.load_submodules_async.begin ();
                 }
+                view_model.load_submodules_async.begin ();
             }
             configure_repo_settings (builder, window, view_model);
         }

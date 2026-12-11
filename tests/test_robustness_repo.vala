@@ -172,7 +172,7 @@ namespace NoGitTests {
 
     /* A start window showing `err` the way a failed start-up open does. */
     private static NoGit.UI.StartView start_window_showing (Navigator nav, AppServices services, GLib.Error err) throws GLib.Error {
-        var win = nav.build_window_for ("start_window", make_rb_app (), new ViewContext (services, null, false, false));
+        var win = nav.build_window_for ("start_window", make_rb_app (), new ViewContext (services, null, false));
         var sv = View.for_window (win) as NoGit.UI.StartView;
         assert (sv != null);
         win.present ();
@@ -317,7 +317,7 @@ namespace NoGitTests {
         try {
             var session = open_and_wait (services, repo);
 
-            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false, false));
+            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
             var lv = View.for_window (win) as LogWindowView;
             assert (lv != null);
             win.present ();
@@ -367,7 +367,7 @@ namespace NoGitTests {
                     session.last_error != null ? "%s(%d): %s".printf (session.last_error.domain.to_string (), session.last_error.code, session.last_error.message) : "null");
             }
 
-            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false, false));
+            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false));
             var wv = View.for_window (win) as WorkingTreeView;
             assert (wv != null);
             win.present ();
@@ -461,7 +461,7 @@ namespace NoGitTests {
         try {
             var session = open_and_wait (services, repo);
 
-            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false, false));
+            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
             var lv = View.for_window (win) as LogWindowView;
             assert (lv != null);
             win.present ();
@@ -678,7 +678,7 @@ namespace NoGitTests {
             assert (session.head != null && session.head.oid != null);
             assert (session.head.oid.hex.length == 64);
 
-            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false, false));
+            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
             var lv = View.for_window (win) as LogWindowView;
             assert (lv != null);
             win.present ();
@@ -734,7 +734,7 @@ namespace NoGitTests {
             assert (wt_session.info.is_worktree);
             assert (wt_session.head.branch == "feat-worktree");
 
-            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, wt_session, false, false));
+            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, wt_session, false));
             var wv = View.for_window (win) as WorkingTreeView;
             assert (wv != null);
             win.present ();
@@ -819,7 +819,7 @@ namespace NoGitTests {
             assert (session.status.entries.size == 1);
             assert (session.status.entries.get (0).path == "src/inside.vala");
 
-            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false, false));
+            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false));
             var wv = View.for_window (win) as WorkingTreeView;
             assert (wv != null);
             win.present ();

@@ -244,7 +244,7 @@ namespace NoGitTests {
             win = nav.build_window_for (
                 "log_window",
                 make_scale_app (),
-                new ViewContext (services, session, false, false)
+                new ViewContext (services, session, false)
             );
         } catch (GLib.Error e) {
             error ("Failed to build log_window: %s", e.message);
@@ -397,7 +397,7 @@ namespace NoGitTests {
             win = nav.build_window_for (
                 "working_tree_window",
                 make_scale_app (),
-                new ViewContext (services, session, false, false)
+                new ViewContext (services, session, false)
             );
         } catch (GLib.Error e) {
             error ("Failed to build working_tree_window: %s", e.message);

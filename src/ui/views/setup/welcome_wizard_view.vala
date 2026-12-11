@@ -13,7 +13,7 @@ namespace NoGit.UI {
         protected override void configure () {
             view_model = new WelcomeWizardViewModel (context.services.settings,
                                                      screen_id == "welcome_wizard_revisit");
-            if (!context.demo && context.services != null) {
+            if (context.services != null && !context.services.in_memory) {
                 view_model.probe_environment_async.begin (context.services);
             }
             bind_widgets (builder, window, context.services, view_model);

@@ -1835,8 +1835,8 @@ namespace NoGitTests {
         Gtk.Window win_a;
         Gtk.Window win_b;
         try {
-            win_a = Navigator.get_default ().build_window_for ("working_tree_window", app, new ViewContext (services, a, true, false));
-            win_b = Navigator.get_default ().build_window_for ("working_tree_window", app, new ViewContext (services, b, true, false));
+            win_a = Navigator.get_default ().build_window_for ("working_tree_window", app, new ViewContext (services, a, false));
+            win_b = Navigator.get_default ().build_window_for ("working_tree_window", app, new ViewContext (services, b, false));
         } catch (GLib.Error e) {
             error ("build_window failed: %s", e.message);
         }
@@ -2086,9 +2086,9 @@ namespace NoGitTests {
         Gtk.Window win;
         Gtk.Window second_win;
         try {
-            var vctx1 = new ViewContext (services, session, true, false);
+            var vctx1 = new ViewContext (services, session, false);
             win = Navigator.get_default ().build_window_for ("working_tree_window", null, vctx1);
-            var vctx2 = new ViewContext (services, session, true, false);
+            var vctx2 = new ViewContext (services, session, false);
             second_win = Navigator.get_default ().build_window_for ("log_window", null, vctx2);
         } catch (GLib.Error e) {
             error ("build_window failed: %s", e.message);
@@ -2213,11 +2213,11 @@ namespace NoGitTests {
         Gtk.Window std_win;
         try {
             wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
             log_win = Navigator.get_default ().build_window_for ("log_window", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
             std_win = Navigator.get_default ().build_window_for ("standard_local_files", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
         } catch (GLib.Error e) {
             error ("build_window failed: %s", e.message);
         }
@@ -2266,7 +2266,7 @@ namespace NoGitTests {
         Gtk.Window stage_win;
         try {
             stage_win = Navigator.get_default ().build_window_for ("stage_view", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
         } catch (GLib.Error e) {
             error ("build stage_view failed: %s", e.message);
         }
@@ -2311,9 +2311,9 @@ namespace NoGitTests {
         Gtk.Window std_win;
         try {
             wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
             std_win = Navigator.get_default ().build_window_for ("standard_local_files", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
         } catch (GLib.Error e) {
             error ("build_window failed: %s", e.message);
         }
@@ -2485,11 +2485,11 @@ namespace NoGitTests {
         Gtk.Window? dlg_win;
         try {
             std_win = Navigator.get_default ().build_window_for ("standard_local_files", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
             wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
             dlg_win = Navigator.get_default ().build_window_for ("commit_dialog", null,
-                new ViewContext (services, session, true, false));
+                new ViewContext (services, session, false));
         } catch (GLib.Error e) {
             error ("build_window failed: %s", e.message);
         }
@@ -2704,7 +2704,7 @@ namespace NoGitTests {
             wait_window_cond ("cli session ready", () => session != null && session.status != null && !session.is_refreshing);
 
             // 1. Index Editor edit + cancel close prompt + Save confirmation + realign + hunk stage
-            var ie_ctx = new ViewContext (services, session, false, false);
+            var ie_ctx = new ViewContext (services, session, false);
             ie_ctx.target = new NoGit.ViewModels.FileTarget ("note.txt");
             var ie_win = Navigator.get_default ().build_window_for ("index_editor", null, ie_ctx);
             var ie_b = View.builder_of (ie_win);
@@ -2776,7 +2776,7 @@ namespace NoGitTests {
             assert (cached_names.strip () == "");
 
             // 2. Compare Editor working-tree edit, Save round trip, Findings 7 & 8, and dirty close
-            var cmp_ctx = new ViewContext (services, session, false, false);
+            var cmp_ctx = new ViewContext (services, session, false);
             cmp_ctx.target = new NoGit.ViewModels.FileTarget ("note.txt");
             var cmp_win = Navigator.get_default ().build_window_for ("compare_editor", null, cmp_ctx);
             var cmp_b = View.builder_of (cmp_win);
@@ -2950,7 +2950,7 @@ namespace NoGitTests {
             wait_window_cond ("branch56 session ready",
                 () => session != null && session.refs != null && session.head != null && !session.is_refreshing);
 
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var b = View.builder_of (win);
             var std_view = View.for_window (win) as StandardWindowView;
@@ -3180,7 +3180,7 @@ namespace NoGitTests {
             wait_window_cond ("rev56 cli session ready",
                 () => session != null && session.refs != null && session.head != null && !session.is_refreshing);
 
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var std_view = View.for_window (win) as StandardWindowView;
             assert (std_view != null && std_view.graph_vm != null);
@@ -3279,7 +3279,7 @@ namespace NoGitTests {
             var st = fake.primary_state;
             st.conflict_by_path.clear ();
             st.rebuild_status ();
-            var f_ctx = new ViewContext (f_services, f_sess, false, false);
+            var f_ctx = new ViewContext (f_services, f_sess, false);
             var f_win = Navigator.get_default ().build_window_for ("standard_history", null, f_ctx);
 
             // Commit a file on a new branch, switch back to orig, dirty that file, and fail post-stash switch_to
@@ -3412,7 +3412,7 @@ namespace NoGitTests {
             wait_window_cond ("step57 cli session ready",
                 () => session != null && session.refs != null && session.head != null && !session.is_refreshing);
 
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var b = View.builder_of (win);
             var std_view = View.for_window (win) as StandardWindowView;
@@ -3669,7 +3669,7 @@ namespace NoGitTests {
             wait_window_cond ("step58 cli session ready",
                 () => session != null && session.status != null && !session.is_refreshing);
 
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
             var b = View.builder_of (win);
             var std_view = View.for_window (win) as StandardWindowView;
@@ -3905,7 +3905,7 @@ namespace NoGitTests {
                 () => session != null && session.config != null && !session.is_refreshing);
 
             // Part A: repo_settings dialog opened from repo.repo_settings action saves Identity + Remotes
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             var win = nav.build_window_for ("standard_history", null, ctx);
             drain_window (win);
 
@@ -4133,7 +4133,7 @@ namespace NoGitTests {
             wait_window_cond ("overflow session ready",
                 () => session != null && session.refs != null && session.head != null && !session.is_refreshing);
 
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             var log_win = Navigator.get_default ().build_window_for ("log_window", null, ctx);
             var log_b = View.builder_of (log_win);
             var log_view = View.for_window (log_win) as LogWindowView;
@@ -4633,7 +4633,7 @@ namespace NoGitTests {
         Gtk.Window? std_win;
         try {
             std_win = Navigator.get_default ().build_window_for (
-                "standard_local_files", null, new ViewContext (services, session, true, false)
+                "standard_local_files", null, new ViewContext (services, session, false)
             );
         } catch (GLib.Error e) {
             error ("build_window failed: %s", e.message);
@@ -4792,7 +4792,7 @@ namespace NoGitTests {
         );
 
         var log_win = Navigator.get_default ().build_window_for (
-            "log_window", null, new ViewContext (services, session, false, false)
+            "log_window", null, new ViewContext (services, session, false)
         );
         var log_b = View.builder_of (log_win);
         var log_view = View.for_window (log_win) as LogWindowView;
@@ -4955,7 +4955,7 @@ namespace NoGitTests {
         wait_window_cond ("s7 banner session ready",
             () => session != null && session.status != null && !session.is_refreshing);
 
-        var ctx = new ViewContext (services, session, false, false);
+        var ctx = new ViewContext (services, session, false);
         var log_win = Navigator.get_default ().build_window_for ("log_window", null, ctx);
         var wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null, ctx);
         log_tracker = new WeakWindowTracker (log_win, View.builder_of (log_win));
@@ -5056,7 +5056,7 @@ namespace NoGitTests {
             () => session != null && session.status != null && session.refs != null && !session.is_refreshing);
 
         var log_win = Navigator.get_default ().build_window_for (
-            "log_window", null, new ViewContext (services, session, false, false)
+            "log_window", null, new ViewContext (services, session, false)
         );
         var tracker = new WeakWindowTracker (log_win, View.builder_of (log_win));
         var log_view = View.for_window (log_win) as LogWindowView;
@@ -5263,7 +5263,7 @@ namespace NoGitTests {
             () => session != null && session.state == NoGit.Core.RepoState.MERGING && session.status != null);
 
         var wt_win = Navigator.get_default ().build_window_for (
-            "working_tree_window", null, new ViewContext (services, session, false, false)
+            "working_tree_window", null, new ViewContext (services, session, false)
         );
         wt_tracker = new WeakWindowTracker (wt_win, View.builder_of (wt_win));
         wt_win.present ();
@@ -5338,7 +5338,7 @@ namespace NoGitTests {
         int64 t0 = GLib.get_monotonic_time ();
         var large_cs = Navigator.get_default ().build_window_for (
             "conflict_solver", null,
-            (new ViewContext (services, large_session, false, false)).for_child (
+            (new ViewContext (services, large_session, false)).for_child (
                 new NoGit.ViewModels.FileTarget ("big.txt")
             )
         );
@@ -5450,7 +5450,7 @@ namespace NoGitTests {
         });
         wait_window_cond ("s7 irebase session ready", () => session != null && session.refs != null);
 
-        var ctx = (new ViewContext (services, session, false, false)).for_interactive_rebase (base_oid);
+        var ctx = (new ViewContext (services, session, false)).for_interactive_rebase (base_oid);
         var dlg = Navigator.get_default ().build_window_for ("interactive_rebase", null, ctx);
         var tracker = new WeakWindowTracker (dlg, View.builder_of (dlg));
         var wf_view = View.for_window (dlg) as WorkflowDialogView;
@@ -5538,7 +5538,7 @@ namespace NoGitTests {
             () => session != null && session.refs != null && session.config != null);
 
         var log_win = Navigator.get_default ().build_window_for (
-            "log_window", null, new ViewContext (services, session, false, false)
+            "log_window", null, new ViewContext (services, session, false)
         );
         log_tracker = new WeakWindowTracker (log_win, View.builder_of (log_win));
         log_win.present ();
@@ -5686,7 +5686,7 @@ namespace NoGitTests {
 
             var cs_win = Navigator.get_default ().build_window_for (
                 "conflict_solver", null,
-                (new ViewContext (services, session, false, false)).for_child (
+                (new ViewContext (services, session, false)).for_child (
                     new NoGit.ViewModels.FileTarget ("crlf.txt")
                 )
             );
@@ -5801,7 +5801,7 @@ namespace NoGitTests {
             });
             wait_window_cond ("merge refresh settled", () => ref_done1);
             var log_win = Navigator.get_default ().build_window_for (
-                "log_window", null, new ViewContext (services, session, false, false)
+                "log_window", null, new ViewContext (services, session, false)
             );
             var log_tracker = new WeakWindowTracker (log_win, View.builder_of (log_win));
             log_win.present ();
@@ -5850,7 +5850,7 @@ namespace NoGitTests {
             wait_window_cond ("cancel rebase session ready", () => csess != null && csess.head != null);
 
             var c_win = Navigator.get_default ().build_window_for (
-                "log_window", null, new ViewContext (services, csess, false, false)
+                "log_window", null, new ViewContext (services, csess, false)
             );
             var c_tracker = new WeakWindowTracker (c_win, View.builder_of (c_win));
             c_win.present ();
@@ -5919,7 +5919,7 @@ namespace NoGitTests {
         // Launch Blame window on origin.txt, then click blame_investigate_btn -> InvestigateView opens live!
         var blame_win = Navigator.get_default ().build_window_for (
             "blame_window", null,
-            (new ViewContext (services, sess, false, false)).for_child (
+            (new ViewContext (services, sess, false)).for_child (
                 new NoGit.ViewModels.FileTarget ("origin.txt")
             )
         );
@@ -6019,7 +6019,7 @@ namespace NoGitTests {
         string dropped_oid
     ) throws GLib.Error {
         var std_win = Navigator.get_default ().build_window_for (
-            "standard_history", null, new ViewContext (services, sess, false, false)
+            "standard_history", null, new ViewContext (services, sess, false)
         );
         std_win.present ();
         drain_pending ();
@@ -6118,7 +6118,7 @@ namespace NoGitTests {
     ) throws GLib.Error {
         // 1. Agents off by default -> New Claude/Codex buttons disabled and Mic hidden
         var agent_win = Navigator.get_default ().build_window_for (
-            "agent_window", null, new ViewContext (services, sess, false, false)
+            "agent_window", null, new ViewContext (services, sess, false)
         );
         agent_tracker = new WeakWindowTracker (agent_win, View.builder_of (agent_win));
         agent_win.present ();
@@ -6161,7 +6161,7 @@ namespace NoGitTests {
 
         // 2. Standard window Agents mode binds live sessions and hides Mic
         var std_win = Navigator.get_default ().build_window_for (
-            "standard_agents", null, new ViewContext (services, sess, false, false)
+            "standard_agents", null, new ViewContext (services, sess, false)
         );
         std_tracker = new WeakWindowTracker (std_win, View.builder_of (std_win));
         std_win.present ();
@@ -6174,7 +6174,7 @@ namespace NoGitTests {
 
         // 3. Commit Dialog Generate Message one-time consent + fills commit message
         var commit_win = Navigator.get_default ().build_window_for (
-            "commit_dialog", null, new ViewContext (services, sess, false, false)
+            "commit_dialog", null, new ViewContext (services, sess, false)
         );
         commit_tracker = new WeakWindowTracker (commit_win, View.builder_of (commit_win));
         commit_win.present ();
@@ -6279,7 +6279,7 @@ namespace NoGitTests {
 
             // 1. Preferences window: Cancel discards, bad email disables OK, OK saves
             var prefs_win = Navigator.get_default ().build_window_for (
-                "prefs_window", null, new ViewContext (services, null, false, false)
+                "prefs_window", null, new ViewContext (services, null, false)
             );
             var pb = View.builder_of (prefs_win);
             var pview = View.for_window (prefs_win) as PrefsView;
@@ -6318,7 +6318,7 @@ namespace NoGitTests {
 
             // Re-open Preferences and apply valid values via OK
             var prefs_win2 = Navigator.get_default ().build_window_for (
-                "prefs_window", null, new ViewContext (services, null, false, false)
+                "prefs_window", null, new ViewContext (services, null, false)
             );
             var pb2 = View.builder_of (prefs_win2);
             var pview2 = View.for_window (prefs_win2) as PrefsView;
@@ -6346,7 +6346,7 @@ namespace NoGitTests {
             // 2. Welcome wizard Steps 1 & 3 + global identity confirmation prompt
             GLib.FileUtils.set_contents (global_cfg, "");
             var wiz_win = Navigator.get_default ().build_window_for (
-                "welcome_wizard", null, new ViewContext (services, null, false, false)
+                "welcome_wizard", null, new ViewContext (services, null, false)
             );
             View.set_open_window_hook (wiz_win, (child) => {
                 if (child != null) child.close ();
@@ -6396,7 +6396,7 @@ namespace NoGitTests {
             wait_window_cond ("repo settings session ready", () => session != null && session.status != null && !session.is_refreshing);
 
             var rs_win = Navigator.get_default ().build_window_for (
-                "repo_settings", null, new ViewContext (services, session, false, false)
+                "repo_settings", null, new ViewContext (services, session, false)
             );
             var rsb = View.builder_of (rs_win);
             var rsview = View.for_window (rs_win) as RepoSettingsView;
@@ -6429,7 +6429,7 @@ namespace NoGitTests {
 
             // Standard window Branches panel reflects tag grouping live
             var std_win = Navigator.get_default ().build_window_for (
-                "standard_history", null, new ViewContext (services, session, false, false)
+                "standard_history", null, new ViewContext (services, session, false)
             );
             var stdb = View.builder_of (std_win);
             var std_view = View.for_window (std_win) as StandardWindowView;

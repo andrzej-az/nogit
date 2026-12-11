@@ -12,7 +12,7 @@ namespace NoGit.UI {
         protected override void configure () {
             if (context != null && context.services != null) {
                 view_model = new PrefsViewModel (context.services);
-                if (!context.demo) {
+                if (!context.services.in_memory) {
                     load_cancellable = new GLib.Cancellable ();
                     view_model.load_external_state_async.begin (load_cancellable);
                 }

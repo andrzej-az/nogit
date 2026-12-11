@@ -91,10 +91,6 @@ namespace NoGit.App {
             return services ?? demo_services ();
         }
 
-        public bool demo_mode {
-            get { return services == null || services == _demo_services; }
-        }
-
         /** Builds the view (and its window) for screen_id; the window is not presented. */
         public View build (string screen_id, Gtk.Application? app = null, ViewContext? context = null) throws GLib.Error {
             var spec = ScreenRegistry.spec_for (screen_id);
@@ -107,13 +103,15 @@ namespace NoGit.App {
             var view = ScreenRegistry.create_view (screen_id);
             view.navigator = this;
             ViewContext? ctx = context;
+            bool attached_demo = false;
             if ((ctx == null || ctx.session == null) && ScreenRegistry.needs_repository (screen_id)) {
                 // A repository screen opened without a repository (tests, --render-all, the
                 // gallery or another app-level window): show the demo repository.
-                ctx = new ViewContext (demo_services (), demo_session_sync (), true);
+                ctx = new ViewContext (demo_services (), demo_session_sync ());
+                attached_demo = true;
             }
-            view.context = ctx ?? new ViewContext (current_services (), null, demo_mode);
-            if (view.context.demo && view.context.target == null && ScreenRegistry.is_file_tool (screen_id)) {
+            view.context = ctx ?? new ViewContext (current_services ());
+            if (attached_demo && view.context.target == null && ScreenRegistry.is_file_tool (screen_id)) {
                 // Demo tool windows (tests, --render-all) show the sample's modified file.
                 view.context.target = (screen_id == "investigate")
                     ? new NoGit.ViewModels.FileTarget (DemoServices.TOOL_FILE_PATH, null, null, false, false, 11, 15)
@@ -209,7 +207,7 @@ namespace NoGit.App {
             if (open_t0 != 0) {
                 profiler.add_phase_us ("open_repo", GLib.get_monotonic_time () - open_t0);
             }
-            var context = new ViewContext (svc, session, demo_mode, true);
+            var context = new ViewContext (svc, session, true);
             string effective_screen = screen_id;
             if ((session.info.is_bare || session.info.work_tree == null)
                 && (screen_id == "working_tree_window" || screen_id.has_prefix ("standard_"))) {
@@ -286,7 +284,7 @@ namespace NoGit.App {
             var old_file = GLib.File.new_for_path (old_root.get_path ());
             string new_path = repository.get_path () ?? repository.get_uri ();
 
-            var context = new ViewContext (svc, session, demo_mode, true);
+            var context = new ViewContext (svc, session, true);
             var new_view = ScreenRegistry.create_view (target_screen);
             new_view.navigator = this;
             new_view.context = context;
@@ -388,8 +386,8 @@ namespace NoGit.App {
 
             // Two references are taken before the old view lets go: one for the new view, one for
             // a rollback that rebuilds the old screen if the new one fails to load.
-            var context = new ViewContext (svc, session, demo_mode, svc.sessions.retain (session));
-            var rollback = new ViewContext (svc, session, demo_mode, svc.sessions.retain (session));
+            var context = new ViewContext (svc, session, svc.sessions.retain (session));
+            var rollback = new ViewContext (svc, session, svc.sessions.retain (session));
             var new_view = ScreenRegistry.create_view (target);
             new_view.navigator = this;
             new_view.context = context;
@@ -438,7 +436,7 @@ namespace NoGit.App {
         private async void restore_screen (Gtk.Window window, string screen_id, GLib.File file,
                                            AppServices svc, Gtk.Application? app) throws GLib.Error {
             var session = yield svc.open_repository (file);
-            var context = new ViewContext (svc, session, demo_mode, true);
+            var context = new ViewContext (svc, session, true);
             var view = ScreenRegistry.create_view (screen_id);
             view.navigator = this;
             view.context = context;

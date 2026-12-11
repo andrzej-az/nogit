@@ -303,7 +303,7 @@ namespace NoGitTests {
             });
             wait_hw ("session ready", () => session != null && session.head != null && !session.is_refreshing);
 
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             log_win = nav.build_window_for ("log_window", make_hw_app (), ctx);
             wt_win = nav.build_window_for ("working_tree_window", make_hw_app (), ctx);
             log_win.present ();
@@ -675,7 +675,7 @@ namespace NoGitTests {
                 try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
             });
             wait_hw ("watched session ready", () => session != null && session.head != null && !session.is_refreshing);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             log_win = nav.build_window_for ("log_window", make_hw_app (), ctx);
             wt_win = nav.build_window_for ("working_tree_window", make_hw_app (), ctx);
             log_win.present ();
@@ -774,7 +774,7 @@ namespace NoGitTests {
             });
             wait_hw ("large conflict repo opened", () => lsess != null && lsess.state == RepoState.MERGING);
             wt_win = nav.build_window_for ("working_tree_window", make_hw_app (),
-                new ViewContext (services, lsess, false, false));
+                new ViewContext (services, lsess, false));
             wt_win.present ();
             var wt_view = View.for_window (wt_win) as WorkingTreeView;
             assert (wt_view != null && wt_view.changes_vm != null);
@@ -785,7 +785,7 @@ namespace NoGitTests {
             int64 t0 = GLib.get_monotonic_time ();
             cs_win = Navigator.get_default ().build_window_for (
                 "conflict_solver", null,
-                (new ViewContext (services, lsess, false, false)).for_child (new FileTarget ("huge.txt"))
+                (new ViewContext (services, lsess, false)).for_child (new FileTarget ("huge.txt"))
             );
             cs_win.present ();
             int64 open_ms = (GLib.get_monotonic_time () - t0) / 1000;
