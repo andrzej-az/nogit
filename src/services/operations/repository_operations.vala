@@ -941,23 +941,7 @@ namespace NoGit.Services {
             bool suppress_would_overwrite = false,
             bool suppress_all_errors = false
         ) {
-            var p = new OpParams ();
-            p.str_a = name;
-            p.str_b = start;
-            p.flag_a = checkout;
-            RefreshScope scope = checkout
-                ? (RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS)
-                : RefreshScope.REFS;
-            return yield run_op (
-                "Creating branch",
-                scope,
-                OpKind.CREATE_BRANCH,
-                p,
-                checkout ? "Switched to %s".printf (name) : "Created branch %s".printf (name),
-                false,
-                suppress_would_overwrite ? (int) GitError.WOULD_OVERWRITE : -1,
-                suppress_all_errors
-            );
+            return yield run (new CreateBranchOp (name, start, checkout, suppress_would_overwrite, suppress_all_errors));
         }
 
         public async OpOutcome switch_to (
@@ -965,60 +949,19 @@ namespace NoGit.Services {
             bool suppress_would_overwrite = false,
             bool suppress_all_errors = false
         ) {
-            var p = new OpParams ();
-            p.switch_target = target;
-            return yield run_op (
-                "Switching branch",
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
-                OpKind.SWITCH_TO,
-                p,
-                "Switched",
-                false,
-                suppress_would_overwrite ? (int) GitError.WOULD_OVERWRITE : -1,
-                suppress_all_errors
-            );
+            return yield run (new SwitchToOp (target, suppress_would_overwrite, suppress_all_errors));
         }
 
         public async OpOutcome rename_branch (string old_name, string new_name) {
-            var p = new OpParams ();
-            p.str_a = old_name;
-            p.str_b = new_name;
-            return yield run_op (
-                "Renaming branch",
-                RefreshScope.HEAD | RefreshScope.REFS,
-                OpKind.RENAME_BRANCH,
-                p,
-                "Renamed %s to %s".printf (old_name, new_name)
-            );
+            return yield run (new RenameBranchOp (old_name, new_name));
         }
 
         public async OpOutcome delete_branch (string name, bool force, bool suppress_not_fully_merged = false) {
-            var p = new OpParams ();
-            p.str_a = name;
-            p.flag_a = force;
-            return yield run_op (
-                "Deleting branch",
-                RefreshScope.REFS,
-                OpKind.DELETE_BRANCH,
-                p,
-                "Deleted branch %s".printf (name),
-                false,
-                suppress_not_fully_merged ? (int) GitError.NOT_FULLY_MERGED : -1
-            );
+            return yield run (new DeleteBranchOp (name, force, suppress_not_fully_merged));
         }
 
         public async OpOutcome create_tag (string name, string target, string? message) {
-            var p = new OpParams ();
-            p.str_a = name;
-            p.str_b = target;
-            p.str_c = message;
-            return yield run_op (
-                "Creating tag",
-                RefreshScope.REFS,
-                OpKind.CREATE_TAG,
-                p,
-                "Created tag %s".printf (name)
-            );
+            return yield run (new CreateTagOp (name, target, message));
         }
 
         public async OpOutcome delete_tag (string name) {
