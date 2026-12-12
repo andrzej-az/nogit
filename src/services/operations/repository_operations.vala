@@ -30,9 +30,6 @@ namespace NoGit.Services {
         private int active_network_count = 0;
         private CommitRequest? last_failed_commit_req = null;
         private RepoOp? last_failed_remote = null;
-        private OpKind? last_failed_remote_kind = null;
-        private OpParams? last_failed_remote_params = null;
-        private string? last_failed_remote_context_note = null;
         private PullRequest? last_failed_pull_req = null;
 
         public bool can_retry_commit_without_hooks {
@@ -40,7 +37,7 @@ namespace NoGit.Services {
         }
 
         public bool can_retry_remote_op {
-            get { return last_failed_remote != null || last_failed_remote_params != null || last_failed_pull_req != null; }
+            get { return last_failed_remote != null || last_failed_pull_req != null; }
         }
 
         public signal void operation_finished (OpOutcome outcome);
@@ -57,90 +54,6 @@ namespace NoGit.Services {
             log = new OperationLog ();
         }
 
-        private class OpParams : GLib.Object {
-            public Gee.List<string>? paths = null;
-            public bool flag_a = false;
-            public bool flag_b = false;
-            public string? str_a = null;
-            public string? str_b = null;
-            public string? str_c = null;
-            public GLib.Bytes? bytes = null;
-            public Gee.List<string>? result_paths = null;
-            public ApplyTarget apply_target = ApplyTarget.INDEX;
-            public ResetMode reset_mode = ResetMode.MIXED;
-            public CommitRequest? commit_req = null;
-            public SwitchTarget? switch_target = null;
-            public FetchRequest? fetch_req = null;
-            public PushRequest? push_req = null;
-            public PullRequest? pull_req = null;
-            public MergeRequest? merge_req = null;
-            public RebaseRequest? rebase_req = null;
-            public CherryPickRequest? cherry_pick_req = null;
-            public RevertRequest? revert_req = null;
-            public ConflictResolution? conflict_res = null;
-            public NetworkEnv? network_env = null;
-            public int index = 0;
-            public Oid? oid = null;
-            public string[]? str_arr = null;
-            public SubmoduleUpdateMode sm_mode = SubmoduleUpdateMode.RECORDED;
-        }
-
-        private enum OpKind {
-            REFRESH_INDEX,
-            STAGE,
-            STAGE_ALL,
-            UNSTAGE,
-            DISCARD,
-            APPLY_PATCH,
-            WRITE_INDEX_ENTRY,
-            COMMIT,
-            CREATE_BRANCH,
-            SWITCH_TO,
-            RENAME_BRANCH,
-            DELETE_BRANCH,
-            CREATE_TAG,
-            DELETE_TAG,
-            STASH_PUSH,
-            STASH_APPLY,
-            STASH_DROP,
-            RESET,
-            REVERT,
-            MERGE,
-            REBASE,
-            CHERRY_PICK,
-            REVERT_MANY,
-            CONTINUE_OPERATION,
-            SKIP_OPERATION,
-            RESOLVE_CONFLICT,
-            RESTORE_CONFLICT,
-            ABORT_OPERATION,
-            SET_CONFIG,
-            REMOTE_ADD,
-            REMOTE_RENAME,
-            REMOTE_REMOVE,
-            REMOTE_SET_URL,
-            FETCH,
-            PUSH,
-            PUSH_DELETE,
-            PULL_INTEGRATE,
-            WRITE_COMMIT_GRAPH,
-            START_MAINTENANCE,
-            REBUILD_INDEX,
-            WORKTREE_REMOVE,
-            WORKTREE_PRUNE,
-            SUBMODULE_UPDATE,
-            SUBMODULE_SYNC,
-            SUBMODULE_ABSORB,
-            SUBMODULE_SET_URL,
-            SUBMODULE_INIT_UPDATE,
-            SUBMODULE_ADD,
-            SUBMODULE_DEINIT,
-            SUBMODULE_REMOVE,
-            SUBMODULE_SET_BRANCH,
-            RESOLVE_SUBMODULE_CONFLICT,
-            DELETE_SUBMODULE_MODULES_DIR
-        }
-
         /*
          * Holds neither the owner nor the session: jobs stay in the job history, and the session
          * comes from the job context while the job runs.
@@ -155,7 +68,7 @@ namespace NoGit.Services {
             public signal void started ();
 
             public RepoOpJob (RepositoryOperations owner, RepoOp op) {
-                base (op.title, owner.repo_key, op.refresh_after, null, op.user_visible, op.job_kind);
+                base (op.title, owner.repo_key, op.refresh_after, op.user_visible, op.job_kind);
                 this.backend = owner.backend;
                 this.op = op;
                 this.write_cancel_noun = op.cancel_noun;
@@ -170,508 +83,6 @@ namespace NoGit.Services {
                 started ();
                 yield op.execute (backend, s, ctx);
             }
-        }
-
-        private class LegacyOpJob : OperationJob {
-            private GitOperations backend;
-            private OpKind op_kind;
-            private OpParams params;
-
-            public Oid? head_before { get; private set; }
-            public OpStatus status { get; private set; default = OpStatus.OK; }
-            public Oid? commit_oid { get; private set; default = null; }
-            public PushResult? push_result { get; private set; default = null; }
-            public PullResult? pull_result { get; private set; default = null; }
-            public SequenceResult? sequence_result { get; private set; default = null; }
-            public Gee.ArrayList<string>? server_messages { get; private set; default = null; }
-
-            /** Emitted on the main loop when the job starts running (after waiting in the queue). */
-            public signal void started ();
-
-            public LegacyOpJob (RepositoryOperations owner,
-                                string title,
-                                RefreshScope refresh_after,
-                                OpKind op_kind,
-                                OpParams params,
-                                JobKind kind = JobKind.WRITE,
-                                bool user_visible = true) {
-                base (title, owner.repo_key, refresh_after, null, user_visible, kind);
-                this.backend = owner.backend;
-                this.op_kind = op_kind;
-                this.params = params;
-            }
-
-            public override async void run (JobContext ctx) throws GLib.Error {
-                var s = ctx.session;
-                if (s == null || s.closed) {
-                    throw new GitError.FAILED ("The repository was closed");
-                }
-                var b = backend;
-                head_before = s.head != null ? s.head.oid : null;
-                started ();
-
-                switch (op_kind) {
-                    case OpKind.REFRESH_INDEX:
-                        yield b.refresh_index (s.info, ctx.cancellable);
-                        break;
-                    case OpKind.STAGE:
-                        yield b.stage (s.info, params.paths, ctx.cancellable);
-                        break;
-                    case OpKind.STAGE_ALL:
-                        yield b.stage_all (s.info, ctx.cancellable);
-                        break;
-                    case OpKind.UNSTAGE:
-                        yield b.unstage (s.info, params.paths, ctx.cancellable);
-                        break;
-                    case OpKind.DISCARD:
-                        params.result_paths = yield b.discard (s.info, params.paths, params.flag_a, ctx.cancellable);
-                        break;
-                    case OpKind.APPLY_PATCH:
-                        yield b.apply_patch (s.info, params.bytes, params.apply_target, params.flag_a, ctx.cancellable);
-                        break;
-                    case OpKind.WRITE_INDEX_ENTRY:
-                        yield b.write_index_entry (s.info, params.str_a, params.bytes, params.str_b, ctx.cancellable);
-                        break;
-                    case OpKind.COMMIT:
-                        commit_oid = yield b.commit (s.info, params.commit_req, ctx.cancellable);
-                        break;
-                    case OpKind.CREATE_BRANCH:
-                        yield b.create_branch (s.info, params.str_a, params.str_b, params.flag_a, ctx.cancellable);
-                        break;
-                    case OpKind.SWITCH_TO:
-                        yield b.switch_to (s.info, params.switch_target, ctx.cancellable);
-                        break;
-                    case OpKind.RENAME_BRANCH:
-                        yield b.rename_branch (s.info, params.str_a, params.str_b, ctx.cancellable);
-                        break;
-                    case OpKind.DELETE_BRANCH:
-                        yield b.delete_branch (s.info, params.str_a, params.flag_a, ctx.cancellable);
-                        break;
-                    case OpKind.CREATE_TAG:
-                        yield b.create_tag (s.info, params.str_a, params.str_b, params.str_c, ctx.cancellable);
-                        break;
-                    case OpKind.DELETE_TAG:
-                        yield b.delete_tag (s.info, params.str_a, ctx.cancellable);
-                        break;
-                    case OpKind.STASH_PUSH:
-                        yield b.stash_push (s.info, params.str_a, params.flag_a, params.flag_b, ctx.cancellable);
-                        break;
-                    case OpKind.STASH_APPLY:
-                        status = yield b.stash_apply (s.info, params.index, params.flag_a, ctx.cancellable, params.oid);
-                        break;
-                    case OpKind.STASH_DROP:
-                        yield b.stash_drop (s.info, params.index, ctx.cancellable, params.oid);
-                        break;
-                    case OpKind.RESET:
-                        yield b.reset (s.info, params.oid, params.reset_mode, ctx.cancellable);
-                        break;
-                    case OpKind.REVERT:
-                        status = yield b.revert (s.info, params.oid, ctx.cancellable);
-                        break;
-                    case OpKind.MERGE:
-                        sequence_result = yield b.merge (s.info, params.merge_req, ctx.cancellable);
-                        status = status_from_sequence (sequence_result);
-                        break;
-                    case OpKind.REBASE:
-                        var rb_sink = new JobProgressSink (ctx);
-                        sequence_result = yield b.rebase (s.info, params.rebase_req, rb_sink, ctx.cancellable);
-                        status = status_from_sequence (sequence_result);
-                        break;
-                    case OpKind.CHERRY_PICK:
-                        var cp_sink = new JobProgressSink (ctx);
-                        sequence_result = yield b.cherry_pick (s.info, params.cherry_pick_req, cp_sink, ctx.cancellable);
-                        status = status_from_sequence (sequence_result);
-                        break;
-                    case OpKind.REVERT_MANY:
-                        var rv_sink = new JobProgressSink (ctx);
-                        sequence_result = yield b.revert_many (s.info, params.revert_req, rv_sink, ctx.cancellable);
-                        status = status_from_sequence (sequence_result);
-                        break;
-                    case OpKind.CONTINUE_OPERATION:
-                        sequence_result = yield b.continue_operation (s.info, ctx.cancellable);
-                        status = status_from_sequence (sequence_result);
-                        break;
-                    case OpKind.SKIP_OPERATION:
-                        sequence_result = yield b.skip_operation (s.info, ctx.cancellable);
-                        status = status_from_sequence (sequence_result);
-                        break;
-                    case OpKind.RESOLVE_CONFLICT:
-                        yield b.resolve_conflict (s.info, params.str_a, params.conflict_res, ctx.cancellable);
-                        break;
-                    case OpKind.RESTORE_CONFLICT:
-                        yield b.restore_conflict (s.info, params.str_a, ctx.cancellable);
-                        break;
-                    case OpKind.ABORT_OPERATION:
-                        yield b.abort_operation (s.info, ctx.cancellable);
-                        break;
-                    case OpKind.SET_CONFIG:
-                        yield b.set_config (s.info, params.str_a, params.str_b, ctx.cancellable);
-                        break;
-                    case OpKind.REMOTE_ADD:
-                        yield b.remote_add (s.info, params.str_a, params.str_b, ctx.cancellable);
-                        break;
-                    case OpKind.REMOTE_RENAME:
-                        yield b.remote_rename (s.info, params.str_a, params.str_b, ctx.cancellable);
-                        break;
-                    case OpKind.REMOTE_REMOVE:
-                        yield b.remote_remove (s.info, params.str_a, ctx.cancellable);
-                        break;
-                    case OpKind.REMOTE_SET_URL:
-                        yield b.remote_set_url (s.info, params.str_a, params.str_b, ctx.cancellable);
-                        break;
-                    case OpKind.FETCH:
-                        var fetch_sink = new JobProgressSink (ctx);
-                        try {
-                            yield b.fetch (s.info, params.fetch_req, fetch_sink, ctx.cancellable, params.network_env);
-                        } finally {
-                            server_messages = fetch_sink.server_messages;
-                        }
-                        break;
-                    case OpKind.PUSH:
-                        var push_sink = new JobProgressSink (ctx);
-                        try {
-                            push_result = yield b.push (s.info, params.push_req, push_sink, ctx.cancellable, params.network_env);
-                        } finally {
-                            server_messages = push_sink.server_messages;
-                        }
-                        break;
-                    case OpKind.PUSH_DELETE:
-                        var del_sink = new JobProgressSink (ctx);
-                        try {
-                            push_result = yield b.push_delete (s.info, params.str_a, params.str_b, del_sink, ctx.cancellable, params.network_env);
-                        } finally {
-                            server_messages = del_sink.server_messages;
-                        }
-                        break;
-                    case OpKind.PULL_INTEGRATE:
-                        pull_result = yield b.pull_integrate (s.info, params.pull_req, ctx.cancellable);
-                        if (pull_result != null) {
-                            if (pull_result.status == PullStatus.CONFLICTS) {
-                                status = OpStatus.CONFLICTS;
-                            } else if (pull_result.status == PullStatus.AUTOSTASH_CONFLICT) {
-                                status = OpStatus.CONFLICTS;
-                                throw new GitError.STASH_CONFLICT ("%s", pull_result.summary);
-                            } else if (pull_result.status == PullStatus.UP_TO_DATE) {
-                                status = OpStatus.NOTHING_TO_DO;
-                            }
-                        }
-                        break;
-                    case OpKind.WRITE_COMMIT_GRAPH:
-                        var cg_sink = new JobProgressSink (ctx);
-                        yield b.write_commit_graph (s.info, cg_sink, ctx.cancellable);
-                        break;
-                    case OpKind.START_MAINTENANCE:
-                        yield b.start_maintenance (s.info, ctx.cancellable);
-                        break;
-                    case OpKind.REBUILD_INDEX:
-                        yield b.rebuild_index (s.info, ctx.cancellable);
-                        break;
-                    case OpKind.WORKTREE_REMOVE:
-                        yield b.worktree_remove (
-                            s.info,
-                            GLib.File.new_for_path (params.str_a),
-                            params.flag_a,
-                            ctx.cancellable
-                        );
-                        break;
-                    case OpKind.WORKTREE_PRUNE:
-                        yield b.worktree_prune (s.info, null, ctx.cancellable);
-                        break;
-                    case OpKind.SUBMODULE_UPDATE:
-                        yield b.submodule_update (s.info, params.str_a, params.flag_a, params.flag_b, ctx.cancellable);
-                        break;
-                    case OpKind.SUBMODULE_SYNC:
-                        yield b.submodule_sync (s.info, params.str_a, params.flag_a, ctx.cancellable);
-                        break;
-                    case OpKind.SUBMODULE_ABSORB:
-                        yield b.submodule_absorbgitdirs (s.info, params.str_a, ctx.cancellable);
-                        break;
-                    case OpKind.SUBMODULE_SET_URL:
-                        yield b.submodule_set_url (s.info, params.str_a, params.str_b, ctx.cancellable);
-                        break;
-                    case OpKind.SUBMODULE_INIT_UPDATE:
-                        var sm_sink = new JobProgressSink (ctx);
-                        yield b.submodule_init_update (
-                            s.info, params.str_arr, params.flag_a, params.flag_b,
-                            params.sm_mode, params.index, sm_sink, ctx.cancellable, params.network_env
-                        );
-                        break;
-                    case OpKind.SUBMODULE_ADD:
-                        var add_sink = new JobProgressSink (ctx);
-                        yield b.submodule_add (
-                            s.info, params.str_a, params.str_b, params.str_c, null,
-                            params.flag_a, add_sink, ctx.cancellable, params.network_env
-                        );
-                        break;
-                    case OpKind.SUBMODULE_DEINIT:
-                        yield b.submodule_deinit (s.info, params.str_a, params.flag_a, ctx.cancellable);
-                        break;
-                    case OpKind.SUBMODULE_REMOVE:
-                        yield b.submodule_remove (s.info, params.str_a, params.flag_a, params.flag_b, ctx.cancellable);
-                        break;
-                    case OpKind.SUBMODULE_SET_BRANCH:
-                        yield b.submodule_set_branch (s.info, params.str_a, params.str_b, ctx.cancellable);
-                        break;
-                    case OpKind.RESOLVE_SUBMODULE_CONFLICT:
-                        yield b.resolve_submodule_conflict (s.info, params.str_a, params.oid, params.flag_a, ctx.cancellable);
-                        break;
-                    case OpKind.DELETE_SUBMODULE_MODULES_DIR: {
-                        string? common_path = s.info.common_dir.get_path ();
-                        if (common_path == null || params.str_a == null || params.str_a.strip () == "") {
-                            throw new GitError.VALIDATION ("Invalid .git/modules path.");
-                        }
-                        string canon_root = PathUtil.canonical_path (GLib.Path.build_filename (common_path, "modules"));
-                        string canon_target = PathUtil.canonical_path (params.str_a);
-                        string root_prefix = canon_root.has_suffix ("/") ? canon_root : canon_root + "/";
-                        if (!canon_target.has_prefix (root_prefix) || canon_target == canon_root) {
-                            throw new GitError.VALIDATION ("Refusing to delete path outside .git/modules/: %s", canon_target);
-                        }
-                        var mod_file = GLib.File.new_for_path (canon_target);
-                        var trash = s.trash_service ?? new GioTrashService ();
-                        if (params.flag_a) {
-                            yield trash.delete_permanently (mod_file, ctx.cancellable);
-                        } else {
-                            yield trash.trash (mod_file, ctx.cancellable);
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-
-        private async OpOutcome run_op (
-            string title,
-            RefreshScope refresh_after,
-            OpKind kind,
-            OpParams params,
-            string? ok_summary = null,
-            bool refresh_on_conflict_err = false,
-            int suppress_git_code = -1,
-            bool suppress_all_errors = false,
-            JobKind job_kind = JobKind.WRITE,
-            bool user_visible = true,
-            string? context_note = null
-        ) {
-            var session = this.session;   // strong for the duration of the operation
-            if (session == null || session.closed) {
-                var closed_outcome = new OpOutcome (OpOutcomeKind.FAILED, title, OpStatus.OK,
-                                                    new GitError.FAILED ("The repository was closed"));
-                operation_finished (closed_outcome);
-                return closed_outcome;
-            }
-            if (job_kind == JobKind.NETWORK) {
-                active_network_count++;
-                if (!network_busy) {
-                    network_busy = true;
-                }
-            } else {
-                active_count++;
-                if (!busy) {
-                    busy = true;
-                }
-                if (current_operation_title == null) {
-                    current_operation_title = title;   // the running one takes over in `started`
-                }
-            }
-
-            Oid? fallback_head = session.head != null ? session.head.oid : null;
-            Gee.List<Ref>? refs_before = (kind == OpKind.FETCH) ? session.refs : null;
-            GLib.Error? op_err = null;
-            bool cancelled = false;
-
-            var job = new LegacyOpJob (this, title, refresh_after, kind, params, job_kind, user_visible);
-            if (kind == OpKind.REBASE) {
-                job.write_cancel_noun = "rebase";
-            } else if (kind == OpKind.CHERRY_PICK) {
-                job.write_cancel_noun = "cherry-pick";
-            } else if (kind == OpKind.REVERT_MANY) {
-                job.write_cancel_noun = "revert";
-            }
-            string? issued_token = null;
-            if (job_kind == JobKind.NETWORK) {
-                bool interactive = (params.network_env == null || params.network_env.interactive);
-                if (credentials != null) {
-                    params.network_env = credentials.prepare_network_env (
-                        interactive,
-                        session.repo_key,
-                        job.get_cancellable (),
-                        out issued_token
-                    );
-                } else if (!interactive) {
-                    params.network_env = new NetworkEnv () { interactive = false };
-                }
-            }
-            var self_ref = GLib.WeakRef (this);
-            string job_title = title;
-            ulong started_id = 0;
-            if (job_kind != JobKind.NETWORK) {
-                started_id = job.started.connect (() => {
-                    var self = self_ref.get () as RepositoryOperations;
-                    if (self != null) {
-                        self.current_operation_title = job_title;
-                    }
-                });
-            }
-
-            if (job_queue != null) {
-                try {
-                    var state = yield job_queue.submit_and_wait (job, session);
-                    if (state == JobState.CANCELLED) {
-                        cancelled = true;
-                    }
-                } catch (GLib.IOError.CANCELLED e) {
-                    cancelled = true;
-                    op_err = e;
-                } catch (GLib.Error e) {
-                    op_err = e;
-                }
-            } else {
-                var ctx = new JobContext (job.get_cancellable (), session);
-                if (job_kind == JobKind.WRITE) {
-                    session.suspend_watcher ();
-                }
-                try {
-                    yield job.run (ctx);
-                } catch (GLib.IOError.CANCELLED e) {
-                    cancelled = true;
-                    op_err = e;
-                } catch (GLib.Error e) {
-                    op_err = e;
-                }
-                if (job_kind == JobKind.WRITE) {
-                    session.resume_watcher (refresh_after);
-                } else if (op_err == null && !cancelled && refresh_after != RefreshScope.NONE) {
-                    session.request_refresh (refresh_after);
-                }
-            }
-
-            if (started_id != 0) {
-                job.disconnect (started_id);   // the job outlives this call in the job history
-            }
-            if (credentials != null && issued_token != null) {
-                credentials.askpass.revoke_token (issued_token);
-                issued_token = null;
-            }
-
-            bool should_refresh = !session.closed && refresh_after != RefreshScope.NONE
-                && (op_err == null
-                    || (cancelled && job_kind == JobKind.WRITE)
-                    || (refresh_on_conflict_err
-                        && (op_err is GitError.STASH_CONFLICT || op_err is GitError.STASH_UNTRACKED_EXISTS)));
-            if (should_refresh) {
-                yield session.refresh_now (refresh_after);
-            }
-
-            Oid? head_before = job.head_before ?? fallback_head;
-            Oid? head_after = session.head != null ? session.head.oid : head_before;
-
-            OpOutcomeKind outcome_kind;
-            if (cancelled) {
-                outcome_kind = OpOutcomeKind.CANCELLED;
-            } else if (op_err != null) {
-                outcome_kind = OpOutcomeKind.FAILED;
-            } else {
-                outcome_kind = OpOutcomeKind.OK;
-            }
-
-            string? final_summary = ok_summary;
-            if (outcome_kind == OpOutcomeKind.OK) {
-                if (kind == OpKind.COMMIT && job.commit_oid != null) {
-                    final_summary = "Committed %s".printf (job.commit_oid.short_hex ());
-                } else if (kind == OpKind.STASH_APPLY) {
-                    final_summary = job.status == OpStatus.CONFLICTS
-                        ? "Stash applied with conflicts"
-                        : (params.flag_a ? "Popped stash" : "Applied stash");
-                } else if (kind == OpKind.REVERT && params.oid != null) {
-                    final_summary = job.status == OpStatus.CONFLICTS
-                        ? "Revert stopped with conflicts"
-                        : "Reverted %s".printf (params.oid.short_hex ());
-                } else if (job.sequence_result != null && job.sequence_result.summary != "") {
-                    final_summary = job.sequence_result.summary;
-                } else if (kind == OpKind.PULL_INTEGRATE && job.pull_result != null) {
-                    final_summary = job.pull_result.summary;
-                } else if (kind == OpKind.PUSH && final_summary == null && job.push_result != null) {
-                    string target = (params.push_req != null && params.push_req.remote.strip () != "")
-                        ? params.push_req.remote.strip ()
-                        : "origin";
-                    final_summary = RemoteSummaries.summarize_push (job.push_result, target, params.index);
-                } else if (kind == OpKind.PUSH_DELETE && final_summary == null && job.push_result != null) {
-                    final_summary = RemoteSummaries.summarize_push (job.push_result, params.str_a ?? "origin", -1);
-                } else if (kind == OpKind.FETCH) {
-                    string? remote = (params.fetch_req != null) ? params.fetch_req.remote : null;
-                    final_summary = RemoteSummaries.summarize_fetch (refs_before, session.refs, remote);
-                    session.background_note = null;
-                }
-            } else {
-                final_summary = null;
-            }
-
-            log.record (new OperationRecord (title, head_before, head_after, outcome_kind));
-
-            if (kind == OpKind.COMMIT) {
-                if (outcome_kind == OpOutcomeKind.FAILED && op_err is GitError.HOOK_FAILED &&
-                    params.commit_req != null && !params.commit_req.no_verify) {
-                    last_failed_commit_req = params.commit_req;
-                } else {
-                    last_failed_commit_req = null;
-                }
-            } else if (outcome_kind == OpOutcomeKind.OK) {
-                last_failed_commit_req = null;
-            }
-
-            if (job_kind == JobKind.NETWORK) {
-                active_network_count--;
-                if (active_network_count <= 0) {
-                    active_network_count = 0;
-                    network_busy = false;
-                }
-            } else {
-                active_count--;
-                if (active_count <= 0) {
-                    active_count = 0;
-                    busy = false;
-                    current_operation_title = null;
-                }
-            }
-
-            var outcome = new OpOutcome (
-                outcome_kind,
-                title,
-                job.status,
-                op_err,
-                job.commit_oid,
-                head_before,
-                head_after,
-                final_summary
-            );
-            outcome.paths_left_untracked = params.result_paths;
-            outcome.is_commit = kind == OpKind.COMMIT;
-            outcome.server_messages = job.server_messages;
-            outcome.push_result = job.push_result;
-            outcome.pull_result = job.pull_result;
-            outcome.sequence_result = job.sequence_result;
-            outcome.context_note = context_note;
-            attach_remote_metadata (outcome, kind, params, session);
-
-            bool is_remote_kind = (kind == OpKind.FETCH || kind == OpKind.PUSH
-                || kind == OpKind.PUSH_DELETE || kind == OpKind.PULL_INTEGRATE);
-            if (is_remote_kind && user_visible) {
-                if (outcome_kind == OpOutcomeKind.FAILED && op_err != null && !suppress_all_errors) {
-                    last_failed_remote_kind = kind;
-                    last_failed_remote_params = params;
-                    last_failed_remote_context_note = context_note;
-                } else if (outcome_kind == OpOutcomeKind.OK) {
-                    clear_last_failed_remote ();
-                }
-            }
-
-            if (suppress_all_errors) {
-                outcome.mark_error_suppressed ();
-            } else if (suppress_git_code >= 0) {
-                outcome.suppress_git_code ((GitError) suppress_git_code);
-            }
-            operation_finished (outcome);
-            return outcome;
         }
 
         private async OpOutcome run (RepoOp op) {
@@ -1036,80 +447,23 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome submodule_update (string? path = null, bool init = true, bool recursive = true) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.flag_a = init;
-            p.flag_b = recursive;
-            string label = (path != null && path != "")
-                ? "Updating submodule %s".printf (path)
-                : "Updating submodules";
-            return yield run_op (
-                label,
-                RefreshScope.ALL,
-                OpKind.SUBMODULE_UPDATE,
-                p,
-                "Updated submodules"
-            );
+            return yield run (new SubmoduleUpdateOp (path, init, recursive));
         }
 
         public async OpOutcome submodule_sync (string? path = null, bool recursive = true) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.flag_a = recursive;
-            return yield run_op (
-                "Syncing submodule URLs",
-                RefreshScope.CONFIG,
-                OpKind.SUBMODULE_SYNC,
-                p,
-                "Synced submodule URLs"
-            );
+            return yield run (new SubmoduleSyncOp (path, recursive));
         }
 
         public async OpOutcome submodule_absorbgitdirs (string? path = null) {
-            var p = new OpParams ();
-            p.str_a = path;
-            return yield run_op (
-                "Absorbing embedded submodule .git directories",
-                RefreshScope.ALL,
-                OpKind.SUBMODULE_ABSORB,
-                p,
-                "Absorbed submodule .git directories"
-            );
+            return yield run (new SubmoduleAbsorbOp (path));
         }
 
         public async OpOutcome submodule_set_url (string path, string url) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.str_b = url;
-            return yield run_op (
-                "Updating submodule URL",
-                RefreshScope.ALL,
-                OpKind.SUBMODULE_SET_URL,
-                p,
-                "Updated submodule URL"
-            );
+            return yield run (new SubmoduleSetUrlOp (path, url));
         }
 
         public async OpOutcome submodule_init_update (SubmoduleUpdateRequest req) {
-            var p = new OpParams ();
-            p.str_arr = req.paths;
-            p.flag_a = req.init;
-            p.flag_b = req.recursive;
-            p.sm_mode = req.mode;
-            p.index = req.jobs;
-            p.network_env = new NetworkEnv () { interactive = req.interactive };
-            string label = (req.paths != null && req.paths.length == 1)
-                ? "Updating submodule %s".printf (req.paths[0])
-                : "Updating submodules";
-            return yield run_op (
-                label,
-                RefreshScope.ALL,
-                OpKind.SUBMODULE_INIT_UPDATE,
-                p,
-                "Updated submodules",
-                false, -1, false,
-                JobKind.NETWORK
-            );
+            return yield run (new SubmoduleInitUpdateOp (req));
         }
 
         public async OpOutcome submodule_add (
@@ -1119,88 +473,27 @@ namespace NoGit.Services {
             bool recursive = true,
             bool interactive = true
         ) {
-            var p = new OpParams ();
-            p.str_a = url;
-            p.str_b = path;
-            p.str_c = branch;
-            p.flag_a = recursive;
-            p.network_env = new NetworkEnv () { interactive = interactive };
-            return yield run_op (
-                "Adding submodule %s".printf (path),
-                RefreshScope.ALL,
-                OpKind.SUBMODULE_ADD,
-                p,
-                "Added submodule %s".printf (path),
-                false, -1, false,
-                JobKind.NETWORK
-            );
+            return yield run (new SubmoduleAddOp (url, path, branch, recursive, interactive));
         }
 
         public async OpOutcome submodule_deinit (string path, bool force = false) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.flag_a = force;
-            return yield run_op (
-                "Deinitialising submodule %s".printf (path),
-                RefreshScope.ALL,
-                OpKind.SUBMODULE_DEINIT,
-                p,
-                "Deinitialised submodule %s".printf (path)
-            );
+            return yield run (new SubmoduleDeinitOp (path, force));
         }
 
         public async OpOutcome submodule_remove (string path, bool force = false, bool delete_module_dir = false) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.flag_a = force;
-            p.flag_b = delete_module_dir;
-            return yield run_op (
-                "Removing submodule %s".printf (path),
-                RefreshScope.ALL,
-                OpKind.SUBMODULE_REMOVE,
-                p,
-                "Removed submodule %s".printf (path)
-            );
+            return yield run (new SubmoduleRemoveOp (path, force, delete_module_dir));
         }
 
         public async OpOutcome submodule_set_branch (string path, string? branch) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.str_b = branch;
-            return yield run_op (
-                "Updating submodule branch",
-                RefreshScope.ALL,
-                OpKind.SUBMODULE_SET_BRANCH,
-                p,
-                "Updated submodule branch"
-            );
+            return yield run (new SubmoduleSetBranchOp (path, branch));
         }
 
         public async OpOutcome delete_submodule_modules_dir (string modules_dir_path, bool allow_permanent = false) {
-            var p = new OpParams ();
-            p.str_a = modules_dir_path;
-            p.flag_a = allow_permanent;
-            return yield run_op (
-                "Deleting submodule cache",
-                RefreshScope.SUBMODULES,
-                OpKind.DELETE_SUBMODULE_MODULES_DIR,
-                p,
-                allow_permanent ? "Deleted .git/modules cache" : "Moved .git/modules cache to Trash"
-            );
+            return yield run (new DeleteSubmoduleModulesDirOp (modules_dir_path, allow_permanent));
         }
 
         public async OpOutcome resolve_submodule_conflict (string path, Oid oid, bool checkout_in_submodule = true) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.oid = oid;
-            p.flag_a = checkout_in_submodule;
-            return yield run_op (
-                "Resolving submodule %s".printf (path),
-                RefreshScope.ALL,
-                OpKind.RESOLVE_SUBMODULE_CONFLICT,
-                p,
-                "Resolved submodule %s".printf (path)
-            );
+            return yield run (new ResolveSubmoduleConflictOp (path, oid, checkout_in_submodule));
         }
 
         public async OpOutcome remote_add (string name, string url) {
@@ -1271,21 +564,6 @@ namespace NoGit.Services {
             return int_out;
         }
 
-        private static OpStatus status_from_sequence (SequenceResult? res) {
-            if (res == null) {
-                return OpStatus.OK;
-            }
-            switch (res.status) {
-                case SequenceStatus.CONFLICTS:
-                    return OpStatus.CONFLICTS;
-                case SequenceStatus.UP_TO_DATE:
-                case SequenceStatus.EMPTY:
-                    return OpStatus.NOTHING_TO_DO;
-                default:
-                    return OpStatus.OK;
-            }
-        }
-
         public async OpOutcome merge (MergeRequest req) {
             return yield run (new MergeOp (req));
         }
@@ -1321,9 +599,6 @@ namespace NoGit.Services {
         public async OpOutcome? retry_last_remote_op () {
             var pull_req = last_failed_pull_req;
             var remote_op = last_failed_remote;
-            var kind = last_failed_remote_kind;
-            var p = last_failed_remote_params;
-            string? note = last_failed_remote_context_note;
             clear_last_failed_remote ();
 
             if (pull_req != null) {
@@ -1335,100 +610,12 @@ namespace NoGit.Services {
                     return yield run (copy);
                 }
             }
-            if (kind == null || p == null) {
-                return null;
-            }
-            switch (kind) {
-                case OpKind.FETCH:
-                    if (p.fetch_req != null) {
-                        return yield fetch (p.fetch_req, null, true, false, true);
-                    }
-                    break;
-                case OpKind.PUSH:
-                    if (p.push_req != null) {
-                        return yield push (p.push_req, null, false, p.index, note);
-                    }
-                    break;
-                case OpKind.PUSH_DELETE:
-                    if (p.str_a != null && p.str_b != null) {
-                        return yield push_delete (p.str_a, p.str_b);
-                    }
-                    break;
-                case OpKind.PULL_INTEGRATE:
-                    if (p.pull_req != null) {
-                        return yield pull (p.pull_req);
-                    }
-                    break;
-                default:
-                    break;
-            }
             return null;
         }
 
         private void clear_last_failed_remote () {
             last_failed_remote = null;
-            last_failed_remote_kind = null;
-            last_failed_remote_params = null;
-            last_failed_remote_context_note = null;
             last_failed_pull_req = null;
-        }
-
-        private static void attach_remote_metadata (
-            OpOutcome outcome,
-            OpKind kind,
-            OpParams params,
-            RepositorySession session
-        ) {
-            string? rname = null;
-            string? bname = null;
-            switch (kind) {
-                case OpKind.FETCH:
-                    rname = (params.fetch_req != null) ? params.fetch_req.remote : null;
-                    break;
-                case OpKind.PUSH:
-                    if (params.push_req != null) {
-                        rname = params.push_req.remote;
-                        outcome.force_with_lease_used = (params.push_req.force_with_lease_oid != null);
-                        if (params.push_req.dst_ref != null && params.push_req.dst_ref.strip () != "") {
-                            bname = RemoteSummaries.short_ref_name (params.push_req.dst_ref);
-                        } else if (params.push_req.src_ref != null && params.push_req.src_ref.strip () != ""
-                                   && params.push_req.src_ref.strip () != "HEAD") {
-                            bname = RemoteSummaries.short_ref_name (params.push_req.src_ref);
-                        }
-                    }
-                    break;
-                case OpKind.PUSH_DELETE:
-                    rname = params.str_a;
-                    bname = RemoteSummaries.short_ref_name (params.str_b);
-                    break;
-                case OpKind.PULL_INTEGRATE:
-                    if (params.pull_req != null) {
-                        rname = params.pull_req.remote;
-                        bname = params.pull_req.branch;
-                    }
-                    break;
-                default:
-                    return;
-            }
-            if ((bname == null || bname == "") && session.head != null && !session.head.detached) {
-                bname = session.head.branch;
-            }
-            if (rname != null && rname.strip () != "") {
-                rname = rname.strip ();
-                outcome.remote_name = rname;
-                if (session.config != null) {
-                    string key = "remote.%s.url".printf (rname);
-                    foreach (var entry in session.config.entries) {
-                        if (entry.key == key && entry.value != null && entry.value.strip () != "") {
-                            outcome.remote_url = entry.value.strip ();
-                            break;
-                        }
-                    }
-                }
-            }
-            if (bname != null && bname != "") {
-                outcome.branch_name = bname;
-            }
         }
     }
 }
