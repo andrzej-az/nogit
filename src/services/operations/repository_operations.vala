@@ -838,7 +838,14 @@ namespace NoGit.Services {
             outcome.context_note = op.context_note;
             op.annotate (outcome, session);
 
-            if (op.retry_copy () != null && op.user_visible) {
+            if (op is PullIntegrateOp && op.user_visible) {
+                if (outcome_kind == OpOutcomeKind.FAILED && op_err != null && !op.suppress_all_errors) {
+                    clear_last_failed_remote ();
+                    last_failed_pull_req = ((PullIntegrateOp) op).req;
+                } else if (outcome_kind == OpOutcomeKind.OK) {
+                    clear_last_failed_remote ();
+                }
+            } else if (op.retry_copy () != null && op.user_visible) {
                 if (outcome_kind == OpOutcomeKind.FAILED && op_err != null && !op.suppress_all_errors) {
                     clear_last_failed_remote ();
                     last_failed_remote = op;
@@ -1264,28 +1271,7 @@ namespace NoGit.Services {
             int commit_count = -1,
             string? context_note = null
         ) {
-            var p = new OpParams ();
-            p.push_req = req;
-            p.index = commit_count;
-            p.network_env = new NetworkEnv () { interactive = true };
-            string target = (req.remote.strip () != "") ? req.remote.strip () : "origin";
-            RefreshScope scope = RefreshScope.REFS | RefreshScope.STATUS;
-            if (req.set_upstream) {
-                scope |= RefreshScope.CONFIG;
-            }
-            return yield run_op (
-                "Pushing to %s".printf (target),
-                scope,
-                OpKind.PUSH,
-                p,
-                summary_override,
-                false,
-                -1,
-                suppress_all_errors,
-                JobKind.NETWORK,
-                true,
-                context_note
-            );
+            return yield run (new PushOp (req, summary_override, suppress_all_errors, commit_count, context_note));
         }
 
         public async OpOutcome push_delete (
@@ -1294,22 +1280,7 @@ namespace NoGit.Services {
             string? summary_override = null,
             bool suppress_all_errors = false
         ) {
-            var p = new OpParams ();
-            p.str_a = remote;
-            p.str_b = ref_name;
-            p.network_env = new NetworkEnv () { interactive = true };
-            return yield run_op (
-                "Deleting %s on %s".printf (RemoteSummaries.short_ref_name (ref_name), remote),
-                RefreshScope.REFS | RefreshScope.STATUS,
-                OpKind.PUSH_DELETE,
-                p,
-                summary_override,
-                false,
-                -1,
-                suppress_all_errors,
-                JobKind.NETWORK,
-                true
-            );
+            return yield run (new PushDeleteOp (remote, ref_name, summary_override, suppress_all_errors));
         }
 
         public async OpOutcome pull (
@@ -1328,21 +1299,7 @@ namespace NoGit.Services {
                 }
                 return fetch_out;
             }
-            var p = new OpParams ();
-            p.pull_req = req;
-            string label = "%s/%s".printf (req.remote, req.branch);
-            var int_out = yield run_op (
-                "Pulling %s".printf (label),
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
-                OpKind.PULL_INTEGRATE,
-                p,
-                null,
-                true,
-                suppress_not_ff ? (int) GitError.NOT_FAST_FORWARD : -1,
-                suppress_all_errors,
-                JobKind.WRITE,
-                true
-            );
+            var int_out = yield run (new PullIntegrateOp (req, suppress_all_errors, suppress_not_ff));
             if (fetch_out.server_messages != null && fetch_out.server_messages.size > 0) {
                 int_out.server_messages = fetch_out.server_messages;
             }
