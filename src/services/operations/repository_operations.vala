@@ -969,49 +969,15 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome stash_push (string? message, bool include_untracked, bool keep_index, bool suppress_all_errors = false) {
-            var p = new OpParams ();
-            p.str_a = message;
-            p.flag_a = include_untracked;
-            p.flag_b = keep_index;
-            return yield run_op (
-                "Saving stash",
-                RefreshScope.STASHES | RefreshScope.STATUS,
-                OpKind.STASH_PUSH,
-                p,
-                "Saved stash",
-                false,
-                -1,
-                suppress_all_errors
-            );
+            return yield run (new StashPushOp (message, include_untracked, keep_index, suppress_all_errors));
         }
 
         public async OpOutcome stash_apply (int index, bool pop, Oid? expected_oid = null) {
-            var p = new OpParams ();
-            p.index = index;
-            p.flag_a = pop;
-            p.oid = expected_oid;
-            string title = pop ? "Popping stash" : "Applying stash";
-            return yield run_op (
-                title,
-                RefreshScope.STASHES | RefreshScope.STATUS | RefreshScope.STATE,
-                OpKind.STASH_APPLY,
-                p,
-                null,
-                true
-            );
+            return yield run (new StashApplyOp (index, pop, expected_oid));
         }
 
         public async OpOutcome stash_drop (int index, Oid? expected_oid = null) {
-            var p = new OpParams ();
-            p.index = index;
-            p.oid = expected_oid;
-            return yield run_op (
-                "Dropping stash",
-                RefreshScope.STASHES | RefreshScope.STATUS,
-                OpKind.STASH_DROP,
-                p,
-                "Dropped stash"
-            );
+            return yield run (new StashDropOp (index, expected_oid));
         }
 
         public async OpOutcome reset (Oid target, ResetMode mode) {
