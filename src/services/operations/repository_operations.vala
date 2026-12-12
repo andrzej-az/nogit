@@ -997,16 +997,7 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome set_config (string key, string? value) {
-            var p = new OpParams ();
-            p.str_a = key;
-            p.str_b = value;
-            return yield run_op (
-                "Saving setting",
-                RefreshScope.CONFIG,
-                OpKind.SET_CONFIG,
-                p,
-                "Saved settings"
-            );
+            return yield run (new SetConfigOp (key, value));
         }
 
         public async OpOutcome write_commit_graph () {
@@ -1241,54 +1232,19 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome remote_add (string name, string url) {
-            var p = new OpParams ();
-            p.str_a = name;
-            p.str_b = url;
-            return yield run_op (
-                "Adding remote",
-                RefreshScope.CONFIG,
-                OpKind.REMOTE_ADD,
-                p,
-                "Added remote %s".printf (name)
-            );
+            return yield run (new RemoteAddOp (name, url));
         }
 
         public async OpOutcome remote_rename (string old_name, string new_name) {
-            var p = new OpParams ();
-            p.str_a = old_name;
-            p.str_b = new_name;
-            return yield run_op (
-                "Renaming remote",
-                RefreshScope.CONFIG | RefreshScope.REFS,
-                OpKind.REMOTE_RENAME,
-                p,
-                "Renamed remote %s".printf (old_name)
-            );
+            return yield run (new RemoteRenameOp (old_name, new_name));
         }
 
         public async OpOutcome remote_remove (string name) {
-            var p = new OpParams ();
-            p.str_a = name;
-            return yield run_op (
-                "Removing remote",
-                RefreshScope.CONFIG | RefreshScope.REFS,
-                OpKind.REMOTE_REMOVE,
-                p,
-                "Removed remote %s".printf (name)
-            );
+            return yield run (new RemoteRemoveOp (name));
         }
 
         public async OpOutcome remote_set_url (string name, string url) {
-            var p = new OpParams ();
-            p.str_a = name;
-            p.str_b = url;
-            return yield run_op (
-                "Updating remote",
-                RefreshScope.CONFIG,
-                OpKind.REMOTE_SET_URL,
-                p,
-                "Updated remote %s".printf (name)
-            );
+            return yield run (new RemoteSetUrlOp (name, url));
         }
 
         public async OpOutcome fetch (
