@@ -1008,25 +1008,11 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome write_commit_graph () {
-            var p = new OpParams ();
-            return yield run_op (
-                "Writing commit-graph",
-                RefreshScope.NONE,
-                OpKind.WRITE_COMMIT_GRAPH,
-                p,
-                "Commit-graph written"
-            );
+            return yield run (new WriteCommitGraphOp ());
         }
 
         public async OpOutcome start_maintenance () {
-            var p = new OpParams ();
-            return yield run_op (
-                "Starting git maintenance",
-                RefreshScope.CONFIG,
-                OpKind.START_MAINTENANCE,
-                p,
-                "Background git maintenance enabled"
-            );
+            return yield run (new StartMaintenanceOp ());
         }
 
         public async bool test_untracked_cache () {
@@ -1038,36 +1024,15 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome rebuild_index () {
-            return yield run_op (
-                "Rebuilding index",
-                RefreshScope.STATUS,
-                OpKind.REBUILD_INDEX,
-                new OpParams (),
-                "Index rebuilt from HEAD"
-            );
+            return yield run (new RebuildIndexOp ());
         }
 
         public async OpOutcome worktree_remove (string path, bool force = false) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.flag_a = force;
-            return yield run_op (
-                "Removing worktree",
-                RefreshScope.REFS,
-                OpKind.WORKTREE_REMOVE,
-                p,
-                "Removed worktree"
-            );
+            return yield run (new WorktreeRemoveOp (path, force));
         }
 
         public async OpOutcome worktree_prune () {
-            return yield run_op (
-                "Pruning worktrees",
-                RefreshScope.REFS,
-                OpKind.WORKTREE_PRUNE,
-                new OpParams (),
-                "Pruned stale worktrees"
-            );
+            return yield run (new WorktreePruneOp ());
         }
 
         public async OpOutcome submodule_update (string? path = null, bool init = true, bool recursive = true) {
