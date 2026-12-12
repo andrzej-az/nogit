@@ -794,7 +794,15 @@ namespace NoGit.Services {
 
             log.record (new OperationRecord (op.title, head_before, head_after, outcome_kind));
 
-            if (outcome_kind == OpOutcomeKind.OK) {
+            if (op is CommitOp) {
+                var commit_op = (CommitOp) op;
+                if (outcome_kind == OpOutcomeKind.FAILED && op_err is GitError.HOOK_FAILED &&
+                    !commit_op.req.no_verify) {
+                    last_failed_commit_req = commit_op.req;
+                } else {
+                    last_failed_commit_req = null;
+                }
+            } else if (outcome_kind == OpOutcomeKind.OK) {
                 last_failed_commit_req = null;
             }
 
@@ -849,25 +857,19 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome refresh_index () {
-            return yield run_op ("Refreshing index", RefreshScope.STATUS, OpKind.REFRESH_INDEX, new OpParams (), "Index refreshed");
+            return yield run (new RefreshIndexOp ());
         }
 
         public async OpOutcome stage (Gee.List<string> paths) {
-            var p = new OpParams ();
-            p.paths = paths;
-            string label = paths.size == 1 ? "Staged 1 file" : "Staged %d files".printf (paths.size);
-            return yield run_op ("Staging", RefreshScope.STATUS, OpKind.STAGE, p, label);
+            return yield run (new StageOp (paths));
         }
 
         public async OpOutcome stage_all () {
-            return yield run_op ("Staging all", RefreshScope.STATUS, OpKind.STAGE_ALL, new OpParams (), "Staged all changes");
+            return yield run (new StageAllOp ());
         }
 
         public async OpOutcome unstage (Gee.List<string> paths) {
-            var p = new OpParams ();
-            p.paths = paths;
-            string label = paths.size == 1 ? "Unstaged 1 file" : "Unstaged %d files".printf (paths.size);
-            return yield run_op ("Unstaging", RefreshScope.STATUS, OpKind.UNSTAGE, p, label);
+            return yield run (new UnstageOp (paths));
         }
 
         public async OpOutcome? unstage_all () {
@@ -895,25 +897,11 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome discard (Gee.List<string> paths, bool include_staged) {
-            var p = new OpParams ();
-            p.paths = paths;
-            p.flag_a = include_staged;
-            string label = paths.size == 1 ? "Discarded 1 file" : "Discarded %d files".printf (paths.size);
-            return yield run_op ("Discarding changes", RefreshScope.STATUS, OpKind.DISCARD, p, label);
+            return yield run (new DiscardOp (paths, include_staged));
         }
 
         public async OpOutcome apply_patch (GLib.Bytes patch, ApplyTarget target, bool reverse) {
-            var p = new OpParams ();
-            p.bytes = patch;
-            p.apply_target = target;
-            p.flag_a = reverse;
-            string title = reverse
-                ? (target == ApplyTarget.INDEX ? "Unstaging hunk" : "Reverting hunk")
-                : "Staging hunk";
-            string done_label = reverse
-                ? (target == ApplyTarget.INDEX ? "Unstaged hunk" : "Reverted hunk")
-                : "Staged hunk";
-            return yield run_op (title, RefreshScope.STATUS, OpKind.APPLY_PATCH, p, done_label);
+            return yield run (new ApplyPatchOp (patch, target, reverse));
         }
 
         public async OpOutcome write_index_entry (
@@ -922,30 +910,11 @@ namespace NoGit.Services {
             string? expected_oid = null,
             bool suppress_conflict = false
         ) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.str_b = expected_oid;
-            p.bytes = content;
-            return yield run_op (
-                "Saving index",
-                RefreshScope.STATUS,
-                OpKind.WRITE_INDEX_ENTRY,
-                p,
-                "Saved index entry",
-                false,
-                suppress_conflict ? (int) GitError.CONFLICT : -1
-            );
+            return yield run (new WriteIndexEntryOp (path, content, expected_oid, suppress_conflict));
         }
 
         public async OpOutcome commit (CommitRequest req) {
-            var p = new OpParams ();
-            p.commit_req = req;
-            return yield run_op (
-                "Committing",
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
-                OpKind.COMMIT,
-                p
-            );
+            return yield run (new CommitOp (req));
         }
 
         public async OpOutcome? retry_commit_without_hooks () {
