@@ -212,6 +212,8 @@ MainWindowView (one class, one small .ui for chrome: header bar, banners, status
 
 ## Phase 3: typed operation pipeline (M)
 
+> **Detailed plan:** [phase-3-typed-operation-pipeline.md](phase-3-typed-operation-pipeline.md). It uses typed **operation objects** (`RepoOp`, one small class per operation) instead of the lease described below. They keep the work inside the queue's `job.run`, and because they are values, remote retry becomes a re-submit. A characterization test of every public method comes first.
+
 ### Problem
 
 `RepositoryOperations` (1.6k lines) dispatches every write through:
