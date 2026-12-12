@@ -526,28 +526,6 @@ namespace NoGit.ViewModels {
             return yield session.operations.submodule_init_update (req);
         }
 
-        public static async OpOutcome run_deinit (
-            RepositorySession session,
-            string path,
-            bool force = false
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            return yield session.operations.submodule_deinit (path, force);
-        }
-
-        public static async OpOutcome run_sync (
-            RepositorySession session,
-            string? path = null,
-            bool recursive = false
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            return yield session.operations.submodule_sync (path, recursive);
-        }
-
         public static async SubmoduleRemoveInfo inspect_remove (
             RepositorySession session,
             string sub_path
@@ -598,18 +576,6 @@ namespace NoGit.ViewModels {
             }
 
             return new SubmoduleRemoveInfo (name, sub_path, mod_dir, bytes, risk, unpushed_branches);
-        }
-
-        /** Step 1: removes submodule from worktree, `.gitmodules`, and `.git/config` while keeping `.git/modules/<name>`. */
-        public static async OpOutcome run_remove_worktree (
-            RepositorySession session,
-            string path,
-            bool force = false
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            return yield session.operations.submodule_remove (path, force, false);
         }
 
         /**

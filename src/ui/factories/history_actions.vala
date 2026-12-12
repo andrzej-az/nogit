@@ -144,8 +144,8 @@ namespace NoGit.UI {
                 var act_ref = new WeakObjectRef (act);
                 act.activate.connect (() => {
                     var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null && s.operation.can_continue) {
-                        HistoryCommands.execute_continue_operation.begin (s);
+                    if (s != null && s.operation.can_continue && s.operations != null) {
+                        s.operations.continue_operation.begin ();
                     }
                 });
                 repo_group.add_action (act);
@@ -687,7 +687,9 @@ namespace NoGit.UI {
                     return;
                 }
             }
-            yield HistoryCommands.execute_reset (session, target, mode, plan.summary_override);
+            if (session.operations != null) {
+                yield session.operations.reset_with_summary (target, mode, plan.summary_override);
+            }
         }
 
         private static async void run_undo_commit (
@@ -783,7 +785,9 @@ namespace NoGit.UI {
                 return;
             }
             var paused_gf = GitFlowCommands.read_paused_finish (session);
-            yield HistoryCommands.execute_abort_operation (session);
+            if (session.operations != null) {
+                yield session.operations.abort_operation ();
+            }
             var w2 = win_ref.get_window ();
             if (paused_gf != null && w2 != null) {
                 bool cancel_gf = yield Confirm.ask (
@@ -929,7 +933,9 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield HistoryCommands.execute_skip_operation (session);
+            if (session.operations != null) {
+                yield session.operations.skip_operation ();
+            }
         }
 
         private static async void run_restore_conflict (Gtk.Window win, RepositorySession session, string path) {
@@ -946,7 +952,9 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield HistoryCommands.execute_restore_conflict (session, path);
+            if (session.operations != null) {
+                yield session.operations.restore_conflict (path);
+            }
         }
 
         private static async void run_resolve_conflict_confirmed (
@@ -989,7 +997,9 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield HistoryCommands.execute_resolve_conflict (session, path, res);
+            if (session.operations != null) {
+                yield session.operations.resolve_conflict (path, res);
+            }
         }
 
         private static async void run_copy_message (
@@ -1116,7 +1126,7 @@ namespace NoGit.UI {
                 }
                 req.autostash = true;
             }
-            var outcome = yield HistoryCommands.execute_merge (session, req);
+            OpOutcome? outcome = (session.operations != null) ? yield session.operations.merge (req) : null;
             var owner = owner_ref.get_window ();
             if (outcome != null && outcome.ok && req.mode == MergeMode.SQUASH && owner != null) {
                 if (outcome.sequence_result == null || outcome.sequence_result.status == SequenceStatus.OK) {
@@ -1166,7 +1176,7 @@ namespace NoGit.UI {
                 }
                 req.autostash = true;
             }
-            var outcome = yield HistoryCommands.execute_rebase (session, req);
+            OpOutcome? outcome = (session.operations != null) ? yield session.operations.rebase (req) : null;
             return outcome != null && outcome.ok;
         }
 
@@ -1236,7 +1246,7 @@ namespace NoGit.UI {
                 autostash = do_autostash
             };
             req.commits.add_all (plan.commits);
-            var outcome = yield HistoryCommands.execute_cherry_pick (session, req);
+            OpOutcome? outcome = (session.operations != null) ? yield session.operations.cherry_pick (req) : null;
             return outcome != null && outcome.ok;
         }
 
@@ -1273,7 +1283,7 @@ namespace NoGit.UI {
             }
             var req = new RevertRequest () { autostash = do_autostash };
             req.commits.add_all (plan.commits);
-            var outcome = yield HistoryCommands.execute_revert_many (session, req);
+            OpOutcome? outcome = (session.operations != null) ? yield session.operations.revert_many (req) : null;
             return outcome != null && outcome.ok;
         }
     }

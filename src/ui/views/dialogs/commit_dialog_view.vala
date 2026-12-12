@@ -214,8 +214,8 @@ namespace NoGit.UI {
                 op_word, commits_left, commits_left == 1 ? "commit" : "commits"
             );
             bool go = yield Confirm.ask (parent, title, body, _("Continue"), _("Later"));
-            if (go) {
-                yield HistoryCommands.execute_continue_operation (session);
+            if (go && session.operations != null) {
+                yield session.operations.continue_operation ();
             }
         }
 

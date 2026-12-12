@@ -505,7 +505,9 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield BranchCommands.rename_branch (session, old_name, ivm.value);
+            if (session.operations != null) {
+                yield session.operations.rename_branch (old_name, ivm.value);
+            }
         }
 
         private static async void run_delete_branch (Gtk.Window win, RepositorySession session, string name) {

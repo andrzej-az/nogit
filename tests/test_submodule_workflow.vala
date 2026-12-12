@@ -522,8 +522,8 @@ namespace NoGitTests {
             });
             assert (rm_info != null);
             TestAsync.run ((done) => {
-                SubmoduleCommands.run_remove_worktree.begin (session, "mods/libExtra", true, (o, r) => {
-                    assert (SubmoduleCommands.run_remove_worktree.end (r).ok);
+                session.operations.submodule_remove.begin ("mods/libExtra", true, false, (o, r) => {
+                    assert (session.operations.submodule_remove.end (r).ok);
                     done ();
                 });
             });

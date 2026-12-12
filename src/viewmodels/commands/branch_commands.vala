@@ -194,22 +194,6 @@ namespace NoGit.ViewModels {
             return yield ops.switch_to (new SwitchTarget.local (name), true);
         }
 
-        public static async OpOutcome? rename_branch (RepositorySession session, string old_name, string new_name) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.rename_branch (old_name, new_name);
-        }
-
-        public static async OpOutcome? checkout_detached (RepositorySession session, Oid commit) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.switch_to (new SwitchTarget.detached (commit));
-        }
-
         /** Stashes local changes and retries either {@link switch_target} or creating a branch. */
         public static async StashRetryResult stash_and_retry (
             RepositorySession session,

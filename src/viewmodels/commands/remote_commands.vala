@@ -495,30 +495,6 @@ namespace NoGit.ViewModels {
             return yield ops.push (req);
         }
 
-        public static async OpOutcome? delete_remote_branch (
-            RepositorySession session,
-            string remote,
-            string branch_name
-        ) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.push_delete (remote, "refs/heads/" + branch_name);
-        }
-
-        public static async OpOutcome? delete_remote_tag (
-            RepositorySession session,
-            string remote,
-            string tag_name
-        ) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.push_delete (remote, "refs/tags/" + tag_name);
-        }
-
         public static string format_push_summary (
             PushResult? result,
             string remote,

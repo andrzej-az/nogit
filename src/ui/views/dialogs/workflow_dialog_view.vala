@@ -356,9 +356,10 @@ namespace NoGit.UI {
                 cont_btn.clicked.connect (() => {
                     var v = vm_ref.get_obj () as MergeRebaseCherryPickViewModel;
                     var w = win_ref.get_window ();
-                    if (v != null) {
-                        HistoryCommands.execute_continue_operation.begin (v.session, (o, r) => {
-                            var out_res = HistoryCommands.execute_continue_operation.end (r);
+                    if (v != null && v.session.operations != null) {
+                        var ops = v.session.operations;
+                        ops.continue_operation.begin ((o, r) => {
+                            var out_res = ops.continue_operation.end (r);
                             var w2 = win_ref.get_window ();
                             if (w2 != null && out_res != null && out_res.ok && v.session.operation.kind == RepoState.CLEAN) {
                                 w2.close ();

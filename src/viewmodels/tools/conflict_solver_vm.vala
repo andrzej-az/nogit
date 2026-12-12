@@ -832,7 +832,7 @@ namespace NoGit.ViewModels {
             }
             GLib.Bytes? content = (kind == ConflictResolutionKind.CONTENT) ? loaded_base_bytes : null;
             var res = new ConflictResolution (kind, content);
-            var outcome = yield HistoryCommands.execute_resolve_conflict (session, current_path, res);
+            var outcome = yield session.operations.resolve_conflict (current_path, res);
             if (outcome != null && outcome.ok) {
                 dirty = false;
                 yield advance_after_resolved ();
@@ -840,10 +840,10 @@ namespace NoGit.ViewModels {
         }
 
         public async void restart_merge () {
-            if (current_path == "") {
+            if (current_path == "" || session.operations == null) {
                 return;
             }
-            var outcome = yield HistoryCommands.execute_restore_conflict (session, current_path);
+            var outcome = yield session.operations.restore_conflict (current_path);
             if (outcome != null && outcome.ok) {
                 dirty = false;
                 yield load_file (current_path);
@@ -851,7 +851,10 @@ namespace NoGit.ViewModels {
         }
 
         public async void continue_operation () {
-            yield HistoryCommands.execute_continue_operation (session);
+            if (session.operations == null) {
+                return;
+            }
+            yield session.operations.continue_operation ();
         }
 
         private async void advance_after_resolved () {

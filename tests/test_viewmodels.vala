@@ -2450,19 +2450,19 @@ namespace NoGitTests {
 
         // 2. Rename branch and detached HEAD checkout
         OpOutcome? ren_out = null;
-        BranchCommands.rename_branch.begin (session, current, "renamed-current", (o, r) => {
-            ren_out = BranchCommands.rename_branch.end (r);
+        session.operations.rename_branch.begin (current, "renamed-current", (o, r) => {
+            ren_out = session.operations.rename_branch.end (r);
         });
         pump_until (() => ren_out != null && ren_out.ok && session.head.branch == "renamed-current");
         OpOutcome? ren_back = null;
-        BranchCommands.rename_branch.begin (session, "renamed-current", current, (o, r) => {
-            ren_back = BranchCommands.rename_branch.end (r);
+        session.operations.rename_branch.begin ("renamed-current", current, (o, r) => {
+            ren_back = session.operations.rename_branch.end (r);
         });
         pump_until (() => ren_back != null && ren_back.ok && session.head.branch == current);
 
         OpOutcome? det_out = null;
-        BranchCommands.checkout_detached.begin (session, start_oid, (o, r) => {
-            det_out = BranchCommands.checkout_detached.end (r);
+        session.operations.switch_to.begin (new SwitchTarget.detached (start_oid), false, false, (o, r) => {
+            det_out = session.operations.switch_to.end (r);
         });
         pump_until (() => det_out != null && det_out.ok && session.head.detached);
         OpOutcome? sw_main = null;
@@ -2594,8 +2594,8 @@ namespace NoGitTests {
         });
         pump_until (() => ct != null && ct.ok);
         OpOutcome? dt = null;
-        TagStashCommands.delete_tag.begin (session, "cmd-tag-1", (o, r) => {
-            dt = TagStashCommands.delete_tag.end (r);
+        session.operations.delete_tag.begin ("cmd-tag-1", (o, r) => {
+            dt = session.operations.delete_tag.end (r);
         });
         pump_until (() => dt != null && dt.ok);
 
@@ -2626,30 +2626,30 @@ namespace NoGitTests {
 
         // Stale OID apply and drop fail safely without removing top stash
         OpOutcome? stale_apply = null;
-        TagStashCommands.apply_stash.begin (session, 0, true, stale_oid, (o, r) => {
-            stale_apply = TagStashCommands.apply_stash.end (r);
+        session.operations.stash_apply.begin (0, true, stale_oid, (o, r) => {
+            stale_apply = session.operations.stash_apply.end (r);
         });
         pump_until (() => stale_apply != null);
         assert (!stale_apply.ok && Oid.equal (session.stashes.get (0).oid, top_oid));
 
         OpOutcome? stale_drop = null;
-        TagStashCommands.drop_stash.begin (session, 0, stale_oid, (o, r) => {
-            stale_drop = TagStashCommands.drop_stash.end (r);
+        session.operations.stash_drop.begin (0, stale_oid, (o, r) => {
+            stale_drop = session.operations.stash_drop.end (r);
         });
         pump_until (() => stale_drop != null);
         assert (!stale_drop.ok && Oid.equal (session.stashes.get (0).oid, top_oid));
 
         // Valid apply (pop=false keeps), then valid drop removes
         OpOutcome? valid_apply = null;
-        TagStashCommands.apply_stash.begin (session, 0, false, top_oid, (o, r) => {
-            valid_apply = TagStashCommands.apply_stash.end (r);
+        session.operations.stash_apply.begin (0, false, top_oid, (o, r) => {
+            valid_apply = session.operations.stash_apply.end (r);
         });
         pump_until (() => valid_apply != null);
         assert (valid_apply.ok && session.stashes.size == n_before + 1);
 
         OpOutcome? valid_drop = null;
-        TagStashCommands.drop_stash.begin (session, 0, top_oid, (o, r) => {
-            valid_drop = TagStashCommands.drop_stash.end (r);
+        session.operations.stash_drop.begin (0, top_oid, (o, r) => {
+            valid_drop = session.operations.stash_drop.end (r);
         });
         pump_until (() => valid_drop != null);
         assert (valid_drop.ok && session.stashes.size == n_before);
@@ -2726,8 +2726,8 @@ namespace NoGitTests {
         var abort_plan = HistoryCommands.plan_abort_operation (status_vm);
         assert (abort_plan.confirm_label == "Abort Merge" && abort_plan.confirm_title == "Abort Merge?");
         OpOutcome? ab_out = null;
-        HistoryCommands.execute_abort_operation.begin (session, (o, r) => {
-            ab_out = HistoryCommands.execute_abort_operation.end (r);
+        session.operations.abort_operation.begin ((o, r) => {
+            ab_out = session.operations.abort_operation.end (r);
         });
         pump_until (() => ab_out != null && ab_out.ok && !status_vm.in_abortable_state);
 
@@ -2812,8 +2812,8 @@ namespace NoGitTests {
         });
         pump_until (() => c2 != null && c2.ok);
         OpOutcome? rev_out = null;
-        HistoryCommands.revert_commit.begin (session, c2.commit_oid, (o, r) => {
-            rev_out = HistoryCommands.revert_commit.end (r);
+        session.operations.revert.begin (c2.commit_oid, (o, r) => {
+            rev_out = session.operations.revert.end (r);
         });
         pump_until (() => rev_out != null && rev_out.ok);
 
@@ -5737,8 +5737,8 @@ namespace NoGitTests {
 
         // Two-step remove plan: step 1 keeps .git/modules/<name>, step 2 removes only if asked.
         OpOutcome? rm_out = null;
-        SubmoduleCommands.run_remove_worktree.begin (session, "vendor/layer", false, (o, r) => {
-            rm_out = SubmoduleCommands.run_remove_worktree.end (r);
+        session.operations.submodule_remove.begin ("vendor/layer", false, false, (o, r) => {
+            rm_out = session.operations.submodule_remove.end (r);
         });
         pump_until (() => rm_out != null);
         assert (rm_out.ok);
