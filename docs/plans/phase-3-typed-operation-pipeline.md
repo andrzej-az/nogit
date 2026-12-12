@@ -1,6 +1,6 @@
 # Phase 3: typed operation pipeline
 
-Status: **plan** (2026-12-11). Part of [refactor-plan.md](refactor-plan.md), Phase 3. Starts from `main` once `phase-2-main-window-panels` (`d31fb33`) is merged, on a new branch `phase-3-typed-operations`.
+Status: **implemented** (2026-12-12). Part of [refactor-plan.md](refactor-plan.md), Phase 3. Branched directly from `phase-2-main-window-panels` (`d31fb33`) as `phase-3-typed-operations`.
 
 ## 1. Goal
 
@@ -225,3 +225,12 @@ Callers that use the returned `OpOutcome?` keep doing so: today's forwards retur
 | Call sites changed | 24 (forwarding commands). The public API is unchanged. |
 
 The line count stays roughly even; the gain is structure. Each operation is typed and self-contained, and adding one touches one class and one public method instead of four places in a 1 600-line file.
+
+## Deviations from plan
+
+- **Branch base:** Branched `phase-3-typed-operations` directly from `phase-2-main-window-panels` (`d31fb33`) rather than `main`.
+- **53 `OpKind` values:** `RepositoryOperations` actually defined 53 `OpKind` enum members (not 52). `tests/test_operation_outcomes.vala` characterizes all 53 tags and every public `RepositoryOperations` method.
+- **Kept `TagStashCommands.save_stash`:** §2.5 listed `TagStashCommands.save_stash` among forwarding commands, whereas §5.3.5 noted its input trimming stays. `save_stash` trims `raw_message` before calling `ops.stash_push`, so it was kept per §5.3.5 and the remaining 21 forwarding methods were removed.
+- **Additional Step 3.5 caller locations:** Direct forwarding call sites also existed in `src/ui/factories/operation_feedback.vala`, `src/ui/views/dialogs/commit_dialog_view.vala`, `src/ui/views/dialogs/workflow_dialog_view.vala`, `src/viewmodels/tools/conflict_solver_vm.vala`, `tests/test_submodule_workflow.vala`, and `tests/test_viewmodels.vala`, and were migrated to `session.operations` alongside `src/ui/factories/*_actions.vala`.
+- **Step 3.1 supporting testability changes:** Added read-only counter properties (`active_token_count`, `total_tokens_issued`, `total_tokens_revoked`) to `AskpassServer` (`src/services/auth/askpass_server.vala`) and wired `operation_outcomes` in `tests/meson.build` so characterization tests can assert askpass token issue/revoke behaviour.
+- **Grep check note:** `ProgressOpKind` in `src/git/parsers/progress_parser.vala` and `src/git/cli/cli_operations.vala` is an unrelated progress-parser enum, so the clean check uses word boundaries (`git grep -n "\bOpKind\b\|\bOpParams\b\|\bOperationWork\b" -- src`).

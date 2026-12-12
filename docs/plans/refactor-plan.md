@@ -23,7 +23,7 @@ The phases are ordered so each one makes the next one smaller. Every phase can s
 | 0 | Dead code and stale docs | S | Less to read; no risk |
 | 1 | Remove the static "sample mode" and `SampleData` | M | One code path per view; UI no longer depends on fixtures |
 | 2 | One main window built from panels | L | **Biggest win**: features are wired once, not 3–4 times |
-| 3 | Typed operation pipeline (no `OpKind`/`OpParams`) | M | Adding an operation becomes one method |
+| 3 | Typed operation pipeline (no `OpKind`/`OpParams`) — **done** | M | Adding an operation becomes one method |
 | 4 | Backend interface and test double | M–L | Stop writing git twice |
 | 5 | Test suite restructure | M | Fewer brittle tests that are cheaper to change |
 | 6 | Split very large files | opportunistic | Easier to navigate |
@@ -210,9 +210,9 @@ MainWindowView (one class, one small .ui for chrome: header bar, banners, status
 
 ---
 
-## Phase 3: typed operation pipeline (M)
+## Phase 3: typed operation pipeline (M) — Implemented
 
-> **Detailed plan:** [phase-3-typed-operation-pipeline.md](phase-3-typed-operation-pipeline.md). It uses typed **operation objects** (`RepoOp`, one small class per operation) instead of the lease described below. They keep the work inside the queue's `job.run`, and because they are values, remote retry becomes a re-submit. A characterization test of every public method comes first.
+> **Detailed plan:** [phase-3-typed-operation-pipeline.md](phase-3-typed-operation-pipeline.md) (**status: implemented**). Instead of the queue-lease sketch originally drafted below, the implementation uses typed **operation objects** (`RepoOp` subclasses under `src/services/operations/ops/*.vala` run by `RepoOpJob`) so work stays inside the queue's `job.run ()` and remote retry re-submits `retry_copy ()`. A characterization test ([tests/test_operation_outcomes.vala](../../tests/test_operation_outcomes.vala)) pins every public method first.
 
 ### Problem
 
