@@ -985,42 +985,15 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome reset_with_summary (Oid target, ResetMode mode, string? summary_override) {
-            var p = new OpParams ();
-            p.oid = target;
-            p.reset_mode = mode;
-            string ok_msg = (summary_override != null && summary_override != "")
-                ? summary_override
-                : "Reset to %s".printf (target.short_hex ());
-            return yield run_op (
-                "Resetting",
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
-                OpKind.RESET,
-                p,
-                ok_msg
-            );
+            return yield run (new ResetOp (target, mode, summary_override));
         }
 
         public async OpOutcome revert (Oid commit) {
-            var p = new OpParams ();
-            p.oid = commit;
-            return yield run_op (
-                "Reverting commit",
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
-                OpKind.REVERT,
-                p,
-                null,
-                true
-            );
+            return yield run (new RevertOp (commit));
         }
 
         public async OpOutcome abort_operation () {
-            return yield run_op (
-                "Aborting",
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
-                OpKind.ABORT_OPERATION,
-                new OpParams (),
-                "Aborted"
-            );
+            return yield run (new AbortOp ());
         }
 
         public async OpOutcome set_config (string key, string? value) {
@@ -1436,16 +1409,7 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome merge (MergeRequest req) {
-            var p = new OpParams ();
-            p.merge_req = req;
-            return yield run_op (
-                "Merging %s".printf (req.target),
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
-                OpKind.MERGE,
-                p,
-                null,
-                true
-            );
+            return yield run (new MergeOp (req));
         }
 
         public async OpOutcome rebase (RebaseRequest req) {
@@ -1453,76 +1417,27 @@ namespace NoGit.Services {
         }
 
         public async OpOutcome cherry_pick (CherryPickRequest req) {
-            var p = new OpParams ();
-            p.cherry_pick_req = req;
-            return yield run_op (
-                req.commits.size == 1 ? "Cherry-picking" : "Cherry-picking %d commits".printf (req.commits.size),
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
-                OpKind.CHERRY_PICK,
-                p,
-                null,
-                true
-            );
+            return yield run (new CherryPickOp (req));
         }
 
         public async OpOutcome revert_many (RevertRequest req) {
-            var p = new OpParams ();
-            p.revert_req = req;
-            return yield run_op (
-                req.commits.size == 1 ? "Reverting" : "Reverting %d commits".printf (req.commits.size),
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
-                OpKind.REVERT_MANY,
-                p,
-                null,
-                true
-            );
+            return yield run (new RevertManyOp (req));
         }
 
         public async OpOutcome continue_operation () {
-            return yield run_op (
-                "Continuing operation",
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
-                OpKind.CONTINUE_OPERATION,
-                new OpParams (),
-                null,
-                true
-            );
+            return yield run (new ContinueOp ());
         }
 
         public async OpOutcome skip_operation () {
-            return yield run_op (
-                "Skipping commit",
-                RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
-                OpKind.SKIP_OPERATION,
-                new OpParams (),
-                null,
-                true
-            );
+            return yield run (new SkipOp ());
         }
 
         public async OpOutcome resolve_conflict (string path, ConflictResolution resolution) {
-            var p = new OpParams ();
-            p.str_a = path;
-            p.conflict_res = resolution;
-            return yield run_op (
-                "Resolving %s".printf (GLib.Path.get_basename (path)),
-                RefreshScope.STATUS | RefreshScope.STATE,
-                OpKind.RESOLVE_CONFLICT,
-                p,
-                "Resolved %s".printf (GLib.Path.get_basename (path))
-            );
+            return yield run (new ResolveConflictOp (path, resolution));
         }
 
         public async OpOutcome restore_conflict (string path) {
-            var p = new OpParams ();
-            p.str_a = path;
-            return yield run_op (
-                "Restoring conflict in %s".printf (GLib.Path.get_basename (path)),
-                RefreshScope.STATUS | RefreshScope.STATE,
-                OpKind.RESTORE_CONFLICT,
-                p,
-                "Restored conflict markers in %s".printf (GLib.Path.get_basename (path))
-            );
+            return yield run (new RestoreConflictOp (path));
         }
 
         public async OpOutcome? retry_last_remote_op () {
