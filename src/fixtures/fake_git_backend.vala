@@ -162,6 +162,18 @@ namespace NoGit.Fixtures {
             sample_diffs = new Gee.ArrayList<FileDiff> ();
             stashes = new Gee.ArrayList<StashEntry> ();
             reflog_entries = new Gee.ArrayList<ReflogEntry> ();
+            worktrees = new Gee.ArrayList<WorktreeInfo> ();
+            dirty_worktree_paths = new Gee.HashSet<string> ();
+            if (info.work_tree != null || info.is_bare) {
+                worktrees.add (new WorktreeInfo (
+                    info.work_tree ?? info.git_dir,
+                    head.oid,
+                    head.branch,
+                    true,
+                    info.is_bare,
+                    head.detached
+                ));
+            }
             conflicts = new ConflictSet (new Gee.ArrayList<ConflictEntry> ());
             config_entries = new Gee.ArrayList<ConfigEntry> ();
             config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "core.bare", bare ? "true" : "false"));
@@ -6000,6 +6012,19 @@ namespace NoGit.Fixtures {
                 }
                 target_oid = existing_ref.target;
             }
+            var wt_state = new FakeRepoState.empty_initialized (path, b);
+            wt_state.head = new HeadInfo (b, target_oid, false, false);
+            var wtree = tree_for_oid (st, target_oid);
+            wt_state.head_files.set_all (wtree);
+            wt_state.index_files.set_all (wtree);
+            wt_state.worktree_files.set_all (wtree);
+            foreach (string k in wtree.keys) {
+                if (!(k in wt_state.path_order)) {
+                    wt_state.path_order.add (k);
+                }
+            }
+            wt_state.rebuild_status ();
+            register_state (wt_state);
             st.worktrees.add (new WorktreeInfo (path, target_oid, b, false, false, false));
         }
 
@@ -6021,10 +6046,14 @@ namespace NoGit.Fixtures {
                     if (wt.is_main) {
                         throw new GitError.FAILED ("Cannot remove main worktree.");
                     }
-                    if (!force && st.dirty_worktree_paths.contains (p)) {
+                    string dotgit_key = path.get_child (".git").get_path () ?? "";
+                    FakeRepoState? wt_state = states_by_key.get (dotgit_key);
+                    if (!force && (st.dirty_worktree_paths.contains (p)
+                        || (wt_state != null && wt_state.status.entries.size > 0))) {
                         throw new GitError.WORKTREE_DIRTY ("'%s' contains modified or untracked files", p);
                     }
                     st.dirty_worktree_paths.remove (p);
+                    states_by_key.unset (dotgit_key);
                     st.worktrees.remove_at (i);
                     return;
                 }

@@ -2275,6 +2275,120 @@ namespace NoGitTests {
         }
     }
 
+    private static Gee.List<WorktreeInfo> worktrees_of (BackendHarness h, RepoInfo r) {
+        Gee.List<WorktreeInfo>? wts = null;
+        TestAsync.run ((done) => {
+            h.backend.worktrees.begin (r, null, (o, res) => {
+                try { wts = h.backend.worktrees.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (wts != null);
+        return wts;
+    }
+
+    private static ConfigSnapshot global_config_of (BackendHarness h) {
+        ConfigSnapshot? cfg = null;
+        TestAsync.run ((done) => {
+            h.backend.global_config.begin (null, (o, res) => {
+                try { cfg = h.backend.global_config.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cfg != null);
+        return cfg;
+    }
+
+    private static void contract_worktrees_and_global_config (BackendHarness h) {
+        string? tmp = null;
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-contract-wt-XXXXXX");
+            var repo = ContractHelpers.create_repo (h, "main");
+            ContractHelpers.commit_file (h, repo, "a.txt", "hello\n", "Initial");
+
+            // 1. Worktree add -> open -> dirty refuses non-force remove -> forced remove succeeds
+            string managed_root = Path.build_filename (tmp, "managed");
+            var wt1_file = GLib.File.new_for_path (Path.build_filename (managed_root, "wt-1"));
+            TestAsync.run ((done) => {
+                h.ops.worktree_add.begin (repo, wt1_file, "nogit/agent/demo-1", null, true, null, (o, r) => {
+                    try { h.ops.worktree_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            RepoInfo? wt1_info = null;
+            TestAsync.run ((done) => {
+                h.backend.open.begin (wt1_file, null, (o, r) => {
+                    try { wt1_info = h.backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (wt1_info != null);
+            assert (read_blob_str (h, wt1_info, BlobKind.WORKTREE, "a.txt") == "hello\n");
+
+            h.write_file (wt1_info, "dirty.txt", "unsaved\n");
+            GLib.Error? rm_err = null;
+            TestAsync.run ((done) => {
+                h.ops.worktree_remove.begin (repo, wt1_file, false, null, (o, r) => {
+                    try { h.ops.worktree_remove.end (r); } catch (GLib.Error e) { rm_err = e; }
+                    done ();
+                });
+            });
+            assert (rm_err is GitError.WORKTREE_DIRTY);
+
+            TestAsync.run ((done) => {
+                h.ops.worktree_remove.begin (repo, wt1_file, true, null, (o, r) => {
+                    try { h.ops.worktree_remove.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 2. worktree_prune limited strictly to only_under_prefix
+            var wt_managed_prunable = GLib.File.new_for_path (Path.build_filename (managed_root, "wt-gone"));
+            var wt_external_prunable = GLib.File.new_for_path (Path.build_filename (tmp, "external-gone"));
+            TestAsync.run ((done) => {
+                h.ops.worktree_add.begin (repo, wt_managed_prunable, "nogit/agent/gone-1", null, true, null, (o, r) => {
+                    try { h.ops.worktree_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.worktree_add.begin (repo, wt_external_prunable, "user/external-branch", null, true, null, (o, r) => {
+                    try { h.ops.worktree_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            h.remove_worktree_dir (repo, wt_managed_prunable);
+            h.remove_worktree_dir (repo, wt_external_prunable);
+
+            TestAsync.run ((done) => {
+                h.ops.worktree_prune.begin (repo, GLib.File.new_for_path (managed_root), null, (o, r) => {
+                    try { h.ops.worktree_prune.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            bool saw_managed = false;
+            bool saw_external = false;
+            foreach (var w in worktrees_of (h, repo)) {
+                string wp = w.path.get_path () ?? "";
+                if (wp == wt_managed_prunable.get_path ()) saw_managed = true;
+                if (wp == wt_external_prunable.get_path ()) saw_external = true;
+            }
+            assert (!saw_managed);
+            assert (saw_external);
+
+            // 3. set_global_config + unset + global_config
+            TestAsync.run ((done) => {
+                h.ops.set_global_config.begin ("user.email", "stage8@example.com", null, (o, r) => {
+                    try { h.ops.set_global_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (global_config_of (h).get_string ("user.email") == "stage8@example.com");
+
+            TestAsync.run ((done) => {
+                h.ops.set_global_config.begin ("user.email", null, null, (o, r) => {
+                    try { h.ops.set_global_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (global_config_of (h).get_string ("user.email") == null);
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_worktrees_and_global_config: %s", e.message);
+        } finally {
+            if (tmp != null) remove_dir_recursive (tmp);
+        }
+    }
+
     [CCode (has_target = false)]
     private delegate void ContractScenario (BackendHarness h);
 
@@ -2329,6 +2443,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/network_push", () => run_fake (contract_network_push));
         Test.add_func ("/contract/cli/network_pull_and_clone_opts", () => run_cli (contract_network_pull_and_clone_opts));
         Test.add_func ("/contract/fake/network_pull_and_clone_opts", () => run_fake (contract_network_pull_and_clone_opts));
+        Test.add_func ("/contract/cli/worktrees_and_global_config", () => run_cli (contract_worktrees_and_global_config));
+        Test.add_func ("/contract/fake/worktrees_and_global_config", () => run_fake (contract_worktrees_and_global_config));
 
         return Test.run ();
     }

@@ -17,6 +17,7 @@ namespace NoGitTests {
         public abstract string remote_url (RepoInfo remote);
         public abstract void write_file (RepoInfo r, string path, string content);
         public abstract void delete_file (RepoInfo r, string path);
+        public abstract void remove_worktree_dir (RepoInfo main_repo, GLib.File wt_dir);
         public abstract void cleanup ();
     }
 
@@ -57,7 +58,7 @@ namespace NoGitTests {
         }
 
         private void advance_commit_clock () {
-            string date_str = "%lld +0000".printf (commit_epoch);
+            string date_str = "%s +0000".printf (commit_epoch.to_string ());
             commit_epoch += 60;
             Environment.set_variable ("GIT_AUTHOR_DATE", date_str, true);
             Environment.set_variable ("GIT_COMMITTER_DATE", date_str, true);
@@ -97,6 +98,29 @@ namespace NoGitTests {
                 error ("CliHarness.delete_file requires a working tree");
             }
             FileUtils.remove (Path.build_filename (root, path));
+        }
+
+        private static void remove_dir_tree (string path) {
+            if (!FileUtils.test (path, FileTest.EXISTS)) return;
+            if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
+                try {
+                    var dir = GLib.Dir.open (path);
+                    string? entry;
+                    while ((entry = dir.read_name ()) != null) {
+                        remove_dir_tree (Path.build_filename (path, entry));
+                    }
+                } catch (GLib.Error e) {}
+                DirUtils.remove (path);
+            } else {
+                FileUtils.unlink (path);
+            }
+        }
+
+        public void remove_worktree_dir (RepoInfo main_repo, GLib.File wt_dir) {
+            string? p = wt_dir.get_path ();
+            if (p != null) {
+                remove_dir_tree (p);
+            }
         }
 
         private static void restore_env (string key, string? orig) {
@@ -156,6 +180,21 @@ namespace NoGitTests {
             var st = fake_backend.state_for (r);
             st.worktree_files.unset (path);
             st.rebuild_status ();
+        }
+
+        public void remove_worktree_dir (RepoInfo main_repo, GLib.File wt_dir) {
+            var st = fake_backend.state_for (main_repo);
+            string? target = wt_dir.get_path ();
+            if (target == null) return;
+            for (int i = 0; i < st.worktrees.size; i++) {
+                var wt = st.worktrees.get (i);
+                if ((wt.path.get_path () ?? "") == target) {
+                    st.worktrees.set (i, new WorktreeInfo (
+                        wt.path, wt.head, wt.branch, wt.is_main, wt.is_bare, wt.is_detached,
+                        wt.is_locked, wt.lock_reason, true, "gitdir file points to non-existent location"
+                    ));
+                }
+            }
         }
 
         public void cleanup () {
