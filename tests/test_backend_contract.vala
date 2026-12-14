@@ -578,6 +578,250 @@ namespace NoGitTests {
         assert (head.branch == "main" && !head.detached);
     }
 
+    private static Gee.List<StashEntry> stashes_of (BackendHarness h, RepoInfo r) {
+        Gee.List<StashEntry>? list = null;
+        TestAsync.run ((done) => {
+            h.backend.stashes.begin (r, null, (o, res) => {
+                try { list = h.backend.stashes.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (list != null);
+        return list;
+    }
+
+    private static void contract_tags_and_stash (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        Oid c1 = ContractHelpers.commit_file (h, repo, "base.txt", "line1\n", "c1");
+        Oid c2 = ContractHelpers.commit_file (h, repo, "base.txt", "line2\n", "c2");
+
+        // 1. Lightweight + annotated tags, invalid name, duplicate tag, delete tag
+        TestAsync.run ((done) => {
+            h.ops.create_tag.begin (repo, "v0.1-lw", c1.hex, null, null, (o, r) => {
+                try { h.ops.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var refs = ContractHelpers.refs_of (h, repo);
+        var lw = ContractHelpers.find_ref (refs, "refs/tags/v0.1-lw");
+        assert (lw != null && lw.kind == RefKind.TAG);
+        assert (Oid.equal (lw.peeled, c1) && Oid.equal (lw.target, c1));
+
+        TestAsync.run ((done) => {
+            h.ops.create_tag.begin (repo, "v1.0-ann", "HEAD", "Release 1.0\n#123 fixed crash\nBody line", null, (o, r) => {
+                try { h.ops.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        refs = ContractHelpers.refs_of (h, repo);
+        var ann = ContractHelpers.find_ref (refs, "refs/tags/v1.0-ann");
+        assert (ann != null && ann.kind == RefKind.TAG);
+        assert (Oid.equal (ann.peeled, c2) && !Oid.equal (ann.target, c2));
+
+        GLib.Error? err = null;
+        TestAsync.run ((done) => {
+            h.ops.create_tag.begin (repo, "v1.0-ann", "HEAD", null, null, (o, r) => {
+                try { h.ops.create_tag.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err != null);
+
+        err = null;
+        TestAsync.run ((done) => {
+            h.ops.create_tag.begin (repo, "bad..tag", "HEAD", null, null, (o, r) => {
+                try { h.ops.create_tag.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.INVALID_REF_NAME);
+
+        TestAsync.run ((done) => {
+            h.ops.delete_tag.begin (repo, "v0.1-lw", null, (o, r) => {
+                try { h.ops.delete_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (ContractHelpers.find_ref (ContractHelpers.refs_of (h, repo), "refs/tags/v0.1-lw") == null);
+
+        // 2. Stash push refuses clean tree and untracked-only without -u
+        err = null;
+        TestAsync.run ((done) => {
+            h.ops.stash_push.begin (repo, "empty", false, false, null, (o, r) => {
+                try { h.ops.stash_push.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.NOTHING_TO_COMMIT);
+
+        h.write_file (repo, "only_untracked.txt", "u\n");
+        err = null;
+        TestAsync.run ((done) => {
+            h.ops.stash_push.begin (repo, "untracked ignored", false, false, null, (o, r) => {
+                try { h.ops.stash_push.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.NOTHING_TO_COMMIT && "Include untracked files" in err.message);
+        h.delete_file (repo, "only_untracked.txt");
+
+        // 3. Stash push with --keep-index preserves index & matching worktree
+        h.write_file (repo, "base.txt", "staged-keep\n");
+        TestAsync.run ((done) => {
+            h.ops.stage.begin (repo, str_list ({ "base.txt" }), null, (o, r) => {
+                try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        h.write_file (repo, "base.txt", "staged-keep\nunstaged-part\n");
+        TestAsync.run ((done) => {
+            h.ops.stash_push.begin (repo, "keep idx", false, true, null, (o, r) => {
+                try { h.ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "base.txt") == "staged-keep\n");
+        assert (read_blob_str (h, repo, BlobKind.INDEX, "base.txt") == "staged-keep\n");
+        assert (ContractHelpers.status_set (ContractHelpers.status_of (h, repo)).contains ("M base.txt"));
+
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c2, ResetMode.HARD, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+
+        // 4. Stash push with --include-untracked & commit_details includes 3rd-parent untracked file
+        h.write_file (repo, "base.txt", "tracked-with-untr\n");
+        h.write_file (repo, "new_untracked.txt", "u-content\n");
+        TestAsync.run ((done) => {
+            h.ops.stash_push.begin (repo, "with untracked", true, false, null, (o, r) => {
+                try { h.ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (ContractHelpers.status_of (h, repo).entries.size == 0);
+        var stashes = stashes_of (h, repo);
+        assert (stashes.size == 2);
+        var s0 = stashes.get (0);
+        var s1 = stashes.get (1);
+        assert (s0.index == 0 && "with untracked" in s0.message && s1.index == 1);
+
+        var sdet = commit_details_of (h, repo, s0.oid);
+        var spaths = change_paths (sdet);
+        assert (spaths.contains ("base.txt") && spaths.contains ("new_untracked.txt"));
+        Gee.List<FileDiff>? sdiffs = null;
+        TestAsync.run ((done) => {
+            h.backend.diff.begin (repo, new DiffSpec () { kind = DiffKind.COMMIT, oid_a = s0.oid }, null, (o, r) => {
+                try { sdiffs = h.backend.diff.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (sdiffs != null && sdiffs.size >= 2);
+
+        // 5. Stale expected_oid refuses apply / pop / drop with CONFLICT and preserves stashes
+        foreach (int mode in new int[] { 0, 1, 2 }) {
+            err = null;
+            TestAsync.run ((done) => {
+                if (mode == 2) {
+                    h.ops.stash_drop.begin (repo, 0, null, s1.oid, (o, r) => {
+                        try { h.ops.stash_drop.end (r); } catch (GLib.Error e) { err = e; }
+                        done ();
+                    });
+                } else {
+                    h.ops.stash_apply.begin (repo, 0, mode == 1, null, s1.oid, (o, r) => {
+                        try { h.ops.stash_apply.end (r); } catch (GLib.Error e) { err = e; }
+                        done ();
+                    });
+                }
+            });
+            assert (err is GitError.CONFLICT);
+        }
+        assert (stashes_of (h, repo).size == 2);
+
+        // 6. STASH_UNTRACKED_EXISTS applies tracked changes first, keeps stash & existing untracked
+        h.write_file (repo, "new_untracked.txt", "existing-untracked\n");
+        err = null;
+        TestAsync.run ((done) => {
+            h.ops.stash_apply.begin (repo, 0, true, null, s0.oid, (o, r) => {
+                try { h.ops.stash_apply.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.STASH_UNTRACKED_EXISTS && "new_untracked.txt" in err.message);
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "base.txt") == "tracked-with-untr\n");
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "new_untracked.txt") == "existing-untracked\n");
+        assert (stashes_of (h, repo).size == 2);
+
+        TestAsync.run ((done) => {
+            h.ops.discard.begin (repo, str_list ({ "base.txt" }), false, null, (o, r) => {
+                try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        h.delete_file (repo, "new_untracked.txt");
+
+        // 7. Apply (keep), pop (remove), drop
+        TestAsync.run ((done) => {
+            h.ops.stash_apply.begin (repo, 0, false, null, s0.oid, (o, r) => {
+                try { h.ops.stash_apply.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "new_untracked.txt") == "u-content\n");
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "base.txt") == "tracked-with-untr\n");
+        assert (stashes_of (h, repo).size == 2);
+
+        TestAsync.run ((done) => {
+            h.ops.discard.begin (repo, str_list ({ "base.txt" }), false, null, (o, r) => {
+                try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        h.delete_file (repo, "new_untracked.txt");
+
+        TestAsync.run ((done) => {
+            h.ops.stash_apply.begin (repo, 0, true, null, s0.oid, (o, r) => {
+                try { h.ops.stash_apply.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "new_untracked.txt") == "u-content\n");
+        stashes = stashes_of (h, repo);
+        assert (stashes.size == 1 && Oid.equal (stashes.get (0).oid, s1.oid));
+
+        TestAsync.run ((done) => {
+            h.ops.discard.begin (repo, str_list ({ "base.txt" }), false, null, (o, r) => {
+                try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        h.delete_file (repo, "new_untracked.txt");
+
+        TestAsync.run ((done) => {
+            h.ops.stash_drop.begin (repo, 0, null, s1.oid, (o, r) => {
+                try { h.ops.stash_drop.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (stashes_of (h, repo).size == 0);
+
+        // 8. STASH_CONFLICT applies non-conflicting change, leaves conflict marker, keeps stash
+        ContractHelpers.commit_file (h, repo, "clean.txt", "c0\n", "add clean");
+        h.write_file (repo, "base.txt", "stash-side\n");
+        h.write_file (repo, "clean.txt", "clean-stashed\n");
+        TestAsync.run ((done) => {
+            h.ops.stash_push.begin (repo, "conflict stash", false, false, null, (o, r) => {
+                try { h.ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "base.txt", "head-side\n", "diverge base");
+
+        err = null;
+        TestAsync.run ((done) => {
+            h.ops.stash_apply.begin (repo, 0, true, null, null, (o, r) => {
+                try { h.ops.stash_apply.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.STASH_CONFLICT);
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "clean.txt") == "clean-stashed\n");
+        assert ("<<<<<<<" in read_blob_str (h, repo, BlobKind.WORKTREE, "base.txt"));
+        ConflictSet? confs = null;
+        TestAsync.run ((done) => {
+            h.backend.conflicts.begin (repo, null, (o, r) => {
+                try { confs = h.backend.conflicts.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (confs != null && confs.entries.size == 1 && confs.entries.get (0).path == "base.txt");
+        assert (stashes_of (h, repo).size == 1);
+    }
+
     [CCode (has_target = false)]
     private delegate void ContractScenario (BackendHarness h);
 
@@ -612,6 +856,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/index_write_entry", () => run_fake (contract_index_write_entry));
         Test.add_func ("/contract/cli/commit", () => run_cli (contract_commit_operations));
         Test.add_func ("/contract/fake/commit", () => run_fake (contract_commit_operations));
+        Test.add_func ("/contract/cli/tags_and_stash", () => run_cli (contract_tags_and_stash));
+        Test.add_func ("/contract/fake/tags_and_stash", () => run_fake (contract_tags_and_stash));
 
         return Test.run ();
     }
