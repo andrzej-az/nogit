@@ -1,3 +1,7 @@
+/* CLI-specific write operation tests (index.lock retry, hooks, NUL/E2BIG stdin,
+ * raw index entry modes, on-disk .git state/worktree locks, GIO Trash guard,
+ * commit-graph/untracked-cache). Backend-independent GitOperations scenarios run
+ * against both CliOperations and FakeGitBackend in tests/test_backend_contract.vala. */
 using NoGit.Core;
 using NoGit.Git;
 
