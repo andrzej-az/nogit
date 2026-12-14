@@ -822,6 +822,139 @@ namespace NoGitTests {
         assert (stashes_of (h, repo).size == 1);
     }
 
+    private static RepoState state_of (BackendHarness h, RepoInfo r) {
+        RepoState st = RepoState.CLEAN;
+        TestAsync.run ((done) => {
+            h.backend.state.begin (r, null, (o, res) => {
+                try { st = h.backend.state.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        return st;
+    }
+
+    private static void contract_history (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        Oid c1 = ContractHelpers.commit_file (h, repo, "file.txt", "c1\n", "c1");
+        Oid c2 = ContractHelpers.commit_file (h, repo, "f2.txt", "step2\n", "c2");
+        Oid c3 = ContractHelpers.commit_file (h, repo, "f2.txt", "step3\n", "c3");
+
+        // 1. Soft reset c3 -> c2 keeps c3 change staged
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c2, ResetMode.SOFT, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (Oid.equal (ContractHelpers.head_of (h, repo).oid, c2));
+        assert (ContractHelpers.status_set (ContractHelpers.status_of (h, repo)).contains ("M f2.txt"));
+        assert (read_blob_str (h, repo, BlobKind.INDEX, "f2.txt") == "step3\n");
+
+        // 2. Mixed reset c2 -> c1 moves HEAD & index to c1, keeps step3 in worktree
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c1, ResetMode.MIXED, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (Oid.equal (ContractHelpers.head_of (h, repo).oid, c1));
+        assert (ContractHelpers.status_set (ContractHelpers.status_of (h, repo)).contains ("? f2.txt"));
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "f2.txt") == "step3\n");
+
+        // 3. Hard reset back to c2 restores f2.txt, then hard reset to c1 clears tracked f2.txt while keeping untracked
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c2, ResetMode.HARD, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "f2.txt") == "step2\n");
+
+        h.write_file (repo, "keep_untr.txt", "keep\n");
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c1, ResetMode.HARD, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (ContractHelpers.status_set (ContractHelpers.status_of (h, repo)).contains ("? keep_untr.txt"));
+        assert (ContractHelpers.status_of (h, repo).entries.size == 1);
+        h.delete_file (repo, "keep_untr.txt");
+
+        // 4. Recyclable commits & LogQuery.include_reflog find c2 & c3, excluding live stashes
+        h.write_file (repo, "file.txt", "stashed-work\n");
+        TestAsync.run ((done) => {
+            h.ops.stash_push.begin (repo, "live stash", true, false, null, (o, r) => {
+                try { h.ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var stashes = stashes_of (h, repo);
+        assert (stashes.size == 1);
+        Oid stash0_oid = stashes.get (0).oid;
+
+        Gee.Set<string>? rec = null;
+        TestAsync.run ((done) => {
+            h.backend.recyclable_commits.begin (repo, null, (o, r) => {
+                try { rec = h.backend.recyclable_commits.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (rec != null && rec.size == 2);
+        assert (rec.contains (c2.hex) && rec.contains (c3.hex) && !rec.contains (c1.hex));
+        assert (!rec.contains (stash0_oid.hex));
+
+        var norm_log = ContractHelpers.log_of (h, repo, new LogQuery ());
+        assert (norm_log.size == 1 && Oid.equal (norm_log.get (0).oid, c1));
+
+        var reflog_commits = ContractHelpers.log_of (h, repo, new LogQuery () { include_reflog = true });
+        assert (reflog_commits.size == 3);
+        foreach (var cm in reflog_commits) {
+            assert (!Oid.equal (cm.oid, stash0_oid));
+        }
+
+        TestAsync.run ((done) => {
+            h.ops.stash_drop.begin (repo, 0, null, stash0_oid, (o, r) => {
+                try { h.ops.stash_drop.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+
+        // 5. Clean revert removes added file & records Revert subject
+        Oid add_other = ContractHelpers.commit_file (h, repo, "other.txt", "v1\n", "add other");
+        OpStatus rev_ok = OpStatus.CONFLICTS;
+        TestAsync.run ((done) => {
+            h.ops.revert.begin (repo, add_other, null, (o, r) => {
+                try { rev_ok = h.ops.revert.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (rev_ok == OpStatus.OK);
+        assert (ContractHelpers.status_of (h, repo).entries.size == 0);
+        var log_after_rev = ContractHelpers.log_of (h, repo, new LogQuery () { max_count = 1 });
+        assert (log_after_rev.size == 1 && "Revert \"add other\"" in log_after_rev.get (0).subject);
+
+        // 6. Conflicting revert enters REVERTING state; abort_operation restores CLEAN & worktree
+        Oid edit_a = ContractHelpers.commit_file (h, repo, "rev_c.txt", "val-a\n", "edit a");
+        ContractHelpers.commit_file (h, repo, "rev_c.txt", "val-b\n", "edit b");
+
+        OpStatus rev_conf = OpStatus.OK;
+        TestAsync.run ((done) => {
+            h.ops.revert.begin (repo, edit_a, null, (o, r) => {
+                try { rev_conf = h.ops.revert.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (rev_conf == OpStatus.CONFLICTS);
+        assert (state_of (h, repo) == RepoState.REVERTING);
+
+        ConflictSet? confs = null;
+        TestAsync.run ((done) => {
+            h.backend.conflicts.begin (repo, null, (o, r) => {
+                try { confs = h.backend.conflicts.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (confs != null && confs.entries.size == 1 && confs.entries.get (0).path == "rev_c.txt");
+
+        TestAsync.run ((done) => {
+            h.ops.abort_operation.begin (repo, null, (o, r) => {
+                try { h.ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (state_of (h, repo) == RepoState.CLEAN);
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "rev_c.txt") == "val-b\n");
+    }
+
     [CCode (has_target = false)]
     private delegate void ContractScenario (BackendHarness h);
 
@@ -858,6 +991,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/commit", () => run_fake (contract_commit_operations));
         Test.add_func ("/contract/cli/tags_and_stash", () => run_cli (contract_tags_and_stash));
         Test.add_func ("/contract/fake/tags_and_stash", () => run_fake (contract_tags_and_stash));
+        Test.add_func ("/contract/cli/history", () => run_cli (contract_history));
+        Test.add_func ("/contract/fake/history", () => run_fake (contract_history));
 
         return Test.run ();
     }
