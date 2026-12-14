@@ -179,5 +179,16 @@ namespace NoGit.Services {
         public override void annotate (OpOutcome outcome, RepositorySession session) {
             outcome.is_commit = true;
         }
+
+        public override CommitRequest? next_commit_retry (
+            CommitRequest? current,
+            OpOutcomeKind outcome_kind,
+            GLib.Error? err
+        ) {
+            if (outcome_kind == OpOutcomeKind.FAILED && err is GitError.HOOK_FAILED && !req.no_verify) {
+                return req;
+            }
+            return null;
+        }
     }
 }

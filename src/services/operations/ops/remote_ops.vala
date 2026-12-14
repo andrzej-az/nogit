@@ -22,6 +22,7 @@ namespace NoGit.Services {
             this.suppress_all_errors = suppress_all_errors;
             job_kind = JobKind.NETWORK;
             this.user_visible = user_visible;
+            retryable_remote = true;
             network_env = new NetworkEnv () { interactive = interactive };
         }
 
@@ -50,6 +51,7 @@ namespace NoGit.Services {
         }
 
         public override void annotate (OpOutcome outcome, RepositorySession session) {
+            refs_before = null;
             attach_remote_metadata (outcome, session, req.remote, null);
         }
 
@@ -81,6 +83,7 @@ namespace NoGit.Services {
             ok_summary = summary_override;
             this.suppress_all_errors = suppress_all_errors;
             job_kind = JobKind.NETWORK;
+            retryable_remote = true;
             this.context_note = context_note;
             network_env = new NetworkEnv () { interactive = true };
         }
@@ -138,6 +141,7 @@ namespace NoGit.Services {
             ok_summary = summary_override;
             this.suppress_all_errors = suppress_all_errors;
             job_kind = JobKind.NETWORK;
+            retryable_remote = true;
             network_env = new NetworkEnv () { interactive = true };
         }
 
@@ -184,6 +188,7 @@ namespace NoGit.Services {
             refresh_on_conflict_err = true;
             suppress_git_code = suppress_not_ff ? (int) GitError.NOT_FAST_FORWARD : -1;
             this.suppress_all_errors = suppress_all_errors;
+            retry_pull_request = req;
         }
 
         public override async void execute (

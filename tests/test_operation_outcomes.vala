@@ -23,9 +23,17 @@ namespace NoGitTests {
         public OpStatus? stash_apply_override = null;
         public PullResult? pull_integrate_override = null;
         public string[]? next_server_messages = null;
+        public bool? last_fetch_interactive = null;
+        public int fetch_calls = 0;
+        public int pull_integrate_calls = 0;
 
         public ProxyGitOperations (FakeGitBackend inner) {
             this.inner = inner;
+        }
+
+        public void reset_call_counts () {
+            fetch_calls = 0;
+            pull_integrate_calls = 0;
         }
 
         private void emit_server_messages (ProgressSink? progress) {
@@ -187,11 +195,14 @@ namespace NoGitTests {
         }
 
         public async void fetch (RepoInfo r, FetchRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error {
+            fetch_calls++;
+            last_fetch_interactive = (env != null) ? (bool?) env.interactive : null;
             emit_server_messages (progress);
             yield inner.fetch (r, req, progress, c, env);
         }
 
         public async PullResult pull_integrate (RepoInfo r, PullRequest req, GLib.Cancellable? c = null) throws GLib.Error {
+            pull_integrate_calls++;
             if (pull_integrate_override != null) {
                 var res = pull_integrate_override;
                 pull_integrate_override = null;
@@ -580,7 +591,7 @@ namespace NoGitTests {
         var h = new Harness ();
 
         h.verify_row ({
-            "refresh_index ok", "REFRESH_INDEX", OpOutcomeKind.OK, OpStatus.OK,
+            "refresh_index ok", "RefreshIndexOp", OpOutcomeKind.OK, OpStatus.OK,
             "Refreshing index", "Index refreshed", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -591,7 +602,7 @@ namespace NoGitTests {
 
         h.fake.fail_next (new GitError.INDEX_LOCKED ("locked"), "refresh_index");
         h.verify_row ({
-            "refresh_index fail", "REFRESH_INDEX", OpOutcomeKind.FAILED, OpStatus.OK,
+            "refresh_index fail", "RefreshIndexOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Refreshing index", null, null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, (int) GitError.INDEX_LOCKED, false, false, false, null
         }, (out o) => {
@@ -602,7 +613,7 @@ namespace NoGitTests {
 
         cancel_when_entered (h, "refresh_index");
         h.verify_row ({
-            "refresh_index cancel", "REFRESH_INDEX", OpOutcomeKind.CANCELLED, OpStatus.OK,
+            "refresh_index cancel", "RefreshIndexOp", OpOutcomeKind.CANCELLED, OpStatus.OK,
             "Refreshing index", null, null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -612,7 +623,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "stage 1 file", "STAGE", OpOutcomeKind.OK, OpStatus.OK,
+            "stage 1 file", "StageOp", OpOutcomeKind.OK, OpStatus.OK,
             "Staging", "Staged 1 file", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -626,7 +637,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "unstage 1 file", "UNSTAGE", OpOutcomeKind.OK, OpStatus.OK,
+            "unstage 1 file", "UnstageOp", OpOutcomeKind.OK, OpStatus.OK,
             "Unstaging", "Unstaged 1 file", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -640,7 +651,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "stage 2 files", "STAGE", OpOutcomeKind.OK, OpStatus.OK,
+            "stage 2 files", "StageOp", OpOutcomeKind.OK, OpStatus.OK,
             "Staging", "Staged 2 files", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -654,7 +665,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "unstage 2 files", "UNSTAGE", OpOutcomeKind.OK, OpStatus.OK,
+            "unstage 2 files", "UnstageOp", OpOutcomeKind.OK, OpStatus.OK,
             "Unstaging", "Unstaged 2 files", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -668,7 +679,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "stage_all", "STAGE_ALL", OpOutcomeKind.OK, OpStatus.OK,
+            "stage_all", "StageAllOp", OpOutcomeKind.OK, OpStatus.OK,
             "Staging all", "Staged all changes", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -678,7 +689,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "unstage_all when staged", "UNSTAGE", OpOutcomeKind.OK, OpStatus.OK,
+            "unstage_all when staged", "UnstageOp", OpOutcomeKind.OK, OpStatus.OK,
             "Unstaging", null, "Unstaged ", RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -693,7 +704,7 @@ namespace NoGitTests {
 
         // Discard 1 unstaged file
         h.verify_row ({
-            "discard 1 file", "DISCARD", OpOutcomeKind.OK, OpStatus.OK,
+            "discard 1 file", "DiscardOp", OpOutcomeKind.OK, OpStatus.OK,
             "Discarding changes", "Discarded 1 file", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -711,7 +722,7 @@ namespace NoGitTests {
             h.ops.stage.begin (str_list ({ "docs/ground-station-notes.md" }), (obj, r) => { h.ops.stage.end (r); done (); });
         });
         h.verify_row ({
-            "discard 2 files include_staged", "DISCARD", OpOutcomeKind.OK, OpStatus.OK,
+            "discard 2 files include_staged", "DiscardOp", OpOutcomeKind.OK, OpStatus.OK,
             "Discarding changes", "Discarded 2 files", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, "docs/ground-station-notes.md"
         }, (out o) => {
@@ -739,7 +750,7 @@ namespace NoGitTests {
         ).data);
 
         h.verify_row ({
-            "apply_patch stage hunk", "APPLY_PATCH", OpOutcomeKind.OK, OpStatus.OK,
+            "apply_patch stage hunk", "ApplyPatchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Staging hunk", "Staged hunk", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -753,7 +764,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "apply_patch unstage hunk", "APPLY_PATCH", OpOutcomeKind.OK, OpStatus.OK,
+            "apply_patch unstage hunk", "ApplyPatchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Unstaging hunk", "Unstaged hunk", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -767,7 +778,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "apply_patch revert hunk", "APPLY_PATCH", OpOutcomeKind.OK, OpStatus.OK,
+            "apply_patch revert hunk", "ApplyPatchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Reverting hunk", "Reverted hunk", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -782,7 +793,7 @@ namespace NoGitTests {
 
         // write_index_entry: ok, unsuppressed conflict, suppressed conflict
         h.verify_row ({
-            "write_index_entry ok", "WRITE_INDEX_ENTRY", OpOutcomeKind.OK, OpStatus.OK,
+            "write_index_entry ok", "WriteIndexEntryOp", OpOutcomeKind.OK, OpStatus.OK,
             "Saving index", "Saved index entry", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -796,7 +807,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "write_index_entry conflict unsuppressed", "WRITE_INDEX_ENTRY", OpOutcomeKind.FAILED, OpStatus.OK,
+            "write_index_entry conflict unsuppressed", "WriteIndexEntryOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Saving index", null, null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, (int) GitError.CONFLICT, false, false, false, null
         }, (out o) => {
@@ -810,7 +821,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "write_index_entry conflict suppressed", "WRITE_INDEX_ENTRY", OpOutcomeKind.FAILED, OpStatus.OK,
+            "write_index_entry conflict suppressed", "WriteIndexEntryOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Saving index", null, null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, true, (int) GitError.CONFLICT, false, false, false, null
         }, (out o) => {
@@ -830,7 +841,7 @@ namespace NoGitTests {
 
         h.fake.fail_next (new GitError.HOOK_FAILED ("pre-commit failed"), "commit");
         h.verify_row ({
-            "commit hook failed", "COMMIT", OpOutcomeKind.FAILED, OpStatus.OK,
+            "commit hook failed", "CommitOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Committing", null, null, RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, true, false, null, null, null, null, false, (int) GitError.HOOK_FAILED, true, false, false, null
         }, (out o) => {
@@ -844,7 +855,7 @@ namespace NoGitTests {
         });
 
         var retry_cm = h.verify_row ({
-            "retry_commit_without_hooks ok", "COMMIT", OpOutcomeKind.OK, OpStatus.OK,
+            "retry_commit_without_hooks ok", "CommitOp", OpOutcomeKind.OK, OpStatus.OK,
             "Committing", null, "Committed ", RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, true, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -862,7 +873,7 @@ namespace NoGitTests {
         // Commit with HOOK_FAILED when no_verify is already true does NOT enable retry
         h.fake.fail_next (new GitError.HOOK_FAILED ("hook"), "commit");
         h.verify_row ({
-            "commit hook failed with no_verify=true", "COMMIT", OpOutcomeKind.FAILED, OpStatus.OK,
+            "commit hook failed with no_verify=true", "CommitOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Committing", null, null, RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, true, false, null, null, null, null, false, (int) GitError.HOOK_FAILED, false, false, false, null
         }, (out o) => {
@@ -924,7 +935,7 @@ namespace NoGitTests {
         string base_branch = st.head.branch;
 
         h.verify_row ({
-            "create_branch no checkout", "CREATE_BRANCH", OpOutcomeKind.OK, OpStatus.OK,
+            "create_branch no checkout", "CreateBranchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Creating branch", "Created branch topic-a", null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -938,7 +949,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "create_branch with checkout", "CREATE_BRANCH", OpOutcomeKind.OK, OpStatus.OK,
+            "create_branch with checkout", "CreateBranchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Creating branch", "Switched to topic-b", null, RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -953,7 +964,7 @@ namespace NoGitTests {
 
         h.fake.fail_next (new GitError.WOULD_OVERWRITE ("dirty"), "create_branch");
         h.verify_row ({
-            "create_branch suppress_would_overwrite", "CREATE_BRANCH", OpOutcomeKind.FAILED, OpStatus.OK,
+            "create_branch suppress_would_overwrite", "CreateBranchOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Creating branch", null, null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, true, (int) GitError.WOULD_OVERWRITE, false, false, false, null
         }, (out o) => {
@@ -968,7 +979,7 @@ namespace NoGitTests {
 
         h.fake.fail_next (new GitError.FAILED ("err"), "create_branch");
         h.verify_row ({
-            "create_branch suppress_all", "CREATE_BRANCH", OpOutcomeKind.FAILED, OpStatus.OK,
+            "create_branch suppress_all", "CreateBranchOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Creating branch", null, null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, true, (int) GitError.FAILED, false, false, false, null
         }, (out o) => {
@@ -982,7 +993,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "rename_branch", "RENAME_BRANCH", OpOutcomeKind.OK, OpStatus.OK,
+            "rename_branch", "RenameBranchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Renaming branch", "Renamed topic-b to topic-renamed", null, RefreshScope.HEAD | RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -996,7 +1007,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "switch_to ok", "SWITCH_TO", OpOutcomeKind.OK, OpStatus.OK,
+            "switch_to ok", "SwitchToOp", OpOutcomeKind.OK, OpStatus.OK,
             "Switching branch", "Switched", null, RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1011,7 +1022,7 @@ namespace NoGitTests {
 
         h.fake.fail_next (new GitError.WOULD_OVERWRITE ("dirty"), "switch_to");
         h.verify_row ({
-            "switch_to suppress_would_overwrite", "SWITCH_TO", OpOutcomeKind.FAILED, OpStatus.OK,
+            "switch_to suppress_would_overwrite", "SwitchToOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Switching branch", null, null, RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, true, (int) GitError.WOULD_OVERWRITE, false, false, false, null
         }, (out o) => {
@@ -1026,7 +1037,7 @@ namespace NoGitTests {
 
         h.fake.fail_next (new GitError.NOT_FULLY_MERGED ("unmerged"), "delete_branch");
         h.verify_row ({
-            "delete_branch suppress_not_fully_merged", "DELETE_BRANCH", OpOutcomeKind.FAILED, OpStatus.OK,
+            "delete_branch suppress_not_fully_merged", "DeleteBranchOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Deleting branch", null, null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, true, (int) GitError.NOT_FULLY_MERGED, false, false, false, null
         }, (out o) => {
@@ -1040,7 +1051,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "delete_branch ok", "DELETE_BRANCH", OpOutcomeKind.OK, OpStatus.OK,
+            "delete_branch ok", "DeleteBranchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Deleting branch", "Deleted branch topic-a", null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1054,7 +1065,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "create_tag", "CREATE_TAG", OpOutcomeKind.OK, OpStatus.OK,
+            "create_tag", "CreateTagOp", OpOutcomeKind.OK, OpStatus.OK,
             "Creating tag", "Created tag v9.9.9", null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1068,7 +1079,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "delete_tag", "DELETE_TAG", OpOutcomeKind.OK, OpStatus.OK,
+            "delete_tag", "DeleteTagOp", OpOutcomeKind.OK, OpStatus.OK,
             "Deleting tag", "Deleted tag v9.9.9", null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1083,7 +1094,7 @@ namespace NoGitTests {
 
         // Stashes: push, apply (pop=false), pop (pop=true), drop, conflict refresh, proxy OpStatus.CONFLICTS
         h.verify_row ({
-            "stash_push ok", "STASH_PUSH", OpOutcomeKind.OK, OpStatus.OK,
+            "stash_push ok", "StashPushOp", OpOutcomeKind.OK, OpStatus.OK,
             "Saving stash", "Saved stash", null, RefreshScope.STASHES | RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1098,7 +1109,7 @@ namespace NoGitTests {
 
         h.fake.fail_next (new GitError.NOTHING_TO_COMMIT ("clean"), "stash_push");
         h.verify_row ({
-            "stash_push suppress_all", "STASH_PUSH", OpOutcomeKind.FAILED, OpStatus.OK,
+            "stash_push suppress_all", "StashPushOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Saving stash", null, null, RefreshScope.STASHES | RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, true, (int) GitError.NOTHING_TO_COMMIT, false, false, false, null
         }, (out o) => {
@@ -1112,7 +1123,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "stash_apply pop=false", "STASH_APPLY", OpOutcomeKind.OK, OpStatus.OK,
+            "stash_apply pop=false", "StashApplyOp", OpOutcomeKind.OK, OpStatus.OK,
             "Applying stash", "Applied stash", null, RefreshScope.STASHES | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1129,7 +1140,7 @@ namespace NoGitTests {
         discard_all_dirty (h);
         h.fake.reset_counts ();
         h.verify_row ({
-            "stash_apply STASH_UNTRACKED_EXISTS refreshes", "STASH_APPLY", OpOutcomeKind.FAILED, OpStatus.OK,
+            "stash_apply STASH_UNTRACKED_EXISTS refreshes", "StashApplyOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Popping stash", null, null, RefreshScope.STASHES | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, (int) GitError.STASH_UNTRACKED_EXISTS, false, false, false, null
         }, (out o) => {
@@ -1149,7 +1160,7 @@ namespace NoGitTests {
         st.rebuild_status ();
 
         h.verify_row ({
-            "stash_apply pop=true", "STASH_APPLY", OpOutcomeKind.OK, OpStatus.OK,
+            "stash_apply pop=true", "StashApplyOp", OpOutcomeKind.OK, OpStatus.OK,
             "Popping stash", "Popped stash", null, RefreshScope.STASHES | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1165,7 +1176,7 @@ namespace NoGitTests {
         // Stash apply returning OpStatus.CONFLICTS
         h.proxy.stash_apply_override = OpStatus.CONFLICTS;
         h.verify_row ({
-            "stash_apply status conflicts", "STASH_APPLY", OpOutcomeKind.OK, OpStatus.CONFLICTS,
+            "stash_apply status conflicts", "StashApplyOp", OpOutcomeKind.OK, OpStatus.CONFLICTS,
             "Applying stash", "Stash applied with conflicts", null, RefreshScope.STASHES | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1182,7 +1193,7 @@ namespace NoGitTests {
         h.fake.reset_counts ();
         h.fake.fail_next (new GitError.STASH_CONFLICT ("conflict"), "stash_apply");
         h.verify_row ({
-            "stash_apply STASH_CONFLICT refreshes", "STASH_APPLY", OpOutcomeKind.FAILED, OpStatus.OK,
+            "stash_apply STASH_CONFLICT refreshes", "StashApplyOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Popping stash", null, null, RefreshScope.STASHES | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, (int) GitError.STASH_CONFLICT, false, false, false, null
         }, (out o) => {
@@ -1197,7 +1208,7 @@ namespace NoGitTests {
         assert (h.fake.stashes_calls > 0 && h.fake.status_calls > 0);
 
         h.verify_row ({
-            "stash_drop ok", "STASH_DROP", OpOutcomeKind.OK, OpStatus.OK,
+            "stash_drop ok", "StashDropOp", OpOutcomeKind.OK, OpStatus.OK,
             "Dropping stash", "Dropped stash", null, RefreshScope.STASHES | RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1227,7 +1238,7 @@ namespace NoGitTests {
         Oid c2 = add_local_commit (h, "hist_b.txt", "beta\n", "Add beta");
 
         h.verify_row ({
-            "reset ok", "RESET", OpOutcomeKind.OK, OpStatus.OK,
+            "reset ok", "ResetOp", OpOutcomeKind.OK, OpStatus.OK,
             "Resetting", "Reset to %s".printf (c1.short_hex ()), null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1240,7 +1251,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "reset_with_summary override", "RESET", OpOutcomeKind.OK, OpStatus.OK,
+            "reset_with_summary override", "ResetOp", OpOutcomeKind.OK, OpStatus.OK,
             "Resetting", "Custom reset summary", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1256,7 +1267,7 @@ namespace NoGitTests {
 
         // Revert ok
         h.verify_row ({
-            "revert ok", "REVERT", OpOutcomeKind.OK, OpStatus.OK,
+            "revert ok", "RevertOp", OpOutcomeKind.OK, OpStatus.OK,
             "Reverting commit", "Reverted %s".printf (c2.short_hex ()), null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1270,7 +1281,7 @@ namespace NoGitTests {
         Oid c_file1 = add_local_commit (h, "conflict_f.txt", "v1\n", "Conflict f v1");
         add_local_commit (h, "conflict_f.txt", "v2\n", "Conflict f v2");
         h.verify_row ({
-            "revert conflicts", "REVERT", OpOutcomeKind.OK, OpStatus.CONFLICTS,
+            "revert conflicts", "RevertOp", OpOutcomeKind.OK, OpStatus.CONFLICTS,
             "Reverting commit", "Revert stopped with conflicts", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1282,7 +1293,7 @@ namespace NoGitTests {
 
         // Abort the revert conflict
         h.verify_row ({
-            "abort_operation", "ABORT_OPERATION", OpOutcomeKind.OK, OpStatus.OK,
+            "abort_operation", "AbortOp", OpOutcomeKind.OK, OpStatus.OK,
             "Aborting", "Aborted", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1307,7 +1318,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "merge conflicts", "MERGE", OpOutcomeKind.OK, OpStatus.CONFLICTS,
+            "merge conflicts", "MergeOp", OpOutcomeKind.OK, OpStatus.CONFLICTS,
             "Merging side-merge", "Merge stopped with conflicts", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1339,7 +1350,7 @@ namespace NoGitTests {
             });
         });
         h.verify_row ({
-            "merge ok", "MERGE", OpOutcomeKind.OK, OpStatus.OK,
+            "merge ok", "MergeOp", OpOutcomeKind.OK, OpStatus.OK,
             "Merging side-clean", "Merged side-clean", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1360,7 +1371,7 @@ namespace NoGitTests {
             });
         });
         h.verify_row ({
-            "rebase conflicts", "REBASE", OpOutcomeKind.OK, OpStatus.CONFLICTS,
+            "rebase conflicts", "RebaseOp", OpOutcomeKind.OK, OpStatus.CONFLICTS,
             "Rebasing onto %s".printf (base_branch), "Stopped with conflicts", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, "rebase", false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1375,7 +1386,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "restore_conflict", "RESTORE_CONFLICT", OpOutcomeKind.OK, OpStatus.OK,
+            "restore_conflict", "RestoreConflictOp", OpOutcomeKind.OK, OpStatus.OK,
             "Restoring conflict in conflict_f.txt", "Restored conflict markers in conflict_f.txt", null,
             RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1390,7 +1401,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "resolve_conflict", "RESOLVE_CONFLICT", OpOutcomeKind.OK, OpStatus.OK,
+            "resolve_conflict", "ResolveConflictOp", OpOutcomeKind.OK, OpStatus.OK,
             "Resolving conflict_f.txt", "Resolved conflict_f.txt", null,
             RefreshScope.STATUS | RefreshScope.STATE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1405,7 +1416,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "continue_operation after rebase", "CONTINUE_OPERATION", OpOutcomeKind.OK, OpStatus.OK,
+            "continue_operation after rebase", "ContinueOp", OpOutcomeKind.OK, OpStatus.OK,
             "Continuing operation", "Rebase finished", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1431,7 +1442,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "skip_operation", "SKIP_OPERATION", OpOutcomeKind.OK, OpStatus.OK,
+            "skip_operation", "SkipOp", OpOutcomeKind.OK, OpStatus.OK,
             "Skipping commit", "Rebase finished", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1445,7 +1456,7 @@ namespace NoGitTests {
 
         cancel_when_entered (h, "rebase");
         h.verify_row ({
-            "rebase cancel", "REBASE", OpOutcomeKind.CANCELLED, OpStatus.OK,
+            "rebase cancel", "RebaseOp", OpOutcomeKind.CANCELLED, OpStatus.OK,
             "Rebasing onto %s".printf (base_branch), null, null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, "rebase", false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1481,7 +1492,7 @@ namespace NoGitTests {
         var cp_req1 = new CherryPickRequest ();
         cp_req1.commits.add (cp1);
         h.verify_row ({
-            "cherry_pick 1 commit", "CHERRY_PICK", OpOutcomeKind.OK, OpStatus.OK,
+            "cherry_pick 1 commit", "CherryPickOp", OpOutcomeKind.OK, OpStatus.OK,
             "Cherry-picking", "Cherry-pick finished", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, "cherry-pick", false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1498,7 +1509,7 @@ namespace NoGitTests {
         cp_req2.commits.add (cp2);
         cancel_when_entered (h, "cherry_pick");
         h.verify_row ({
-            "cherry_pick 2 commits cancel", "CHERRY_PICK", OpOutcomeKind.CANCELLED, OpStatus.OK,
+            "cherry_pick 2 commits cancel", "CherryPickOp", OpOutcomeKind.CANCELLED, OpStatus.OK,
             "Cherry-picking 2 commits", null, null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, "cherry-pick", false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1513,7 +1524,7 @@ namespace NoGitTests {
         var rv_req1 = new RevertRequest ();
         rv_req1.commits.add (st.head.oid);
         h.verify_row ({
-            "revert_many 1 commit", "REVERT_MANY", OpOutcomeKind.OK, OpStatus.OK,
+            "revert_many 1 commit", "RevertManyOp", OpOutcomeKind.OK, OpStatus.OK,
             "Reverting", "Revert finished", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, "revert", false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1530,7 +1541,7 @@ namespace NoGitTests {
         rv_req2.commits.add (c2);
         cancel_when_entered (h, "revert_many");
         h.verify_row ({
-            "revert_many 2 commits cancel", "REVERT_MANY", OpOutcomeKind.CANCELLED, OpStatus.OK,
+            "revert_many 2 commits cancel", "RevertManyOp", OpOutcomeKind.CANCELLED, OpStatus.OK,
             "Reverting 2 commits", null, null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES,
             JobKind.WRITE, true, "revert", false, false, null, null, null, null, false, -1, false, false, false, null
@@ -1557,7 +1568,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "set_config", "SET_CONFIG", OpOutcomeKind.OK, OpStatus.OK,
+            "set_config", "SetConfigOp", OpOutcomeKind.OK, OpStatus.OK,
             "Saving setting", "Saved settings", null, RefreshScope.CONFIG,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1567,7 +1578,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "remote_add", "REMOTE_ADD", OpOutcomeKind.OK, OpStatus.OK,
+            "remote_add", "RemoteAddOp", OpOutcomeKind.OK, OpStatus.OK,
             "Adding remote", "Added remote mirror", null, RefreshScope.CONFIG,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1581,7 +1592,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "remote_set_url", "REMOTE_SET_URL", OpOutcomeKind.OK, OpStatus.OK,
+            "remote_set_url", "RemoteSetUrlOp", OpOutcomeKind.OK, OpStatus.OK,
             "Updating remote", "Updated remote mirror", null, RefreshScope.CONFIG,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1595,7 +1606,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "remote_rename", "REMOTE_RENAME", OpOutcomeKind.OK, OpStatus.OK,
+            "remote_rename", "RemoteRenameOp", OpOutcomeKind.OK, OpStatus.OK,
             "Renaming remote", "Renamed remote mirror", null, RefreshScope.CONFIG | RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1609,7 +1620,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "remote_remove", "REMOTE_REMOVE", OpOutcomeKind.OK, OpStatus.OK,
+            "remote_remove", "RemoteRemoveOp", OpOutcomeKind.OK, OpStatus.OK,
             "Removing remote", "Removed remote backup", null, RefreshScope.CONFIG | RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1634,7 +1645,7 @@ namespace NoGitTests {
         st.add_remote_commit ("origin", "develop", "Upstream update");
         h.proxy.next_server_messages = { "remote: Welcome" };
         var fetch_out = h.verify_row ({
-            "fetch origin updated", "FETCH", OpOutcomeKind.OK, OpStatus.OK,
+            "fetch origin updated", "FetchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Fetching origin", "origin: 1 branch updated", null, RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, -1, false, false, true, null
         }, (out o) => {
@@ -1649,10 +1660,42 @@ namespace NoGitTests {
         assert (h.session.background_note == null);
         assert (fetch_out.server_messages != null && fetch_out.server_messages.size == 1 && fetch_out.server_messages.get (0) == "remote: Welcome");
 
+        // Fetch fail with suppress_all_errors=true, user_visible=true -> does NOT set retry
+        h.fake.fail_next (new GitError.AUTH_FAILED ("suppressed visible"), "fetch");
+        h.verify_row ({
+            "fetch visible suppressed fail does not set retry", "FetchOp", OpOutcomeKind.FAILED, OpStatus.OK,
+            "Fetching origin", null, null, RefreshScope.REFS | RefreshScope.STATUS,
+            JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "develop", null, true, (int) GitError.AUTH_FAILED, false, false, true, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (new FetchRequest () { remote = "origin" }, null, true, true, true, (obj, r) => {
+                    res = h.ops.fetch.end (r); done ();
+                });
+            });
+            o = res;
+        });
+
+        // Fetch fail with user_visible=false, suppress_all_errors=false -> does NOT set retry
+        h.fake.fail_next (new GitError.FAILED ("background unsuppressed"), "fetch");
+        h.verify_row ({
+            "fetch background unsuppressed fail does not set retry", "FetchOp", OpOutcomeKind.FAILED, OpStatus.OK,
+            "Fetching origin", null, null, RefreshScope.REFS | RefreshScope.STATUS,
+            JobKind.NETWORK, false, null, false, false, "origin", ORIGIN_URL, "develop", null, false, (int) GitError.FAILED, false, false, true, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (new FetchRequest () { remote = "origin" }, null, true, false, false, (obj, r) => {
+                    res = h.ops.fetch.end (r); done ();
+                });
+            });
+            o = res;
+        });
+
         // Fetch all remotes, non-interactive, background (user_visible=false), suppressed fail does not set retry
         h.fake.fail_next (new GitError.AUTH_FAILED ("need creds"), "fetch");
         h.verify_row ({
-            "fetch all background suppressed fail", "FETCH", OpOutcomeKind.FAILED, OpStatus.OK,
+            "fetch all background suppressed fail", "FetchOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Fetching all remotes", null, null, RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.NETWORK, false, null, false, false, null, null, "develop", null, true, (int) GitError.AUTH_FAILED, false, false, false, null
         }, (out o) => {
@@ -1665,10 +1708,40 @@ namespace NoGitTests {
             o = res;
         });
 
-        // Fetch fail -> can_retry_remote_op -> retry_last_remote_op runs fetch
+        // Non-interactive user-visible fetch fail -> retry_last_remote_op runs interactive & user-visible fetch
         h.fake.fail_next (new GitError.FAILED ("net drop"), "fetch");
         h.verify_row ({
-            "fetch fail sets retry", "FETCH", OpOutcomeKind.FAILED, OpStatus.OK,
+            "fetch non-interactive fail sets retry", "FetchOp", OpOutcomeKind.FAILED, OpStatus.OK,
+            "Fetching origin", null, null, RefreshScope.REFS | RefreshScope.STATUS,
+            JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, (int) GitError.FAILED, false, true, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (new FetchRequest () { remote = "origin" }, null, false, false, true, (obj, r) => {
+                    res = h.ops.fetch.end (r); done ();
+                });
+            });
+            o = res;
+        });
+        assert (h.proxy.last_fetch_interactive == false);
+
+        h.verify_row ({
+            "retry_last_remote_op runs fetch interactively", "FetchOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Fetching origin", "Already up to date", null, RefreshScope.REFS | RefreshScope.STATUS,
+            JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, -1, false, false, true, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.retry_last_remote_op.begin ((obj, r) => { res = h.ops.retry_last_remote_op.end (r); done (); });
+            });
+            o = res;
+        });
+        assert (h.proxy.last_fetch_interactive == true);
+
+        // State clearing: failed fetch sets retry state, subsequent successful remote op clears it
+        h.fake.fail_next (new GitError.FAILED ("temp drop"), "fetch");
+        h.verify_row ({
+            "fetch fail sets retry before clearing check", "FetchOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Fetching origin", null, null, RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, (int) GitError.FAILED, false, true, true, null
         }, (out o) => {
@@ -1682,21 +1755,27 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "retry_last_remote_op runs fetch", "FETCH", OpOutcomeKind.OK, OpStatus.OK,
+            "successful fetch clears pending remote retry state", "FetchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Fetching origin", "Already up to date", null, RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, -1, false, false, true, null
         }, (out o) => {
             OpOutcome? res = null;
             TestAsync.run ((done) => {
-                h.ops.retry_last_remote_op.begin ((obj, r) => { res = h.ops.retry_last_remote_op.end (r); done (); });
+                h.ops.fetch.begin (new FetchRequest () { remote = "origin" }, null, true, false, true, (obj, r) => {
+                    res = h.ops.fetch.end (r); done ();
+                });
             });
             o = res;
         });
+        TestAsync.run ((done) => {
+            h.ops.retry_last_remote_op.begin ((obj, r) => { no_remote_retry = h.ops.retry_last_remote_op.end (r); done (); });
+        });
+        assert (no_remote_retry == null);
 
         // Fetch cancel revokes token
         cancel_when_entered (h, "fetch");
         h.verify_row ({
-            "fetch cancel", "FETCH", OpOutcomeKind.CANCELLED, OpStatus.OK,
+            "fetch cancel", "FetchOp", OpOutcomeKind.CANCELLED, OpStatus.OK,
             "Fetching origin", null, null, RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, -1, false, false, true, null
         }, (out o) => {
@@ -1727,7 +1806,7 @@ namespace NoGitTests {
 
         h.fake.fail_next (new GitError.FAILED ("push hiccup"), "push");
         h.verify_row ({
-            "push fail preserves retry context", "PUSH", OpOutcomeKind.FAILED, OpStatus.OK,
+            "push fail preserves retry context", "PushOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Pushing to origin", null, null, RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.CONFIG,
             JobKind.NETWORK, true, null, false, true, "origin", ORIGIN_URL, "push-branch", "Local commit saved", false, (int) GitError.FAILED, false, true, true, null
         }, (out o) => {
@@ -1742,7 +1821,7 @@ namespace NoGitTests {
 
         h.proxy.next_server_messages = { "remote: Create PR" };
         var push_retry_out = h.verify_row ({
-            "retry_last_remote_op runs push", "PUSH", OpOutcomeKind.OK, OpStatus.OK,
+            "retry_last_remote_op runs push", "PushOp", OpOutcomeKind.OK, OpStatus.OK,
             "Pushing to origin", "Created origin/push-branch", null, RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.CONFIG,
             JobKind.NETWORK, true, null, false, true, "origin", ORIGIN_URL, "push-branch", "Local commit saved", false, -1, false, false, true, null
         }, (out o) => {
@@ -1754,10 +1833,40 @@ namespace NoGitTests {
         });
         assert (push_retry_out.server_messages != null && push_retry_out.server_messages.size == 1);
 
+        // Push update onto existing remote branch: fail -> retry preserves commit_count in summary and context_note
+        add_local_commit (h, "push_f2.txt", "push2\n", "Push commit 2");
+        add_local_commit (h, "push_f3.txt", "push3\n", "Push commit 3");
+        h.fake.fail_next (new GitError.FAILED ("push update hiccup"), "push");
+        h.verify_row ({
+            "push update fail preserves commit_count and context_note", "PushOp", OpOutcomeKind.FAILED, OpStatus.OK,
+            "Pushing to origin", null, null, RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.CONFIG,
+            JobKind.NETWORK, true, null, false, true, "origin", ORIGIN_URL, "push-branch", "2 commits waiting", false, (int) GitError.FAILED, false, true, true, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (push_req, null, false, 2, "2 commits waiting", (obj, r) => {
+                    res = h.ops.push.end (r); done ();
+                });
+            });
+            o = res;
+        });
+
+        h.verify_row ({
+            "retry_last_remote_op push preserves commit_count summary and context_note", "PushOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Pushing to origin", "Pushed 2 commits to origin/push-branch", null, RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.CONFIG,
+            JobKind.NETWORK, true, null, false, true, "origin", ORIGIN_URL, "push-branch", "2 commits waiting", false, -1, false, false, true, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.retry_last_remote_op.begin ((obj, r) => { res = h.ops.retry_last_remote_op.end (r); done (); });
+            });
+            o = res;
+        });
+
         // Push cancel revokes token
         cancel_when_entered (h, "push");
         h.verify_row ({
-            "push cancel", "PUSH", OpOutcomeKind.CANCELLED, OpStatus.OK,
+            "push cancel", "PushOp", OpOutcomeKind.CANCELLED, OpStatus.OK,
             "Pushing to origin", null, null, RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.CONFIG,
             JobKind.NETWORK, true, null, false, true, "origin", ORIGIN_URL, "push-branch", null, false, -1, false, false, true, null
         }, (out o) => {
@@ -1773,7 +1882,7 @@ namespace NoGitTests {
         // Push delete fail -> retry -> ok
         h.fake.fail_next (new GitError.FAILED ("del hiccup"), "push");
         h.verify_row ({
-            "push_delete fail sets retry", "PUSH_DELETE", OpOutcomeKind.FAILED, OpStatus.OK,
+            "push_delete fail sets retry", "PushDeleteOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Deleting push-branch on origin", null, null, RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "push-branch", null, false, (int) GitError.FAILED, false, true, true, null
         }, (out o) => {
@@ -1787,7 +1896,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "retry_last_remote_op runs push_delete", "PUSH_DELETE", OpOutcomeKind.OK, OpStatus.OK,
+            "retry_last_remote_op runs push_delete", "PushDeleteOp", OpOutcomeKind.OK, OpStatus.OK,
             "Deleting push-branch on origin", "Deleted origin/push-branch", null, RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "push-branch", null, false, -1, false, false, true, null
         }, (out o) => {
@@ -1808,7 +1917,7 @@ namespace NoGitTests {
         var pull_req = new PullRequest () { remote = "origin", branch = "develop", mode = PullMode.MERGE };
         h.fake.fail_next (new GitError.FAILED ("fetch part failed"), "fetch");
         h.verify_row ({
-            "pull fetch fail sets retry", "FETCH", OpOutcomeKind.FAILED, OpStatus.OK,
+            "pull fetch fail sets retry", "FetchOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Fetching origin", null, null, RefreshScope.REFS | RefreshScope.STATUS,
             JobKind.NETWORK, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, (int) GitError.FAILED, false, true, true, null
         }, (out o) => {
@@ -1822,7 +1931,7 @@ namespace NoGitTests {
         // Retry runs fetch (1 token) + pull_integrate (0 tokens) -> fast-forwards the earlier upstream commit
         h.proxy.next_server_messages = { "remote: Pull banner" };
         var pull_retry_out = h.verify_row ({
-            "retry_last_remote_op runs pull", "PULL_INTEGRATE", OpOutcomeKind.OK, OpStatus.OK,
+            "retry_last_remote_op runs pull", "PullIntegrateOp", OpOutcomeKind.OK, OpStatus.OK,
             "Pulling origin/develop", "Fast-forwarded by 1 commit", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
             JobKind.WRITE, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, -1, false, false, true, null, 1
@@ -1837,7 +1946,7 @@ namespace NoGitTests {
 
         // Second pull is up to date (NOTHING_TO_DO)
         h.verify_row ({
-            "pull up to date", "PULL_INTEGRATE", OpOutcomeKind.OK, OpStatus.NOTHING_TO_DO,
+            "pull up to date", "PullIntegrateOp", OpOutcomeKind.OK, OpStatus.NOTHING_TO_DO,
             "Pulling origin/develop", "Already up to date", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
             JobKind.WRITE, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, -1, false, false, true, null, 1
@@ -1849,10 +1958,10 @@ namespace NoGitTests {
             o = res;
         });
 
-        // Pull integrate NOT_FAST_FORWARD suppressed + sets retry -> retry runs pull
+        // Pull integrate NOT_FAST_FORWARD suppressed + sets retry -> retry runs full pull (fetch + pull_integrate)
         h.fake.fail_next (new GitError.NOT_FAST_FORWARD ("non-ff"), "pull_integrate");
         h.verify_row ({
-            "pull integrate NOT_FAST_FORWARD suppressed", "PULL_INTEGRATE", OpOutcomeKind.FAILED, OpStatus.OK,
+            "pull integrate NOT_FAST_FORWARD suppressed", "PullIntegrateOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Pulling origin/develop", null, null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
             JobKind.WRITE, true, null, false, false, "origin", ORIGIN_URL, "develop", null, true, (int) GitError.NOT_FAST_FORWARD, false, true, true, null, 1
@@ -1864,10 +1973,40 @@ namespace NoGitTests {
             o = res;
         });
 
+        h.proxy.reset_call_counts ();
+        h.verify_row ({
+            "retry_last_remote_op after pull integrate fail runs full pull", "PullIntegrateOp", OpOutcomeKind.OK, OpStatus.NOTHING_TO_DO,
+            "Pulling origin/develop", "Already up to date", null,
+            RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
+            JobKind.WRITE, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, -1, false, false, true, null, 1
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.retry_last_remote_op.begin ((obj, r) => { res = h.ops.retry_last_remote_op.end (r); done (); });
+            });
+            o = res;
+        });
+        assert (h.proxy.fetch_calls == 1 && h.proxy.pull_integrate_calls == 1);
+
+        // Pull fail with suppress_all_errors=true does NOT set retry
+        h.fake.fail_next (new GitError.FAILED ("suppressed pull integrate"), "pull_integrate");
+        h.verify_row ({
+            "pull integrate suppress_all_errors does not set retry", "PullIntegrateOp", OpOutcomeKind.FAILED, OpStatus.OK,
+            "Pulling origin/develop", null, null,
+            RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
+            JobKind.WRITE, true, null, false, false, "origin", ORIGIN_URL, "develop", null, true, (int) GitError.FAILED, false, false, true, null, 1
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.pull.begin (pull_req, true, false, (obj, r) => { res = h.ops.pull.end (r); done (); });
+            });
+            o = res;
+        });
+
         // Pull integrate CONFLICTS and AUTOSTASH_CONFLICT via proxy
         h.proxy.pull_integrate_override = new PullResult (PullStatus.CONFLICTS, false, 0, "Pull had conflicts");
         h.verify_row ({
-            "pull integrate CONFLICTS", "PULL_INTEGRATE", OpOutcomeKind.OK, OpStatus.CONFLICTS,
+            "pull integrate CONFLICTS", "PullIntegrateOp", OpOutcomeKind.OK, OpStatus.CONFLICTS,
             "Pulling origin/develop", "Pull had conflicts", null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
             JobKind.WRITE, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, -1, false, false, true, null, 1
@@ -1882,7 +2021,7 @@ namespace NoGitTests {
         h.fake.reset_counts ();
         h.proxy.pull_integrate_override = new PullResult (PullStatus.AUTOSTASH_CONFLICT, false, 0, "Autostash conflict");
         h.verify_row ({
-            "pull integrate AUTOSTASH_CONFLICT", "PULL_INTEGRATE", OpOutcomeKind.FAILED, OpStatus.CONFLICTS,
+            "pull integrate AUTOSTASH_CONFLICT", "PullIntegrateOp", OpOutcomeKind.FAILED, OpStatus.CONFLICTS,
             "Pulling origin/develop", null, null,
             RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE | RefreshScope.STASHES | RefreshScope.SUBMODULES,
             JobKind.WRITE, true, null, false, false, "origin", ORIGIN_URL, "develop", null, false, (int) GitError.STASH_CONFLICT, false, true, true, null, 1
@@ -1907,7 +2046,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "write_commit_graph", "WRITE_COMMIT_GRAPH", OpOutcomeKind.OK, OpStatus.OK,
+            "write_commit_graph", "WriteCommitGraphOp", OpOutcomeKind.OK, OpStatus.OK,
             "Writing commit-graph", "Commit-graph written", null, RefreshScope.NONE,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1917,7 +2056,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "start_maintenance", "START_MAINTENANCE", OpOutcomeKind.OK, OpStatus.OK,
+            "start_maintenance", "StartMaintenanceOp", OpOutcomeKind.OK, OpStatus.OK,
             "Starting git maintenance", "Background git maintenance enabled", null, RefreshScope.CONFIG,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1927,7 +2066,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "rebuild_index", "REBUILD_INDEX", OpOutcomeKind.OK, OpStatus.OK,
+            "rebuild_index", "RebuildIndexOp", OpOutcomeKind.OK, OpStatus.OK,
             "Rebuilding index", "Index rebuilt from HEAD", null, RefreshScope.STATUS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1954,7 +2093,7 @@ namespace NoGitTests {
         st.worktrees.add (new WorktreeInfo (File.new_for_path ("/demo/features-odyssey-prunable"), st.head.oid, "old", false, false, false, true));
 
         h.verify_row ({
-            "worktree_remove", "WORKTREE_REMOVE", OpOutcomeKind.OK, OpStatus.OK,
+            "worktree_remove", "WorktreeRemoveOp", OpOutcomeKind.OK, OpStatus.OK,
             "Removing worktree", "Removed worktree", null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1964,7 +2103,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "worktree_prune", "WORKTREE_PRUNE", OpOutcomeKind.OK, OpStatus.OK,
+            "worktree_prune", "WorktreePruneOp", OpOutcomeKind.OK, OpStatus.OK,
             "Pruning worktrees", "Pruned stale worktrees", null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1975,7 +2114,7 @@ namespace NoGitTests {
 
         // Submodules
         h.verify_row ({
-            "submodule_update all", "SUBMODULE_UPDATE", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_update all", "SubmoduleUpdateOp", OpOutcomeKind.OK, OpStatus.OK,
             "Updating submodules", "Updated submodules", null, RefreshScope.ALL,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1985,7 +2124,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_update one", "SUBMODULE_UPDATE", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_update one", "SubmoduleUpdateOp", OpOutcomeKind.OK, OpStatus.OK,
             "Updating submodule libs/core", "Updated submodules", null, RefreshScope.ALL,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -1995,7 +2134,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_sync", "SUBMODULE_SYNC", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_sync", "SubmoduleSyncOp", OpOutcomeKind.OK, OpStatus.OK,
             "Syncing submodule URLs", "Synced submodule URLs", null, RefreshScope.CONFIG,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2005,7 +2144,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_absorbgitdirs", "SUBMODULE_ABSORB", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_absorbgitdirs", "SubmoduleAbsorbOp", OpOutcomeKind.OK, OpStatus.OK,
             "Absorbing embedded submodule .git directories", "Absorbed submodule .git directories", null, RefreshScope.ALL,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2015,7 +2154,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_set_url", "SUBMODULE_SET_URL", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_set_url", "SubmoduleSetUrlOp", OpOutcomeKind.OK, OpStatus.OK,
             "Updating submodule URL", "Updated submodule URL", null, RefreshScope.ALL,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2029,7 +2168,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_init_update interactive", "SUBMODULE_INIT_UPDATE", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_init_update interactive", "SubmoduleInitUpdateOp", OpOutcomeKind.OK, OpStatus.OK,
             "Updating submodule vendor/sdk", "Updated submodules", null, RefreshScope.ALL,
             JobKind.NETWORK, true, null, false, false, null, null, null, null, false, -1, false, false, true, null
         }, (out o) => {
@@ -2042,7 +2181,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_init_update non-interactive", "SUBMODULE_INIT_UPDATE", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_init_update non-interactive", "SubmoduleInitUpdateOp", OpOutcomeKind.OK, OpStatus.OK,
             "Updating submodules", "Updated submodules", null, RefreshScope.ALL,
             JobKind.NETWORK, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2056,7 +2195,7 @@ namespace NoGitTests {
 
         cancel_when_entered (h, "submodule_init_update");
         h.verify_row ({
-            "submodule_init_update cancel", "SUBMODULE_INIT_UPDATE", OpOutcomeKind.CANCELLED, OpStatus.OK,
+            "submodule_init_update cancel", "SubmoduleInitUpdateOp", OpOutcomeKind.CANCELLED, OpStatus.OK,
             "Updating submodules", null, null, RefreshScope.ALL,
             JobKind.NETWORK, true, null, false, false, null, null, null, null, false, -1, false, false, true, null
         }, (out o) => {
@@ -2069,7 +2208,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_add interactive", "SUBMODULE_ADD", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_add interactive", "SubmoduleAddOp", OpOutcomeKind.OK, OpStatus.OK,
             "Adding submodule libs/new", "Added submodule libs/new", null, RefreshScope.ALL,
             JobKind.NETWORK, true, null, false, false, null, null, null, null, false, -1, false, false, true, null
         }, (out o) => {
@@ -2083,7 +2222,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_add non-interactive", "SUBMODULE_ADD", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_add non-interactive", "SubmoduleAddOp", OpOutcomeKind.OK, OpStatus.OK,
             "Adding submodule libs/new2", "Added submodule libs/new2", null, RefreshScope.ALL,
             JobKind.NETWORK, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2097,7 +2236,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_set_branch", "SUBMODULE_SET_BRANCH", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_set_branch", "SubmoduleSetBranchOp", OpOutcomeKind.OK, OpStatus.OK,
             "Updating submodule branch", "Updated submodule branch", null, RefreshScope.ALL,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2111,7 +2250,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_deinit", "SUBMODULE_DEINIT", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_deinit", "SubmoduleDeinitOp", OpOutcomeKind.OK, OpStatus.OK,
             "Deinitialising submodule libs/new", "Deinitialised submodule libs/new", null, RefreshScope.ALL,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2125,7 +2264,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "submodule_remove", "SUBMODULE_REMOVE", OpOutcomeKind.OK, OpStatus.OK,
+            "submodule_remove", "SubmoduleRemoveOp", OpOutcomeKind.OK, OpStatus.OK,
             "Removing submodule libs/new", "Removed submodule libs/new", null, RefreshScope.ALL,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2139,7 +2278,7 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "resolve_submodule_conflict", "RESOLVE_SUBMODULE_CONFLICT", OpOutcomeKind.OK, OpStatus.OK,
+            "resolve_submodule_conflict", "ResolveSubmoduleConflictOp", OpOutcomeKind.OK, OpStatus.OK,
             "Resolving submodule libs/ui", "Resolved submodule libs/ui", null, RefreshScope.ALL,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2154,7 +2293,7 @@ namespace NoGitTests {
 
         string mod_sub = GLib.Path.build_filename (st.info.common_dir.get_path (), "modules", "libs", "new");
         h.verify_row ({
-            "delete_submodule_modules_dir trash", "DELETE_SUBMODULE_MODULES_DIR", OpOutcomeKind.OK, OpStatus.OK,
+            "delete_submodule_modules_dir trash", "DeleteSubmoduleModulesDirOp", OpOutcomeKind.OK, OpStatus.OK,
             "Deleting submodule cache", "Moved .git/modules cache to Trash", null, RefreshScope.SUBMODULES,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2169,7 +2308,7 @@ namespace NoGitTests {
         assert (h.trash.trashed_paths.size == 1 && h.trash.trashed_paths.get (0) == mod_sub);
 
         h.verify_row ({
-            "delete_submodule_modules_dir permanent", "DELETE_SUBMODULE_MODULES_DIR", OpOutcomeKind.OK, OpStatus.OK,
+            "delete_submodule_modules_dir permanent", "DeleteSubmoduleModulesDirOp", OpOutcomeKind.OK, OpStatus.OK,
             "Deleting submodule cache", "Deleted .git/modules cache", null, RefreshScope.SUBMODULES,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
@@ -2184,7 +2323,7 @@ namespace NoGitTests {
         assert (h.trash.deleted_paths.size == 1 && h.trash.deleted_paths.get (0) == mod_sub);
 
         h.verify_row ({
-            "delete_submodule_modules_dir outside modules fails validation", "DELETE_SUBMODULE_MODULES_DIR", OpOutcomeKind.FAILED, OpStatus.OK,
+            "delete_submodule_modules_dir outside modules fails validation", "DeleteSubmoduleModulesDirOp", OpOutcomeKind.FAILED, OpStatus.OK,
             "Deleting submodule cache", null, null, RefreshScope.SUBMODULES,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, (int) GitError.VALIDATION, false, false, false, null
         }, (out o) => {
@@ -2200,8 +2339,41 @@ namespace NoGitTests {
         h.dispose_harness ();
     }
 
-    private static void test_all_op_kinds_covered () {
-        if (global_covered_tags == null) {
+    private static Gee.HashSet<string> discover_repo_op_classes () {
+        string? ops_dir = GLib.Environment.get_variable ("NOGIT_OPS_DIR");
+        if (ops_dir == null || ops_dir == "") {
+            ops_dir = GLib.Path.build_filename ("src", "services", "operations", "ops");
+        }
+        var found = new Gee.HashSet<string> ();
+        try {
+            var dir = GLib.Dir.open (ops_dir, 0);
+            var rx = new GLib.Regex ("(?:internal|public)\\s+class\\s+(\\w+)\\s*:\\s*RepoOp\\b");
+            string? name = null;
+            while ((name = dir.read_name ()) != null) {
+                if (!name.has_suffix (".vala")) {
+                    continue;
+                }
+                string path = GLib.Path.build_filename (ops_dir, name);
+                string contents;
+                GLib.FileUtils.get_contents (path, out contents);
+                GLib.MatchInfo mi;
+                if (rx.match (contents, 0, out mi)) {
+                    do {
+                        found.add (mi.fetch (1));
+                    } while (mi.next ());
+                }
+            }
+        } catch (GLib.Error e) {
+            error ("Failed to scan RepoOp subclasses under '%s': %s", ops_dir, e.message);
+        }
+        if (found.size < 53) {
+            error ("Expected at least 53 RepoOp subclasses under '%s', found %d", ops_dir, found.size);
+        }
+        return found;
+    }
+
+    private static void test_all_ops_covered () {
+        if (global_covered_tags == null || global_covered_tags.size == 0) {
             global_covered_tags = new Gee.HashSet<string> ();
             test_index_and_commit_outcomes ();
             test_ref_and_stash_outcomes ();
@@ -2209,26 +2381,18 @@ namespace NoGitTests {
             test_config_and_remote_outcomes ();
             test_maintenance_worktree_and_submodule_outcomes ();
         }
-        string[] all_tags = {
-            "REFRESH_INDEX", "STAGE", "STAGE_ALL", "UNSTAGE", "DISCARD", "APPLY_PATCH", "WRITE_INDEX_ENTRY", "COMMIT",
-            "CREATE_BRANCH", "SWITCH_TO", "RENAME_BRANCH", "DELETE_BRANCH", "CREATE_TAG", "DELETE_TAG",
-            "STASH_PUSH", "STASH_APPLY", "STASH_DROP",
-            "RESET", "REVERT", "MERGE", "REBASE", "CHERRY_PICK", "REVERT_MANY",
-            "CONTINUE_OPERATION", "SKIP_OPERATION", "RESOLVE_CONFLICT", "RESTORE_CONFLICT", "ABORT_OPERATION",
-            "SET_CONFIG", "REMOTE_ADD", "REMOTE_RENAME", "REMOTE_REMOVE", "REMOTE_SET_URL",
-            "FETCH", "PUSH", "PUSH_DELETE", "PULL_INTEGRATE",
-            "WRITE_COMMIT_GRAPH", "START_MAINTENANCE", "REBUILD_INDEX", "WORKTREE_REMOVE", "WORKTREE_PRUNE",
-            "SUBMODULE_UPDATE", "SUBMODULE_SYNC", "SUBMODULE_ABSORB", "SUBMODULE_SET_URL",
-            "SUBMODULE_INIT_UPDATE", "SUBMODULE_ADD", "SUBMODULE_DEINIT", "SUBMODULE_REMOVE",
-            "SUBMODULE_SET_BRANCH", "RESOLVE_SUBMODULE_CONFLICT", "DELETE_SUBMODULE_MODULES_DIR"
-        };
-        assert (all_tags.length == 53);
-        foreach (string tag in all_tags) {
-            if (!global_covered_tags.contains (tag)) {
-                error ("OpKind '%s' was not covered in characterization rows", tag);
+        var expected_ops = discover_repo_op_classes ();
+        foreach (string op_name in expected_ops) {
+            if (!global_covered_tags.contains (op_name)) {
+                error ("RepoOp subclass '%s' was not covered in characterization rows", op_name);
             }
         }
-        assert (global_covered_tags.size == all_tags.length);
+        foreach (string covered in global_covered_tags) {
+            if (!expected_ops.contains (covered)) {
+                error ("Characterization tag '%s' has no matching RepoOp subclass", covered);
+            }
+        }
+        global_covered_tags = new Gee.HashSet<string> ();
     }
 
     public static int main (string[] args) {
@@ -2240,7 +2404,7 @@ namespace NoGitTests {
         Test.add_func ("/operations/outcomes/history_and_conflict", test_history_and_conflict_outcomes);
         Test.add_func ("/operations/outcomes/config_and_remote", test_config_and_remote_outcomes);
         Test.add_func ("/operations/outcomes/maintenance_worktree_submodule", test_maintenance_worktree_and_submodule_outcomes);
-        Test.add_func ("/operations/outcomes/all_op_kinds_covered", test_all_op_kinds_covered);
+        Test.add_func ("/operations/outcomes/all_ops_covered", test_all_ops_covered);
 
         return Test.run ();
     }

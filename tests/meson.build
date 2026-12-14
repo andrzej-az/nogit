@@ -195,6 +195,7 @@ test('operation_outcomes', t_operation_outcomes, suite: 'unit',
     'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
     'NOGIT_SCHEMA_DIR': nogit_schema_dir,
     'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+    'NOGIT_OPS_DIR': meson.project_source_root() / 'src' / 'services' / 'operations' / 'ops',
   },
   depends: [compiled_schemas, askpass_exe],
 )

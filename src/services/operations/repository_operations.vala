@@ -205,17 +205,7 @@ namespace NoGit.Services {
 
             log.record (new OperationRecord (op.title, head_before, head_after, outcome_kind));
 
-            if (op is CommitOp) {
-                var commit_op = (CommitOp) op;
-                if (outcome_kind == OpOutcomeKind.FAILED && op_err is GitError.HOOK_FAILED &&
-                    !commit_op.req.no_verify) {
-                    last_failed_commit_req = commit_op.req;
-                } else {
-                    last_failed_commit_req = null;
-                }
-            } else if (outcome_kind == OpOutcomeKind.OK) {
-                last_failed_commit_req = null;
-            }
+            last_failed_commit_req = op.next_commit_retry (last_failed_commit_req, outcome_kind, op_err);
 
             if (op.job_kind == JobKind.NETWORK) {
                 active_network_count--;
@@ -249,17 +239,15 @@ namespace NoGit.Services {
             outcome.context_note = op.context_note;
             op.annotate (outcome, session);
 
-            if (op is PullIntegrateOp && op.user_visible) {
+            if (op.user_visible && (op.retry_pull_request != null || op.retryable_remote)) {
                 if (outcome_kind == OpOutcomeKind.FAILED && op_err != null && !op.suppress_all_errors) {
                     clear_last_failed_remote ();
-                    last_failed_pull_req = ((PullIntegrateOp) op).req;
-                } else if (outcome_kind == OpOutcomeKind.OK) {
-                    clear_last_failed_remote ();
-                }
-            } else if (op.retry_copy () != null && op.user_visible) {
-                if (outcome_kind == OpOutcomeKind.FAILED && op_err != null && !op.suppress_all_errors) {
-                    clear_last_failed_remote ();
-                    last_failed_remote = op;
+                    var pull_retry = op.retry_pull_request;
+                    if (pull_retry != null) {
+                        last_failed_pull_req = pull_retry;
+                    } else {
+                        last_failed_remote = op;
+                    }
                 } else if (outcome_kind == OpOutcomeKind.OK) {
                     clear_last_failed_remote ();
                 }
@@ -553,6 +541,7 @@ namespace NoGit.Services {
             var fetch_out = yield fetch (fetch_req, null, true, suppress_all_errors, true);
             if (!fetch_out.ok) {
                 if (!suppress_all_errors) {
+                    clear_last_failed_remote ();
                     last_failed_pull_req = req;
                 }
                 return fetch_out;

@@ -42,6 +42,8 @@ namespace NoGit.Services {
         public RefreshScope refresh_after { get; protected set; default = RefreshScope.NONE; }
         public JobKind job_kind { get; protected set; default = JobKind.WRITE; }
         public bool user_visible { get; protected set; default = true; }
+        public bool retryable_remote { get; protected set; default = false; }
+        public PullRequest? retry_pull_request { get; protected set; default = null; }
         public virtual string? cancel_noun { get { return null; } }
         public bool refresh_on_conflict_err { get; protected set; default = false; }
         public int suppress_git_code { get; protected set; default = -1; }
@@ -77,6 +79,14 @@ namespace NoGit.Services {
 
         public virtual RepoOp? retry_copy () {
             return null;
+        }
+
+        public virtual CommitRequest? next_commit_retry (
+            CommitRequest? current,
+            OpOutcomeKind outcome_kind,
+            GLib.Error? err
+        ) {
+            return (outcome_kind == OpOutcomeKind.OK) ? null : current;
         }
 
         protected static OpStatus status_from_sequence (SequenceResult? res) {
