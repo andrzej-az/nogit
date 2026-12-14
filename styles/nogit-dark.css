@@ -1019,6 +1019,12 @@ button.sg-dock-tab-close:hover {
     font-weight: 800;
 }
 
+/* Repositories tree: GTK reserves 12 px for a missing expander arrow, but the arrow takes 20 px.
+ * Widen each indent by the difference, so rows with and without children line up at every depth. */
+.sg-repo-tree treeexpander > indent {
+    margin-right: 8px;
+}
+
 .sg-repo-current-row {
     box-shadow: inset 3px 0 @sg_accent_border;
 }

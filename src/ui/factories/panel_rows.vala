@@ -19,6 +19,7 @@ namespace NoGit.UI {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
+            list.add_css_class ("sg-repo-tree");
             list.set_single_click_activate (false);
 
             var tree = new Gtk.TreeListModel (vm.root_items, false, false, (item) => {
@@ -693,7 +694,10 @@ namespace NoGit.UI {
 
                 icon.set_visible (true);
                 name_lbl.remove_css_class ("sg-repo-sublabel");
-                exp.set_indent_for_icon (row.kind == RepoTreeRowKind.SUBMODULE || trow.get_depth () > 0);
+                // Every row reserves the expander's space, so a repository without submodules keeps the
+                // icon column of one with them. The `.sg-repo-tree` CSS widens GTK's indent to the
+                // expander's width (they differ by default), which keeps this true at every depth.
+                exp.set_indent_for_icon (true);
                 exp.set_hide_expander (row.children.get_n_items () == 0);
 
                 update_visuals (row, vm_ref);
