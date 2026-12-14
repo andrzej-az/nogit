@@ -279,6 +279,139 @@ namespace NoGitTests {
         assert (read_blob_str (h, repo, BlobKind.INDEX, "app.txt") == "concurrent\n");
     }
 
+    private static CommitDetails commit_details_of (BackendHarness h, RepoInfo r, Oid oid) {
+        CommitDetails? det = null;
+        TestAsync.run ((done) => {
+            h.backend.commit_details.begin (r, oid, null, (o, res) => {
+                try { det = h.backend.commit_details.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (det != null);
+        return det;
+    }
+
+    private static Gee.TreeSet<string> change_paths (CommitDetails det) {
+        var set = new Gee.TreeSet<string> ();
+        foreach (var ch in det.changes) {
+            set.add (ch.path);
+        }
+        return set;
+    }
+
+    private static void contract_commit_operations (BackendHarness h) {
+        // 1. Unborn repo: first commit with UTF-8 multi-line message, sign_off, and only_paths
+        var repo = ContractHelpers.create_repo (h, "main");
+        h.write_file (repo, "first.txt", "hello\n");
+        Oid? c1 = null;
+        TestAsync.run ((done) => {
+            var req = new CommitRequest () {
+                message = "Feat: initial commit — café\n\nBody naïve résumé",
+                sign_off = true,
+                only_paths = str_list ({ "first.txt" })
+            };
+            h.ops.commit.begin (repo, req, null, (o, r) => {
+                try { c1 = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (c1 != null);
+        var head = ContractHelpers.head_of (h, repo);
+        assert (!head.unborn && Oid.equal (head.oid, c1));
+        var d1 = commit_details_of (h, repo, c1);
+        assert ("café" in d1.commit.subject);
+        assert ("naïve résumé" in d1.body);
+        assert ("Signed-off-by: Test Author <author@example.com>" in d1.message);
+        assert (change_paths (d1).contains ("first.txt"));
+
+        // 2. index_paths commits only staged snapshot of chosen path, leaving other staged files staged
+        h.write_file (repo, "pick.txt", "staged\n");
+        h.write_file (repo, "stay.txt", "stay\n");
+        TestAsync.run ((done) => {
+            h.ops.stage.begin (repo, str_list ({ "pick.txt", "stay.txt" }), null, (o, r) => {
+                try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        h.write_file (repo, "pick.txt", "worktree\n");
+
+        Oid? c_pick = null;
+        TestAsync.run ((done) => {
+            var req = new CommitRequest () {
+                message = "pick index only",
+                index_paths = str_list ({ "pick.txt" })
+            };
+            h.ops.commit.begin (repo, req, null, (o, r) => {
+                try { c_pick = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (c_pick != null);
+        assert (read_blob_str (h, repo, BlobKind.REVISION, "pick.txt", "HEAD") == "staged\n");
+        var cp_paths = change_paths (commit_details_of (h, repo, c_pick));
+        assert (cp_paths.contains ("pick.txt") && !cp_paths.contains ("stay.txt"));
+        var st = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+        assert (st.contains ("A stay.txt"));
+
+        // 3. Amend with author override, then message-only amend (empty only_paths) keeps author and stay.txt
+        Oid? c_auth = null;
+        TestAsync.run ((done) => {
+            var req = new CommitRequest () {
+                message = "Amended override",
+                amend = true,
+                author = "Override User <override@example.com>",
+                only_paths = new Gee.ArrayList<string> ()
+            };
+            h.ops.commit.begin (repo, req, null, (o, r) => {
+                try { c_auth = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (c_auth != null && !Oid.equal (c_auth, c_pick));
+        var da = commit_details_of (h, repo, c_auth);
+        assert (da.commit.author.name == "Override User" && da.commit.author.email == "override@example.com");
+        assert (ContractHelpers.status_set (ContractHelpers.status_of (h, repo)).contains ("A stay.txt"));
+
+        Oid? c_keep = null;
+        TestAsync.run ((done) => {
+            var req = new CommitRequest () {
+                message = "Amended keep author",
+                amend = true,
+                only_paths = new Gee.ArrayList<string> ()
+            };
+            h.ops.commit.begin (repo, req, null, (o, r) => {
+                try { c_keep = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (c_keep != null && !Oid.equal (c_keep, c_auth));
+        var dk = commit_details_of (h, repo, c_keep);
+        assert (dk.commit.subject == "Amended keep author");
+        assert (dk.commit.author.name == "Override User" && dk.commit.author.email == "override@example.com");
+        assert (!change_paths (dk).contains ("stay.txt"));
+        assert (ContractHelpers.status_set (ContractHelpers.status_of (h, repo)).contains ("A stay.txt"));
+
+        // Author log filter finds only the override-authored commit
+        var auth_q = new LogQuery ();
+        auth_q.author = "override@example.com";
+        var auth_log = ContractHelpers.log_of (h, repo, auth_q);
+        assert (auth_log.size == 1 && Oid.equal (auth_log.get (0).oid, c_keep));
+
+        // 4. Literal path matching + only_paths + no_verify accepted while stay.txt stays staged
+        h.write_file (repo, "a.txt", "a\n");
+        h.write_file (repo, "[ab].txt", "lit\n");
+        Oid? c_lit = null;
+        TestAsync.run ((done) => {
+            var req = new CommitRequest () {
+                message = "Only literal",
+                no_verify = true,
+                only_paths = str_list ({ "[ab].txt" })
+            };
+            h.ops.commit.begin (repo, req, null, (o, r) => {
+                try { c_lit = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (c_lit != null);
+        var dl = change_paths (commit_details_of (h, repo, c_lit));
+        assert (dl.contains ("[ab].txt") && !dl.contains ("a.txt") && !dl.contains ("stay.txt"));
+        st = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+        assert (st.contains ("A stay.txt") && st.contains ("? a.txt"));
+    }
+
     private static void contract_branches (BackendHarness h) {
         var unborn = ContractHelpers.create_repo (h, "main");
         GLib.Error? err = null;
@@ -477,6 +610,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/index_apply_patch", () => run_fake (contract_index_apply_patch));
         Test.add_func ("/contract/cli/index_write_entry", () => run_cli (contract_index_write_entry));
         Test.add_func ("/contract/fake/index_write_entry", () => run_fake (contract_index_write_entry));
+        Test.add_func ("/contract/cli/commit", () => run_cli (contract_commit_operations));
+        Test.add_func ("/contract/fake/commit", () => run_fake (contract_commit_operations));
 
         return Test.run ();
     }

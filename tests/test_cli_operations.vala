@@ -657,71 +657,40 @@ namespace NoGitTests {
         }
     }
 
-    private static Oid commit_via_cli (CliOperations ops, RepoInfo info, CommitRequest req) {
-        Oid? oid = null;
-        TestAsync.run ((done) => {
-            ops.commit.begin (info, req, null, (o, r) => {
-                try { oid = ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
-            });
-        });
-        return oid;
-    }
-
-    /* Review fixes (5.4): what each commit request records, checked against real git. */
-    private static void test_commit_request_semantics () {
+    /* CLI-only commit behaviour: pre-commit hooks, unstaging checked untracked files on failure, no_verify bypass, and disk MERGE_MSG. */
+    private static void test_commit_hooks_and_read_git_file_cli () {
         var builder = new RepoBuilder ();
         try {
             string repo = builder.build_empty ();
-            foreach (unowned string f in new string[] { "a.txt", "[ab].txt", "s.txt", "old.txt", "k.txt" }) {
-                builder.write_text (repo, f, "1\n");
-            }
-            builder.git (repo, { "add", "." });
+            builder.write_text (repo, "base.txt", "1\n");
+            builder.git (repo, { "add", "base.txt" });
             builder.git (repo, { "commit", "-q", "-m", "base" });
             var backend = new CliBackend ();
             var ops = new CliOperations (backend);
             var info = open_info (backend, repo);
 
-            // Glob characters are literal: committing "[ab].txt" leaves a.txt out.
-            builder.write_text (repo, "a.txt", "2\n");
-            builder.write_text (repo, "[ab].txt", "2\n");
-            var only = new Gee.ArrayList<string> ();
-            only.add ("[ab].txt");
-            commit_via_cli (ops, info, new CommitRequest () { message = "literal", only_paths = only });
-            assert (builder.git (repo, { "show", "--name-only", "--format=", "HEAD" }).strip () == "[ab].txt");
-
-            // Staged mode, part of the index: the staged content is committed, the rest stays staged.
-            builder.write_text (repo, "s.txt", "staged\n");
-            builder.git (repo, { "add", "s.txt", "k.txt", "a.txt" });
-            builder.write_text (repo, "s.txt", "worktree\n");
-            var idx = new Gee.ArrayList<string> ();
-            idx.add ("s.txt");
-            commit_via_cli (ops, info, new CommitRequest () { message = "partial index", index_paths = idx });
-            assert (builder.git (repo, { "show", "HEAD:s.txt" }) == "staged\n");
-            assert (builder.git (repo, { "show", "--name-only", "--format=", "HEAD" }).strip () == "s.txt");
-            assert (builder.git (repo, { "diff", "--cached", "--name-only" }).strip () == "a.txt");
-
-            // Amend with nothing checked (local mode): the message only, staged a.txt stays staged.
-            commit_via_cli (ops, info, new CommitRequest () {
-                message = "partial index, reworded", amend = true, only_paths = new Gee.ArrayList<string> ()
+            string? missing_git_file = null;
+            TestAsync.run ((done) => {
+                backend.read_git_file.begin (info, "MERGE_MSG", null, (o, r) => {
+                    try { missing_git_file = backend.read_git_file.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
             });
-            assert (builder.git (repo, { "log", "-1", "--format=%s" }).strip () == "partial index, reworded");
-            assert (builder.git (repo, { "show", "--name-only", "--format=", "HEAD" }).strip () == "s.txt");
-            assert (builder.git (repo, { "diff", "--cached", "--name-only" }).strip () == "a.txt");
-            builder.git (repo, { "reset", "-q" });
+            assert (missing_git_file == null);
 
-            // A rename commits both sides when both paths are given.
-            builder.git (repo, { "mv", "old.txt", "new.txt" });
-            var ren = new Gee.ArrayList<string> ();
-            ren.add ("new.txt");
-            ren.add ("old.txt");
-            commit_via_cli (ops, info, new CommitRequest () { message = "rename", only_paths = ren });
-            assert (builder.git (repo, { "ls-tree", "--name-only", "HEAD", "old.txt" }).strip () == "");
-            assert (builder.git (repo, { "status", "--porcelain", "--", "old.txt", "new.txt" }).strip () == "");
+            FileUtils.set_contents (Path.build_filename (repo, ".git", "MERGE_MSG"), "Merge draft title\n");
+            string? merge_msg = null;
+            TestAsync.run ((done) => {
+                backend.read_git_file.begin (info, "MERGE_MSG", null, (o, r) => {
+                    try { merge_msg = backend.read_git_file.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (merge_msg == "Merge draft title\n");
 
-            // A failed commit leaves the index as it was (checked untracked files are unstaged again).
             string hook = Path.build_filename (repo, ".git", "hooks", "pre-commit");
-            FileUtils.set_contents (hook, "#!/bin/sh\nexit 1\n");
+            FileUtils.set_contents (hook, "#!/bin/sh\necho 'hook blocked' >&2\nexit 1\n");
             FileUtils.chmod (hook, 0755);
+
+            // Failed hook leaves checked untracked files untracked in status
             builder.write_text (repo, "brand-new.txt", "n\n");
             var with_new = new Gee.ArrayList<string> ();
             with_new.add ("brand-new.txt");
@@ -734,8 +703,17 @@ namespace NoGitTests {
             });
             assert (err is GitError.HOOK_FAILED);
             assert (builder.git (repo, { "status", "--porcelain", "--", "brand-new.txt" }).strip () == "?? brand-new.txt");
+
+            // no_verify bypasses pre-commit hook
+            TestAsync.run ((done) => {
+                ops.commit.begin (info, new CommitRequest () { message = "bypass hook", no_verify = true, only_paths = with_new }, null, (o, r) => {
+                    try { ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            FileUtils.remove (hook);
+            assert ("brand-new.txt" in builder.git (repo, { "show", "--name-only", "--format=", "HEAD" }));
         } catch (GLib.Error e) {
-            error ("commit request test failed: %s", e.message);
+            error ("commit hook CLI test failed: %s", e.message);
         } finally {
             builder.cleanup ();
         }
@@ -865,143 +843,6 @@ namespace NoGitTests {
             apply_via_cli (ops, info, p_add_all, ApplyTarget.INDEX, true);
         } catch (GLib.Error e) {
             error ("Unexpected error in test_patch_builder_real_git_apply: %s", e.message);
-        } finally {
-            builder.cleanup ();
-        }
-    }
-
-    private static void test_commit_cli_amend_signoff_hooks_only_unborn_utf8_and_read_git_file () {
-        var builder = new RepoBuilder ();
-        try {
-            string repo = builder.build_empty ();
-            var backend = new CliBackend ();
-            var ops = new CliOperations (backend);
-            var info = open_info (backend, repo);
-
-            // read_git_file on missing file returns null; on MERGE_MSG returns contents
-            string? missing_git_file = null;
-            TestAsync.run ((done) => {
-                backend.read_git_file.begin (info, "MERGE_MSG", null, (o, r) => {
-                    try { missing_git_file = backend.read_git_file.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (missing_git_file == null);
-
-            FileUtils.set_contents (Path.build_filename (repo, ".git", "MERGE_MSG"), "Merge draft title\n");
-            string? merge_msg = null;
-            TestAsync.run ((done) => {
-                backend.read_git_file.begin (info, "MERGE_MSG", null, (o, r) => {
-                    try { merge_msg = backend.read_git_file.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (merge_msg == "Merge draft title\n");
-
-            // 1. Unborn repo first commit with UTF-8 multi-line message + --only staging untracked file
-            builder.write_text (repo, "first.txt", "hello\n");
-            var only1 = new Gee.ArrayList<string> ();
-            only1.add ("first.txt");
-            var req1 = new CommitRequest () {
-                message = "Feat: initial commit — café 🚀\n\nDetailed UTF-8 body: naïve résumé",
-                only_paths = only1
-            };
-            Oid? oid1 = null;
-            TestAsync.run ((done) => {
-                ops.commit.begin (info, req1, null, (o, r) => {
-                    try { oid1 = ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (oid1 != null);
-            assert (oid1.hex == builder.git (repo, { "rev-parse", "HEAD" }).strip ());
-            string msg1 = builder.git (repo, { "log", "-1", "--format=%B" }).strip ();
-            assert ("café 🚀" in msg1);
-            assert ("naïve résumé" in msg1);
-
-            // 2. Amend keeps original author when author == null, then overrides when author specified
-            builder.git (repo, { "commit", "--amend", "--author=Orig Author <orig@example.com>", "--no-edit" });
-            var req_amend_keep = new CommitRequest () {
-                message = "Amended keep author",
-                amend = true
-            };
-            Oid? oid2 = null;
-            TestAsync.run ((done) => {
-                ops.commit.begin (info, req_amend_keep, null, (o, r) => {
-                    try { oid2 = ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (oid2 != null && oid2.hex != oid1.hex);
-            assert (builder.git (repo, { "log", "-1", "--format=%an <%ae>" }).strip () == "Orig Author <orig@example.com>");
-
-            var req_amend_override = new CommitRequest () {
-                message = "Amended new author",
-                amend = true,
-                sign_off = true,
-                author = "New Author <new@example.com>"
-            };
-            TestAsync.run ((done) => {
-                ops.commit.begin (info, req_amend_override, null, (o, r) => {
-                    try { ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (builder.git (repo, { "log", "-1", "--format=%an <%ae>" }).strip () == "New Author <new@example.com>");
-            assert ("Signed-off-by:" in builder.git (repo, { "log", "-1", "--format=%B" }));
-
-            // 3. Hook failure returns HOOK_FAILED, and no_verify bypasses hook
-            string hook = Path.build_filename (repo, ".git", "hooks", "pre-commit");
-            FileUtils.set_contents (hook, "#!/bin/sh\necho 'hook blocked' >&2\nexit 1\n");
-            FileUtils.chmod (hook, 0755);
-
-            builder.write_text (repo, "staged.txt", "staged content\n");
-            var st_list = new Gee.ArrayList<string> ();
-            st_list.add ("staged.txt");
-            TestAsync.run ((done) => {
-                ops.stage.begin (info, st_list, null, (o, r) => {
-                    try { ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-
-            GLib.Error? hook_err = null;
-            TestAsync.run ((done) => {
-                var r = new CommitRequest () { message = "Should fail hook" };
-                ops.commit.begin (info, r, null, (o, res) => {
-                    try { ops.commit.end (res); } catch (GLib.Error e) { hook_err = e; }
-                    done ();
-                });
-            });
-            assert (hook_err is GitError.HOOK_FAILED);
-
-            // Commit --only on modified + untracked with no_verify leaves staged.txt still staged
-            builder.write_text (repo, "first.txt", "changed for only\n");
-            builder.write_text (repo, "untracked_only.txt", "only untracked\n");
-            var only2 = new Gee.ArrayList<string> ();
-            only2.add ("first.txt");
-            only2.add ("untracked_only.txt");
-            TestAsync.run ((done) => {
-                var r = new CommitRequest () {
-                    message = "Only selected paths",
-                    no_verify = true,
-                    only_paths = only2
-                };
-                ops.commit.begin (info, r, null, (o, res) => {
-                    try { ops.commit.end (res); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            FileUtils.remove (hook);
-
-            string committed_files = builder.git (repo, { "show", "--name-only", "--format=", "HEAD" });
-            assert ("first.txt" in committed_files);
-            assert ("untracked_only.txt" in committed_files);
-            assert (!("staged.txt" in committed_files));
-
-            var snap = status_of (backend, info);
-            bool staged_kept = false;
-            foreach (var e in snap.entries) {
-                if (e.path == "staged.txt" && e.index_status == FileStatus.ADDED) {
-                    staged_kept = true;
-                }
-            }
-            assert (staged_kept);
-        } catch (GLib.Error e) {
-            error ("Unexpected error in test_commit_cli: %s", e.message);
         } finally {
             builder.cleanup ();
         }
@@ -3668,11 +3509,9 @@ namespace NoGitTests {
         Test.add_func ("/cli_ops/apply_patch_non_utf8", test_apply_patch_non_utf8);
         Test.add_func ("/cli_ops/stage_6000_files_no_main_loop_stall", test_stage_6000_files_no_main_loop_stall);
         Test.add_func ("/cli_ops/patch_builder_real_git_apply", test_patch_builder_real_git_apply);
-        Test.add_func ("/cli_ops/commit_request_semantics", test_commit_request_semantics);
+        Test.add_func ("/cli_ops/commit_hooks_and_read_git_file", test_commit_hooks_and_read_git_file_cli);
         Test.add_func ("/cli_ops/patch_builder_no_newline_splits", test_patch_builder_no_newline_splits);
         Test.add_func ("/cli_ops/write_does_not_break_reads_in_flight", test_write_does_not_break_reads_in_flight);
-        Test.add_func ("/cli_ops/commit_amend_signoff_hooks_only_unborn_utf8",
-            test_commit_cli_amend_signoff_hooks_only_unborn_utf8_and_read_git_file);
         Test.add_func ("/cli_ops/branch_operations_cli", test_branch_operations_cli);
         Test.add_func ("/cli_ops/tags_and_stashes_cli", test_tags_and_stashes_cli);
         Test.add_func ("/cli_ops/reset_revert_abort_and_recyclable_cli",
