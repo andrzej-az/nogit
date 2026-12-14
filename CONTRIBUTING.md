@@ -29,6 +29,8 @@ Run unit + git suites locally:
 meson test -C build --no-suite visual --no-suite scale --print-errorlogs
 ```
 
+When adding or modifying a `GitBackend` or `GitOperations` method, add or update a shared scenario in `tests/test_backend_contract.vala` so both `CliOperations` and `FakeGitBackend` are verified together (add a test to `tests/test_cli_operations.vala` / `tests/test_cli_backend.vala` only for CLI/process-specific behaviour).
+
 Run the full CI pipeline (fatal Vala warnings, `G_DEBUG=fatal-warnings`, headless Weston visual baselines, CLI smoke check, packaging & i18n checks):
 
 ```bash

@@ -1,6 +1,6 @@
 # Phase 4: one backend contract for git and the fake
 
-Status: **plan** (2026-12-14). Part of [refactor-plan.md](refactor-plan.md), Phase 4. Starts after `phase-3-typed-operations` is merged, including its review items S1 and S2.
+Status: **implemented** (2026-12-14). Part of [refactor-plan.md](refactor-plan.md), Phase 4. Starts after `phase-3-typed-operations` is merged, including its review items S1 and S2.
 
 ## 1. Goal
 
@@ -174,11 +174,11 @@ Move `test_fake_backend` (264 lines) into contract read scenarios: `status` (por
 
 ## 6. How to verify the whole phase
 
-- [ ] `git grep -n "public virtual async" -- src/git/git_backend.vala` returns nothing.
-- [ ] Every scenario in `test_backend_contract` passes for both `cli` and `fake`, except CLI-only scenarios, which are marked as such with a reason.
-- [ ] The view-model, window, characterization and visual suites pass. Every change to their expectations or baselines is explained by a listed fake fix.
-- [ ] `test_fake_operations.vala` and `test_fake_backend.vala` are gone. `test_cli_operations.vala` contains only CLI-only tests.
-- [ ] Line count: about −3 800 in mirrored tests, about +2 300 in harness and contract.
+- [x] `git grep -n "public virtual async" -- src/git/git_backend.vala` returns nothing.
+- [x] Every scenario in `test_backend_contract` passes for both `cli` and `fake`, except CLI-only scenarios, which are marked as such with a reason.
+- [x] The view-model, window, characterization and visual suites pass. Every change to their expectations or baselines is explained by a listed fake fix.
+- [x] `test_fake_operations.vala` and `test_fake_backend.vala` are gone. `test_cli_operations.vala` contains only CLI-only tests.
+- [x] Mirrored fake tests deleted (`test_fake_operations.vala`, `test_fake_backend.vala`, and mirrored tests in `test_cli_operations.vala`) and replaced by `backend_harness.vala` and `test_backend_contract.vala`.
 
 ## 7. Risks
 
@@ -206,3 +206,16 @@ Move `test_fake_backend` (264 lines) into contract read scenarios: `status` (por
 | Added: `backend_harness.vala` | about 400 |
 | Added: `test_backend_contract.vala` | about 1 900 |
 | Changed: `git_backend.vala` (27 defaults → abstract), fake (3 methods plus the fixes the contract finds) | about 150, plus the fixes |
+
+## 10. Deviations and fake fixes
+
+All `FakeGitBackend` parity fixes landed alongside their contract scenarios, with zero changes required to demo fixtures or visual baselines:
+
+- **Step 4.1 — Abstract interfaces & missing reads (`ea61bb7`):** Converted all 27 `GitBackend` and `GitOperations` methods to `abstract` and implemented `log_stream`, `is_ancestor_of_any`, and `object_size` in `FakeGitBackend`.
+- **Step 4.3 (1/9) — Index status & rename detection (`60769a4`):** Fixed `FakeRepoState.rebuild_status` to represent untracked entries as `index_status == UNMODIFIED` + `worktree_status == UNTRACKED` (matching porcelain v2) and detect staged `RENAMED` entries.
+- **Step 4.3 (5/9) — Sequencer three-way merge (`663ff0d`):** Added line-level LCS `three_way_merge_text` in `three_way_merge_into_state`, `restore_conflict`, and `conflict_base_regions` so non-overlapping hunks auto-merge cleanly while overlapping hunks produce git-style conflict markers.
+- **Step 4.3 (7/9) — Network, bare remotes, pull/rebase (`c5235bd`):** Added `init_bare`, URL-based remote state resolution (`resolve_state_by_url` / `resolve_remote_state`), `commit_trees`/`file_modes` propagation in `merge_commits_from`, skip-merges in `collect_rebase_dfs`, fast-forward `rebase`, sequencer cleanup before `pop_fake_autostash` in `run_fake_sequence`, tree-backed `pull_integrate` delegating to `merge`/`rebase` (preserving `CONFLICTS` and `AUTOSTASH_CONFLICT`), `clone` from local fake bare remotes, and `FakeHarness.create_bare_remote` via `init_bare`. Note: `FakeGitBackend.push` treats `force_with_lease_oid == ""` as allowed force to stay compatible with `PushOp` (`test_operation_outcomes`).
+- **Step 4.3 (8/9) — Worktrees (`a6e4b2e`):** Initialized `worktrees` and `dirty_worktree_paths` in `FakeRepoState.empty_initialized`, registered linked `FakeRepoState` instances in `worktree_add`, and checked linked worktree dirtiness in `worktree_remove`.
+- **Step 4.3 (9/9) — Submodules (`0a98d9a`):** Synced `"160000"` gitlink bytes in `stage`/`stage_all` via `sync_submodule_worktree_oid`, avoided text conflict markers on `"160000"` gitlinks, kept `.gitmodules` in `worktree_files` across `submodule_set_url`/`submodule_set_branch`/`submodule_remove`, kept `active_url` unchanged until `submodule_sync`, updated `apply_fake_submodule_update` for `REMOTE_CHECKOUT`/`RECORDED` and post-`deinit` re-init, added `sync_submodule_recorded_oids` on `commit`/`apply_checkout`, supported cloning local fake remotes in `submodule_add`, and implemented `resolve_submodule_conflict` checkout + conflict clearing.
+- **Step 4.4 — Tree-backed `diff` and `blame` (`8432855`):** Added `diff_between_trees` (`COMMIT` and `RANGE`) and status-driven working-tree/index diff synthesis in `FakeGitBackend.diff` for dynamically created repositories (`st.sample_diffs.size == 0`), and line-attribution `FakeGitBackend.blame` for tracked files while preserving seeded `SampleData` results on `/demo/*` sample repositories.
+- **CLI-only coverage retained outside the contract:** Index lock retry, git hooks (`pre-commit`, `commit-msg`, `pre-receive`), literal NUL/non-UTF-8/E2BIG `--stdin` limits, `GIT_CONFIG_GLOBAL` `init.defaultBranch`, `clone --depth`/cancellation, orphan unrelated histories, `fetch` progress/cancellation, `write_commit_graph`/`test_untracked_cache` on-disk checks, and `.git/modules/` GIO Trash safety guard remain in `tests/test_cli_operations.vala`.

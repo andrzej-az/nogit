@@ -258,7 +258,7 @@ Callers then use `session.operations` directly. Commands that validate or combin
 
 ## Phase 4: backend interface and test double (M–L)
 
-> **Detailed plan:** [phase-4-backend-contract.md](phase-4-backend-contract.md). It **keeps** `FakeGitBackend` instead of shrinking it to a stub, because tests depend on its write semantics: about 370 operation calls and 300 direct uses of its internals. Instead, one contract suite runs every shared scenario against both git and the fake. All 27 interface defaults become `abstract`. Running the demo on a real temporary repository is deferred.
+> **Status: implemented** ([phase-4-backend-contract.md](phase-4-backend-contract.md)). We **kept** `FakeGitBackend` instead of shrinking it to a stub, because tests depend on its write semantics (~370 operation calls and ~300 direct uses of its internals). All 27 interface defaults on `GitBackend` and `GitOperations` are now `abstract`, and `tests/test_backend_contract.vala` runs shared scenarios against both real git (`CliHarness`) and `FakeGitBackend` (`FakeHarness`), replacing `test_fake_operations.vala`, `test_fake_backend.vala`, and the mirrored half of `test_cli_operations.vala`. Running `--demo` on a real temporary repository remains deferred.
 
 ### Problems
 
