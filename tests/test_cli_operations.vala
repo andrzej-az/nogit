@@ -91,42 +91,6 @@ namespace NoGitTests {
         }
     }
 
-    /* Review fix: discard with staged changes never deletes a file that is not in HEAD. */
-    private static void test_discard_keeps_new_files () {
-        var builder = new RepoBuilder ();
-        try {
-            string repo = builder.build_linear ();
-            builder.write_text (repo, "new.txt", "precious\n");
-            builder.write_text (repo, "file.txt", "edited\n");
-            builder.git (repo, { "add", "new.txt", "file.txt" });
-            var backend = new CliBackend ();
-            var ops = new CliOperations (backend);
-            var info = open_info (backend, repo);
-            var paths = new Gee.ArrayList<string> ();
-            paths.add ("new.txt");
-            paths.add ("file.txt");
-            Gee.List<string>? left = null;
-            TestAsync.run ((done) => {
-                ops.discard.begin (info, paths, true, null, (o, r) => {
-                    try { left = ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (left.size == 1 && left[0] == "new.txt");
-            string content;
-            FileUtils.get_contents (Path.build_filename (repo, "new.txt"), out content);
-            assert (content == "precious\n");                     // still on disk
-            FileUtils.get_contents (Path.build_filename (repo, "file.txt"), out content);
-            assert (content == "line 5\n");                       // restored from HEAD
-            var snap = status_of (backend, info);
-            assert (snap.entries.size == 1 && snap.entries[0].path == "new.txt"
-                    && snap.entries[0].worktree_status == FileStatus.UNTRACKED);
-        } catch (GLib.Error e) {
-            error ("discard test failed: %s", e.message);
-        } finally {
-            builder.cleanup ();
-        }
-    }
-
     /* Review fix: git prints nothing itself when a hook fails; the installed hook decides. */
     private static void test_hook_failure_detected () {
         var builder = new RepoBuilder ();
@@ -425,148 +389,6 @@ namespace NoGitTests {
             assert (snap.entries.size == 3);
             foreach (var entry in snap.entries) {
                 assert (entry.index_status == FileStatus.ADDED);
-            }
-        } finally {
-            builder.cleanup ();
-        }
-    }
-
-    private static void test_stage_unstage_renames_deletions_unborn () {
-        var builder = new RepoBuilder ();
-        try {
-            // 1. Unborn repository: stage & unstage paths with spaces and leading '-'
-            string unborn_dir = builder.build_empty ();
-            builder.write_text (unborn_dir, "hello world.txt", "hi\n");
-            builder.write_text (unborn_dir, "-dash.txt", "dash\n");
-
-            var backend = new CliBackend ();
-            var ops = new CliOperations (backend);
-
-            RepoInfo? u_info = null;
-            TestAsync.run ((done) => {
-                backend.open.begin (File.new_for_path (unborn_dir), null, (o, r) => {
-                    try { u_info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-
-            var u_paths = new Gee.ArrayList<string> ();
-            u_paths.add ("hello world.txt");
-            u_paths.add ("-dash.txt");
-            TestAsync.run ((done) => {
-                ops.stage.begin (u_info, u_paths, null, (o, r) => {
-                    try { ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-
-            StatusSnapshot? u_snap = null;
-            TestAsync.run ((done) => {
-                backend.status.begin (u_info, new StatusOptions (), null, (o, r) => {
-                    try { u_snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (u_snap.entries.size == 2);
-            foreach (var e in u_snap.entries) {
-                assert (e.index_status == FileStatus.ADDED);
-            }
-
-            // Unstage on unborn HEAD uses git rm --cached -r
-            TestAsync.run ((done) => {
-                ops.unstage.begin (u_info, u_paths, null, (o, r) => {
-                    try { ops.unstage.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            TestAsync.run ((done) => {
-                backend.status.begin (u_info, new StatusOptions (), null, (o, r) => {
-                    try { u_snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (u_snap.entries.size == 2);
-            foreach (var e in u_snap.entries) {
-                assert (e.worktree_status == FileStatus.UNTRACKED);
-            }
-
-            // 2. Committed repo: modification, deletion, rename, special path
-            string repo_dir = builder.new_dir ("stage_ops");
-            builder.git (repo_dir, { "init" });
-            builder.write_text (repo_dir, "mod.txt", "v1\n");
-            builder.write_text (repo_dir, "del.txt", "bye\n");
-            builder.write_text (repo_dir, "old_name.txt", "rename line 1\nrename line 2\nrename line 3\n");
-            builder.git (repo_dir, { "add", "." });
-            builder.git (repo_dir, { "commit", "-m", "init" });
-
-            builder.write_text (repo_dir, "mod.txt", "v2\n");
-            FileUtils.unlink (Path.build_filename (repo_dir, "del.txt"));
-            FileUtils.rename (
-                Path.build_filename (repo_dir, "old_name.txt"),
-                Path.build_filename (repo_dir, "new name.txt")
-            );
-            builder.write_text (repo_dir, "-extra.txt", "extra\n");
-
-            RepoInfo? info = null;
-            TestAsync.run ((done) => {
-                backend.open.begin (File.new_for_path (repo_dir), null, (o, r) => {
-                    try { info = backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-
-            var to_stage = new Gee.ArrayList<string> ();
-            to_stage.add ("mod.txt");
-            to_stage.add ("del.txt");
-            to_stage.add ("old_name.txt");
-            to_stage.add ("new name.txt");
-            to_stage.add ("-extra.txt");
-
-            TestAsync.run ((done) => {
-                ops.stage.begin (info, to_stage, null, (o, r) => {
-                    try { ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-
-            StatusSnapshot? snap = null;
-            TestAsync.run ((done) => {
-                backend.status.begin (info, new StatusOptions (), null, (o, r) => {
-                    try { snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            bool saw_mod = false, saw_del = false, saw_ren = false, saw_add = false;
-            foreach (var e in snap.entries) {
-                assert (e.worktree_status == FileStatus.UNMODIFIED);
-                if (e.path == "mod.txt" && e.index_status == FileStatus.MODIFIED) saw_mod = true;
-                if (e.path == "del.txt" && e.index_status == FileStatus.DELETED) saw_del = true;
-                if (e.path == "new name.txt" && e.index_status == FileStatus.RENAMED && e.orig_path == "old_name.txt") saw_ren = true;
-                if (e.path == "-extra.txt" && e.index_status == FileStatus.ADDED) saw_add = true;
-            }
-            assert (saw_mod && saw_del && saw_ren && saw_add);
-
-            // Unstage everything including the rename
-            TestAsync.run ((done) => {
-                ops.unstage.begin (info, to_stage, null, (o, r) => {
-                    try { ops.unstage.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            TestAsync.run ((done) => {
-                backend.status.begin (info, new StatusOptions (), null, (o, r) => {
-                    try { snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            foreach (var e in snap.entries) {
-                assert (e.index_status == FileStatus.UNMODIFIED || e.index_status == FileStatus.UNTRACKED);
-            }
-
-            // stage_all stages everything again
-            TestAsync.run ((done) => {
-                ops.stage_all.begin (info, null, (o, r) => {
-                    try { ops.stage_all.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            TestAsync.run ((done) => {
-                backend.status.begin (info, new StatusOptions (), null, (o, r) => {
-                    try { snap = backend.status.end (r); done (); } catch (GLib.Error e) { done (e); }
-                });
-            });
-            assert (snap.entries.size == 4);
-            foreach (var e in snap.entries) {
-                assert (e.worktree_status == FileStatus.UNMODIFIED);
             }
         } finally {
             builder.cleanup ();
@@ -3839,13 +3661,11 @@ namespace NoGitTests {
         Test.add_func ("/cli_ops/noop_refresh_and_write_env", test_noop_refresh_and_write_env);
         Test.add_func ("/cli_ops/stdin_special_paths", test_stdin_special_paths);
         Test.add_func ("/cli_ops/index_lock_retry", test_index_lock_retry);
-        Test.add_func ("/cli_ops/discard_keeps_new_files", test_discard_keeps_new_files);
         Test.add_func ("/cli_ops/hook_failure_detected", test_hook_failure_detected);
         Test.add_func ("/cli_ops/write_index_entry_literal_and_mode", test_write_index_entry_literal_and_mode);
         Test.add_func ("/cli_ops/write_index_entry_no_filters_crlf_and_conflict",
             test_write_index_entry_no_filters_crlf_and_conflict);
         Test.add_func ("/cli_ops/apply_patch_non_utf8", test_apply_patch_non_utf8);
-        Test.add_func ("/cli_ops/stage_unstage_renames_deletions_unborn", test_stage_unstage_renames_deletions_unborn);
         Test.add_func ("/cli_ops/stage_6000_files_no_main_loop_stall", test_stage_6000_files_no_main_loop_stall);
         Test.add_func ("/cli_ops/patch_builder_real_git_apply", test_patch_builder_real_git_apply);
         Test.add_func ("/cli_ops/commit_request_semantics", test_commit_request_semantics);

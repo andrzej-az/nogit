@@ -658,7 +658,7 @@ namespace NoGit.Fixtures {
                     continue;
                 }
                 if (!in_head && !in_idx && in_wt) {
-                    entries.add (new StatusEntry (p, null, FileStatus.UNTRACKED, FileStatus.UNTRACKED));
+                    entries.add (new StatusEntry (p, null, FileStatus.UNMODIFIED, FileStatus.UNTRACKED));
                     continue;
                 }
                 FileStatus idx_st = FileStatus.UNMODIFIED;
@@ -682,6 +682,53 @@ namespace NoGit.Fixtures {
                 if (idx_st != FileStatus.UNMODIFIED || wt_st != FileStatus.UNMODIFIED) {
                     entries.add (new StatusEntry (p, null, idx_st, wt_st));
                 }
+            }
+
+            // Pair staged DELETED + staged ADDED with matching content as RENAMED (like `git status`).
+            var paired_deleted = new Gee.HashSet<string> ();
+            var renamed_entries = new Gee.ArrayList<StatusEntry> ();
+            foreach (var add_e in entries) {
+                if (add_e.index_status != FileStatus.ADDED) {
+                    continue;
+                }
+                var add_bytes = index_files.get (add_e.path);
+                if (add_bytes == null || add_bytes.get_size () == 0) {
+                    continue;
+                }
+                foreach (var del_e in entries) {
+                    if (del_e.index_status != FileStatus.DELETED ||
+                        del_e.worktree_status != FileStatus.UNMODIFIED ||
+                        paired_deleted.contains (del_e.path)) {
+                        continue;
+                    }
+                    var del_bytes = head_files.get (del_e.path);
+                    if (del_bytes != null && bytes_equal (del_bytes, add_bytes)) {
+                        paired_deleted.add (del_e.path);
+                        renamed_entries.add (new StatusEntry (
+                            add_e.path, del_e.path, FileStatus.RENAMED, add_e.worktree_status,
+                            ConflictKind.NONE, false, 100
+                        ));
+                        break;
+                    }
+                }
+            }
+            if (paired_deleted.size > 0) {
+                var merged = new Gee.ArrayList<StatusEntry> ();
+                var replaced_added = new Gee.HashMap<string, StatusEntry> ();
+                foreach (var re in renamed_entries) {
+                    replaced_added.set (re.path, re);
+                }
+                foreach (var e in entries) {
+                    if (e.index_status == FileStatus.DELETED && paired_deleted.contains (e.path)) {
+                        continue;
+                    }
+                    if (e.index_status == FileStatus.ADDED && replaced_added.has_key (e.path)) {
+                        merged.add (replaced_added.get (e.path));
+                        continue;
+                    }
+                    merged.add (e);
+                }
+                entries = merged;
             }
 
             var br = new BranchStatus (

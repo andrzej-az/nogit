@@ -3,6 +3,282 @@ using NoGit.Git;
 
 namespace NoGitTests {
 
+    private static Gee.List<string> str_list (string[] items) {
+        var list = new Gee.ArrayList<string> ();
+        foreach (unowned string s in items) {
+            list.add (s);
+        }
+        return list;
+    }
+
+    private static Gee.List<FileDiff> diff_of (BackendHarness h, RepoInfo r, DiffKind kind, string path, int ctx_lines = 3) {
+        Gee.List<FileDiff>? list = null;
+        TestAsync.run ((done) => {
+            var spec = new DiffSpec ();
+            spec.kind = kind;
+            spec.paths.add (path);
+            spec.context_lines = ctx_lines;
+            h.backend.diff.begin (r, spec, null, (o, res) => {
+                try { list = h.backend.diff.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (list != null);
+        return list;
+    }
+
+    private static string read_blob_str (BackendHarness h, RepoInfo r, BlobKind kind, string path, string? rev = null) {
+        GLib.Bytes? bytes = null;
+        TestAsync.run ((done) => {
+            h.backend.read_blob.begin (r, new BlobSpec (kind, path, rev), null, (o, res) => {
+                try { bytes = h.backend.read_blob.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (bytes != null);
+        unowned uint8[] d = bytes.get_data ();
+        if (d.length == 0) {
+            return "";
+        }
+        return ((string) d).substring (0, d.length);
+    }
+
+    private static void contract_index_stage_unstage_discard (BackendHarness h) {
+        // 1. Unborn repository: stage & unstage paths with spaces and leading '-'
+        var unborn = ContractHelpers.create_repo (h, "main");
+        h.write_file (unborn, "hello world.txt", "hi\n");
+        h.write_file (unborn, "-dash.txt", "dash\n");
+        var u_paths = str_list ({ "hello world.txt", "-dash.txt" });
+
+        TestAsync.run ((done) => {
+            h.ops.stage.begin (unborn, u_paths, null, (o, r) => {
+                try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var s = ContractHelpers.status_set (ContractHelpers.status_of (h, unborn));
+        assert (s.size == 2 && s.contains ("A hello world.txt") && s.contains ("A -dash.txt"));
+
+        TestAsync.run ((done) => {
+            h.ops.unstage.begin (unborn, u_paths, null, (o, r) => {
+                try { h.ops.unstage.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        s = ContractHelpers.status_set (ContractHelpers.status_of (h, unborn));
+        assert (s.size == 2 && s.contains ("? hello world.txt") && s.contains ("? -dash.txt"));
+
+        // 2. Committed repository: modification, deletion, rename, special path, stage_all
+        var repo = ContractHelpers.create_repo (h, "main");
+        h.write_file (repo, "mod.txt", "v1\n");
+        h.write_file (repo, "del.txt", "bye\n");
+        h.write_file (repo, "old_name.txt", "rename line 1\nrename line 2\nrename line 3\n");
+        TestAsync.run ((done) => {
+            h.ops.stage_all.begin (repo, null, (o, r) => {
+                try {
+                    h.ops.stage_all.end (r);
+                    h.ops.commit.begin (repo, new CommitRequest () { message = "init" }, null, (o2, r2) => {
+                        try { h.ops.commit.end (r2); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                } catch (GLib.Error e) { done (e); }
+            });
+        });
+
+        h.write_file (repo, "mod.txt", "v2\n");
+        h.delete_file (repo, "del.txt");
+        h.delete_file (repo, "old_name.txt");
+        h.write_file (repo, "new name.txt", "rename line 1\nrename line 2\nrename line 3\n");
+        h.write_file (repo, "-extra.txt", "extra\n");
+
+        var to_stage = str_list ({ "mod.txt", "del.txt", "old_name.txt", "new name.txt", "-extra.txt" });
+        TestAsync.run ((done) => {
+            h.ops.stage.begin (repo, to_stage, null, (o, r) => {
+                try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        s = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+        assert (s.size == 4);
+        assert (s.contains ("M mod.txt"));
+        assert (s.contains ("D del.txt"));
+        assert (s.contains ("R old_name.txt->new name.txt"));
+        assert (s.contains ("A -extra.txt"));
+
+        TestAsync.run ((done) => {
+            h.ops.unstage.begin (repo, to_stage, null, (o, r) => {
+                try { h.ops.unstage.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        foreach (var e in ContractHelpers.status_of (h, repo).entries) {
+            assert (e.index_status == FileStatus.UNMODIFIED || e.index_status == FileStatus.UNTRACKED);
+        }
+
+        TestAsync.run ((done) => {
+            h.ops.stage_all.begin (repo, null, (o, r) => {
+                try { h.ops.stage_all.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        s = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+        assert (s.size == 4);
+        foreach (var e in ContractHelpers.status_of (h, repo).entries) {
+            assert (e.worktree_status == FileStatus.UNMODIFIED);
+        }
+
+        // Unstage all and test discard (include_staged: false and true keeps new untracked file)
+        TestAsync.run ((done) => {
+            h.ops.unstage.begin (repo, to_stage, null, (o, r) => {
+                try { h.ops.unstage.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        // Discard tracked modification only
+        TestAsync.run ((done) => {
+            h.ops.discard.begin (repo, str_list ({ "mod.txt" }), false, null, (o, r) => {
+                try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "mod.txt") == "v1\n");
+
+        // Stage -extra.txt (not in HEAD) + edit & stage mod.txt -> discard(include_staged: true)
+        h.write_file (repo, "mod.txt", "v3\n");
+        TestAsync.run ((done) => {
+            h.ops.stage.begin (repo, str_list ({ "-extra.txt", "mod.txt" }), null, (o, r) => {
+                try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        Gee.List<string>? left = null;
+        TestAsync.run ((done) => {
+            h.ops.discard.begin (repo, str_list ({ "-extra.txt", "mod.txt" }), true, null, (o, r) => {
+                try { left = h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (left != null && left.size == 1 && left.get (0) == "-extra.txt");
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "-extra.txt") == "extra\n");
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "mod.txt") == "v1\n");
+        s = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+        assert (s.contains ("? -extra.txt"));
+        assert (!s.contains ("M mod.txt"));
+
+        // refresh_index succeeds on dirty repo
+        TestAsync.run ((done) => {
+            h.ops.refresh_index.begin (repo, null, (o, r) => {
+                try { h.ops.refresh_index.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+    }
+
+    private static void contract_index_apply_patch (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        var base_sb = new StringBuilder ();
+        var wt_sb = new StringBuilder ();
+        for (int i = 1; i <= 15; i++) {
+            base_sb.append ("line %d\n".printf (i));
+            if (i == 2) wt_sb.append ("line 2 edited\n");
+            else if (i == 13) wt_sb.append ("line 13 edited\n");
+            else wt_sb.append ("line %d\n".printf (i));
+        }
+        ContractHelpers.commit_file (h, repo, "multi.txt", base_sb.str, "base multi");
+        h.write_file (repo, "multi.txt", wt_sb.str);
+
+        // Stage first changed pair only
+        var wt_diffs = diff_of (h, repo, DiffKind.WORKTREE_VS_INDEX, "multi.txt", 1000000);
+        assert (wt_diffs.size == 1);
+        var fd = wt_diffs.get (0);
+        var first_pair = LineRef.new_set ();
+        var hunk = fd.hunks.get (0);
+        for (int i = 0; i < hunk.lines.size && first_pair.size < 2; i++) {
+            var k = hunk.lines.get (i).kind;
+            if (k == DiffLineKind.REMOVED || k == DiffLineKind.ADDED) {
+                first_pair.add (new LineRef (0, i));
+            }
+        }
+        assert (first_pair.size == 2);
+        GLib.Bytes p_stage;
+        try { p_stage = PatchBuilder.for_lines (fd, first_pair, PatchDirection.STAGE); } catch (GLib.Error e) { error (e.message); }
+        TestAsync.run ((done) => {
+            h.ops.apply_patch.begin (repo, p_stage, ApplyTarget.INDEX, false, null, (o, r) => {
+                try { h.ops.apply_patch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+
+        var s = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+        assert (s.contains ("MM multi.txt"));
+        string idx_str = read_blob_str (h, repo, BlobKind.INDEX, "multi.txt");
+        assert ("line 2 edited" in idx_str && !("line 13 edited" in idx_str));
+
+        // Unstage the staged change back out
+        var idx_diffs = diff_of (h, repo, DiffKind.INDEX_VS_HEAD, "multi.txt", 1000000);
+        assert (idx_diffs.size == 1);
+        var unstage_sel = LineRef.new_set ();
+        var ih = idx_diffs.get (0).hunks.get (0);
+        for (int i = 0; i < ih.lines.size; i++) {
+            var k = ih.lines.get (i).kind;
+            if (k == DiffLineKind.REMOVED || k == DiffLineKind.ADDED) {
+                unstage_sel.add (new LineRef (0, i));
+            }
+        }
+        GLib.Bytes p_unstage;
+        try { p_unstage = PatchBuilder.for_lines (idx_diffs.get (0), unstage_sel, PatchDirection.UNSTAGE); } catch (GLib.Error e) { error (e.message); }
+        TestAsync.run ((done) => {
+            h.ops.apply_patch.begin (repo, p_unstage, ApplyTarget.INDEX, true, null, (o, r) => {
+                try { h.ops.apply_patch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.INDEX, "multi.txt") == base_sb.str);
+
+        // Revert all worktree changes via WORKTREE reverse patch -> clean status
+        wt_diffs = diff_of (h, repo, DiffKind.WORKTREE_VS_INDEX, "multi.txt", 1000000);
+        assert (wt_diffs.size == 1);
+        var rev_sel = LineRef.new_set ();
+        var wh = wt_diffs.get (0).hunks.get (0);
+        for (int i = 0; i < wh.lines.size; i++) {
+            var k = wh.lines.get (i).kind;
+            if (k == DiffLineKind.REMOVED || k == DiffLineKind.ADDED) {
+                rev_sel.add (new LineRef (0, i));
+            }
+        }
+        GLib.Bytes p_rev;
+        try { p_rev = PatchBuilder.for_lines (wt_diffs.get (0), rev_sel, PatchDirection.REVERT); } catch (GLib.Error e) { error (e.message); }
+        TestAsync.run ((done) => {
+            h.ops.apply_patch.begin (repo, p_rev, ApplyTarget.WORKTREE, true, null, (o, r) => {
+                try { h.ops.apply_patch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (ContractHelpers.status_of (h, repo).entries.size == 0);
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "multi.txt") == base_sb.str);
+    }
+
+    private static void contract_index_write_entry (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, repo, "app.txt", "v1\n", "base app");
+
+        TestAsync.run ((done) => {
+            h.ops.write_index_entry.begin (repo, "app.txt", new GLib.Bytes ("v2\n".data), null, null, (o, r) => {
+                try { h.ops.write_index_entry.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.INDEX, "app.txt") == "v2\n");
+        var idx_diffs = diff_of (h, repo, DiffKind.INDEX_VS_HEAD, "app.txt");
+        assert (idx_diffs.size == 1 && idx_diffs.get (0).hunks.size == 1);
+
+        // Lost-update guard: expected_oid conflict throws GitError.CONFLICT and preserves concurrent edit
+        string? cur_oid = null;
+        TestAsync.run ((done) => {
+            h.backend.index_entry_oid.begin (repo, "app.txt", null, (o, r) => {
+                try { cur_oid = h.backend.index_entry_oid.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cur_oid != null);
+        TestAsync.run ((done) => {
+            h.ops.write_index_entry.begin (repo, "app.txt", new GLib.Bytes ("concurrent\n".data), null, null, (o, r) => {
+                try { h.ops.write_index_entry.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        GLib.Error? conflict_err = null;
+        TestAsync.run ((done) => {
+            h.ops.write_index_entry.begin (repo, "app.txt", new GLib.Bytes ("stale\n".data), cur_oid, null, (o, r) => {
+                try { h.ops.write_index_entry.end (r); } catch (GLib.Error e) { conflict_err = e; }
+                done ();
+            });
+        });
+        assert (conflict_err is GitError.CONFLICT);
+        assert (read_blob_str (h, repo, BlobKind.INDEX, "app.txt") == "concurrent\n");
+    }
+
     private static void contract_branches (BackendHarness h) {
         var unborn = ContractHelpers.create_repo (h, "main");
         GLib.Error? err = null;
@@ -195,6 +471,12 @@ namespace NoGitTests {
 
         Test.add_func ("/contract/cli/branches", () => run_cli (contract_branches));
         Test.add_func ("/contract/fake/branches", () => run_fake (contract_branches));
+        Test.add_func ("/contract/cli/index_stage_unstage_discard", () => run_cli (contract_index_stage_unstage_discard));
+        Test.add_func ("/contract/fake/index_stage_unstage_discard", () => run_fake (contract_index_stage_unstage_discard));
+        Test.add_func ("/contract/cli/index_apply_patch", () => run_cli (contract_index_apply_patch));
+        Test.add_func ("/contract/fake/index_apply_patch", () => run_fake (contract_index_apply_patch));
+        Test.add_func ("/contract/cli/index_write_entry", () => run_cli (contract_index_write_entry));
+        Test.add_func ("/contract/fake/index_write_entry", () => run_fake (contract_index_write_entry));
 
         return Test.run ();
     }
