@@ -194,7 +194,7 @@ namespace NoGitTests {
         });
     }
 
-    private static void test_stage8_core_models () {
+    private static void test_worktree_investigate_and_agent_models () {
         var wt = new WorktreeInfo (
             File.new_for_path ("/tmp/wt-1"),
             Oid ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
@@ -291,7 +291,7 @@ namespace NoGitTests {
         Test.add_func ("/core/config_snapshot", test_config_snapshot);
         Test.add_func ("/core/status_and_models", test_status_and_models);
         Test.add_func ("/core/async_util", test_async_util);
-        Test.add_func ("/core/stage8_models", test_stage8_core_models);
+        Test.add_func ("/core/worktree_investigate_and_agent_models", test_worktree_investigate_and_agent_models);
 
         return Test.run ();
     }

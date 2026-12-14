@@ -652,22 +652,22 @@ namespace NoGitTests {
         }
         var p_big = ConflictRegionParser.parse_bytes (new GLib.Bytes (big.str.data), 7);
         assert (!p_big.malformed && p_big.conflict_count == 100);
-    }
 
-    private static void test_stage7_review_parsers () {
-        // 1. Non-UTF-8 bytes -> valid_utf8 == false
+        // 7. Non-UTF-8 bytes -> valid_utf8 == false
         uint8[] non_utf8 = { 't', 'o', 'p', '\n', 0xFF, 0xFE, '\n' };
         var p_nu = ConflictRegionParser.parse_bytes (new GLib.Bytes (non_utf8), 7);
         assert (!p_nu.valid_utf8);
 
-        // 2. Mixed EOLs -> prefers common NORMAL lines' EOL and flags has_mixed_line_endings
+        // 8. Mixed EOLs -> prefers common NORMAL lines' EOL and flags has_mixed_line_endings
         string mixed = "top\nline2\n<<<<<<< H\r\no1\r\no2\r\no3\r\n=======\r\ni1\r\ni2\r\ni3\r\n>>>>>>> T\r\nend\n";
         var p_mix = ConflictRegionParser.parse_bytes (new GLib.Bytes (mixed.data), 7);
         assert (p_mix.valid_utf8 && !p_mix.malformed);
         assert (p_mix.has_mixed_line_endings);
         assert (p_mix.line_ending == "\n");
+    }
 
-        // 3. SQUASH_MSG + has_staged without AUTO_MERGE (git < 2.42) -> SQUASH_MERGING
+    private static void test_repo_info_sequencer_and_squash_state () {
+        // 1. SQUASH_MSG + has_staged without AUTO_MERGE (git < 2.42) -> SQUASH_MERGING
         string? tmp = null;
         try {
             tmp = GLib.DirUtils.make_tmp ("nogit-parser-rev-XXXXXX");
@@ -681,7 +681,7 @@ namespace NoGitTests {
             assert (op_sq.kind == RepoState.SQUASH_MERGING);
             assert (op_sq.can_abort && op_sq.needs_commit);
 
-            // 4. Terminal sequencer (no nogit-sequencer-total): unknown done -> step=0/total=0;
+            // 2. Terminal sequencer (no nogit-sequencer-total): unknown done -> step=0/total=0;
             //    with exact seq_done_count -> exact step & total
             string seq_d = GLib.Path.build_filename (git_d, "sequencer");
             GLib.DirUtils.create_with_parents (seq_d, 0700);
@@ -703,10 +703,9 @@ namespace NoGitTests {
                 && op_commit_wait.stop_reason == OperationStopReason.COMMITTED_AWAITING_CONTINUE
                 && op_commit_wait.step == 1 && op_commit_wait.total == 3);
         } catch (GLib.Error e) {
-            error ("Unexpected error in review parser test: %s", e.message);
+            error ("Unexpected error in sequencer/squash parser test: %s", e.message);
         } finally {
             if (tmp != null) {
-                // remove files recursively
                 try {
                     GLib.Process.spawn_command_line_sync ("rm -rf " + GLib.Shell.quote (tmp));
                 } catch (GLib.Error e) {}
@@ -714,7 +713,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_stage8_parsers () {
+    private static void test_worktree_reflog_pickaxe_and_agent_branch () {
         // WorktreeParser
         var ba = new GLib.ByteArray ();
         string[] wt_tokens = {
@@ -783,7 +782,7 @@ namespace NoGitTests {
         assert (RefNameRules.validate_branch_name (bname) == null);
     }
 
-    private static void test_stage9_submodule_parsers () {
+    private static void test_submodule_status_and_porcelain_flags () {
         // Real git 2.56.1 porcelain v2 fixtures for S.M., S..U, SC.., SCMU, and u UU S...
         string h1 = "baa00378fc790b8eab6d0366f2e42ce37679a7a0";
         string h2 = "9916cc5a7e08ed54522146a0edc42e72f8f8ade3";
@@ -867,9 +866,9 @@ namespace NoGitTests {
         Test.add_func ("/parsers/diff_and_blame_raw_bytes", test_diff_and_blame_raw_bytes);
         Test.add_func ("/parsers/progress_and_push", test_progress_and_push_parsers);
         Test.add_func ("/parsers/conflict_region", test_conflict_region_parser);
-        Test.add_func ("/parsers/stage7_review_parsers", test_stage7_review_parsers);
-        Test.add_func ("/parsers/stage8_parsers", test_stage8_parsers);
-        Test.add_func ("/parsers/stage9_submodule_parsers", test_stage9_submodule_parsers);
+        Test.add_func ("/parsers/repo_info_sequencer_and_squash_state", test_repo_info_sequencer_and_squash_state);
+        Test.add_func ("/parsers/worktree_reflog_pickaxe_and_agent_branch", test_worktree_reflog_pickaxe_and_agent_branch);
+        Test.add_func ("/parsers/submodule_status_and_porcelain_flags", test_submodule_status_and_porcelain_flags);
 
         return Test.run ();
     }

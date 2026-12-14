@@ -2401,7 +2401,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_working_tree_step52_actions_menus_double_click_and_stage_dialog () {
+    private static void test_working_tree_actions_menus_double_click_and_stage_dialog () {
         var fake = new NoGit.Fixtures.FakeGitBackend ();
         var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
         var services = new NoGit.Services.AppServices (fake, settings, null, 0, false, false);
@@ -2878,7 +2878,7 @@ namespace NoGitTests {
         return colors.size;
     }
 
-    private static void test_index_and_compare_editor_step55_round_trip () {
+    private static void test_index_and_compare_editor_round_trip () {
         string? tmp = null;
         try {
             tmp = DirUtils.make_tmp ("nogit-win-edit-XXXXXX");
@@ -3093,7 +3093,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void run_git_step56 (string dir, string subcmd) throws GLib.Error {
+    private static void run_git (string dir, string subcmd) throws GLib.Error {
         int st;
         string out_s, err_s;
         Process.spawn_command_line_sync ("git -C %s %s".printf (Shell.quote (dir), subcmd), out out_s, out err_s, out st);
@@ -3102,7 +3102,7 @@ namespace NoGitTests {
         }
     }
 
-    private static string git_out_step56 (string dir, string subcmd) throws GLib.Error {
+    private static string git_out (string dir, string subcmd) throws GLib.Error {
         int st;
         string out_s, err_s;
         Process.spawn_command_line_sync ("git -C %s %s".printf (Shell.quote (dir), subcmd), out out_s, out err_s, out st);
@@ -3112,34 +3112,34 @@ namespace NoGitTests {
         return out_s.strip ();
     }
 
-    private static void test_branches_step56_dialog_menus_switch_rename_delete_and_stash () {
+    private static void test_branches_dialog_and_menu_actions () {
         string? tmp = null;
         try {
             tmp = DirUtils.make_tmp ("nogit-win-branch56-XXXXXX");
-            run_git_step56 (tmp, "init -q -b main");
-            run_git_step56 (tmp, "config user.name 'Win Test'");
-            run_git_step56 (tmp, "config user.email 'win@example.com'");
+            run_git (tmp, "init -q -b main");
+            run_git (tmp, "config user.name 'Win Test'");
+            run_git (tmp, "config user.email 'win@example.com'");
             string data_path = Path.build_filename (tmp, "data.txt");
             FileUtils.set_contents (data_path, "v1\n");
-            run_git_step56 (tmp, "add data.txt");
-            run_git_step56 (tmp, "commit -q -m 'c1 base'");
-            string c1_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            run_git (tmp, "add data.txt");
+            run_git (tmp, "commit -q -m 'c1 base'");
+            string c1_hex = git_out (tmp, "rev-parse HEAD");
 
             // Unmerged topic branch from c1
-            run_git_step56 (tmp, "checkout -q -b unmerged");
+            run_git (tmp, "checkout -q -b unmerged");
             FileUtils.set_contents (Path.build_filename (tmp, "topic.txt"), "topic\n");
-            run_git_step56 (tmp, "add topic.txt");
-            run_git_step56 (tmp, "commit -q -m 'c3 unmerged'");
+            run_git (tmp, "add topic.txt");
+            run_git (tmp, "commit -q -m 'c3 unmerged'");
 
             // Back to main with c2 changing data.txt
-            run_git_step56 (tmp, "checkout -q main");
+            run_git (tmp, "checkout -q main");
             FileUtils.set_contents (data_path, "v2\n");
-            run_git_step56 (tmp, "commit -q -am 'c2 main'");
+            run_git (tmp, "commit -q -am 'c2 main'");
 
             // Configured remote ref for tracking branch switch
-            run_git_step56 (tmp, "config remote.origin.url https://example.invalid/repo.git");
-            run_git_step56 (tmp, "config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'");
-            run_git_step56 (tmp, "update-ref refs/remotes/origin/srv-fix " + c1_hex);
+            run_git (tmp, "config remote.origin.url https://example.invalid/repo.git");
+            run_git (tmp, "config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'");
+            run_git (tmp, "update-ref refs/remotes/origin/srv-fix " + c1_hex);
 
             var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var cli = new NoGit.Git.CliBackend ();
@@ -3188,8 +3188,8 @@ namespace NoGitTests {
             ab_create.clicked ();
             wait_window_cond ("add_branch_dialog closed after create", () => ab_closed);
             wait_window_cond ("created/at-c1 visible in branches", () => std_view.branches_vm.has_local_branch ("created/at-c1"));
-            assert (git_out_step56 (tmp, "rev-parse created/at-c1") == c1_hex);
-            assert (git_out_step56 (tmp, "rev-parse --abbrev-ref HEAD") == "main");
+            assert (git_out (tmp, "rev-parse created/at-c1") == c1_hex);
+            assert (git_out (tmp, "rev-parse --abbrev-ref HEAD") == "main");
             opened_ab = null;
             ab_view = null;
             ab_b = null;
@@ -3311,7 +3311,7 @@ namespace NoGitTests {
             wait_window_cond ("stash and switch completed",
                 () => session.head.branch == "main" && !session.operations.busy && saw_stash_offer);
             Confirm.set_test_handler (null);
-            assert (git_out_step56 (tmp, "stash list") != "");
+            assert (git_out (tmp, "stash list") != "");
 
             // 6. Graph detached checkout with warning confirmation
             bool saw_detach = false;
@@ -3347,29 +3347,29 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_branches_step56_review_stash_and_errors () {
+    private static void test_branches_stash_and_switch_errors () {
         string? tmp = null;
         try {
             tmp = DirUtils.make_tmp ("nogit-win-branch56rev-XXXXXX");
-            run_git_step56 (tmp, "init -q -b main");
-            run_git_step56 (tmp, "config user.name 'Win Rev Test'");
-            run_git_step56 (tmp, "config user.email 'rev@example.com'");
+            run_git (tmp, "init -q -b main");
+            run_git (tmp, "config user.name 'Win Rev Test'");
+            run_git (tmp, "config user.email 'rev@example.com'");
             string data_path = Path.build_filename (tmp, "data.txt");
             FileUtils.set_contents (data_path, "v1\n");
-            run_git_step56 (tmp, "add data.txt");
-            run_git_step56 (tmp, "commit -q -m 'c1 base'");
-            string c1_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            run_git (tmp, "add data.txt");
+            run_git (tmp, "commit -q -m 'c1 base'");
+            string c1_hex = git_out (tmp, "rev-parse HEAD");
 
             // Branch with untracked-conflict file
-            run_git_step56 (tmp, "checkout -q -b has-untr");
+            run_git (tmp, "checkout -q -b has-untr");
             FileUtils.set_contents (Path.build_filename (tmp, "untr.txt"), "from-branch\n");
-            run_git_step56 (tmp, "add untr.txt");
-            run_git_step56 (tmp, "commit -q -m 'add untr'");
+            run_git (tmp, "add untr.txt");
+            run_git (tmp, "commit -q -m 'add untr'");
 
             // Back to main with c2 modifying data.txt
-            run_git_step56 (tmp, "checkout -q main");
+            run_git (tmp, "checkout -q main");
             FileUtils.set_contents (data_path, "v2\n");
-            run_git_step56 (tmp, "commit -q -am 'c2 main'");
+            run_git (tmp, "commit -q -am 'c2 main'");
 
             var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var cli = new NoGit.Git.CliBackend ();
@@ -3418,8 +3418,8 @@ namespace NoGitTests {
                 () => ab_closed && saw_create_stash && session.head.branch == "created/stash-switch" && !session.operations.busy);
             Confirm.set_test_handler (null);
             View.set_open_window_hook (win, null);
-            assert (git_out_step56 (tmp, "rev-parse created/stash-switch") == c1_hex);
-            assert ("Before switching" in git_out_step56 (tmp, "stash list"));
+            assert (git_out (tmp, "rev-parse created/stash-switch") == c1_hex);
+            assert ("Before switching" in git_out (tmp, "stash list"));
 
             // Finding 2 (untracked blocker): untracked untr.txt blocks switch to has-untr -> stash -u -> in stash@{0}^3
             assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("main")));
@@ -3438,7 +3438,7 @@ namespace NoGitTests {
             wait_window_cond ("untracked stash and switch completed",
                 () => session.head.branch == "has-untr" && !session.operations.busy && saw_untracked_note);
             Confirm.set_test_handler (null);
-            assert (git_out_step56 (tmp, "show stash@{0}^3:untr.txt") == "local-untracked");
+            assert (git_out (tmp, "show stash@{0}^3:untr.txt") == "local-untracked");
 
             // Finding 3: Unsuppressed direct ops.switch_to still triggers OperationFeedback alert on WOULD_OVERWRITE
             assert (((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("main")));
@@ -3587,21 +3587,21 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_tags_and_stashes_step57_dialogs_menus_and_show_changes () {
+    private static void test_tags_and_stashes_dialogs_menus_and_show_changes () {
         string? tmp = null;
         try {
             tmp = DirUtils.make_tmp ("nogit-win-tagstash57-XXXXXX");
-            run_git_step56 (tmp, "init -q -b main");
-            run_git_step56 (tmp, "config user.name 'Tag Stash Test'");
-            run_git_step56 (tmp, "config user.email 'tagstash@example.com'");
+            run_git (tmp, "init -q -b main");
+            run_git (tmp, "config user.name 'Tag Stash Test'");
+            run_git (tmp, "config user.email 'tagstash@example.com'");
             string f_path = Path.build_filename (tmp, "app.txt");
             FileUtils.set_contents (f_path, "v1\n");
-            run_git_step56 (tmp, "add app.txt");
-            run_git_step56 (tmp, "commit -q -m 'c1 initial'");
-            string c1_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            run_git (tmp, "add app.txt");
+            run_git (tmp, "commit -q -m 'c1 initial'");
+            string c1_hex = git_out (tmp, "rev-parse HEAD");
 
             FileUtils.set_contents (f_path, "v2\n");
-            run_git_step56 (tmp, "commit -q -am 'c2 update'");
+            run_git (tmp, "commit -q -am 'c2 update'");
 
             var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var cli = new NoGit.Git.CliBackend ();
@@ -3641,8 +3641,8 @@ namespace NoGitTests {
             assert (((Gtk.Widget) win).activate_action_variant ("repo.add_tag", null));
             wait_window_cond ("v1.0-graph tag visible", () => std_view.branches_vm.tags.get_n_items () == 1 && !session.operations.busy);
             InputDialogView.set_test_handler (null);
-            assert (git_out_step56 (tmp, "cat-file -t v1.0-graph") == "tag");
-            assert (git_out_step56 (tmp, "rev-parse v1.0-graph^{commit}") == c1_hex);
+            assert (git_out (tmp, "cat-file -t v1.0-graph") == "tag");
+            assert (git_out (tmp, "rev-parse v1.0-graph^{commit}") == c1_hex);
 
             // Create lightweight tag via repo.create_tag_at and delete with Confirm via repo.delete_tag
             InputDialogView.set_test_handler ((ivm) => {
@@ -3742,7 +3742,7 @@ namespace NoGitTests {
             string app_after_uerr = "";
             FileUtils.get_contents (f_path, out app_after_uerr);
             assert (app_after_uerr == "v2-stashed-edit\n");
-            run_git_step56 (tmp, "checkout -- app.txt");
+            run_git (tmp, "checkout -- app.txt");
             FileUtils.remove (Path.build_filename (tmp, "untr57.txt"));
 
             Confirm.set_choose_test_handler ((title, body, buttons, def_btn, can_btn) => {
@@ -3775,7 +3775,7 @@ namespace NoGitTests {
             InputDialogView.set_test_handler (null);
 
             FileUtils.set_contents (f_path, "head-conflict-side\n");
-            run_git_step56 (tmp, "commit -q -am 'c3 conflict'");
+            run_git (tmp, "commit -q -am 'c3 conflict'");
             bool refreshed_c3 = false;
             session.refresh_now.begin (NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.STATUS, (o, r) => {
                 session.refresh_now.end (r);
@@ -3795,7 +3795,7 @@ namespace NoGitTests {
             wait_window_cond ("stash pop conflict alerted with Conflict Solver",
                 () => saw_conflict_alert && std_view.branches_vm.has_stashes && !session.operations.busy);
             OperationFeedback.set_test_hook (null);
-            assert ("UU app.txt" in git_out_step56 (tmp, "status --short"));
+            assert ("UU app.txt" in git_out (tmp, "status --short"));
 
             win.close ();
             services.shutdown ();
@@ -3842,23 +3842,23 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_history_step58_context_menu_reset_revert_abort_undo_and_recyclable () {
+    private static void test_history_context_menu_reset_revert_abort_undo_and_recyclable () {
         string? tmp = null;
         try {
             tmp = DirUtils.make_tmp ("nogit-win-step58-XXXXXX");
-            run_git_step56 (tmp, "init -q -b main");
-            run_git_step56 (tmp, "config user.name 'Step 5.8 User'");
-            run_git_step56 (tmp, "config user.email 'step58@example.com'");
+            run_git (tmp, "init -q -b main");
+            run_git (tmp, "config user.name 'Step 5.8 User'");
+            run_git (tmp, "config user.email 'step58@example.com'");
             string f_path = Path.build_filename (tmp, "app.txt");
             FileUtils.set_contents (f_path, "base\n");
-            run_git_step56 (tmp, "add app.txt");
-            run_git_step56 (tmp, "commit -q -m 'c1 base'");
-            string c1_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            run_git (tmp, "add app.txt");
+            run_git (tmp, "commit -q -m 'c1 base'");
+            string c1_hex = git_out (tmp, "rev-parse HEAD");
 
             // Configure origin/main pointing to c1 so ahead == 0 disables repo.undo_commit
-            run_git_step56 (tmp, "update-ref refs/remotes/origin/main HEAD");
-            run_git_step56 (tmp, "config branch.main.remote origin");
-            run_git_step56 (tmp, "config branch.main.merge refs/heads/main");
+            run_git (tmp, "update-ref refs/remotes/origin/main HEAD");
+            run_git (tmp, "config branch.main.remote origin");
+            run_git (tmp, "config branch.main.merge refs/heads/main");
 
             var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var cli = new NoGit.Git.CliBackend ();
@@ -3894,10 +3894,10 @@ namespace NoGitTests {
 
             // Add commit c2 and c3 (divergent edits) so ahead > 0 enables undo_commit
             FileUtils.set_contents (f_path, "side-a\n");
-            run_git_step56 (tmp, "commit -q -am 'c2 side a'");
-            string c2_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            run_git (tmp, "commit -q -am 'c2 side a'");
+            string c2_hex = git_out (tmp, "rev-parse HEAD");
             FileUtils.set_contents (f_path, "side-b\n");
-            run_git_step56 (tmp, "commit -q -am 'c3 side b'");
+            run_git (tmp, "commit -q -am 'c3 side b'");
             bool synced_c3 = false;
             session.refresh_now.begin (
                 NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.REFS | NoGit.Services.RefreshScope.STATUS,
@@ -3948,15 +3948,15 @@ namespace NoGitTests {
             assert (((Gtk.Widget) win).activate_action_variant ("repo.undo_commit", null));
             wait_window_cond ("undo soft-reset completed",
                 () => session.head.oid != null && session.head.oid.hex == c2_hex && !session.operations.busy);
-            assert (git_out_step56 (tmp, "rev-parse HEAD") == c2_hex);
-            assert ("M  app.txt" in git_out_step56 (tmp, "status --short"));
+            assert (git_out (tmp, "rev-parse HEAD") == c2_hex);
+            assert ("M  app.txt" in git_out (tmp, "status --short"));
             assert (std_view.commit_box_vm.message == "c3 side b\n\nNext WIP draft");
             assert ("commit box" in std_view.window_vm.activity_text);
             std_view.commit_box_vm.message = "";
 
             // Commit c3 back cleanly so c3 can be discarded & checked via hard reset
-            run_git_step56 (tmp, "commit -q -m 'c3 re-added'");
-            string c3_new_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            run_git (tmp, "commit -q -m 'c3 re-added'");
+            string c3_new_hex = git_out (tmp, "rev-parse HEAD");
             FileUtils.set_contents (f_path, "dirty-uncommitted\n");
             bool synced_dirty = false;
             session.refresh_now.begin (
@@ -3983,7 +3983,7 @@ namespace NoGitTests {
             wait_window_cond ("hard reset finished",
                 () => session.head.oid != null && session.head.oid.hex == c1_hex
                    && !session.operations.busy && saw_hard_confirm);
-            assert (git_out_step56 (tmp, "rev-parse HEAD") == c1_hex);
+            assert (git_out (tmp, "rev-parse HEAD") == c1_hex);
             Confirm.set_test_handler (null);
             assert (session.operations.log.records.size > rec_before);
             var last_rec = session.operations.log.records.get (session.operations.log.records.size - 1);
@@ -4007,7 +4007,7 @@ namespace NoGitTests {
             assert (rec_labels.index_of ("Restore as Branch…") < rec_labels.index_of ("Check Out Detached"));
 
             // 5. Conflicting revert via repo.revert turns REVERTING (disables reset_commit), offers Abort Revert, restores CLEAN
-            run_git_step56 (tmp, "reset --hard " + c3_new_hex);
+            run_git (tmp, "reset --hard " + c3_new_hex);
             bool synced_reapply = false;
             session.refresh_now.begin (
                 NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.STATUS | NoGit.Services.RefreshScope.REFS,
@@ -4041,13 +4041,13 @@ namespace NoGitTests {
             Confirm.set_test_handler (null);
 
             // 6. Merge commit row disables Revert Commit in context menu and repo.revert action (Finding 4 & 5)
-            run_git_step56 (tmp, "checkout -q -b side58 " + c1_hex);
+            run_git (tmp, "checkout -q -b side58 " + c1_hex);
             FileUtils.set_contents (Path.build_filename (tmp, "side58.txt"), "side\n");
-            run_git_step56 (tmp, "add side58.txt");
-            run_git_step56 (tmp, "commit -q -m 'side branch commit'");
-            run_git_step56 (tmp, "checkout -q main");
-            run_git_step56 (tmp, "merge -q --no-ff side58 -m 'Merge side58'");
-            string merge_hex = git_out_step56 (tmp, "rev-parse HEAD");
+            run_git (tmp, "add side58.txt");
+            run_git (tmp, "commit -q -m 'side branch commit'");
+            run_git (tmp, "checkout -q main");
+            run_git (tmp, "merge -q --no-ff side58 -m 'Merge side58'");
+            string merge_hex = git_out (tmp, "rev-parse HEAD");
             bool synced_merge = false;
             session.refresh_now.begin (
                 NoGit.Services.RefreshScope.HEAD | NoGit.Services.RefreshScope.REFS | NoGit.Services.RefreshScope.STATUS,
@@ -4089,12 +4089,12 @@ namespace NoGitTests {
             tmp = DirUtils.make_tmp ("nogit-win-step59-XXXXXX");
             string repo = Path.build_filename (tmp, "main-repo");
             DirUtils.create_with_parents (repo, 0755);
-            run_git_step56 (repo, "init -q -b main");
-            run_git_step56 (repo, "config user.name 'Seed'");
-            run_git_step56 (repo, "config user.email 'seed@example.com'");
+            run_git (repo, "init -q -b main");
+            run_git (repo, "config user.name 'Seed'");
+            run_git (repo, "config user.email 'seed@example.com'");
             FileUtils.set_contents (Path.build_filename (repo, "a.txt"), "hi\n");
-            run_git_step56 (repo, "add a.txt");
-            run_git_step56 (repo, "commit -q -m 'initial'");
+            run_git (repo, "add a.txt");
+            run_git (repo, "commit -q -m 'initial'");
 
             var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var services = new NoGit.Services.AppServices (new NoGit.Git.CliBackend (), settings, null, 0, false, false);
@@ -4140,7 +4140,7 @@ namespace NoGitTests {
                 () => session.config.get_string ("user.name") == "Step59 Window"
                    && session.config.get_string ("user.email") == "win59@example.com"
                    && !settings_win.get_visible ());
-            assert (git_out_step56 (repo, "config --local --get user.name") == "Step59 Window");
+            assert (git_out (repo, "config --local --get user.name") == "Step59 Window");
 
             // Re-open repo_settings -> Remotes tab: Add -> Rename & Set URL -> Remove
             settings_win = null;
@@ -4169,7 +4169,7 @@ namespace NoGitTests {
             wait_window_cond ("remote origin added",
                 () => session.config.get_string ("remote.origin.url") == "https://example.com/app59.git"
                    && !session.operations.busy);
-            assert ("https://example.com/app59.git" in git_out_step56 (repo, "remote -v"));
+            assert ("https://example.com/app59.git" in git_out (repo, "remote -v"));
 
             r_name_entry.set_text ("mirror");
             r_url_entry.set_text ("git@example.com:team/app59.git");
@@ -4315,14 +4315,14 @@ namespace NoGitTests {
         try {
             string tmp = Path.build_filename (sandbox.tmp_dir, "overflow_files_repo");
             DirUtils.create_with_parents (tmp, 0755);
-            run_git_step56 (tmp, "init -q -b main");
-            run_git_step56 (tmp, "config user.name 'Test User'");
-            run_git_step56 (tmp, "config user.email 'test@example.com'");
+            run_git (tmp, "init -q -b main");
+            run_git (tmp, "config user.name 'Test User'");
+            run_git (tmp, "config user.email 'test@example.com'");
             for (int i = 1; i <= 250; i++) {
                 FileUtils.set_contents (Path.build_filename (tmp, "file_%03d.txt".printf (i)), "n=%d\n".printf (i));
             }
-            run_git_step56 (tmp, "add -A");
-            run_git_step56 (tmp, "commit -q -m '250 files'");
+            run_git (tmp, "add -A");
+            run_git (tmp, "commit -q -m '250 files'");
 
             var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
             var cli = new NoGit.Git.CliBackend ();
@@ -5385,8 +5385,8 @@ namespace NoGitTests {
         );
         wait_window_cond ("graph refreshed before multi cherry-pick",
             () => synced_cp && !log_view.graph_vm.loading);
-        string cp1_hex = git_out_step56 (tmp, "rev-parse cp_branch~1");
-        string cp2_hex = git_out_step56 (tmp, "rev-parse cp_branch");
+        string cp1_hex = git_out (tmp, "rev-parse cp_branch~1");
+        string cp2_hex = git_out (tmp, "rev-parse cp_branch");
         int row1 = log_view.graph_vm.row_of_oid (cp1_hex);
         int row2 = log_view.graph_vm.row_of_oid (cp2_hex);
         assert (row1 >= 0 && row2 >= 0);
@@ -5423,8 +5423,8 @@ namespace NoGitTests {
             (o, r) => { session.refresh_now.end (r); synced_rev = true; }
         );
         wait_window_cond ("graph refreshed before multi revert", () => synced_rev && !log_view.graph_vm.loading);
-        string r1_hex = git_out_step56 (tmp, "rev-parse rev_a");
-        string r2_hex = git_out_step56 (tmp, "rev-parse rev_b");
+        string r1_hex = git_out (tmp, "rev-parse rev_a");
+        string r2_hex = git_out (tmp, "rev-parse rev_b");
         // Put two clean commits onto main first, or select two existing commits on main
         int rr1 = log_view.graph_vm.row_of_oid (r1_hex);
         int rr2 = log_view.graph_vm.row_of_oid (r2_hex);
@@ -5888,11 +5888,11 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_stage7_review_fixes_window () {
+    private static void test_conflict_solver_base_changes_typing_and_undo () {
         var sandbox = new WindowTestSandbox ();
         var rb = new RepoBuilder ();
         try {
-            // 1. Findings 1, 2, 3: CRLF + Base Changes ON + typing inside region & common line + region resolve + Save
+            // CRLF + Base Changes ON + typing inside region & common line + undo/redo + Save
             string dir = rb.build_empty ();
             rb.commit_file (dir, "lf.txt", "common1\norig-r0\nm1\nm2\nm3\nm4\nm5\nm6\norig-r1\ncommon2\n", "Base");
             rb.write_text (dir, "crlf.txt", "top\r\norig-c\r\nend\r\n");
@@ -5923,7 +5923,7 @@ namespace NoGitTests {
             services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
                 try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
             });
-            wait_window_cond ("review window session ready",
+            wait_window_cond ("conflict solver typing session ready",
                 () => session != null && session.state == NoGit.Core.RepoState.MERGING);
 
             var cs_win = Navigator.get_default ().build_window_for (
@@ -5942,7 +5942,7 @@ namespace NoGitTests {
             wait_window_cond ("crlf loaded",
                 () => !cs_view.view_model.loading && cs_view.view_model.current_path == "crlf.txt");
 
-            // Finding 1 & 2: Enable Base Changes ON -> take left -> save -> CRLF exact, no base lines leaked!
+            // Enable Base Changes ON -> take left -> save -> CRLF exact, no base lines leaked!
             var base_btn = cs_b.get_object ("conflict_base_changes_btn") as Gtk.ToggleButton;
             var tl_btn = cs_b.get_object ("conflict_take_left_btn") as Gtk.Button;
             var save_btn = cs_b.get_object ("conflict_save_btn") as Gtk.Button;
@@ -5964,7 +5964,7 @@ namespace NoGitTests {
             GLib.FileUtils.get_contents (GLib.Path.build_filename (dir, "crlf.txt"), out crlf_raw);
             assert (crlf_raw == "top\r\ncur-c\r\nend\r\n");
 
-            // lf.txt is already loaded: Finding 3 (take region 0, edit common line + type twice into region 0, take region 1, save)
+            // lf.txt is already loaded: take region 0, edit common line + type twice into region 0, take region 1, save
             cs_view.view_model.take_region (0, NoGit.ViewModels.ConflictChoice.CURRENT);
             drain_pending ();
             var wbuf = work_tv.get_buffer ();
@@ -5977,7 +5977,7 @@ namespace NoGitTests {
             wbuf.insert (ref r0_iter, "X", -1);
             wbuf.insert (ref r0_iter, "Y", -1);
             drain_pending ();
-            // Now type inside unresolved region 1 while markers remain -> badge stays "1 Conflict" (Item B2)
+            // Now type inside unresolved region 1 while markers remain -> badge stays "1 Conflict"
             int r1_line = cs_view.view_model.document.get_working_spans ().get (1).start_line + 1;
             Gtk.TextIter r1_ins;
             wbuf.get_iter_at_line (out r1_ins, r1_line);
@@ -5988,7 +5988,7 @@ namespace NoGitTests {
             assert (((Gtk.Widget) cs_win).activate_action_variant ("view.undo", null));
             drain_pending ();
 
-            // Now take Incoming on region 1, type in common line 0 -> Undo undoes typing FIRST, then region 1 (Item B1)
+            // Now take Incoming on region 1, type in common line 0 -> Undo undoes typing FIRST, then region 1
             cs_view.view_model.take_region (1, NoGit.ViewModels.ConflictChoice.INCOMING);
             drain_pending ();
             Gtk.TextIter z_it;
@@ -6033,15 +6033,49 @@ namespace NoGitTests {
             drain_pending ();
             cs_tracker.assert_all_finalized ();
 
-            // 2. Finding 13 & Finding 7: Main LogWindow resolve_conflict confirm + live status Cancel -> Abort rebase
-            rb.git (dir, { "merge", "--abort" });
-            // Put one conflicted file in merge + test decline vs confirm
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in conflict solver typing window test: %s", e.message);
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_log_resolve_conflict_confirm () {
+        var sandbox = new WindowTestSandbox ();
+        var rb = new RepoBuilder ();
+        try {
+            // Main LogWindow resolve_conflict confirm decline vs confirm
+            string dir = rb.build_empty ();
+            rb.commit_file (dir, "lf.txt", "common1\norig-r0\n", "Base");
+            rb.commit_file (dir, "other.txt", "base\n", "Base 2");
+            rb.git (dir, { "checkout", "-b", "topic" });
+            rb.write_text (dir, "lf.txt", "common1\ninc-r0\n");
+            rb.write_text (dir, "other.txt", "topic\n");
+            rb.git (dir, { "add", "lf.txt", "other.txt" });
+            rb.git (dir, { "commit", "-m", "Topic" });
+            rb.git (dir, { "checkout", "main" });
+            rb.write_text (dir, "lf.txt", "common1\ncur-r0\n");
+            rb.write_text (dir, "other.txt", "main\n");
+            rb.git (dir, { "add", "lf.txt", "other.txt" });
+            rb.git (dir, { "commit", "-m", "Main" });
             rb.git (dir, { "merge", "topic" }, null, null, true);
-            bool ref_done1 = false;
-            session.refresh_now.begin (NoGit.Services.RefreshScope.ALL, (o, r) => {
-                session.refresh_now.end (r); ref_done1 = true;
+
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, null, 0, false, false
+            );
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { GLib.warning (e.message); }
             });
-            wait_window_cond ("merge refresh settled", () => ref_done1);
+            wait_window_cond ("log resolve confirm session ready",
+                () => session != null && session.state == NoGit.Core.RepoState.MERGING);
+
             var log_win = Navigator.get_default ().build_window_for (
                 "log_window", null, new ViewContext (services, session, false)
             );
@@ -6075,7 +6109,21 @@ namespace NoGitTests {
             drain_pending ();
             log_tracker.assert_all_finalized ();
 
-            // Finding 7: status-bar Cancel button on live rebase -> Confirm "Abort the rebase?" -> restored CLEAN
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in log resolve conflict confirm test: %s", e.message);
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
+    private static void test_status_cancel_abort_live_rebase () {
+        var sandbox = new WindowTestSandbox ();
+        var rb = new RepoBuilder ();
+        try {
+            // Status-bar Cancel button on live rebase -> Confirm "Abort the rebase?" -> restored CLEAN
             string rb_repo = rb.build_empty ();
             rb.commit_file (rb_repo, "seed.txt", "s\n", "Seed");
             string root_oid = rb.git (rb_repo, { "rev-parse", "HEAD" }).strip ();
@@ -6085,6 +6133,12 @@ namespace NoGitTests {
             rb.git (rb_repo, { "checkout", "topic-cancel" });
             string orig_tip = rb.git (rb_repo, { "rev-parse", "HEAD" }).strip ();
 
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, null, 0, false, false
+            );
             NoGit.Services.RepositorySession? csess = null;
             services.open_repository.begin (File.new_for_path (rb_repo), null, (o, r) => {
                 try { csess = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
@@ -6130,7 +6184,7 @@ namespace NoGitTests {
             services.shutdown ();
             drain_pending ();
         } catch (GLib.Error e) {
-            error ("Unexpected error in Stage 7 review fixes window test: %s", e.message);
+            error ("Unexpected error in status cancel live rebase test: %s", e.message);
         } finally {
             rb.cleanup ();
             sandbox.cleanup ();
@@ -6993,23 +7047,23 @@ namespace NoGitTests {
         Test.add_func ("/windows/confirm_dialog_and_feedback_routing", test_confirm_dialog_and_feedback_routing);
         Test.add_func ("/windows/status_lists_keep_selection_across_refresh", test_status_lists_keep_selection_across_refresh);
         Test.add_func ("/windows/diff_navigation_clears_selection_and_hunk_actions", test_diff_navigation_clears_selection_and_hunk_actions);
-        Test.add_func ("/windows/working_tree_step52_actions_menus_double_click_and_stage_dialog",
-            test_working_tree_step52_actions_menus_double_click_and_stage_dialog);
+        Test.add_func ("/windows/working_tree_actions_menus_double_click_and_stage_dialog",
+            test_working_tree_actions_menus_double_click_and_stage_dialog);
         Test.add_func ("/windows/diff_panes_hunk_buttons_selection_and_ribbon",
             test_diff_panes_hunk_buttons_selection_and_ribbon);
         Test.add_func ("/windows/commit_ui_box_dialog_hook_retry_and_graph_refresh",
             test_commit_ui_box_dialog_hook_retry_and_graph_refresh);
-        Test.add_func ("/windows/index_and_compare_editor_step55_round_trip",
-            test_index_and_compare_editor_step55_round_trip);
-        Test.add_func ("/windows/branches_step56_dialog_menus_switch_rename_delete_and_stash",
-            test_branches_step56_dialog_menus_switch_rename_delete_and_stash);
-        Test.add_func ("/windows/branches_step56_review_stash_and_errors",
-            test_branches_step56_review_stash_and_errors);
-        Test.add_func ("/windows/tags_and_stashes_step57_dialogs_menus_and_show_changes",
-            test_tags_and_stashes_step57_dialogs_menus_and_show_changes);
-        Test.add_func ("/windows/history_step58_context_menu_reset_revert_abort_undo_and_recyclable",
-            test_history_step58_context_menu_reset_revert_abort_undo_and_recyclable);
-        Test.add_func ("/windows/repo_settings_and_init_step59", test_repo_settings_and_init_window);
+        Test.add_func ("/windows/index_and_compare_editor_round_trip",
+            test_index_and_compare_editor_round_trip);
+        Test.add_func ("/windows/branches_dialog_and_menu_actions",
+            test_branches_dialog_and_menu_actions);
+        Test.add_func ("/windows/branches_stash_and_switch_errors",
+            test_branches_stash_and_switch_errors);
+        Test.add_func ("/windows/tags_and_stashes_dialogs_menus_and_show_changes",
+            test_tags_and_stashes_dialogs_menus_and_show_changes);
+        Test.add_func ("/windows/history_context_menu_reset_revert_abort_undo_and_recyclable",
+            test_history_context_menu_reset_revert_abort_undo_and_recyclable);
+        Test.add_func ("/windows/repo_settings_and_init", test_repo_settings_and_init_window);
         Test.add_func ("/windows/commit_file_list_overflow_hint", test_commit_file_list_overflow_hint);
         Test.add_func ("/dialogs/credential_dialog_layouts", test_credential_dialog_layouts);
         Test.add_func ("/windows/push_dialog_and_commit_push", test_push_dialog_and_commit_push_window);
@@ -7030,8 +7084,12 @@ namespace NoGitTests {
             test_interactive_rebase_window_workflow);
         Test.add_func ("/windows/git_flow_dialog_and_menu_workflow",
             test_git_flow_dialog_and_menu_workflow);
-        Test.add_func ("/windows/stage7_review_fixes_window",
-            test_stage7_review_fixes_window);
+        Test.add_func ("/windows/conflict_solver_base_changes_typing_and_undo",
+            test_conflict_solver_base_changes_typing_and_undo);
+        Test.add_func ("/windows/log_resolve_conflict_confirm",
+            test_log_resolve_conflict_confirm);
+        Test.add_func ("/windows/status_cancel_abort_live_rebase",
+            test_status_cancel_abort_live_rebase);
         Test.add_func ("/windows/investigate_triggers_and_perspectives",
             test_investigate_window_triggers_and_perspectives);
         Test.add_func ("/windows/reflog_restore_and_scoped_window",

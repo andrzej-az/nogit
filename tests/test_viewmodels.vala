@@ -3344,9 +3344,22 @@ namespace NoGitTests {
             new GitError.HOOK_FAILED ("pre-commit failed")
         );
         assert (RemoteCommands.explain_failure (local_out) == null);
+
+        // REMOTE_NOT_FOUND redacts embedded credentials
+        var token_out = new OpOutcome (
+            OpOutcomeKind.FAILED,
+            "Fetching origin",
+            NoGit.Git.OpStatus.OK,
+            new GitError.REMOTE_NOT_FOUND ("fatal: repository 'https://alice:tok_secret123@github.com/org/app.git/' not found")
+        );
+        token_out.remote_url = "https://alice:tok_secret123@github.com/org/app.git";
+        var token_expl = RemoteCommands.explain_failure (token_out);
+        assert (token_expl != null);
+        assert (!("tok_secret123" in token_expl.message));
+        assert ("https://github.com/org/app.git" in token_expl.message);
     }
 
-    private static void test_remote_review_findings_vm () {
+    private static void test_push_lease_stale_oid_and_upstream_preserve () {
         var fake = new FakeGitBackend ();
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
         var services = new AppServices (fake, settings, null, 0, false, false);
@@ -3356,7 +3369,7 @@ namespace NoGitTests {
         });
         pump_until (() => session != null && session.refs != null && !session.is_refreshing);
 
-        // 1. Finding 4: commits_dropped_by_force_push captures lease_oid before remote/tracking moves -> stale info rejection
+        // 1. commits_dropped_by_force_push captures lease_oid before remote/tracking moves -> stale info rejection
         var st = fake.primary_state;
         st.conflict_by_path.clear ();
         st.rebuild_status ();
@@ -3388,7 +3401,7 @@ namespace NoGitTests {
         assert ("stale info" in stale_push.error.message);
         pvm_lease.dispose_vm ();
 
-        // 2. Finding 8: UpstreamTrack.gone triggers push with -u rather than "Nothing to push"
+        // 2. UpstreamTrack.gone triggers push with -u rather than "Nothing to push"
         for (int i = 0; i < st.refs.size; i++) {
             var rf = st.refs.get (i);
             if (rf.full_name == "refs/remotes/origin/feature/2284-keyboard-command-shortcuts") {
@@ -3406,7 +3419,7 @@ namespace NoGitTests {
         var gone_plan = RemoteCommands.plan_push (session);
         assert (gone_plan.kind == PushPlanKind.READY && gone_plan.set_upstream);
 
-        // 3. Finding 7: PushDialogViewModel preserves user's untick of Set upstream across session refreshes
+        // 3. PushDialogViewModel preserves user's untick of Set upstream across session refreshes
         OpOutcome? cb_out = null;
         session.operations.create_branch.begin ("topic/no-upstream", session.head.oid.hex, true, false, false, (o, r) => {
             cb_out = session.operations.create_branch.end (r);
@@ -3426,20 +3439,16 @@ namespace NoGitTests {
         assert (!pvm.set_upstream);
         pvm.dispose_vm ();
 
-        // 4. Finding 12: REMOTE_NOT_FOUND redacts embedded credentials
-        var token_out = new OpOutcome (
-            OpOutcomeKind.FAILED,
-            "Fetching origin",
-            NoGit.Git.OpStatus.OK,
-            new GitError.REMOTE_NOT_FOUND ("fatal: repository 'https://alice:tok_secret123@github.com/org/app.git/' not found")
-        );
-        token_out.remote_url = "https://alice:tok_secret123@github.com/org/app.git";
-        var token_expl = RemoteCommands.explain_failure (token_out);
-        assert (token_expl != null);
-        assert (!("tok_secret123" in token_expl.message));
-        assert ("https://github.com/org/app.git" in token_expl.message);
+        services.shutdown ();
+    }
 
-        // 5. Finding 13: split_remote_branch honors remotes containing '/'
+    private static void test_remote_split_branch_with_slash () {
+        var fake = new FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        var session = open_fake_session (services);
+
+        // split_remote_branch honors remotes containing '/'
         OpOutcome? add_slash_rem = null;
         session.operations.remote_add.begin ("team/upstream", "https://example.org/team/app.git", (o, r) => {
             add_slash_rem = session.operations.remote_add.end (r);
@@ -4486,7 +4495,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_stage7_integrations () {
+    private static void test_conflict_marker_refusal_and_cherry_pick_commit_offer () {
         // 1. ConflictMarkers refusal points to Conflict Solver
         var mpaths = new Gee.ArrayList<string> ();
         mpaths.add ("src/a.txt");
@@ -4559,10 +4568,10 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_stage7_review_fixes_vm () {
+    private static void test_revert_many_newest_first_order () {
         var rb = new RepoBuilder ();
         try {
-            // 1. Finding 9: plan_revert orders commits newest-first for linear multi-commit revert
+            // plan_revert orders commits newest-first for linear multi-commit revert
             string rev_dir = rb.build_empty ();
             rb.commit_file (rev_dir, "seq.txt", "base\n", "Base");
             rb.commit_file (rev_dir, "r.txt", "first\n", "C1 add");
@@ -4603,15 +4612,32 @@ namespace NoGitTests {
             });
             assert (rev_out != null && rev_out.ok && rsess.state == RepoState.CLEAN);
             assert (!GLib.FileUtils.test (GLib.Path.build_filename (rev_dir, "r.txt"), GLib.FileTest.EXISTS));
+            app.shutdown ();
+        } finally {
+            rb.cleanup ();
+        }
+    }
 
-            // 2. Finding 8: RebasePlanViewModel.build_request () survives session.refresh_now (CLEAN) before rebase starts
+    private static void test_rebase_plan_survives_refresh () {
+        var rb = new RepoBuilder ();
+        try {
+            // RebasePlanViewModel.build_request () survives session.refresh_now (CLEAN) before rebase starts
+            string rev_dir = rb.build_empty ();
+            rb.commit_file (rev_dir, "seq.txt", "base\n", "Base");
             rb.git (rev_dir, { "checkout", "-b", "rb-race" });
             string base_rb = rb.git (rev_dir, { "rev-parse", "HEAD" }).strip ();
             rb.commit_file (rev_dir, "p1.txt", "1\n", "P1");
             rb.commit_file (rev_dir, "p2.txt", "2\n", "P2");
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var app = new AppServices (new CliBackend (), settings, null, 0, false, false);
+            RepositorySession? rsess = null;
             TestAsync.run ((done) => {
-                rsess.refresh_now.begin (RefreshScope.ALL, (o, r) => { rsess.refresh_now.end (r); done (); });
+                app.open_repository.begin (GLib.File.new_for_path (rev_dir), null, (o, r) => {
+                    try { rsess = app.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
             });
+            assert (WatchHelpers.wait_until (() => rsess != null && rsess.head != null, 3000));
             var rp_vm = new RebasePlanViewModel (rsess, base_rb);
             assert (WatchHelpers.wait_until (() => !rp_vm.loading && rp_vm.rows.size == 2, 3000));
             rp_vm.set_action (0, RebaseAction.REWORD);
@@ -4636,11 +4662,21 @@ namespace NoGitTests {
             assert (rb_race_out != null && rb_race_out.ok);
             assert ("Race Safe Reword" in rb.git (rev_dir, { "log", "--format=%s", base_rb + "..HEAD" }));
             rp_vm.dispose_vm ();
+            app.shutdown ();
+        } finally {
+            rb.cleanup ();
+        }
+    }
 
-            // 3. Finding 4: Git-Flow paused finish where user manually aborted merge ->
-            //    zero-commit branch switches to target & retries merge instead of deleting unmerged branch
+    private static void test_git_flow_aborted_resume_and_published_finish () {
+        var rb = new RepoBuilder ();
+        try {
+            // Git-Flow paused finish where user manually aborted merge ->
+            // zero-commit branch switches to target & retries merge instead of deleting unmerged branch
             string gf_dir = rb.build_empty ();
             rb.commit_file (gf_dir, "app.txt", "v0\n", "Init");
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var app = new AppServices (new CliBackend (), settings, null, 0, false, false);
             RepositorySession? gfs = null;
             TestAsync.run ((done) => {
                 app.open_repository.begin (GLib.File.new_for_path (gf_dir), null, (o, r) => {
@@ -4708,7 +4744,7 @@ namespace NoGitTests {
             });
             gfb.dispose_vm ();
 
-            // 3b. Item C: published feature branch with unpushed local commit deletes cleanly once merged into develop
+            // Published feature branch with unpushed local commit deletes cleanly once merged into develop
             string gf_remote = rb.new_dir ("gf_bare_remote");
             rb.git (gf_remote, { "init", "--bare" });
             rb.git (gf_dir, { "remote", "add", "origin", gf_remote });
@@ -4734,8 +4770,16 @@ namespace NoGitTests {
             });
             assert (pub_res != null && pub_res.status == GitFlowFinishStatus.COMPLETED);
             assert (rb.git (gf_dir, { "branch", "--list", "feature/pub" }).strip () == "");
+            app.shutdown ();
+        } finally {
+            rb.cleanup ();
+        }
+    }
 
-            // 4. Finding 10, 11, 17: Non-UTF-8 FILE_LEVEL + BOTH_DELETED Restore from Base + Operation-aware titles
+    private static void test_conflict_solver_binary_deleted_and_titles () {
+        var rb = new RepoBuilder ();
+        try {
+            // Non-UTF-8 FILE_LEVEL + BOTH_DELETED Restore from Base + Operation-aware titles
             string cs_dir = rb.build_empty ();
             rb.write_bytes (cs_dir, "nu.dat", { 'h', 'e', 'a', 'd', '\n' });
             rb.write_text (cs_dir, "bothdel.txt", "valuable-base\n");
@@ -4751,8 +4795,6 @@ namespace NoGitTests {
             rb.git (cs_dir, { "checkout", "main" });
             rb.write_bytes (cs_dir, "nu.dat", { 'h', 'e', 'a', 'd', '\n', 0xFD, '\n' });
             rb.git (cs_dir, { "rm", "bothdel.txt" });
-            // Simulate genuine BOTH_DELETED or DD by modifying then deleting vs different commit:
-            // Make sure bothdel.txt ends up as DD via merge with renamed/deleted base if needed, OR stage 1 only!
             rb.write_text (cs_dir, "c.txt", "main\n");
             rb.git (cs_dir, { "add", "nu.dat", "c.txt" });
             rb.git (cs_dir, { "commit", "-m", "Main" });
@@ -4771,6 +4813,9 @@ namespace NoGitTests {
                 null, null, null
             );
             assert (ui_proc.get_successful ());
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var app = new AppServices (new CliBackend (), settings, null, 0, false, false);
             RepositorySession? css = null;
             TestAsync.run ((done) => {
                 app.open_repository.begin (GLib.File.new_for_path (cs_dir), null, (o, r) => {
@@ -4780,17 +4825,17 @@ namespace NoGitTests {
             assert (WatchHelpers.wait_until (() => css != null && css.operation.kind == RepoState.MERGING, 3000));
             var cs_vm = new ConflictSolverViewModel (css, settings, new FileTarget ("c.txt"));
             assert (WatchHelpers.wait_until (() => !cs_vm.loading && cs_vm.current_path == "c.txt", 3000));
-            // Finding 17: no ours/theirs labels
+            // Operation-aware titles avoid ours/theirs labels
             assert ("Current (" in cs_vm.ours_title && "Incoming (" in cs_vm.theirs_title);
             assert (!("ours" in cs_vm.ours_title.ascii_down ()) && !("theirs" in cs_vm.theirs_title.ascii_down ()));
 
-            // Finding 10: nu.dat invalid UTF-8 classifies as FILE_LEVEL
+            // Invalid UTF-8 classifies as FILE_LEVEL
             cs_vm.select_file.begin ("nu.dat");
             assert (WatchHelpers.wait_until (() => !cs_vm.loading && cs_vm.current_path == "nu.dat", 3000));
             assert (cs_vm.file_level_only && cs_vm.classification != null
                 && "UTF-8" in cs_vm.classification.reason);
 
-            // Finding 11: bothdel.txt BOTH_DELETED offers CONTENT "Restore from Base"
+            // BOTH_DELETED offers CONTENT "Restore from Base"
             cs_vm.select_file.begin ("bothdel.txt");
             assert (WatchHelpers.wait_until (() => !cs_vm.loading && cs_vm.current_path == "bothdel.txt", 3000));
             assert (cs_vm.file_level_only && cs_vm.classification != null
@@ -4804,9 +4849,45 @@ namespace NoGitTests {
             GLib.FileUtils.get_contents (GLib.Path.build_filename (cs_dir, "bothdel.txt"), out restored_bd);
             assert (restored_bd == "valuable-base\n");
             cs_vm.dispose_vm ();
+            app.shutdown ();
+        } catch (GLib.Error e) {
+            GLib.warning ("Unexpected error in conflict solver VM test: %s", e.message);
+            assert_not_reached ();
+        } finally {
+            rb.cleanup ();
+        }
+    }
 
-            // 5. Finding 14: orphan nogit-autostash on CLEAN surfaces Restore banner and does not pop during rebase
-            rb.git (cs_dir, { "merge", "--abort" });
+    private static void test_autostash_orphan_banner_and_restart_resume () {
+        var rb = new RepoBuilder ();
+        try {
+            // 1. Orphan nogit-autostash on CLEAN surfaces Restore banner
+            string cs_dir = rb.build_empty ();
+            rb.write_bytes (cs_dir, "nu.dat", { 'h', 'e', 'a', 'd', '\n' });
+            rb.write_text (cs_dir, "c.txt", "base\n");
+            rb.git (cs_dir, { "add", "nu.dat", "c.txt" });
+            rb.git (cs_dir, { "commit", "-m", "Base" });
+            rb.git (cs_dir, { "checkout", "-b", "topic" });
+            rb.write_bytes (cs_dir, "nu.dat", { 'h', 'e', 'a', 'd', '\n', 0xFF, 0xFE, '\n' });
+            rb.write_text (cs_dir, "c.txt", "topic\n");
+            rb.git (cs_dir, { "add", "nu.dat", "c.txt" });
+            rb.git (cs_dir, { "commit", "-m", "Topic" });
+            rb.git (cs_dir, { "checkout", "main" });
+            rb.write_bytes (cs_dir, "nu.dat", { 'h', 'e', 'a', 'd', '\n', 0xFD, '\n' });
+            rb.write_text (cs_dir, "c.txt", "main\n");
+            rb.git (cs_dir, { "add", "nu.dat", "c.txt" });
+            rb.git (cs_dir, { "commit", "-m", "Main" });
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var app = new AppServices (new CliBackend (), settings, null, 0, false, false);
+            RepositorySession? css = null;
+            TestAsync.run ((done) => {
+                app.open_repository.begin (GLib.File.new_for_path (cs_dir), null, (o, r) => {
+                    try { css = app.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (WatchHelpers.wait_until (() => css != null && css.head != null, 3000));
+
             rb.write_text (cs_dir, "c.txt", "dirty-stash\n");
             rb.git (cs_dir, { "stash", "push", "-m", "NoGit autostash" });
             string stash_oid = rb.git (cs_dir, { "rev-parse", "stash@{0}" }).strip ();
@@ -4824,7 +4905,7 @@ namespace NoGitTests {
                 && "stash@{0}" in as_banner.detail);
             as_banner.dispose_vm ();
 
-            // 6. §7 restart mid-autostash cherry-pick -> reopen session -> Continue restores uncommitted changes
+            // 2. Restart mid-autostash cherry-pick -> reopen session -> Continue restores uncommitted changes
             rb.git (cs_dir, { "stash", "drop" });
             GLib.FileUtils.unlink (GLib.Path.build_filename (cs_dir, ".git", "nogit-autostash"));
             rb.write_text (cs_dir, "keep-dirty.txt", "unsaved-work\n");
@@ -4881,7 +4962,7 @@ namespace NoGitTests {
             assert (restored_dirty == "unsaved-work\n");
             app2.shutdown ();
         } catch (GLib.Error e) {
-            error ("Unexpected error in Stage 7 review fixes VM test: %s", e.message);
+            error ("Unexpected error in autostash banner/resume VM test: %s", e.message);
         } finally {
             rb.cleanup ();
         }
@@ -6086,7 +6167,9 @@ namespace NoGitTests {
             test_pull_commands_dialog_and_sync_vm);
         Test.add_func ("/viewmodels/clone_wizard_vm", test_clone_view_model);
         Test.add_func ("/viewmodels/remote_error_explain_failure", test_remote_error_explain_failure);
-        Test.add_func ("/viewmodels/remote_review_findings", test_remote_review_findings_vm);
+        Test.add_func ("/viewmodels/push_lease_stale_oid_and_upstream_preserve",
+            test_push_lease_stale_oid_and_upstream_preserve);
+        Test.add_func ("/viewmodels/remote_split_branch_with_slash", test_remote_split_branch_with_slash);
         Test.add_func ("/viewmodels/graph_working_tree_node", test_graph_working_tree_node);
         Test.add_func ("/viewmodels/working_tree_details_and_files", test_working_tree_details_and_files_vm);
         Test.add_func ("/viewmodels/operation_banner", test_operation_banner_view_model);
@@ -6100,10 +6183,18 @@ namespace NoGitTests {
             test_rebase_plan_vm);
         Test.add_func ("/viewmodels/git_flow_cli_and_fake",
             test_git_flow_cli_and_fake);
-        Test.add_func ("/viewmodels/stage7_integrations",
-            test_stage7_integrations);
-        Test.add_func ("/viewmodels/stage7_review_fixes",
-            test_stage7_review_fixes_vm);
+        Test.add_func ("/viewmodels/conflict_marker_refusal_and_cherry_pick_commit_offer",
+            test_conflict_marker_refusal_and_cherry_pick_commit_offer);
+        Test.add_func ("/viewmodels/revert_many_newest_first_order",
+            test_revert_many_newest_first_order);
+        Test.add_func ("/viewmodels/rebase_plan_survives_refresh",
+            test_rebase_plan_survives_refresh);
+        Test.add_func ("/viewmodels/git_flow_aborted_resume_and_published_finish",
+            test_git_flow_aborted_resume_and_published_finish);
+        Test.add_func ("/viewmodels/conflict_solver_binary_deleted_and_titles",
+            test_conflict_solver_binary_deleted_and_titles);
+        Test.add_func ("/viewmodels/autostash_orphan_banner_and_restart_resume",
+            test_autostash_orphan_banner_and_restart_resume);
         Test.add_func ("/viewmodels/investigate_vm_and_perf",
             test_investigate_vm_and_perf);
         Test.add_func ("/viewmodels/reflog_and_recyclable_tips_5k",
