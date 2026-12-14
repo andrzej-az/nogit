@@ -1562,6 +1562,124 @@ namespace NoGitTests {
         }
     }
 
+    private static ConfigSnapshot config_of (BackendHarness h, RepoInfo r) {
+        ConfigSnapshot? cfg = null;
+        TestAsync.run ((done) => {
+            h.backend.config.begin (r, null, (o, res) => {
+                try { cfg = h.backend.config.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cfg != null);
+        return cfg;
+    }
+
+    private static void contract_config_remotes_and_init (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, repo, "f.txt", "1\n", "c1");
+
+        // 1. Config set & unset (leading '-' value, idempotent double unset removes local entry)
+        TestAsync.run ((done) => {
+            h.ops.set_config.begin (repo, "user.name", "-Dash Local Name", null, (o, r) => {
+                try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.set_config.begin (repo, "user.email", "cfg6@example.com", null, (o, r) => {
+                try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var cfg = config_of (h, repo);
+        assert (cfg.get_string ("user.name") == "-Dash Local Name");
+        assert (cfg.get_string ("user.email") == "cfg6@example.com");
+
+        TestAsync.run ((done) => {
+            h.ops.set_config.begin (repo, "user.name", null, null, (o, r) => {
+                try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.set_config.begin (repo, "user.name", null, null, (o, r) => {
+                try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        cfg = config_of (h, repo);
+        bool has_local_name = false;
+        foreach (var e in cfg.entries) {
+            if (e.scope == ConfigScope.LOCAL && e.key.ascii_down () == "user.name") {
+                has_local_name = true;
+            }
+        }
+        assert (!has_local_name);
+
+        // 2. Remotes: add / set-url / rename / remove + NOT_FOUND on missing remote
+        TestAsync.run ((done) => {
+            h.ops.remote_add.begin (repo, "upstream", "https://example.com/upstream.git", null, (o, r) => {
+                try { h.ops.remote_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (config_of (h, repo).get_string ("remote.upstream.url") == "https://example.com/upstream.git");
+
+        TestAsync.run ((done) => {
+            h.ops.remote_set_url.begin (repo, "upstream", "git@example.com:team/up.git", null, (o, r) => {
+                try { h.ops.remote_set_url.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (config_of (h, repo).get_string ("remote.upstream.url") == "git@example.com:team/up.git");
+
+        TestAsync.run ((done) => {
+            h.ops.remote_rename.begin (repo, "upstream", "mirror", null, (o, r) => {
+                try { h.ops.remote_rename.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        cfg = config_of (h, repo);
+        assert (cfg.get_string ("remote.upstream.url") == null);
+        assert (cfg.get_string ("remote.mirror.url") == "git@example.com:team/up.git");
+
+        TestAsync.run ((done) => {
+            h.ops.remote_remove.begin (repo, "mirror", null, (o, r) => {
+                try { h.ops.remote_remove.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (config_of (h, repo).get_string ("remote.mirror.url") == null);
+
+        GLib.Error? miss_err = null;
+        TestAsync.run ((done) => {
+            h.ops.remote_remove.begin (repo, "missing", null, (o, r) => {
+                try { h.ops.remote_remove.end (r); } catch (GLib.Error e) { miss_err = e; }
+                done ();
+            });
+        });
+        assert (miss_err is GitError.NOT_FOUND);
+
+        // 3. Init creates an unborn empty repo with specified branch, openable via backend.open
+        string? tmp = null;
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-contract-init-XXXXXX");
+            var init_dir = GLib.File.new_for_path (Path.build_filename (tmp, "trunk-repo"));
+            RepoInfo? inited = null;
+            TestAsync.run ((done) => {
+                h.ops.init.begin (init_dir, "trunk", null, (o, r) => {
+                    try { inited = h.ops.init.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (inited != null && inited.work_tree.get_path () == init_dir.get_path ());
+
+            RepoInfo? reopened = null;
+            TestAsync.run ((done) => {
+                h.backend.open.begin (init_dir, null, (o, r) => {
+                    try { reopened = h.backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (reopened != null);
+            var uh = ContractHelpers.head_of (h, reopened);
+            assert (uh.unborn && uh.branch == "trunk");
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_config_remotes_and_init: %s", e.message);
+        } finally {
+            if (tmp != null) remove_dir_recursive (tmp);
+        }
+    }
+
     [CCode (has_target = false)]
     private delegate void ContractScenario (BackendHarness h);
 
@@ -1608,6 +1726,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/sequencer_rebase_cp_revert", () => run_fake (contract_sequencer_rebase_cp_revert));
         Test.add_func ("/contract/cli/interactive_rebase", () => run_cli (contract_interactive_rebase));
         Test.add_func ("/contract/fake/interactive_rebase", () => run_fake (contract_interactive_rebase));
+        Test.add_func ("/contract/cli/config_remotes_and_init", () => run_cli (contract_config_remotes_and_init));
+        Test.add_func ("/contract/fake/config_remotes_and_init", () => run_fake (contract_config_remotes_and_init));
 
         return Test.run ();
     }
