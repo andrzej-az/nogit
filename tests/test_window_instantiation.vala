@@ -5586,7 +5586,8 @@ namespace NoGitTests {
         large_tracker = new WeakWindowTracker (large_cs, View.builder_of (large_cs));
         large_cs.present ();
         int64 open_us = GLib.get_monotonic_time () - t0;
-        assert (open_us < 300000);
+        // 10x sanity guard; tight 300 ms budget runs in tests/test_perf_budgets.vala (/perf/conflict_solver_10k_and_rebase_500).
+        assert (open_us < 3000000);
 
         var large_view = View.for_window (large_cs) as ConflictSolverView;
         assert (large_view != null && large_view.view_model != null);

@@ -913,15 +913,16 @@ namespace NoGitTests {
             int64 vm_ms = (GLib.get_monotonic_time () - t0) / 1000;
             assert (bvm.local_branches.get_n_items () >= 3000);
             assert (bvm.tags.get_n_items () == 5000);
-            assert (vm_ms <= 200);
+            // 10x sanity guards; tight budgets (200/50/50 ms) run in tests/test_perf_budgets.vala (/perf/branches_8k_tree_and_filter).
+            assert (vm_ms <= 2000);
 
             int64 b0 = GLib.get_monotonic_time ();
             var lv = new Gtk.ListView (null, null);
             PanelRows.bind_branches_with_groups (lv, bvm);
             int64 build_ms = (GLib.get_monotonic_time () - b0) / 1000;
-            assert (build_ms <= 50);
+            assert (build_ms <= 500);
 
-            // Filtering local_branches via Gtk.FilterListModel stays well under 50 ms.
+            // Filtering local_branches via Gtk.FilterListModel stays responsive.
             var filter_exp = new Gtk.PropertyExpression (typeof (BranchRow), null, "name");
             var sf = new Gtk.StringFilter (filter_exp);
             sf.set_match_mode (Gtk.StringFilterMatchMode.SUBSTRING);
@@ -930,7 +931,7 @@ namespace NoGitTests {
             sf.set_search ("branch-299");
             int64 filter_ms = (GLib.get_monotonic_time () - f0) / 1000;
             assert (flm.get_n_items () == 10);
-            assert (filter_ms <= 50);
+            assert (filter_ms <= 500);
 
             bvm.dispose_vm ();
             services.sessions.release (session);

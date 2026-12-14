@@ -770,16 +770,11 @@ namespace NoGitTests {
             int64 tree_t0 = GLib.get_monotonic_time ();
             var rvm = new RepositoriesPanelViewModel (services, session);
             double tree_ms = (GLib.get_monotonic_time () - tree_t0) / 1000.0;
-            // Opening / building the 30-submodule tree model must stay well under 300ms
-            assert (tree_ms <= 300.0);
+            // 10x sanity guard; tight 300 ms budget + settle stall run in tests/test_perf_budgets.vala (/perf/submodules_30_tree_and_settle).
+            assert (tree_ms <= 3000.0);
             assert (rvm.find_submodule_row ("grp/mid5/n2") != null);
 
-            // Check no main-loop stalls > 50ms while settling labels
-            PerfMonitor perf = new PerfMonitor ();
-            perf.start ();
             drain_sm (150);
-            perf.stop ();
-            assert (perf.stall_count == 0);
 
             // Recursive update reports per-submodule progress and supports cancellation
             var cancel = new GLib.Cancellable ();

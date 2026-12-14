@@ -687,3 +687,28 @@ test('visual_baseline', t_visual_baseline, suite: 'visual', timeout: 180, env: v
 update_env = visual_env
 update_env += {'NOGIT_UPDATE_BASELINE': '1'}
 run_target('update-baseline', command: [t_visual_baseline], env: update_env)
+
+t_perf_budgets = executable(
+  'test-perf-budgets',
+  [
+    'support/test_async.vala',
+    'support/watch_helpers.vala',
+    'support/repo_builder.vala',
+    'support/ui_test_kit.vala',
+    'support/perf_kit.vala',
+    'test_perf_budgets.vala',
+  ],
+  dependencies: [nogit_app_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('perf_budgets', t_perf_budgets, suite: 'perf', timeout: 240,
+  is_parallel: false,
+  env: {
+    'MALLOC_PERTURB_': '0',
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)

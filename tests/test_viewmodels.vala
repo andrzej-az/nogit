@@ -4964,15 +4964,15 @@ namespace NoGitTests {
                 assert (h.path != "nonexistent/orig.vala");
             }
 
-            // Rapid cancellation finishes in < 100 ms
+            // 10x sanity guard for rapid cancel responsiveness; tight 100 ms budget runs in tests/test_perf_budgets.vala (/perf/investigate_20k_and_reflog_5k_vm).
             int64 t_can = GLib.get_monotonic_time ();
             vm.select_lines (1, 1);
             vm.cancel_active ();
             int64 can_ms = (GLib.get_monotonic_time () - t_can) / 1000;
-            assert (can_ms < 100);
+            assert (can_ms < 1000);
             vm.dispose_vm ();
 
-            // Performance target on 20k-line file: blame < 500 ms, search < 3000 ms
+            // 10x sanity guards; tight 500 ms / 3000 ms budgets run in tests/test_perf_budgets.vala (/perf/investigate_20k_and_reflog_5k_vm).
             var big_sb = new GLib.StringBuilder ();
             for (int i = 1; i <= 20000; i++) {
                 if (i == 12345) {
@@ -4993,7 +4993,7 @@ namespace NoGitTests {
             });
             int64 blame_ms = (GLib.get_monotonic_time () - t_blame) / 1000;
             assert (bdata != null && bdata.lines.length == 20000);
-            assert (blame_ms < 500);
+            assert (blame_ms < 5000);
 
             int64 t_search = GLib.get_monotonic_time ();
             Gee.ArrayList<InvestigateHit>? big_hits = null;
@@ -5007,7 +5007,7 @@ namespace NoGitTests {
             });
             int64 search_ms = (GLib.get_monotonic_time () - t_search) / 1000;
             assert (big_hits != null && big_hits.size >= 1 && big_hits.size <= 50);
-            assert (search_ms < 3000);
+            assert (search_ms < 30000);
 
             services.shutdown ();
         } finally {
@@ -5074,7 +5074,8 @@ namespace NoGitTests {
             var g5k = new GraphPanelViewModel (sess5k, settings, null, "HEAD");
             assert (WatchHelpers.wait_until (() => !g5k.loading && g5k.row_count == 5000, 5000));
             int64 elapsed_ms = (GLib.get_monotonic_time () - t0) / 1000;
-            assert (elapsed_ms < 300);
+            // 10x sanity guard; tight 300 ms budget runs in tests/test_perf_budgets.vala (/perf/investigate_20k_and_reflog_5k_vm).
+            assert (elapsed_ms < 3000);
             var first_cm = g5k.commit_at (0);
             assert (first_cm != null && first_cm.reflog_selector == "HEAD@{0}");
             assert (first_cm.reflog_message != null);

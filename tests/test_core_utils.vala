@@ -245,7 +245,8 @@ namespace NoGitTests {
         int64 elapsed_ms = (GLib.get_monotonic_time () - t0) / 1000;
         assert (big_sim >= 0.99);
         assert (bs == 15431 && be == 15434);
-        assert (elapsed_ms < 100);
+        // 10x sanity guard; tight 100 ms budget runs in tests/test_perf_budgets.vala (/perf/similarity_20k).
+        assert (elapsed_ms < 1000);
     }
 
     public static int main (string[] args) {

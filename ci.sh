@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # NoGit CI: configure, build and run every test suite in a separate build directory.
 #
-# Usage: ./ci.sh [--headless] [--no-visual] [--scale] [--git238] [--keep]
+# Usage: ./ci.sh [--headless] [--no-visual] [--no-perf] [--scale] [--git238] [--keep]
 #   --headless   run GTK against a private headless Weston compositor
 #                (default when neither WAYLAND_DISPLAY nor DISPLAY is set)
 #   --no-visual  skip the visual baseline suite (useful on machines whose fonts differ
 #                from the ones the baselines were captured with)
+#   --no-perf    skip the serial performance-budget suite (meson test --suite perf)
 #   --scale      include the slow scale_workflow suite (1M-commit repo, 50k status)
 #   --git238     run git suites inside a git 2.38 Docker container if Docker is reachable
 #                (prints "skipped (no Docker)" otherwise)
@@ -20,6 +21,7 @@ BUILD="${ROOT}/build-ci"
 
 headless=0
 visual=1
+perf=1
 scale=0
 git238=0
 keep=0
@@ -27,10 +29,11 @@ for arg in "$@"; do
   case "$arg" in
     --headless) headless=1 ;;
     --no-visual) visual=0 ;;
+    --no-perf) perf=0 ;;
     --scale) scale=1 ;;
     --git238) git238=1 ;;
     --keep) keep=1 ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "ci.sh: unknown argument '$arg'" >&2; exit 2 ;;
   esac
 done
@@ -80,7 +83,7 @@ step "Build"
 meson compile -C "${BUILD}"
 
 step "Test"
-test_args=(--print-errorlogs)
+test_args=(--print-errorlogs --no-suite perf)
 if [[ "$visual" == 0 ]]; then
   test_args+=(--no-suite visual)
 fi
@@ -92,6 +95,11 @@ fi
 # stays for local runs on machines whose fonts differ. Override with NOGIT_VISUAL_MAX_DIFF.
 export NOGIT_VISUAL_MAX_DIFF="${NOGIT_VISUAL_MAX_DIFF:-0.0001}"
 G_DEBUG=fatal-warnings meson test -C "${BUILD}" "${test_args[@]}"
+
+if [[ "$perf" == 1 ]]; then
+  step "Performance budgets"
+  G_DEBUG=fatal-warnings meson test -C "${BUILD}" --suite perf --num-processes 1 --print-errorlogs
+fi
 
 step "Packaging, i18n, and install-layout verification"
 G_DEBUG=fatal-warnings meson test -C "${BUILD}" --print-errorlogs \

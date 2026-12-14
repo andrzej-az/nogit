@@ -439,7 +439,8 @@ namespace NoGitTests {
             }, 30000);
             GLib.Source.remove (tick_id);
 
-            assert (max_gap_us < 50 * 1000);
+            // 10x sanity guard; tight 50 ms stall budget runs in tests/test_perf_budgets.vala (/perf/cli_stage_6000_files_stall).
+            assert (max_gap_us < 500 * 1000);
 
             StatusSnapshot? snap = null;
             TestAsync.run ((done) => {

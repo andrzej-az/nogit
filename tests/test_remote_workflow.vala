@@ -411,8 +411,8 @@ namespace NoGitTests {
         }
     }
 
-    /* Stage 6.8: 20,000-commit fast-import clone & fetch with zero stalls > 50 ms & throttled progress. */
-    private static void test_perf_20k_clone_and_fetch () {
+    /* 20,000-commit fast-import clone & fetch without pathological main-loop stalls & throttled progress. */
+    private static void test_large_clone_and_fetch_progress () {
         var rb = new RepoBuilder ();
         string bare20k = rb.new_dir ("bare20k.git");
         rb.git (rb.root_tmp, { "init", "--bare", "--initial-branch=main", bare20k });
@@ -465,8 +465,8 @@ namespace NoGitTests {
             double clone_secs = double.max (clone_us / 1000000.0, 0.1);
             int clone_max_progress = (int) (clone_secs * 10.0) + 4;
             assert (cloned != null);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
-            assert (perf.stall_count == 0);
+            // 10x sanity guard (500 ms); tight 50 ms budget runs in tests/test_perf_budgets.vala (/perf/remote_20k_clone_and_500_fetch_stall).
+            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US * 10);
             assert (progress_events <= clone_max_progress);
             clone_vm.dispose_vm ();
 
@@ -509,8 +509,8 @@ namespace NoGitTests {
             int64 fetch_stall_ms = meter.max_gap_us / 1000;
             double fetch_secs = double.max (fetch_us / 1000000.0, 0.1);
             int fetch_max_progress = (int) (fetch_secs * 10.0) + 4;
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
-            assert (perf.stall_count == 0);
+            // 10x sanity guard (500 ms); tight 50 ms budget runs in tests/test_perf_budgets.vala (/perf/remote_20k_clone_and_500_fetch_stall).
+            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US * 10);
             assert (progress_events <= fetch_max_progress);
 
             GLib.Test.message (
@@ -672,7 +672,7 @@ namespace NoGitTests {
         Test.init (ref args);
 
         Test.add_func ("/integration/remote_workflow", test_remote_workflow);
-        Test.add_func ("/integration/perf_20k_clone_and_fetch", test_perf_20k_clone_and_fetch);
+        Test.add_func ("/integration/large_clone_and_fetch_progress", test_large_clone_and_fetch_progress);
         Test.add_func ("/integration/two_windows_and_watcher_fetch", test_two_windows_and_watcher_fetch);
 
         int rc = Test.run ();

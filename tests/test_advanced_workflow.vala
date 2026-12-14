@@ -624,7 +624,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_advanced_perf_targets () {
+    private static void test_large_investigate_blame_and_recyclable () {
         var rb = new RepoBuilder ();
         var perf = new PerfMonitor ();
         var meter = new AdvStallMeter ();
@@ -656,8 +656,9 @@ namespace NoGitTests {
             int64 blame_ms = (GLib.get_monotonic_time () - t_inv0) / 1000;
             ivm.cancel_active ();
             ivm.dispose_vm ();
-            GLib.Test.message ("Stage 8 Perf — 20k-line Investigate blame: %s ms", blame_ms.to_string ());
-            assert (blame_ms < 500);
+            GLib.Test.message ("20k-line Investigate blame: %s ms", blame_ms.to_string ());
+            // 10x sanity guard; tight 500 ms budget runs in tests/test_perf_budgets.vala (/perf/advanced_targets_and_agent_stream).
+            assert (blame_ms < 5000);
 
             // Perf 2: Recyclable Commits load for 5,000 reflog entries < 300 ms
             string r5k_repo = rb.new_dir ("perf-reflog-5k");
@@ -685,8 +686,9 @@ namespace NoGitTests {
             wait_adv ("5k recyclable tips loaded", () => !rlm5k.loading && rlm5k.recyclable_tips.get_n_items () >= 1);
             int64 rec_ms = (GLib.get_monotonic_time () - t_rec0) / 1000;
             rlm5k.dispose_vm ();
-            GLib.Test.message ("Stage 8 Perf — 5k-entry Recyclable Commits: %s ms", rec_ms.to_string ());
-            assert (rec_ms < 300);
+            GLib.Test.message ("5k-entry Recyclable Commits: %s ms", rec_ms.to_string ());
+            // 10x sanity guard; tight 300 ms budget runs in tests/test_perf_budgets.vala (/perf/advanced_targets_and_agent_stream).
+            assert (rec_ms < 3000);
 
             // Perf 3: 1,000 agent events/s through open Agent window without >50ms main-loop stall
             settings.set_provider_enabled ("claude", true);
@@ -719,9 +721,10 @@ namespace NoGitTests {
             }
             perf.stop ();
             meter.stop ();
-            GLib.Test.message ("Stage 8 Perf — 1000 agent events max_gap=%s us stalls=%u",
+            GLib.Test.message ("1000 agent events max_gap=%s us stalls=%u",
                 meter.max_gap_us.to_string (), meter.stall_count);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
+            // 10x sanity guard; tight 50 ms budget runs in tests/test_perf_budgets.vala (/perf/advanced_targets_and_agent_stream).
+            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US * 10);
 
             agent_win.close ();
             drain_adv (20);
@@ -741,8 +744,8 @@ namespace NoGitTests {
             test_advanced_privacy_zero_provider_calls);
         Test.add_func ("/integration/advanced_e2e_workflows",
             test_advanced_e2e_workflows);
-        Test.add_func ("/integration/advanced_perf_targets",
-            test_advanced_perf_targets);
+        Test.add_func ("/integration/large_investigate_blame_and_recyclable",
+            test_large_investigate_blame_and_recyclable);
         return Test.run ();
     }
 }

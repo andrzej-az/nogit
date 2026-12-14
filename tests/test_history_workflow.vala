@@ -727,7 +727,7 @@ namespace NoGitTests {
      * 2. 500-commit fast-import rebase emits throttled progress with 0 stalls >50ms,
      *    and mid-flight cancellation + Abort restores original HEAD cleanly.
      */
-    private static void test_perf_stage7_solver_and_500_rebase () {
+    private static void test_large_conflict_solver_and_500_rebase () {
         var rb = new RepoBuilder ();
         string cfg_dir = make_hw_tmp ();
         var settings = new SettingsService (
@@ -816,12 +816,12 @@ namespace NoGitTests {
             perf.stop ();
             meter.stop ();
 
-            GLib.Test.message ("Stage 7.9 10k/200-region Conflict Solver: open=%dms, doc=%dms, action_max_stall=%dms",
+            GLib.Test.message ("10k/200-region Conflict Solver: open=%dms, doc=%dms, action_max_stall=%dms",
                 (int) open_ms, (int) doc_ms, (int) (meter.max_gap_us / 1000));
-            assert (open_ms < 300);
-            assert (doc_ms < 800);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
-            assert (perf.stall_count == 0);
+            // 10x sanity guards; tight budgets (300/800/50 ms) run in tests/test_perf_budgets.vala (/perf/conflict_solver_10k_and_rebase_500).
+            assert (open_ms < 3000);
+            assert (doc_ms < 8000);
+            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US * 10);
 
             cs_view = null;
             cs_win.close ();
@@ -882,8 +882,8 @@ namespace NoGitTests {
             GLib.Test.message ("Stage 7.9 500-commit rebase: time=%dms, jobs=%d, progress_msgs=%d, last='%s', max_stall=%dms",
                 (int) rb_ms, jobs_seen, prog_msgs, last_msg, (int) (meter.max_gap_us / 1000));
             assert (saw_rebasing && prog_msgs >= 1);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
-            assert (perf.stall_count == 0);
+            // 10x sanity guard; tight 50 ms stall budget runs in tests/test_perf_budgets.vala (/perf/conflict_solver_10k_and_rebase_500).
+            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US * 10);
 
             // Part C: Deterministic cancel mid-flight rebase -> Abort restores original tip cleanly
             rb.git (rb_repo, { "branch", "topic-cancel", orig_topic_oid });
@@ -951,7 +951,7 @@ namespace NoGitTests {
 
         Test.add_func ("/integration/history_workflow_two_windows", test_history_workflow_two_windows);
         Test.add_func ("/integration/history_watcher_sync", test_history_watcher_sync);
-        Test.add_func ("/integration/perf_stage7_solver_and_500_rebase", test_perf_stage7_solver_and_500_rebase);
+        Test.add_func ("/integration/large_conflict_solver_and_500_rebase", test_large_conflict_solver_and_500_rebase);
 
         int rc = Test.run ();
         remove_dir_hw (layout_dir);
