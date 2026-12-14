@@ -281,6 +281,8 @@ Callers then use `session.operations` directly. Commands that validate or combin
 
 ## Phase 5: test suite (M, can run alongside the other phases)
 
+Detailed plan: [phase-5-test-suite.md](phase-5-test-suite.md). It adds one item not listed below, moving timing budgets into a `perf` suite, because they caused three false failures during the Phase 2–4 reviews. It also finds two items already done: hard-coded counts (Phase 2), and visual baselines, now one per screen with no reduction needed.
+
 - **Hard-coded counts break on every new screen.** Examples: `/windows/registry_covers_all_23_screens`, `/windows/all_23_screens_build_and_render`, `/windows/all_19_drawing_areas_attached`. Derive the expected sets from `ScreenRegistry` and the `.ui` files.
 - **Tests named after milestones.** Rename tests named after milestones to the behaviour they check. Split the "review fixes" grab-bags into the feature suites they belong to.
   Examples: `stage7_*`, `stage8_*`, `stage9_*`, `step52_`, `step55_`, `step56_`, `step57_`, `step58_`, `step59`, `stage7_review_fixes_window`, `stage7_review_cli_ops`.
