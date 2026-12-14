@@ -2094,19 +2094,16 @@ namespace NoGit.Fixtures {
             var st = state_for (r);
             var result = new Gee.ArrayList<Gee.ArrayList<string>?> ();
             if (st.stage1_files.has_key (entry.path)) {
-                var base_bytes = st.stage1_files.get (entry.path);
                 GLib.Bytes? unused_raw = null;
-                string txt = PathUtil.decode_bytes (base_bytes.get_data (), out unused_raw);
-                var lines = new Gee.ArrayList<string> ();
-                if (txt != "") {
-                    foreach (unowned string line in txt.split ("\n")) {
-                        lines.add (line.has_suffix ("\r") ? line.substring (0, line.length - 1) : line);
-                    }
-                    if (txt.has_suffix ("\n") && lines.size > 0 && lines.get (lines.size - 1) == "") {
-                        lines.remove_at (lines.size - 1);
-                    }
-                }
-                result.add (lines);
+                string b_txt = PathUtil.decode_bytes (st.stage1_files.get (entry.path).get_data (), out unused_raw);
+                string o_txt = st.stage2_files.has_key (entry.path)
+                    ? PathUtil.decode_bytes (st.stage2_files.get (entry.path).get_data (), out unused_raw)
+                    : "";
+                string t_txt = st.stage3_files.has_key (entry.path)
+                    ? PathUtil.decode_bytes (st.stage3_files.get (entry.path).get_data (), out unused_raw)
+                    : "";
+                int unused_hunks = 0;
+                three_way_merge_text (b_txt, o_txt, t_txt, "ours", "base", "theirs", out unused_hunks, result);
             }
             return result;
         }
@@ -3458,11 +3455,22 @@ namespace NoGit.Fixtures {
                     if (t != null) st.stage3_files.set (p, t);
 
                     if (ck == ConflictKind.BOTH_MODIFIED || ck == ConflictKind.BOTH_ADDED) {
+                        string b_txt = b != null ? PathUtil.decode_bytes (b.get_data (), out unused_raw) : "";
                         string o_txt = o != null ? PathUtil.decode_bytes (o.get_data (), out unused_raw) : "";
                         string t_txt = t != null ? PathUtil.decode_bytes (t.get_data (), out unused_raw) : "";
-                        string marked = "<<<<<<< %s\n%s=======\n%s>>>>>>> %s\n".printf (
-                            ours_label, o_txt, t_txt, theirs_label
+                        int hunk_conflicts = 0;
+                        string marked = three_way_merge_text (
+                            b_txt, o_txt, t_txt, ours_label, null, theirs_label, out hunk_conflicts
                         );
+                        if (hunk_conflicts == 0) {
+                            conflict_count--;
+                            st.conflict_by_path.unset (p);
+                            st.stage1_files.unset (p);
+                            st.stage2_files.unset (p);
+                            st.stage3_files.unset (p);
+                            apply_merged_path (st, out_tree, p, new GLib.Bytes (marked.data));
+                            continue;
+                        }
                         st.worktree_files.set (p, new GLib.Bytes (marked.data));
                         st.index_files.unset (p);
                     } else if (ck == ConflictKind.DELETED_BY_THEM && o != null) {
@@ -3479,6 +3487,170 @@ namespace NoGit.Fixtures {
                 }
             }
             return conflict_count;
+        }
+
+        private static string[] split_lines_lossless (string text) {
+            if (text == "") {
+                return new string[0];
+            }
+            var list = new Gee.ArrayList<string> ();
+            int start = 0;
+            int len = text.length;
+            for (int i = 0; i < len; i++) {
+                if (text[i] == '\n') {
+                    list.add (text.substring (start, i - start + 1));
+                    start = i + 1;
+                }
+            }
+            if (start < len) {
+                list.add (text.substring (start, len - start));
+            }
+            return list.to_array ();
+        }
+
+        private static int[] lcs_align_base (string[] b, string[] s) {
+            int nb = b.length;
+            int ns = s.length;
+            var map = new int[nb];
+            for (int i = 0; i < nb; i++) {
+                map[i] = -1;
+            }
+            if (nb == 0 || ns == 0 || (int64) nb * (int64) ns > 40000) {
+                return map;
+            }
+            int stride = ns + 1;
+            var dp = new int[(nb + 1) * stride];
+            for (int i = nb - 1; i >= 0; i--) {
+                for (int j = ns - 1; j >= 0; j--) {
+                    if (b[i] == s[j]) {
+                        dp[i * stride + j] = 1 + dp[(i + 1) * stride + (j + 1)];
+                    } else {
+                        int a1 = dp[(i + 1) * stride + j];
+                        int a2 = dp[i * stride + (j + 1)];
+                        dp[i * stride + j] = (a1 >= a2) ? a1 : a2;
+                    }
+                }
+            }
+            int i = 0;
+            int j = 0;
+            while (i < nb && j < ns) {
+                if (b[i] == s[j]) {
+                    map[i] = j;
+                    i++;
+                    j++;
+                } else if (dp[(i + 1) * stride + j] >= dp[i * stride + (j + 1)]) {
+                    i++;
+                } else {
+                    j++;
+                }
+            }
+            return map;
+        }
+
+        private static bool slices_equal (string[] a, int af, int at, string[] b, int bf, int bt) {
+            if ((at - af) != (bt - bf)) {
+                return false;
+            }
+            for (int k = 0; k < (at - af); k++) {
+                if (a[af + k] != b[bf + k]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static void append_slice (GLib.StringBuilder sb, string[] arr, int from, int to) {
+            for (int k = from; k < to; k++) {
+                sb.append (arr[k]);
+            }
+        }
+
+        private static string three_way_merge_text (
+            string base_text,
+            string ours_text,
+            string theirs_text,
+            string ours_label,
+            string? base_label,
+            string theirs_label,
+            out int hunk_conflicts,
+            Gee.ArrayList<Gee.ArrayList<string>?>? out_base_regions = null
+        ) {
+            hunk_conflicts = 0;
+            string[] b = split_lines_lossless (base_text);
+            string[] o = split_lines_lossless (ours_text);
+            string[] t = split_lines_lossless (theirs_text);
+            int[] map_o = lcs_align_base (b, o);
+            int[] map_t = lcs_align_base (b, t);
+
+            var sb = new GLib.StringBuilder ();
+            int nb = b.length;
+            int cur_b = 0;
+            int cur_o = 0;
+            int cur_t = 0;
+
+            for (int bi = 0; bi <= nb; bi++) {
+                int next_o;
+                int next_t;
+                if (bi < nb) {
+                    if (map_o[bi] < cur_o || map_t[bi] < cur_t) {
+                        continue;
+                    }
+                    next_o = map_o[bi];
+                    next_t = map_t[bi];
+                } else {
+                    next_o = o.length;
+                    next_t = t.length;
+                }
+
+                if (cur_b < bi || cur_o < next_o || cur_t < next_t) {
+                    bool o_eq_t = slices_equal (o, cur_o, next_o, t, cur_t, next_t);
+                    bool o_eq_b = slices_equal (o, cur_o, next_o, b, cur_b, bi);
+                    bool t_eq_b = slices_equal (t, cur_t, next_t, b, cur_b, bi);
+                    if (o_eq_t || t_eq_b) {
+                        append_slice (sb, o, cur_o, next_o);
+                    } else if (o_eq_b) {
+                        append_slice (sb, t, cur_t, next_t);
+                    } else {
+                        hunk_conflicts++;
+                        if (out_base_regions != null) {
+                            var base_lines = new Gee.ArrayList<string> ();
+                            for (int k = cur_b; k < bi; k++) {
+                                string bl = b[k];
+                                if (bl.has_suffix ("\n")) bl = bl.substring (0, bl.length - 1);
+                                if (bl.has_suffix ("\r")) bl = bl.substring (0, bl.length - 1);
+                                base_lines.add (bl);
+                            }
+                            out_base_regions.add (base_lines);
+                        }
+                        sb.append ("<<<<<<< ");
+                        sb.append (ours_label);
+                        sb.append_c ('\n');
+                        append_slice (sb, o, cur_o, next_o);
+                        if (next_o > cur_o && !o[next_o - 1].has_suffix ("\n")) sb.append_c ('\n');
+                        if (base_label != null) {
+                            sb.append ("||||||| ");
+                            sb.append (base_label);
+                            sb.append_c ('\n');
+                            append_slice (sb, b, cur_b, bi);
+                            if (bi > cur_b && !b[bi - 1].has_suffix ("\n")) sb.append_c ('\n');
+                        }
+                        sb.append ("=======\n");
+                        append_slice (sb, t, cur_t, next_t);
+                        if (next_t > cur_t && !t[next_t - 1].has_suffix ("\n")) sb.append_c ('\n');
+                        sb.append (">>>>>>> ");
+                        sb.append (theirs_label);
+                        sb.append_c ('\n');
+                    }
+                }
+
+                if (bi < nb) {
+                    sb.append (b[bi]);
+                    cur_b = bi + 1;
+                    cur_o = next_o + 1;
+                    cur_t = next_t + 1;
+                }
+            }
+            return sb.str;
         }
 
         private static void apply_merged_path (
@@ -4296,7 +4468,10 @@ namespace NoGit.Fixtures {
             string o_txt = o != null ? PathUtil.decode_bytes (o.get_data (), out unused_raw) : "";
             string b_txt = b != null ? PathUtil.decode_bytes (b.get_data (), out unused_raw) : "";
             string t_txt = t != null ? PathUtil.decode_bytes (t.get_data (), out unused_raw) : "";
-            string marked = "<<<<<<< ours\n%s||||||| base\n%s=======\n%s>>>>>>> theirs\n".printf (o_txt, b_txt, t_txt);
+            int hunk_conflicts = 0;
+            string marked = three_way_merge_text (
+                b_txt, o_txt, t_txt, "ours", "base", "theirs", out hunk_conflicts
+            );
             st.worktree_files.set (path, new GLib.Bytes (marked.data));
             st.dirty_diff_paths.add (path);
             st.rebuild_status ();

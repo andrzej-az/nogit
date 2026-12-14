@@ -955,6 +955,613 @@ namespace NoGitTests {
         assert (read_blob_str (h, repo, BlobKind.WORKTREE, "rev_c.txt") == "val-b\n");
     }
 
+    private static OperationState op_state_of (BackendHarness h, RepoInfo r, StatusSnapshot snap) {
+        OperationState? op = null;
+        TestAsync.run ((done) => {
+            h.backend.operation_state.begin (r, snap, null, (o, res) => {
+                try { op = h.backend.operation_state.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (op != null);
+        return op;
+    }
+
+    private static ConflictSet conflicts_of (BackendHarness h, RepoInfo r) {
+        ConflictSet? cset = null;
+        TestAsync.run ((done) => {
+            h.backend.conflicts.begin (r, null, (o, res) => {
+                try { cset = h.backend.conflicts.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cset != null);
+        return cset;
+    }
+
+    private static bool worktree_has (BackendHarness h, RepoInfo r, string path) {
+        bool exists = false;
+        TestAsync.run ((done) => {
+            h.backend.read_blob.begin (r, new BlobSpec (BlobKind.WORKTREE, path), null, (o, res) => {
+                try {
+                    h.backend.read_blob.end (res);
+                    exists = true;
+                } catch (GLib.Error e) {
+                    exists = false;
+                }
+                done ();
+            });
+        });
+        return exists;
+    }
+
+    private static void remove_dir_recursive (string path) {
+        if (!FileUtils.test (path, FileTest.EXISTS)) return;
+        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
+            try {
+                var dir = GLib.Dir.open (path);
+                string? name;
+                while ((name = dir.read_name ()) != null) {
+                    remove_dir_recursive (Path.build_filename (path, name));
+                }
+            } catch (GLib.Error e) {}
+            DirUtils.remove (path);
+        } else {
+            FileUtils.unlink (path);
+        }
+    }
+
+    private static void contract_sequencer_merge (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, repo, "f.txt", "base\n", "Base");
+        ContractHelpers.commit_file (h, repo, "du.txt", "base\n", "Base DU");
+
+        TestAsync.run ((done) => {
+            h.ops.create_branch.begin (repo, "topic", "HEAD", true, null, (o, r) => {
+                try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "f.txt", "topic\n", "Topic f");
+        ContractHelpers.commit_file (h, repo, "du.txt", "theirs\n", "Theirs du");
+
+        TestAsync.run ((done) => {
+            h.ops.switch_to.begin (repo, new SwitchTarget.local ("main"), null, (o, r) => {
+                try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "f.txt", "main\n", "Main f");
+        h.delete_file (repo, "du.txt");
+        TestAsync.run ((done) => {
+            h.ops.stage_all.begin (repo, null, (o, r) => {
+                try { h.ops.stage_all.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.commit.begin (repo, new CommitRequest () { message = "Main rm du" }, null, (o, r) => {
+                try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+
+        // 1. FF_ONLY fails on diverged branch
+        GLib.Error? ff_err = null;
+        TestAsync.run ((done) => {
+            var req = new MergeRequest () { target = "topic", mode = MergeMode.FF_ONLY };
+            h.ops.merge.begin (repo, req, null, (o, r) => {
+                try { h.ops.merge.end (r); } catch (GLib.Error e) { ff_err = e; }
+                done ();
+            });
+        });
+        assert (ff_err is GitError.NOT_FAST_FORWARD);
+
+        // 2. SQUASH conflict enters SQUASH_MERGING -> abort returns to CLEAN
+        SequenceResult? sq_res = null;
+        TestAsync.run ((done) => {
+            var req = new MergeRequest () { target = "topic", mode = MergeMode.SQUASH };
+            h.ops.merge.begin (repo, req, null, (o, r) => {
+                try { sq_res = h.ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (sq_res != null && sq_res.status == SequenceStatus.CONFLICTS);
+        assert (state_of (h, repo) == RepoState.SQUASH_MERGING);
+        TestAsync.run ((done) => {
+            h.ops.abort_operation.begin (repo, null, (o, r) => {
+                try { h.ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (state_of (h, repo) == RepoState.CLEAN);
+
+        // 3. Regular merge conflict -> operation_state -> restore -> resolve -> commit -> CLEAN
+        SequenceResult? m_res = null;
+        TestAsync.run ((done) => {
+            h.ops.merge.begin (repo, new MergeRequest () { target = "topic", mode = MergeMode.DEFAULT }, null, (o, r) => {
+                try { m_res = h.ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (m_res != null && m_res.status == SequenceStatus.CONFLICTS);
+        assert (state_of (h, repo) == RepoState.MERGING);
+        var snap = ContractHelpers.status_of (h, repo);
+        assert (snap.conflict_count == 2);
+        var op = op_state_of (h, repo, snap);
+        assert (op.kind == RepoState.MERGING && op.conflict_count == 2 && op.needs_commit);
+
+        TestAsync.run ((done) => {
+            h.ops.restore_conflict.begin (repo, "f.txt", null, (o, r) => {
+                try { h.ops.restore_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert ("|||||||" in read_blob_str (h, repo, BlobKind.WORKTREE, "f.txt"));
+
+        TestAsync.run ((done) => {
+            h.ops.resolve_conflict.begin (repo, "f.txt", ConflictResolution.with_content (new GLib.Bytes ("merged\n".data)), null, (o, r) => {
+                try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.resolve_conflict.begin (repo, "du.txt", ConflictResolution.use_current (), null, (o, r) => {
+                try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (ContractHelpers.status_of (h, repo).conflict_count == 0);
+        assert (!worktree_has (h, repo, "du.txt"));
+
+        GLib.Error? restore_err = null;
+        TestAsync.run ((done) => {
+            h.ops.restore_conflict.begin (repo, "f.txt", null, (o, r) => {
+                try { h.ops.restore_conflict.end (r); } catch (GLib.Error e) { restore_err = e; }
+                done ();
+            });
+        });
+        assert (restore_err is GitError.CONFLICT);
+
+        TestAsync.run ((done) => {
+            h.ops.commit.begin (repo, new CommitRequest () { message = "Merge topic" }, null, (o, r) => {
+                try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (state_of (h, repo) == RepoState.CLEAN);
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "f.txt") == "merged\n");
+    }
+
+    private static void contract_sequencer_conflicts (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, repo, "two.txt",
+            "h1\nbase-1\nmid\n" + string.nfill (20, 'x') + "\nbase-2\nend\n", "Base");
+        ContractHelpers.commit_file (h, repo, "du.txt", "du-base\n", "Base DU");
+        ContractHelpers.commit_file (h, repo, "dt.txt", "dt-base\n", "Base DT");
+        ContractHelpers.commit_file (h, repo, "ba.txt", "ba-base\n", "Base BA");
+
+        TestAsync.run ((done) => {
+            h.ops.create_branch.begin (repo, "topic", "HEAD", true, null, (o, r) => {
+                try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "two.txt",
+            "h1\ntopic-1\nmid\n" + string.nfill (20, 'x') + "\ntopic-2\nend\n", "Topic 2-region");
+        ContractHelpers.commit_file (h, repo, "du.txt", "du-topic\n", "Topic modify DU");
+        h.delete_file (repo, "dt.txt");
+        TestAsync.run ((done) => {
+            h.ops.stage_all.begin (repo, null, (o, r) => {
+                try { h.ops.stage_all.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.commit.begin (repo, new CommitRequest () { message = "Topic rm dt" }, null, (o, r) => {
+                try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "ba.txt", "ba-topic\n", "Topic BA");
+
+        TestAsync.run ((done) => {
+            h.ops.switch_to.begin (repo, new SwitchTarget.local ("main"), null, (o, r) => {
+                try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "two.txt",
+            "h1\nmain-1\nmid\n" + string.nfill (20, 'x') + "\nmain-2\nend\n", "Main 2-region");
+        h.delete_file (repo, "du.txt");
+        TestAsync.run ((done) => {
+            h.ops.stage_all.begin (repo, null, (o, r) => {
+                try { h.ops.stage_all.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.commit.begin (repo, new CommitRequest () { message = "Main rm du" }, null, (o, r) => {
+                try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "dt.txt", "dt-main\n", "Main modify DT");
+        ContractHelpers.commit_file (h, repo, "ba.txt", "ba-main\n", "Main BA");
+
+        SequenceResult? mr = null;
+        TestAsync.run ((done) => {
+            h.ops.merge.begin (repo, new MergeRequest () { target = "topic" }, null, (o, r) => {
+                try { mr = h.ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (mr != null && mr.status == SequenceStatus.CONFLICTS);
+
+        ConflictEntry? two_entry = null;
+        foreach (var e in conflicts_of (h, repo).entries) {
+            if (e.path == "two.txt") {
+                two_entry = e;
+                break;
+            }
+        }
+        assert (two_entry != null);
+
+        Gee.ArrayList<Gee.ArrayList<string>?>? bases = null;
+        TestAsync.run ((done) => {
+            h.ops.conflict_base_regions.begin (repo, two_entry, null, (o, r) => {
+                try { bases = h.ops.conflict_base_regions.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (bases != null && bases.size == 2);
+        assert (bases.get (0) != null && bases.get (0).get (0) == "base-1");
+        assert (bases.get (1) != null && bases.get (1).get (0) == "base-2");
+
+        h.write_file (repo, "two.txt", "manually mangled\n");
+        TestAsync.run ((done) => {
+            h.ops.restore_conflict.begin (repo, "two.txt", null, (o, r) => {
+                try { h.ops.restore_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        string restored = read_blob_str (h, repo, BlobKind.WORKTREE, "two.txt");
+        assert ("<<<<<<<" in restored && "base-1" in restored);
+
+        TestAsync.run ((done) => {
+            h.ops.resolve_conflict.begin (repo, "du.txt", ConflictResolution.use_incoming (), null, (o, r) => {
+                try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "du.txt") == "du-topic\n");
+
+        TestAsync.run ((done) => {
+            h.ops.resolve_conflict.begin (repo, "dt.txt", ConflictResolution.use_current (), null, (o, r) => {
+                try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "dt.txt") == "dt-main\n");
+
+        TestAsync.run ((done) => {
+            h.ops.resolve_conflict.begin (repo, "ba.txt", ConflictResolution.delete_file (), null, (o, r) => {
+                try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (!worktree_has (h, repo, "ba.txt"));
+
+        TestAsync.run ((done) => {
+            h.ops.resolve_conflict.begin (repo, "two.txt", ConflictResolution.with_content (new GLib.Bytes ("resolved\n".data)), null, (o, r) => {
+                try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (conflicts_of (h, repo).entries.size == 0);
+    }
+
+    private static void contract_sequencer_rebase_cp_revert (BackendHarness h) {
+        // 1. Rebase conflict -> abort restores head -> re-run -> resolve -> continue -> OK
+        var rb = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, rb, "f.txt", "base\n", "Base");
+        TestAsync.run ((done) => {
+            h.ops.create_branch.begin (rb, "feat", "HEAD", true, null, (o, r) => {
+                try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, rb, "c1.txt", "1\n", "C1");
+        ContractHelpers.commit_file (h, rb, "f.txt", "feat\n", "C2 conflict");
+        ContractHelpers.commit_file (h, rb, "c3.txt", "3\n", "C3");
+        TestAsync.run ((done) => {
+            h.ops.switch_to.begin (rb, new SwitchTarget.local ("main"), null, (o, r) => {
+                try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, rb, "f.txt", "main\n", "Main f");
+        TestAsync.run ((done) => {
+            h.ops.switch_to.begin (rb, new SwitchTarget.local ("feat"), null, (o, r) => {
+                try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        Oid pre_rb_head = ContractHelpers.head_of (h, rb).oid;
+
+        SequenceResult? rb_res = null;
+        TestAsync.run ((done) => {
+            h.ops.rebase.begin (rb, new RebaseRequest () { upstream = "main" }, null, null, (o, r) => {
+                try { rb_res = h.ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (rb_res != null && rb_res.status == SequenceStatus.CONFLICTS && rb_res.step == 2 && rb_res.total == 3);
+        var rb_state = state_of (h, rb);
+        assert (rb_state == RepoState.REBASING || rb_state == RepoState.REBASE_INTERACTIVE);
+
+        TestAsync.run ((done) => {
+            h.ops.abort_operation.begin (rb, null, (o, r) => {
+                try { h.ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (state_of (h, rb) == RepoState.CLEAN && Oid.equal (ContractHelpers.head_of (h, rb).oid, pre_rb_head));
+
+        TestAsync.run ((done) => {
+            h.ops.rebase.begin (rb, new RebaseRequest () { upstream = "main" }, null, null, (o, r) => {
+                try { rb_res = h.ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (rb_res.status == SequenceStatus.CONFLICTS);
+        TestAsync.run ((done) => {
+            h.ops.resolve_conflict.begin (rb, "f.txt", ConflictResolution.use_incoming (), null, (o, r) => {
+                try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        SequenceResult? cont_res = null;
+        TestAsync.run ((done) => {
+            h.ops.continue_operation.begin (rb, null, (o, r) => {
+                try { cont_res = h.ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cont_res != null && cont_res.status == SequenceStatus.OK && state_of (h, rb) == RepoState.CLEAN);
+
+        // 2. Cherry-pick: merge commit needs mainline, multi-commit + autostash + conflict + empty skip
+        var cp = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, cp, "base.txt", "base\n", "Base");
+        Oid base_oid = ContractHelpers.head_of (h, cp).oid;
+        TestAsync.run ((done) => {
+            h.ops.create_branch.begin (cp, "side", "HEAD", true, null, (o, r) => {
+                try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        Oid s1 = ContractHelpers.commit_file (h, cp, "base.txt", "side1\n", "Side 1");
+        Oid s2 = ContractHelpers.commit_file (h, cp, "extra.txt", "extra\n", "Side 2");
+        TestAsync.run ((done) => {
+            h.ops.switch_to.begin (cp, new SwitchTarget.local ("main"), null, (o, r) => {
+                try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, cp, "other.txt", "o\n", "Main other");
+        TestAsync.run ((done) => {
+            h.ops.merge.begin (cp, new MergeRequest () { target = "side", mode = MergeMode.NO_FF }, null, (o, r) => {
+                try { h.ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        Oid merge_oid = ContractHelpers.head_of (h, cp).oid;
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (cp, base_oid, ResetMode.HARD, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, cp, "base.txt", "main\n", "Main base");
+
+        GLib.Error? mm_err = null;
+        TestAsync.run ((done) => {
+            var req = new CherryPickRequest ();
+            req.commits.add (merge_oid);
+            h.ops.cherry_pick.begin (cp, req, null, null, (o, r) => {
+                try { h.ops.cherry_pick.end (r); } catch (GLib.Error e) { mm_err = e; }
+                done ();
+            });
+        });
+        assert (mm_err is GitError.MERGE_COMMIT_NEEDS_MAINLINE);
+
+        h.write_file (cp, "dirty.txt", "local wip\n");
+        SequenceResult? cp_res = null;
+        TestAsync.run ((done) => {
+            var req = new CherryPickRequest () { autostash = true, append_origin = true };
+            req.commits.add (s1);
+            req.commits.add (s2);
+            h.ops.cherry_pick.begin (cp, req, null, null, (o, r) => {
+                try { cp_res = h.ops.cherry_pick.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cp_res != null && cp_res.status == SequenceStatus.CONFLICTS);
+        TestAsync.run ((done) => {
+            h.ops.resolve_conflict.begin (cp, "base.txt", ConflictResolution.use_incoming (), null, (o, r) => {
+                try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.continue_operation.begin (cp, null, (o, r) => {
+                try { cp_res = h.ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cp_res != null && cp_res.status == SequenceStatus.OK);
+        assert (read_blob_str (h, cp, BlobKind.WORKTREE, "dirty.txt") == "local wip\n");
+        assert (state_of (h, cp) == RepoState.CLEAN);
+        h.delete_file (cp, "dirty.txt");
+
+        Oid cp_head = ContractHelpers.head_of (h, cp).oid;
+        TestAsync.run ((done) => {
+            var req = new CherryPickRequest ();
+            req.commits.add (cp_head);
+            h.ops.cherry_pick.begin (cp, req, null, null, (o, r) => {
+                try { cp_res = h.ops.cherry_pick.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cp_res != null && cp_res.status == SequenceStatus.EMPTY);
+        TestAsync.run ((done) => {
+            h.ops.skip_operation.begin (cp, null, (o, r) => {
+                try { cp_res = h.ops.skip_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (cp_res != null && cp_res.status == SequenceStatus.OK && state_of (h, cp) == RepoState.CLEAN);
+
+        // 3. revert_many with autostash + conflict restores stash on BOTH continue and abort
+        foreach (bool do_abort in new bool[] { false, true }) {
+            var rv = ContractHelpers.create_repo (h, "main");
+            ContractHelpers.commit_file (h, rv, "r.txt", "a\n", "Base");
+            Oid rv_c1 = ContractHelpers.commit_file (h, rv, "r.txt", "a\nx\n", "C1 add x");
+            Oid rv_tip = ContractHelpers.commit_file (h, rv, "r.txt", "a\ny\n", "C2 x to y");
+            h.write_file (rv, "wip.txt", "my wip\n");
+            TestAsync.run ((done) => {
+                h.ops.stage.begin (rv, str_list ({ "wip.txt" }), null, (o, r) => {
+                    try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            SequenceResult? rv_res = null;
+            TestAsync.run ((done) => {
+                var req = new RevertRequest () { autostash = true };
+                req.commits.add (rv_c1);
+                h.ops.revert_many.begin (rv, req, null, null, (o, r) => {
+                    try { rv_res = h.ops.revert_many.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rv_res != null && rv_res.status == SequenceStatus.CONFLICTS);
+            assert (!worktree_has (h, rv, "wip.txt"));
+
+            if (do_abort) {
+                TestAsync.run ((done) => {
+                    h.ops.abort_operation.begin (rv, null, (o, r) => {
+                        try { h.ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+                assert (Oid.equal (ContractHelpers.head_of (h, rv).oid, rv_tip));
+            } else {
+                TestAsync.run ((done) => {
+                    h.ops.resolve_conflict.begin (rv, "r.txt", ConflictResolution.with_content (new GLib.Bytes ("a\n".data)), null, (o, r) => {
+                        try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+                TestAsync.run ((done) => {
+                    h.ops.continue_operation.begin (rv, null, (o, r) => {
+                        try { rv_res = h.ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+                assert (rv_res != null && rv_res.status == SequenceStatus.OK);
+                assert ("Revert" in ContractHelpers.log_of (h, rv, new LogQuery () { max_count = 1 }).get (0).subject);
+            }
+            assert (read_blob_str (h, rv, BlobKind.WORKTREE, "wip.txt") == "my wip\n");
+            assert (stashes_of (h, rv).size == 0);
+        }
+    }
+
+    private static void contract_interactive_rebase (BackendHarness h) {
+        string? tmp = null;
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-contract-irebase-XXXXXX");
+
+            // 1. Mismatch refused + Reorder, squash+exec amend, drop
+            var repo = ContractHelpers.create_repo (h, "main");
+            Oid base_oid = ContractHelpers.commit_file (h, repo, "a.txt", "base\n", "Base");
+            Oid c1 = ContractHelpers.commit_file (h, repo, "f1.txt", "1\n", "Commit One");
+            Oid c2 = ContractHelpers.commit_file (h, repo, "f2.txt", "2\n", "Commit Two");
+            Oid c3 = ContractHelpers.commit_file (h, repo, "f3.txt", "3\n", "Commit Three");
+            Oid c4 = ContractHelpers.commit_file (h, repo, "f4.txt", "4\n", "Commit Four");
+            Oid c5 = ContractHelpers.commit_file (h, repo, "f5.txt", "5\n", "Commit Five");
+
+            string bad_dir = Path.build_filename (tmp, "bad");
+            var bad_files = new Gee.HashMap<string, string> ();
+            bad_files.set ("expected", "%s\n".printf (c1.hex));
+            bad_files.set ("todo", "pick %s\n".printf (c1.hex));
+            GLib.Error? stale_err = null;
+            TestAsync.run ((done) => {
+                h.ops.rebase.begin (repo, new RebaseRequest () {
+                    upstream = base_oid.hex,
+                    interactive_dir = bad_dir,
+                    interactive_plan_files = bad_files
+                }, null, null, (o, r) => {
+                    try { h.ops.rebase.end (r); } catch (GLib.Error e) { stale_err = e; }
+                    done ();
+                });
+            });
+            assert (stale_err != null && "History changed" in stale_err.message && state_of (h, repo) == RepoState.CLEAN);
+
+            string pdir = Path.build_filename (tmp, "plan");
+            var pf = new Gee.HashMap<string, string> ();
+            pf.set ("expected", "%s\n%s\n%s\n%s\n%s\n".printf (c1.hex, c2.hex, c3.hex, c4.hex, c5.hex));
+            string m_sq = Path.build_filename (pdir, "msg-1");
+            string m_rw = Path.build_filename (pdir, "msg-2");
+            pf.set ("msg-1", "Squashed One+Five\n\nBody kept.\n");
+            pf.set ("msg-2", "Reworded Three\n");
+            pf.set ("todo",
+                "pick %s\nfixup %s\nexec git commit --amend --no-verify -q -F '%s'\ndrop %s\npick %s\nexec git commit --amend --no-verify -q -F '%s'\npick %s\n"
+                .printf (c1.hex, c5.hex, m_sq, c2.hex, c3.hex, m_rw, c4.hex));
+
+            SequenceResult? res = null;
+            TestAsync.run ((done) => {
+                h.ops.rebase.begin (repo, new RebaseRequest () {
+                    upstream = base_oid.hex,
+                    interactive_dir = pdir,
+                    interactive_plan_files = pf
+                }, null, null, (o, r) => {
+                    try { res = h.ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res != null && res.status == SequenceStatus.OK && state_of (h, repo) == RepoState.CLEAN);
+            assert (!worktree_has (h, repo, "f2.txt") && worktree_has (h, repo, "f5.txt"));
+            var subjects = new Gee.HashSet<string> ();
+            foreach (var cm in ContractHelpers.log_of (h, repo, new LogQuery () { max_count = 4 })) {
+                subjects.add (cm.subject);
+            }
+            assert (subjects.contains ("Squashed One+Five") && subjects.contains ("Reworded Three") && subjects.contains ("Commit Four"));
+            assert (!subjects.contains ("Commit Two") && !subjects.contains ("Commit Five"));
+
+            // 2. Edit stop -> amend -> continue -> conflict -> resolve -> continue -> OK
+            var er = ContractHelpers.create_repo (h, "main");
+            Oid e_base = ContractHelpers.commit_file (h, er, "shared.txt", "v0\n", "Init");
+            Oid ec1 = ContractHelpers.commit_file (h, er, "shared.txt", "v1\n", "EditTarget");
+            Oid ec2 = ContractHelpers.commit_file (h, er, "other.txt", "o1\n", "SqHead");
+            Oid ec3 = ContractHelpers.commit_file (h, er, "shared.txt", "v2\n", "SqFollower");
+
+            string edir = Path.build_filename (tmp, "edit");
+            var ef = new Gee.HashMap<string, string> ();
+            ef.set ("expected", "%s\n%s\n%s\n".printf (ec1.hex, ec2.hex, ec3.hex));
+            string m_es = Path.build_filename (edir, "msg-sq");
+            ef.set ("msg-sq", "Final Squashed With Exec After Conflict\n");
+            ef.set ("todo",
+                "edit %s\npick %s\nfixup %s\nexec git commit --amend --no-verify -q -F '%s'\n"
+                .printf (ec1.hex, ec2.hex, ec3.hex, m_es));
+
+            SequenceResult? e_res = null;
+            TestAsync.run ((done) => {
+                h.ops.rebase.begin (er, new RebaseRequest () {
+                    upstream = e_base.hex,
+                    interactive_dir = edir,
+                    interactive_plan_files = ef
+                }, null, null, (o, r) => {
+                    try { e_res = h.ops.rebase.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (e_res != null && e_res.status == SequenceStatus.STOPPED && e_res.stop_reason == OperationStopReason.EDIT);
+            assert (state_of (h, er) == RepoState.REBASE_INTERACTIVE);
+
+            h.write_file (er, "shared.txt", "v-edited-at-stop\n");
+            TestAsync.run ((done) => {
+                h.ops.stage.begin (er, str_list ({ "shared.txt" }), null, (o, r) => {
+                    try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.commit.begin (er, new CommitRequest () { message = "EditTarget (amended)", amend = true }, null, (o, r) => {
+                    try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            TestAsync.run ((done) => {
+                h.ops.continue_operation.begin (er, null, (o, r) => {
+                    try { e_res = h.ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (e_res != null && e_res.status == SequenceStatus.CONFLICTS);
+
+            TestAsync.run ((done) => {
+                h.ops.resolve_conflict.begin (er, "shared.txt", ConflictResolution.with_content (new GLib.Bytes ("v-resolved\n".data)), null, (o, r) => {
+                    try { h.ops.resolve_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.continue_operation.begin (er, null, (o, r) => {
+                    try { e_res = h.ops.continue_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (e_res != null && e_res.status == SequenceStatus.OK && state_of (h, er) == RepoState.CLEAN);
+            var e_subs = new Gee.HashSet<string> ();
+            foreach (var cm in ContractHelpers.log_of (h, er, new LogQuery () { max_count = 3 })) {
+                e_subs.add (cm.subject);
+            }
+            assert (e_subs.contains ("Final Squashed With Exec After Conflict"));
+            assert (e_subs.contains ("EditTarget (amended)"));
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_interactive_rebase: %s", e.message);
+        } finally {
+            if (tmp != null) remove_dir_recursive (tmp);
+        }
+    }
+
     [CCode (has_target = false)]
     private delegate void ContractScenario (BackendHarness h);
 
@@ -993,6 +1600,14 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/tags_and_stash", () => run_fake (contract_tags_and_stash));
         Test.add_func ("/contract/cli/history", () => run_cli (contract_history));
         Test.add_func ("/contract/fake/history", () => run_fake (contract_history));
+        Test.add_func ("/contract/cli/sequencer_merge", () => run_cli (contract_sequencer_merge));
+        Test.add_func ("/contract/fake/sequencer_merge", () => run_fake (contract_sequencer_merge));
+        Test.add_func ("/contract/cli/sequencer_conflicts", () => run_cli (contract_sequencer_conflicts));
+        Test.add_func ("/contract/fake/sequencer_conflicts", () => run_fake (contract_sequencer_conflicts));
+        Test.add_func ("/contract/cli/sequencer_rebase_cp_revert", () => run_cli (contract_sequencer_rebase_cp_revert));
+        Test.add_func ("/contract/fake/sequencer_rebase_cp_revert", () => run_fake (contract_sequencer_rebase_cp_revert));
+        Test.add_func ("/contract/cli/interactive_rebase", () => run_cli (contract_interactive_rebase));
+        Test.add_func ("/contract/fake/interactive_rebase", () => run_fake (contract_interactive_rebase));
 
         return Test.run ();
     }
