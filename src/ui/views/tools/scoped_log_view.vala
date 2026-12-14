@@ -3,7 +3,7 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * Log scoped to a single file (`git log -- path`, optionally `--follow`). Stage 4.8: graph,
+     * Log scoped to a single file (`git log -- path`, optionally `--follow`): graph,
      * branches, commit details, files and diff bound to view models; the file stays selected
      * across commits.
      */
@@ -57,7 +57,7 @@ namespace NoGit.UI {
                                   CommitDetailsViewModel details, FilesPanelViewModel files,
                                   ChangesPanelViewModel changes) {
             PanelRows.bind_local_branches (builder.get_object ("scoped_log_branches_list") as Gtk.ListView, branches, true);
-            LogWindowView.link_branch_visibility (branches, graph);
+            MainWindowView.link_branch_visibility (branches, graph);
             var canvas = builder.get_object ("scoped_log_graph_canvas") as Gtk.DrawingArea;
             if (canvas != null) {
                 GraphCanvas.attach (canvas, graph);

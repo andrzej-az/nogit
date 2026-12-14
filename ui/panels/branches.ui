@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_branches">
+    <property name="orientation">vertical</property>
+    <style>
+      <class name="sg-pane-recessed"/>
+    </style>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="child">
+          <object class="GtkListView" id="@P@_branches_list">
+            <property name="single-click-activate">false</property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </object>
+</interface>

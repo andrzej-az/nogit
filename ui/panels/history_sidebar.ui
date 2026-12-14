@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_sidebar">
+    <property name="orientation">vertical</property>
+    <property name="width-request">210</property>
+    <style>
+      <class name="sg-sidebar"/>
+    </style>
+    <child>
+      <object class="GtkExpander" id="@P@_expander_my_history">
+        <property name="expanded">true</property>
+        <property name="vexpand">true</property>
+        <property name="label-widget">
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">6</property>
+            <child><object class="GtkLabel"><property name="label" translatable="yes">My History</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+            <child><object class="GtkImage"><property name="icon-name">open-menu-symbolic</property><property name="pixel-size">12</property></object></child>
+          </object>
+        </property>
+        <property name="child">
+          <object class="GtkScrolledWindow">
+            <property name="vexpand">true</property>
+            <property name="hscrollbar-policy">never</property>
+            <property name="child">
+              <object class="GtkListView" id="@P@_branches_list">
+                <property name="single-click-activate">false</property>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkExpander" id="@P@_expander_all_refs">
+        <property name="expanded">false</property>
+        <property name="label" translatable="yes">All Branches + Tags</property>
+        <property name="child">
+          <object class="GtkScrolledWindow">
+            <property name="min-content-height">90</property>
+            <property name="child">
+              <object class="GtkListView" id="@P@_all_refs_list">
+                <property name="single-click-activate">false</property>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkExpander" id="@P@_expander_stashes">
+        <property name="expanded">false</property>
+        <property name="label" translatable="yes">Stashes</property>
+        <property name="child">
+          <object class="GtkScrolledWindow">
+            <property name="min-content-height">72</property>
+            <property name="child">
+              <object class="GtkListView" id="@P@_stashes_list">
+                <property name="single-click-activate">false</property>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkExpander" id="@P@_expander_reflog">
+        <property name="expanded">false</property>
+        <property name="label" translatable="yes">Reflog</property>
+        <property name="child">
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">2</property>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="min-content-height">72</property>
+                <property name="child">
+                  <object class="GtkListView" id="@P@_reflog_list">
+                    <property name="single-click-activate">false</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="@P@_reflog_show_all_btn">
+                <property name="label" translatable="yes">Show all…</property>
+                <property name="halign">end</property>
+                <style><class name="flat"/><class name="sg-secondary"/></style>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkExpander" id="@P@_expander_recyclable">
+        <property name="expanded">false</property>
+        <property name="label" translatable="yes">Recyclable Commits</property>
+        <property name="child">
+          <object class="GtkScrolledWindow">
+            <property name="min-content-height">72</property>
+            <property name="child">
+              <object class="GtkListView" id="@P@_recyclable_list">
+                <property name="single-click-activate">false</property>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkExpander" id="@P@_expander_agents">
+        <property name="expanded">false</property>
+        <property name="label" translatable="yes">Agents</property>
+        <property name="child">
+          <object class="GtkScrolledWindow">
+            <property name="min-content-height">72</property>
+            <property name="child">
+              <object class="GtkListBox" id="@P@_agents_list">
+                <property name="selection-mode">single</property>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </object>
+</interface>

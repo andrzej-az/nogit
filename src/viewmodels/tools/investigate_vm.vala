@@ -181,12 +181,9 @@ namespace NoGit.ViewModels {
             }
         }
 
+        /* Test hook: tests check how deep the Investigate frame stack is. */
         public int frame_count () {
             return frames.size;
-        }
-
-        public string frame_path (int idx) {
-            return (idx >= 0 && idx < frames.size) ? frames.get (idx).path : "";
         }
 
         public void open_target (FileTarget new_target) {
@@ -279,27 +276,6 @@ namespace NoGit.ViewModels {
             }
             cancel_active ();
             frames.remove_at (frames.size - 1);
-            var top = frames.get (frames.size - 1);
-            apply_top_frame_header ();
-            current_blame = top.blame_data;
-            blame_changed ();
-            if (top.blame_data == null) {
-                reload_current_frame.begin ();
-            } else {
-                populate_hits (top.hits);
-                update_nav_commits ();
-                update_titles_and_status ();
-            }
-        }
-
-        public void jump_to_frame (int index) {
-            if (index < 0 || index >= frames.size - 1) {
-                return;
-            }
-            cancel_active ();
-            while (frames.size - 1 > index) {
-                frames.remove_at (frames.size - 1);
-            }
             var top = frames.get (frames.size - 1);
             apply_top_frame_header ();
             current_blame = top.blame_data;

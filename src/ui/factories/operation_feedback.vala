@@ -626,8 +626,8 @@ namespace NoGit.UI {
                 return;
             }
             yield target.cancel_active_write_job_and_wait ();
-            if (!target.session.closed && target.session.state != RepoState.CLEAN) {
-                yield HistoryCommands.execute_abort_operation (target.session);
+            if (!target.session.closed && target.session.state != RepoState.CLEAN && target.session.operations != null) {
+                yield target.session.operations.abort_operation ();
             }
             var w = win_ref.get_window ();
             if (w != null && !target.session.closed) {

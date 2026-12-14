@@ -237,7 +237,8 @@ namespace NoGitTests {
         int64 elapsed_ms = (GLib.get_monotonic_time () - t0) / 1000;
         assert (rows.size == count);
         GLib.message ("GraphLayout 100k commits took %lld ms", elapsed_ms);
-        assert (elapsed_ms < 300);
+        // 10x sanity guard; tight 300 ms budget runs in tests/test_perf_budgets.vala (/perf/graph_layout_100k).
+        assert (elapsed_ms < 3000);
     }
 
     /* Regression: when a merge's first parent joins another lane, its own lane is free and

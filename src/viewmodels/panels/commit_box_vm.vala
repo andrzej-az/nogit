@@ -338,8 +338,11 @@ namespace NoGit.ViewModels {
         /** Unresolved conflicts: git refuses to commit until they are resolved. */
         public uint conflict_count { get; private set; default = 0; }
         public bool push_after_commit { get; set; default = false; }
+        public bool generating_message { get; private set; default = false; }
+        public string? generate_error { get; private set; default = null; }
 
         private CommitDraftHelper draft_helper;
+        private GLib.Cancellable? gen_cancel = null;
         private bool awaiting_retry = false;
         private ulong msg_sig = 0;
         private ulong amend_sig = 0;
@@ -374,6 +377,7 @@ namespace NoGit.ViewModels {
         }
 
         public override void dispose_vm () {
+            cancel_generate ();
             draft_helper.cancel_pending ();
             draft_helper.flush_draft ();
             if (msg_sig != 0) {
@@ -545,6 +549,42 @@ namespace NoGit.ViewModels {
             commit_error = err ?? "Commit failed";
             recompute ();
             return false;
+        }
+
+        public void cancel_generate () {
+            if (gen_cancel != null) {
+                gen_cancel.cancel ();
+                gen_cancel = null;
+            }
+            generating_message = false;
+        }
+
+        public async void generate_message_async (
+            AgentService agents,
+            AgentProviderId provider,
+            string prompt
+        ) {
+            cancel_generate ();
+            var cancel = new GLib.Cancellable ();
+            gen_cancel = cancel;
+            generating_message = true;
+            generate_error = null;
+            try {
+                GLib.File? wd = session.info.work_tree ?? session.info.git_dir;
+                string reply = yield agents.run_one_shot_async (provider, prompt, wd, 120, cancel);
+                if (!cancel.is_cancelled () && reply != "") {
+                    message = reply;
+                }
+            } catch (GLib.Error e) {
+                if (!(e is GLib.IOError.CANCELLED)) {
+                    generate_error = e.message;
+                }
+            } finally {
+                if (gen_cancel == cancel) {
+                    gen_cancel = null;
+                }
+                generating_message = false;
+            }
         }
     }
 }

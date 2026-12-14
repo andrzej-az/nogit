@@ -4,7 +4,7 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * The Standard window's repository button (Stage 11.6): a popover with the recent repositories
+     * The Standard window's repository button: a popover with the recent repositories
      * (switch on click, "Open in New Window" on the icon) and "Open Repository…".
      */
     public class RepoSwitcher : GLib.Object {
@@ -15,6 +15,24 @@ namespace NoGit.UI {
             if (label != null) {
                 vm.bind_property ("label", label, "label", GLib.BindingFlags.SYNC_CREATE);
             }
+            attach_popover (builder, window, vm, vm.services);
+        }
+
+        /** Binds the switcher button for an empty main window (recent repos + Open Repository…). */
+        public static void attach_empty (Gtk.Builder builder, Gtk.Window window, AppServices? services) {
+            var label = builder.get_object ("standard_repo_switcher_label") as Gtk.Label;
+            if (label != null) {
+                label.set_label (_("No repository"));
+            }
+            attach_popover (builder, window, null, services);
+        }
+
+        private static void attach_popover (
+            Gtk.Builder builder,
+            Gtk.Window window,
+            RepositorySwitcherViewModel? vm,
+            AppServices? services
+        ) {
             var btn = builder.get_object ("standard_repo_switcher_btn") as Gtk.MenuButton;
             if (btn == null) {
                 return;
@@ -43,14 +61,17 @@ namespace NoGit.UI {
             btn.set_popover (pop);
 
             var win_ref = new WeakWindowRef (window);
-            var vm_ref = new WeakObjectRef (vm);
+            var vm_ref = (vm != null) ? new WeakObjectRef (vm) : null;
+            var svc_ref = (services != null) ? new WeakObjectRef (services) : null;
             var list_ref = new WeakObjectRef (list);
             var pop_ref = new WeakObjectRef (pop);
             pop.show.connect (() => {
                 var l = list_ref.get_obj () as Gtk.ListBox;
-                var v = vm_ref.get_obj () as RepositorySwitcherViewModel;
-                if (l != null && v != null) {
-                    rebuild (l, v, pop_ref, win_ref);
+                var v = (vm_ref != null) ? (vm_ref.get_obj () as RepositorySwitcherViewModel) : null;
+                var s = (v != null) ? v.services : ((svc_ref != null) ? (svc_ref.get_obj () as AppServices) : null);
+                if (l != null && s != null) {
+                    string current_path = (v != null) ? v.current_path : "";
+                    rebuild (l, s.registry, current_path, pop_ref, win_ref);
                 }
             });
             // Connected once here; rebuild () only fills the list.
@@ -77,10 +98,10 @@ namespace NoGit.UI {
             });
         }
 
-        private static void rebuild (Gtk.ListBox list, RepositorySwitcherViewModel vm,
+        private static void rebuild (Gtk.ListBox list, RepositoryRegistry registry, string current_path,
                                      WeakObjectRef pop_ref, WeakWindowRef win_ref) {
             Widgets.clear_listbox (list);
-            foreach (var item in RepositorySwitcherViewModel.recent_for (vm.services.registry, vm.current_path)) {
+            foreach (var item in RepositorySwitcherViewModel.recent_for (registry, current_path)) {
                 var row = new Gtk.ListBoxRow ();
                 row.set_data<RecentRepoItem> ("nogit-recent", item);
                 row.set_sensitive (!item.missing);

@@ -15,25 +15,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void rm_tree (string path) {
-        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-            FileUtils.chmod (path, 0755);
-            try {
-                var dir = GLib.Dir.open (path);
-                string? name;
-                while ((name = dir.read_name ()) != null) {
-                    rm_tree (Path.build_filename (path, name));
-                }
-            } catch (GLib.FileError e) {
-                // ignore
-            }
-            DirUtils.remove (path);
-        } else if (FileUtils.test (path, FileTest.EXISTS)) {
-            FileUtils.chmod (path, 0644);
-            FileUtils.unlink (path);
-        }
-    }
-
     private delegate bool CondFn ();
 
     private static void wait_cond (string what, CondFn fn, int timeout_ms = 15000) {
@@ -170,18 +151,44 @@ namespace NoGitTests {
         return failure;
     }
 
-    /* A start window showing `err` the way a failed start-up open does. */
-    private static NoGit.UI.StartView start_window_showing (Navigator nav, AppServices services, GLib.Error err) throws GLib.Error {
-        var win = nav.build_window_for ("start_window", make_rb_app (), new ViewContext (services, null, false, false));
-        var sv = View.for_window (win) as NoGit.UI.StartView;
-        assert (sv != null);
+    /* An empty main window showing `err` via ErrorPresenter, the way a failed start-up open does. */
+    private static Gtk.Window empty_main_window_showing_error (
+        Navigator nav,
+        AppServices services,
+        GLib.Error err,
+        out Gtk.Window? err_dlg
+    ) throws GLib.Error {
+        var win = nav.build_window_for ("standard_history", make_rb_app (), new ViewContext (services, null, false));
+        assert (View.for_window (win) is NoGit.UI.MainWindowView);
         win.present ();
-        sv.show_error (err);
-        return sv;
+        Gtk.Window? captured = null;
+        NoGit.UI.ErrorPresenter.set_test_hook ((pres, dlg) => {
+            captured = dlg;
+        });
+        NoGit.UI.ErrorPresenter.present_dialog (
+            win, err, NoGit.UI.ErrorContext.REPO_OPEN, services.cached_git_version, _("Open Repository")
+        );
+        NoGit.UI.ErrorPresenter.set_test_hook (null);
+        assert (captured != null);
+        err_dlg = captured;
+        return win;
     }
 
-    private static Gtk.Label start_label (NoGit.UI.StartView sv, string id) {
-        var lbl = sv.builder.get_object (id) as Gtk.Label;
+    private static Gtk.Widget? find_named_widget (Gtk.Widget root, string name) {
+        if (root.get_name () == name) {
+            return root;
+        }
+        for (var c = root.get_first_child (); c != null; c = c.get_next_sibling ()) {
+            var found = find_named_widget (c, name);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static Gtk.Label dialog_label (Gtk.Window dlg, string name) {
+        var lbl = find_named_widget (dlg, name) as Gtk.Label;
         assert (lbl != null);
         return lbl;
     }
@@ -200,10 +207,12 @@ namespace NoGitTests {
             string repo = init_committed_repo (rb, "r1-repo");
             var err = open_expect_failure (services, repo);
             assert (err != null);
-            var sv = start_window_showing (nav, services, err);
-            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
-            assert (start_label (sv, "start_error_message").get_label () != "");
-            sv.window.close ();
+            Gtk.Window? dlg = null;
+            var win = empty_main_window_showing_error (nav, services, err, out dlg);
+            assert (dlg.get_visible ());
+            assert (dialog_label (dlg, "error_presenter_message").get_label () != "");
+            dlg.close ();
+            win.close ();
             drain_ui (5);
             rb.cleanup ();
         } catch (GLib.Error e) {
@@ -211,7 +220,7 @@ namespace NoGitTests {
         } finally {
             services.shutdown ();
             nav.services = orig;
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -236,11 +245,13 @@ namespace NoGitTests {
             string repo = init_committed_repo (rb, "r2-repo");
             var err = open_expect_failure (services, repo);
             assert (err != null);
-            var sv = start_window_showing (nav, services, err);
-            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
-            assert ("2.30.0" in err.message);
-            assert ("2.38" in err.message);
-            sv.window.close ();
+            Gtk.Window? dlg = null;
+            var win = empty_main_window_showing_error (nav, services, err, out dlg);
+            assert (dlg.get_visible ());
+            assert ("2.30.0" in dialog_label (dlg, "error_presenter_message").get_label ());
+            assert ("2.38" in dialog_label (dlg, "error_presenter_message").get_label ());
+            dlg.close ();
+            win.close ();
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
@@ -248,7 +259,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -267,23 +278,24 @@ namespace NoGitTests {
         try {
             var err = open_expect_failure (services, plain);
             assert (err != null);
-            var sv = start_window_showing (nav, services, err);
-            var start_win = sv.window;
-            assert (start_label (sv, "start_error_message").get_label () == "This folder isn't a git repository.");
+            Gtk.Window? dlg = null;
+            var win = empty_main_window_showing_error (nav, services, err, out dlg);
+            assert (dialog_label (dlg, "error_presenter_message").get_label () == "This folder isn't a git repository.");
+            dlg.close ();
+            drain_ui (5);
 
-            // The Init action on the same folder creates the repository (the start window's Init button).
+            // The Init action on the same folder creates the repository and opens it in the empty window.
             bool init_done = false;
-            NoGit.UI.RepositoryActions.init_path.begin (sv.window, plain, services, (o, r) => {
+            NoGit.UI.RepositoryActions.init_path.begin (win, plain, services, (o, r) => {
                 NoGit.UI.RepositoryActions.init_path.end (r);
                 init_done = true;
             });
             wait_cond ("R3 initialize plain folder", () => init_done);
             assert (FileUtils.test (Path.build_filename (plain, ".git"), FileTest.IS_DIR));
+            var mw = View.for_window (win);
+            assert (mw != null && mw.context != null && mw.context.session != null);
 
-            // Init opened the repository in a main window and the start window closed itself.
-            if (start_win != null) {
-                start_win.close ();
-            }
+            win.close ();
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
@@ -291,7 +303,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -317,8 +329,8 @@ namespace NoGitTests {
         try {
             var session = open_and_wait (services, repo);
 
-            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false, false));
-            var lv = View.for_window (win) as LogWindowView;
+            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
+            var lv = View.for_window (win) as MainWindowView;
             assert (lv != null);
             win.present ();
             wait_cond ("R4 log loaded", () => !lv.graph_vm.loading && lv.graph_vm.commit_count == 2);
@@ -342,7 +354,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -367,8 +379,8 @@ namespace NoGitTests {
                     session.last_error != null ? "%s(%d): %s".printf (session.last_error.domain.to_string (), session.last_error.code, session.last_error.message) : "null");
             }
 
-            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false, false));
-            var wv = View.for_window (win) as WorkingTreeView;
+            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false));
+            var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
             wait_cond ("R5 banner visible", () => wv.banner_vm.visible && wv.banner_vm.show_rebuild_index);
@@ -403,7 +415,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -428,10 +440,12 @@ namespace NoGitTests {
         try {
             var err = open_expect_failure (services, repo);
             assert (err != null);
-            var sv = start_window_showing (nav, services, err);
-            assert (start_label (sv, "start_error_title").get_label () == "Broken HEAD");
-            assert (((Gtk.Widget) sv.builder.get_object ("start_error_box")).get_visible ());
-            sv.window.close ();
+            Gtk.Window? dlg = null;
+            var win = empty_main_window_showing_error (nav, services, err, out dlg);
+            assert (dialog_label (dlg, "error_presenter_title").get_label () == "Broken HEAD");
+            assert (dlg.get_visible ());
+            dlg.close ();
+            win.close ();
             drain_ui (5);
         } catch (GLib.Error e) {
             error (e.message);
@@ -439,7 +453,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -461,8 +475,8 @@ namespace NoGitTests {
         try {
             var session = open_and_wait (services, repo);
 
-            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false, false));
-            var lv = View.for_window (win) as LogWindowView;
+            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
+            var lv = View.for_window (win) as MainWindowView;
             assert (lv != null);
             win.present ();
             wait_cond ("R7 graph ready", () => !lv.graph_vm.loading);
@@ -495,7 +509,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -518,7 +532,7 @@ namespace NoGitTests {
                 try { opened = nav.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
             });
             wait_cond ("R8 opened", () => opened != null);
-            var lv = View.for_window (opened) as LogWindowView;
+            var lv = View.for_window (opened) as MainWindowView;
             assert (lv != null);
             assert (lv.context.session.info.is_bare);
             opened.present ();
@@ -539,7 +553,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -593,7 +607,7 @@ namespace NoGitTests {
             FileUtils.chmod (git_dir, 0755);
             services.shutdown ();
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -650,7 +664,7 @@ namespace NoGitTests {
             FileUtils.unlink (lock_path);
             services.shutdown ();
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -678,8 +692,8 @@ namespace NoGitTests {
             assert (session.head != null && session.head.oid != null);
             assert (session.head.oid.hex.length == 64);
 
-            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false, false));
-            var lv = View.for_window (win) as LogWindowView;
+            var win = nav.build_window_for ("log_window", make_rb_app (), new ViewContext (services, session, false));
+            var lv = View.for_window (win) as MainWindowView;
             assert (lv != null);
             win.present ();
             wait_cond ("R11 log & details loaded", () => !lv.graph_vm.loading && lv.details_vm.details != null);
@@ -711,7 +725,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -734,8 +748,8 @@ namespace NoGitTests {
             assert (wt_session.info.is_worktree);
             assert (wt_session.head.branch == "feat-worktree");
 
-            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, wt_session, false, false));
-            var wv = View.for_window (win) as WorkingTreeView;
+            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, wt_session, false));
+            var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
             wait_cond ("R12 worktrees group loaded", () => {
@@ -770,7 +784,7 @@ namespace NoGitTests {
             // Prunable worktree folder deleted on disk -> prune clears it.
             string wt3 = Path.build_filename (rb.root_tmp, "wt-gone");
             rb.git (main_repo, { "worktree", "add", wt3, "-b", "feat-gone" });
-            rm_tree (wt3);
+            TestHelpers.remove_tree (wt3);
             OpOutcome? pruned = null;
             wt_session.operations.worktree_prune.begin ((o, r) => {
                 pruned = wt_session.operations.worktree_prune.end (r);
@@ -787,7 +801,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -819,13 +833,13 @@ namespace NoGitTests {
             assert (session.status.entries.size == 1);
             assert (session.status.entries.get (0).path == "src/inside.vala");
 
-            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false, false));
-            var wv = View.for_window (win) as WorkingTreeView;
+            var win = nav.build_window_for ("working_tree_window", make_rb_app (), new ViewContext (services, session, false));
+            var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
             wait_cond ("R13 sparse note", () => wv.status_vm.is_sparse_checkout);
             assert ("Sparse checkout" in wv.status_vm.status_text);
-            var right = View.builder_of (win).get_object ("wt_status_right_label") as Gtk.Label;
+            var right = View.builder_of (win).get_object ("chrome_status_right_label") as Gtk.Label;
             assert (right != null && ("Sparse checkout" in right.get_label ()));
 
             win.close ();
@@ -837,7 +851,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -880,15 +894,16 @@ namespace NoGitTests {
             int64 vm_ms = (GLib.get_monotonic_time () - t0) / 1000;
             assert (bvm.local_branches.get_n_items () >= 3000);
             assert (bvm.tags.get_n_items () == 5000);
-            assert (vm_ms <= 200);
+            // 10x sanity guards; tight budgets (200/50/50 ms) run in tests/test_perf_budgets.vala (/perf/branches_8k_tree_and_filter).
+            assert (vm_ms <= 2000);
 
             int64 b0 = GLib.get_monotonic_time ();
             var lv = new Gtk.ListView (null, null);
             PanelRows.bind_branches_with_groups (lv, bvm);
             int64 build_ms = (GLib.get_monotonic_time () - b0) / 1000;
-            assert (build_ms <= 50);
+            assert (build_ms <= 500);
 
-            // Filtering local_branches via Gtk.FilterListModel stays well under 50 ms.
+            // Filtering local_branches via Gtk.FilterListModel stays responsive.
             var filter_exp = new Gtk.PropertyExpression (typeof (BranchRow), null, "name");
             var sf = new Gtk.StringFilter (filter_exp);
             sf.set_match_mode (Gtk.StringFilterMatchMode.SUBSTRING);
@@ -897,7 +912,7 @@ namespace NoGitTests {
             sf.set_search ("branch-299");
             int64 filter_ms = (GLib.get_monotonic_time () - f0) / 1000;
             assert (flm.get_n_items () == 10);
-            assert (filter_ms <= 50);
+            assert (filter_ms <= 500);
 
             bvm.dispose_vm ();
             services.sessions.release (session);
@@ -905,7 +920,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -974,7 +989,7 @@ namespace NoGitTests {
             error (e.message);
         } finally {
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 

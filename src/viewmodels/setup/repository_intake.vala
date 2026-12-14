@@ -6,8 +6,7 @@ namespace NoGit.ViewModels {
     /**
      * The rules for taking a folder into NoGit: which repository a folder means (a submodule folder
      * opens its parent), whether it is already inside a repository, and initialising a new one.
-     * The Select Repository window is gone (Stage 12); the windows and dialogs live in
-     * RepositoryActions.
+     * The windows and dialogs for this live in RepositoryActions.
      */
     public class RepositoryIntake : GLib.Object {
 

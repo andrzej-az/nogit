@@ -265,21 +265,21 @@ namespace NoGit.Services {
                 return;
             }
 
-            // Stage 1: SIGINT to process group
+            // First ask nicely: SIGINT to the process group
             Posix.kill (-((Posix.pid_t) pid), Posix.Signal.INT);
             yield wait_interval (stop_int_ms);
             if (!running) {
                 return;
             }
 
-            // Stage 2: SIGTERM to process group
+            // Still running: SIGTERM to the process group
             Posix.kill (-((Posix.pid_t) pid), Posix.Signal.TERM);
             yield wait_interval (stop_term_ms);
             if (!running) {
                 return;
             }
 
-            // Stage 3: SIGKILL to process group
+            // Still running: SIGKILL to the process group
             Posix.kill (-((Posix.pid_t) pid), Posix.Signal.KILL);
             if (proc != null) {
                 proc.force_exit ();

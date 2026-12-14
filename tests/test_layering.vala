@@ -54,11 +54,33 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_no_fixtures_symbols_in_ui_or_viewmodels () {
+        string? libs_env = Environment.get_variable ("NOGIT_NO_FIXTURES_LIBS");
+        assert (libs_env != null && libs_env.length > 0);
+        string[] libs = libs_env.split (":");
+        assert (libs.length == 2);
+
+        foreach (unowned string lib in libs) {
+            assert (FileUtils.test (lib, FileTest.IS_REGULAR));
+            string nm_out = run_tool ({ "nm", "-u", lib });
+            foreach (unowned string line in nm_out.split ("\n")) {
+                string trimmed = line.strip ();
+                if (trimmed.has_prefix ("U ")) {
+                    string sym = trimmed.substring (2).strip ();
+                    if (sym.has_prefix ("no_git_fixtures_")) {
+                        error ("Layer library '%s' unexpectedly references fixtures symbol '%s'", lib, sym);
+                    }
+                }
+            }
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
         Test.add_func ("/layering/no_gtk_in_headless_binaries", test_no_gtk_in_headless_binaries);
         Test.add_func ("/layering/no_gtk_symbols_in_layer_libs", test_no_gtk_symbols_in_layer_libs);
+        Test.add_func ("/layering/no_fixtures_symbols_in_ui_or_viewmodels", test_no_fixtures_symbols_in_ui_or_viewmodels);
 
         return Test.run ();
     }

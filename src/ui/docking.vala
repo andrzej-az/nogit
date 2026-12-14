@@ -75,6 +75,8 @@ namespace NoGit.UI {
         public LayoutRootFactory default_root_factory { get; private set; }
         public string layout_filename { get; private set; }
         public Gee.Set<string> panel_set { get; private set; }
+        public string id_prefix { get; private set; }
+        public Gee.Map<string, PanelRef> panel_kinds { get; private set; }
 
         public DockProfile (
             string screen_id,
@@ -83,7 +85,9 @@ namespace NoGit.UI {
             Gee.Map<string, DropZone> restore_sides,
             Gee.Map<string, double?> restore_ratios,
             LayoutRootFactory default_root_factory,
-            string layout_filename
+            string layout_filename,
+            string id_prefix = "",
+            Gee.Map<string, PanelRef>? panel_kinds = null
         ) {
             this.screen_id = screen_id;
             this._panel_order = panel_order;
@@ -92,6 +96,10 @@ namespace NoGit.UI {
             this.restore_ratios = restore_ratios;
             this.default_root_factory = default_root_factory;
             this.layout_filename = layout_filename;
+            this.id_prefix = id_prefix;
+            this.panel_kinds = (panel_kinds != null)
+                ? panel_kinds
+                : new Gee.HashMap<string, PanelRef> ();
 
             var set_copy = new Gee.HashSet<string> ();
             foreach (string pid in panel_order) {
@@ -1087,11 +1095,14 @@ namespace NoGit.UI {
         private Gee.Map<string, DockFrame> _panel_frames;
         private Gee.Map<string, GLib.SimpleAction> _actions;
         private bool _syncing_actions = false;
+        private bool _persist = true;
         private uint _save_timer_id = 0;
         private uint _settle_idle_id = 0;
         private bool _settling = false;
         private Gtk.Overlay _overlay;
         private Gtk.Fixed _preview_layer;
+        private Gtk.Label? _empty_label = null;
+        private Gtk.Button? _empty_reset_btn = null;
 
         public DockWorkspace (
             Gee.List<PanelSpec> panels,
@@ -1109,7 +1120,12 @@ namespace NoGit.UI {
                 this.panel_specs.set (spec.panel_id, spec);
             }
             this.layout_path = Docking.resolve_layout_path (this.profile, layout_path);
-            this.state = Docking.load_layout (this.layout_path, this.profile);
+            if (panels.size == 0) {
+                this._persist = false;
+                this.state = new DockLayoutState (null, null, 1, this.profile);
+            } else {
+                this.state = Docking.load_layout (this.layout_path, this.profile);
+            }
             this._on_visibility_cb = (owned) on_visibility_change;
 
             this.frames = new Gee.ArrayList<DockFrame> ();
@@ -1213,15 +1229,25 @@ namespace NoGit.UI {
             box.set_halign (Gtk.Align.CENTER);
             box.set_valign (Gtk.Align.CENTER);
 
-            var title = new Gtk.Label (_("All panels are hidden"));
-            title.add_css_class ("sg-muted");
-            box.append (title);
+            _empty_label = new Gtk.Label (_("All panels are hidden"));
+            _empty_label.add_css_class ("sg-muted");
+            box.append (_empty_label);
 
-            var btn = new Gtk.Button.with_label (_("Restore Default Layout"));
-            btn.add_css_class ("sg-primary-btn");
-            connect_reset_button (btn, new WeakWorkspaceRef (this));
-            box.append (btn);
+            _empty_reset_btn = new Gtk.Button.with_label (_("Restore Default Layout"));
+            _empty_reset_btn.add_css_class ("sg-primary-btn");
+            connect_reset_button (_empty_reset_btn, new WeakWorkspaceRef (this));
+            box.append (_empty_reset_btn);
             return box;
+        }
+
+        /** Updates the empty-state message and whether the "Restore Default Layout" button shows. */
+        public void set_empty_message (string message, bool show_restore = true) {
+            if (_empty_label != null) {
+                _empty_label.set_label (message);
+            }
+            if (_empty_reset_btn != null) {
+                _empty_reset_btn.set_visible (show_restore);
+            }
         }
 
         public Gdk.ContentProvider prepare_drag (string panel_id) {
@@ -1425,6 +1451,9 @@ namespace NoGit.UI {
         }
 
         public void schedule_save (int delay_ms = 250) {
+            if (!_persist) {
+                return;
+            }
             if (_save_timer_id != 0) {
                 GLib.Source.remove (_save_timer_id);
                 _save_timer_id = 0;
@@ -1436,6 +1465,9 @@ namespace NoGit.UI {
             if (_save_timer_id != 0) {
                 GLib.Source.remove (_save_timer_id);
                 _save_timer_id = 0;
+            }
+            if (!_persist) {
+                return;
             }
             Docking.save_layout (state, layout_path);
         }
@@ -1566,6 +1598,15 @@ namespace NoGit.UI {
                     var ratios = new Gee.HashMap<string, double?> ();
                     ratios.set ("graph", 0.50);
 
+                    var kinds = new Gee.HashMap<string, PanelRef> ();
+                    kinds.set ("repositories", new PanelRef.repositories (true));
+                    kinds.set ("branches", new PanelRef.branches (true));
+                    kinds.set ("graph", new PanelRef (PanelKind.GRAPH));
+                    kinds.set ("commit", new PanelRef (PanelKind.COMMIT_DETAILS));
+                    kinds.set ("files", new PanelRef (PanelKind.COMMIT_FILES));
+                    kinds.set ("comments", new PanelRef (PanelKind.COMMENTS));
+                    kinds.set ("changes", new PanelRef.changes (false, true));
+
                     _log_profile = new DockProfile (
                         "log_window",
                         order,
@@ -1573,7 +1614,9 @@ namespace NoGit.UI {
                         sides,
                         ratios,
                         default_log_layout_root,
-                        "log_layout.json"
+                        "log_layout.json",
+                        "log",
+                        kinds
                     );
                 }
                 return _log_profile;
@@ -1609,6 +1652,14 @@ namespace NoGit.UI {
 
                     var ratios = new Gee.HashMap<string, double?> ();
 
+                    var kinds = new Gee.HashMap<string, PanelRef> ();
+                    kinds.set ("repositories", new PanelRef.repositories (false));
+                    kinds.set ("branches", new PanelRef.branches (false));
+                    kinds.set ("files", new PanelRef (PanelKind.WORKING_FILES));
+                    kinds.set ("commit", new PanelRef (PanelKind.COMMIT_BOX));
+                    kinds.set ("changes", new PanelRef.changes (true, false));
+                    kinds.set ("journal", new PanelRef (PanelKind.JOURNAL));
+
                     _working_tree_profile = new DockProfile (
                         "working_tree_window",
                         order,
@@ -1616,7 +1667,9 @@ namespace NoGit.UI {
                         sides,
                         ratios,
                         default_working_tree_layout_root,
-                        "working_tree_layout.json"
+                        "working_tree_layout.json",
+                        "wt",
+                        kinds
                     );
                 }
                 return _working_tree_profile;
@@ -1644,6 +1697,21 @@ namespace NoGit.UI {
                     var ratios = new Gee.HashMap<string, double?> ();
                     ratios.set ("graph", 0.50);
 
+                    var kinds = new Gee.HashMap<string, PanelRef> ();
+                    foreach (string pid in order) {
+                        if (pid == "sidebar") {
+                            kinds.set (pid, new PanelRef (PanelKind.HISTORY_SIDEBAR));
+                        } else if (pid == "graph") {
+                            kinds.set (pid, new PanelRef (PanelKind.GRAPH));
+                        } else if (pid == "commit") {
+                            kinds.set (pid, new PanelRef (PanelKind.COMMIT_DETAILS));
+                        } else if (pid == "files") {
+                            kinds.set (pid, new PanelRef (PanelKind.COMMIT_FILES));
+                        } else if (pid == "changes") {
+                            kinds.set (pid, new PanelRef.changes (false, true, false));
+                        }
+                    }
+
                     _standard_history_profile = new DockProfile (
                         "standard_history",
                         order,
@@ -1651,7 +1719,9 @@ namespace NoGit.UI {
                         sides,
                         ratios,
                         default_standard_history_layout_root,
-                        "standard_history_layout.json"
+                        "standard_history_layout.json",
+                        "std_history",
+                        kinds
                     );
                 }
                 return _standard_history_profile;
@@ -1685,6 +1755,21 @@ namespace NoGit.UI {
                     var ratios = new Gee.HashMap<string, double?> ();
                     ratios.set ("files", 0.50);
 
+                    var kinds = new Gee.HashMap<string, PanelRef> ();
+                    foreach (string pid in order) {
+                        if (pid == "directories") {
+                            kinds.set (pid, new PanelRef (PanelKind.DIRECTORIES));
+                        } else if (pid == "commit") {
+                            kinds.set (pid, new PanelRef (PanelKind.COMMIT_BOX));
+                        } else if (pid == "files") {
+                            kinds.set (pid, new PanelRef (PanelKind.WORKING_FILES));
+                        } else if (pid == "recent_commits") {
+                            kinds.set (pid, new PanelRef (PanelKind.JOURNAL));
+                        } else if (pid == "changes") {
+                            kinds.set (pid, new PanelRef.changes (true, false));
+                        }
+                    }
+
                     _standard_local_files_profile = new DockProfile (
                         "standard_local_files",
                         order,
@@ -1692,7 +1777,9 @@ namespace NoGit.UI {
                         sides,
                         ratios,
                         default_standard_local_files_layout_root,
-                        "standard_local_files_layout.json"
+                        "standard_local_files_layout.json",
+                        "std_local",
+                        kinds
                     );
                 }
                 return _standard_local_files_profile;
@@ -1715,6 +1802,17 @@ namespace NoGit.UI {
 
                     var ratios = new Gee.HashMap<string, double?> ();
 
+                    var kinds = new Gee.HashMap<string, PanelRef> ();
+                    foreach (string pid in order) {
+                        if (pid == "sessions") {
+                            kinds.set (pid, new PanelRef (PanelKind.AGENT_SESSIONS));
+                        } else if (pid == "conversation") {
+                            kinds.set (pid, new PanelRef (PanelKind.AGENT_CONVERSATION));
+                        } else if (pid == "composer") {
+                            kinds.set (pid, new PanelRef (PanelKind.AGENT_COMPOSER));
+                        }
+                    }
+
                     _standard_agents_profile = new DockProfile (
                         "standard_agents",
                         order,
@@ -1722,7 +1820,9 @@ namespace NoGit.UI {
                         sides,
                         ratios,
                         default_standard_agents_layout_root,
-                        "standard_agents_layout.json"
+                        "standard_agents_layout.json",
+                        "std_agents",
+                        kinds
                     );
                 }
                 return _standard_agents_profile;

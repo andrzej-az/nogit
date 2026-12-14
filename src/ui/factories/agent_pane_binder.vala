@@ -66,26 +66,26 @@ namespace NoGit.UI {
                 w.composer_stop_btn = b.get_object ("agent_composer_stop_btn") as Gtk.Button;
                 w.resume_btn = b.get_object ("agent_resume_btn") as Gtk.Button;
             } else {
-                w.new_codex_btn = b.get_object ("std_agents_new_codex_btn") as Gtk.Button;
-                w.new_claude_btn = b.get_object ("std_agents_new_claude_btn") as Gtk.Button;
-                w.sessions_header_label = b.get_object ("std_agents_sessions_header_label") as Gtk.Label;
-                w.sessions_list = b.get_object ("standard_agents_list") as Gtk.ListBox;
-                w.title_label = b.get_object ("std_agents_title_label") as Gtk.Label;
-                w.branch_label = b.get_object ("std_agents_branch_label") as Gtk.Label;
-                w.status_badge = b.get_object ("std_agents_status_badge") as Gtk.Label;
-                w.compare_btn = b.get_object ("std_agents_compare_btn") as Gtk.Button;
-                w.merge_btn = b.get_object ("std_agents_merge_btn") as Gtk.Button;
-                w.open_wt_btn = b.get_object ("std_agents_open_wt_btn") as Gtk.Button;
-                w.header_stop_btn = b.get_object ("std_agents_stop_btn") as Gtk.Button;
-                w.log_scroll = b.get_object ("std_agents_log_scroll") as Gtk.ScrolledWindow;
-                w.log_box = b.get_object ("standard_agents_log_box") as Gtk.Box;
-                w.model_drop = b.get_object ("std_agents_model_drop") as Gtk.DropDown;
-                w.effort_drop = b.get_object ("std_agents_effort_drop") as Gtk.DropDown;
-                w.sandbox_drop = b.get_object ("std_agents_sandbox_drop") as Gtk.DropDown;
-                w.prompt_view = b.get_object ("standard_agents_prompt_view") as Gtk.TextView;
-                w.mic_btn = b.get_object ("std_agents_mic_btn") as Gtk.Button;
-                w.steer_btn = b.get_object ("std_agents_steer_btn") as Gtk.Button;
-                w.resume_btn = b.get_object ("std_agents_resume_btn") as Gtk.Button;
+                w.new_codex_btn = b.get_object ("%s_new_codex_btn".printf (prefix)) as Gtk.Button;
+                w.new_claude_btn = b.get_object ("%s_new_claude_btn".printf (prefix)) as Gtk.Button;
+                w.sessions_header_label = b.get_object ("%s_sessions_header_label".printf (prefix)) as Gtk.Label;
+                w.sessions_list = b.get_object ("%s_sessions_list".printf (prefix)) as Gtk.ListBox;
+                w.title_label = b.get_object ("%s_title_label".printf (prefix)) as Gtk.Label;
+                w.branch_label = b.get_object ("%s_branch_label".printf (prefix)) as Gtk.Label;
+                w.status_badge = b.get_object ("%s_status_badge".printf (prefix)) as Gtk.Label;
+                w.compare_btn = b.get_object ("%s_compare_btn".printf (prefix)) as Gtk.Button;
+                w.merge_btn = b.get_object ("%s_merge_btn".printf (prefix)) as Gtk.Button;
+                w.open_wt_btn = b.get_object ("%s_open_wt_btn".printf (prefix)) as Gtk.Button;
+                w.header_stop_btn = b.get_object ("%s_stop_btn".printf (prefix)) as Gtk.Button;
+                w.log_scroll = b.get_object ("%s_log_scroll".printf (prefix)) as Gtk.ScrolledWindow;
+                w.log_box = b.get_object ("%s_log_box".printf (prefix)) as Gtk.Box;
+                w.model_drop = b.get_object ("%s_model_drop".printf (prefix)) as Gtk.DropDown;
+                w.effort_drop = b.get_object ("%s_effort_drop".printf (prefix)) as Gtk.DropDown;
+                w.sandbox_drop = b.get_object ("%s_sandbox_drop".printf (prefix)) as Gtk.DropDown;
+                w.prompt_view = b.get_object ("%s_prompt_view".printf (prefix)) as Gtk.TextView;
+                w.mic_btn = b.get_object ("%s_mic_btn".printf (prefix)) as Gtk.Button;
+                w.steer_btn = b.get_object ("%s_steer_btn".printf (prefix)) as Gtk.Button;
+                w.resume_btn = b.get_object ("%s_resume_btn".printf (prefix)) as Gtk.Button;
             }
             return w;
         }
@@ -1071,7 +1071,7 @@ namespace NoGit.UI {
 
         private static void compare_with_base (Gtk.Window window, AgentSessionViewModel svm) {
             var log_win = View.open_from (window, "log_window", false);
-            var lv = (log_win != null) ? (View.for_window (log_win) as LogWindowView) : null;
+            var lv = (log_win != null) ? (View.for_window (log_win) as MainWindowView) : null;
             if (lv == null || lv.graph_vm == null || lv.branches_vm == null) {
                 return;
             }

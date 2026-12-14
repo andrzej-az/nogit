@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+
+  <!-- Shared Working Tree file list context menu -->
+  <menu id="files_context_menu">
+    <section>
+      <item><attribute name="label" translatable="yes">Stage</attribute><attribute name="action">repo.stage</attribute></item>
+      <item><attribute name="label" translatable="yes">Unstage</attribute><attribute name="action">repo.unstage</attribute></item>
+      <item><attribute name="label" translatable="yes">Discard...</attribute><attribute name="action">repo.discard</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Open Compare...</attribute><attribute name="action">repo.compare</attribute></item>
+      <item><attribute name="label" translatable="yes">Blame...</attribute><attribute name="action">repo.blame</attribute></item>
+      <item><attribute name="label" translatable="yes">Index Editor...</attribute><attribute name="action">repo.index_editor</attribute></item>
+      <item><attribute name="label" translatable="yes">Scoped Log...</attribute><attribute name="action">repo.scoped_log</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Copy Path</attribute><attribute name="action">repo.copy_path</attribute></item>
+    </section>
+  </menu>
+</interface>

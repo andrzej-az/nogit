@@ -13,7 +13,7 @@ namespace NoGit.UI {
         protected override void configure () {
             view_model = new WelcomeWizardViewModel (context.services.settings,
                                                      screen_id == "welcome_wizard_revisit");
-            if (!context.demo && context.services != null) {
+            if (context.services != null && !context.services.in_memory) {
                 view_model.probe_environment_async.begin (context.services);
             }
             bind_widgets (builder, window, context.services, view_model);
@@ -341,7 +341,7 @@ namespace NoGit.UI {
                     return;
                 }
                 // Revisit (Preferences → Run Setup Again…) only closes the wizard. On the first run the
-                // normal start-up path follows: the last repository, or the start window.
+                // normal start-up path follows: the last repository, or an empty main window.
                 if (v == null || !v.revisit) {
                     var app = w.get_application ();
                     if (app != null) {

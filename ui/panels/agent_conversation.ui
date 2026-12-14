@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_conversation">
+    <property name="orientation">vertical</property>
+    <property name="vexpand">true</property>
+    <style><class name="sg-pane"/></style>
+    <child>
+      <object class="GtkBox" id="@P@_conversation_toolbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">8</property>
+        <style>
+          <class name="sg-panel-header"/>
+          <class name="active"/>
+        </style>
+        <child><object class="GtkLabel" id="@P@_title_label"><property name="label" translatable="yes">No session selected</property><property name="ellipsize">end</property></object></child>
+        <child><object class="GtkLabel" id="@P@_branch_label"><property name="label"></property><style><class name="sg-pill-local"/></style></object></child>
+        <child><object class="GtkLabel" id="@P@_status_badge"><property name="label" translatable="yes">Draft</property><style><class name="sg-badge-pass"/></style></object></child>
+        <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+        <child><object class="GtkButton" id="@P@_compare_btn"><property name="label" translatable="yes">Compare</property><property name="visible">false</property></object></child>
+        <child><object class="GtkButton" id="@P@_merge_btn"><property name="label" translatable="yes">Merge Back…</property><property name="visible">false</property></object></child>
+        <child><object class="GtkButton" id="@P@_open_wt_btn"><property name="label" translatable="yes">Open Worktree</property></object></child>
+        <child><object class="GtkButton" id="@P@_stop_btn"><property name="label" translatable="yes">Stop</property><style><class name="sg-danger-btn"/></style></object></child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow" id="@P@_log_scroll">
+        <property name="vexpand">true</property>
+        <property name="child">
+          <object class="GtkBox" id="@P@_log_box">
+            <property name="orientation">vertical</property>
+            <property name="spacing">10</property>
+            <property name="margin-top">12</property>
+            <property name="margin-bottom">12</property>
+            <property name="margin-start">14</property>
+            <property name="margin-end">14</property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </object>
+</interface>

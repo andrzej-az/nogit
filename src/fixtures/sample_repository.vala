@@ -3,7 +3,7 @@ using NoGit.Core;
 namespace NoGit.Fixtures {
 
     /**
-     * Converts Stage 1 SampleData literals into immutable NoGit.Core domain models
+     * Converts SampleData literals into immutable NoGit.Core domain models
      * with deterministic OIDs and fixed DateTimes relative to 2026-12-03T15:00:00Z.
      */
     public class SampleRepository : GLib.Object {
@@ -405,25 +405,6 @@ namespace NoGit.Fixtures {
             cfg.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.url", "https://github.com/nogit-examples/features-odyssey.git"));
             cfg.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"));
             config_snapshot = new ConfigSnapshot (cfg);
-        }
-
-        public static Gee.List<StatusEntry> commit_local_entries () {
-            var list = new Gee.ArrayList<StatusEntry> ();
-            foreach (var f in SampleData.commit_local_files ()) {
-                list.add (status_entry_from_file (f.path, f.state, f.staged));
-            }
-            return list;
-        }
-
-        public static Gee.List<StatusEntry> commit_staged_entries () {
-            var list = new Gee.ArrayList<StatusEntry> ();
-            foreach (var f in SampleData.commit_staged_files ()) {
-                FileStatus idx = (f.icon_name == "sg-file-added-symbolic")
-                    ? FileStatus.ADDED
-                    : FileStatus.MODIFIED;
-                list.add (new StatusEntry (f.path, null, idx, FileStatus.UNMODIFIED));
-            }
-            return list;
         }
 
         private static StatusEntry status_entry_from_file (string path, string state, bool is_staged) {

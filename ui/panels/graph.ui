@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_graph">
+    <property name="orientation">vertical</property>
+    <style>
+      <class name="sg-pane"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="@P@_graph_toolbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">6</property>
+        <style>
+          <class name="sg-panel-header"/>
+          <class name="active"/>
+        </style>
+        <child>
+          <object class="GtkLabel" id="@P@_graph_title_label">
+            <property name="label" translatable="yes">Graph</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSearchEntry" id="@P@_graph_filter_entry">
+            <property name="placeholder-text" translatable="yes">Filter</property>
+            <property name="width-chars">16</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_graph_head_btn">
+            <property name="label">HEAD</property>
+            <property name="tooltip-text" translatable="yes">Jump to HEAD</property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="hexpand">true</property>
+        <property name="child">
+          <object class="GtkDrawingArea" id="@P@_graph_canvas">
+            <property name="accessible-role">list</property>
+            <property name="content-width">780</property>
+            <property name="content-height">420</property>
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </object>
+</interface>

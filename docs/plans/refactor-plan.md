@@ -1,6 +1,6 @@
 # Refactor plan: lower the cost of adding features
 
-Status: proposal (2026-12-09). Measured on `main` at `ead5ffc`.
+Status: Phases 0–5 implemented on `phase-5-test-suite` (not yet merged to `main`); Phase 6 not started. Originally measured on `main` at `ead5ffc` (2026-12-09). Review of the whole plan: [refactor-review.md](refactor-review.md).
 
 ## Why
 
@@ -23,7 +23,7 @@ The phases are ordered so each one makes the next one smaller. Every phase can s
 | 0 | Dead code and stale docs | S | Less to read; no risk |
 | 1 | Remove the static "sample mode" and `SampleData` | M | One code path per view; UI no longer depends on fixtures |
 | 2 | One main window built from panels | L | **Biggest win**: features are wired once, not 3–4 times |
-| 3 | Typed operation pipeline (no `OpKind`/`OpParams`) | M | Adding an operation becomes one method |
+| 3 | Typed operation pipeline (no `OpKind`/`OpParams`) — **done** | M | Adding an operation becomes one method |
 | 4 | Backend interface and test double | M–L | Stop writing git twice |
 | 5 | Test suite restructure | M | Fewer brittle tests that are cheaper to change |
 | 6 | Split very large files | opportunistic | Easier to navigate |
@@ -31,6 +31,8 @@ The phases are ordered so each one makes the next one smaller. Every phase can s
 ---
 
 ## Phase 0: dead code and stale material (S, no behaviour change)
+
+> **Status: implemented.** The remaining items were finished on 2026-12-14: unused symbols deleted, test-only methods decided (kept as commented test hooks, or deleted with their tests moved to the production path), "Stage N" comments rewritten, `git-backend.md` moved to `docs/archive/`, README and `meson.build` links fixed. See [refactor-review.md](refactor-review.md).
 
 ### 0.1 Unreferenced symbols (declared, never used in `src/` or `tests/`)
 
@@ -80,7 +82,9 @@ Check the rest. They are either missing features or API kept alive only for test
   Keep `docs/architecture.md` as the single living document.
 - `docs/architecture.md` still names `LauncherView`, which has been removed. The layering comment in `meson.build` points to `git-backend.md §1.1`.
 
-### 0.5 Remove the Start window (decided 2026-12-09)
+### 0.5 Remove the Start window (decided 2026-12-09; implemented 2026-12-11)
+
+> **Status: implemented** in Phase 2 (`ef25eff`). `StartView`, `ui/start_window.ui`, and `tests/baseline/start_window.png` are deleted; start-up with no repository or open errors now shows an empty `MainWindowView` (`session == null`) with `ErrorPresenter.present_dialog`.
 
 The Start window (`start_window`: `ui/start_window.ui`, `src/ui/views/setup/start_view.vala`) is the only screen this plan removes. It does three jobs today, and each needs a home before it goes:
 
@@ -120,12 +124,16 @@ No other screen goes away in any phase. The rest of the plan changes how screens
 
 ## Phase 1: remove the static sample mode (M)
 
+> **Status: implemented** (2026-12-11).
+
+> **Detailed plan:** [phase-1-sample-mode-removal.md](phase-1-sample-mode-removal.md). The investigation found that the sample branches below are already unreachable. `Navigator.build` attaches the demo session to every repository screen, so current renders come from the live path. The real work is moving the fixture types out of live widgets and replacing `ViewContext.demo`.
+
 ### Problem
 
-Several views have **two code paths**:
+Several views had **dead sample branches** alongside their live `RepositorySession` path:
 
 1. **Live:** a view model over a `RepositorySession`.
-2. **"Static Sample Mode":** used for `--render-all` and tests without a session. It fills widgets directly from mock-up data in `Fixtures.SampleData`.
+2. **"Static Sample Mode":** originally built for `--render-all` and tests without a session, filling widgets directly from mock-up data in `Fixtures.SampleData` (later made unreachable once `Navigator.build` attached the demo session).
 
 Examples: `conflict_solver_view.vala:270` (`configure_conflict_solver`), `workflow_dialog_view.vala:69` (interactive rebase sample list), `commit_dialog_view.vala:20`, `add_branch_dialog_view.vala:56`, `agent_window_view.vala:63`, and 5 `context.demo` branches.
 
@@ -147,6 +155,8 @@ As a result, `nogit_ui` links `nogit_fixtures`, and the release binary ships 7.5
 ---
 
 ## Phase 2: one main window built from panels (L, biggest payoff)
+
+> **Status: implemented** (2026-12-11). **Detailed plan:** [phase-2-main-window-panels.md](phase-2-main-window-panels.md). Keeps screen, profile, and panel IDs plus saved layout files; unifies panels into `ui/panels/*.ui` via `PanelTemplate`/`PanelCatalog`, menus into `ui/main_menu.ui`/`ui/menus/*.ui`, view models into `MainWindowModels`, three main views into `MainWindowView` (`main_chrome_classic.ui` / `main_chrome_standard.ui`), and replaces the Start window with empty `MainWindowView` (§0.5).
 
 ### Problem
 
@@ -204,7 +214,9 @@ MainWindowView (one class, one small .ui for chrome: header bar, banners, status
 
 ---
 
-## Phase 3: typed operation pipeline (M)
+## Phase 3: typed operation pipeline (M) — Implemented
+
+> **Detailed plan:** [phase-3-typed-operation-pipeline.md](phase-3-typed-operation-pipeline.md) (**status: implemented**). Instead of the queue-lease sketch originally drafted below, the implementation uses typed **operation objects** (`RepoOp` subclasses under `src/services/operations/ops/*.vala` run by `RepoOpJob`) so work stays inside the queue's `job.run ()` and remote retry re-submits `retry_copy ()`. A characterization test ([tests/test_operation_outcomes.vala](../../tests/test_operation_outcomes.vala)) pins every public method first.
 
 ### Problem
 
@@ -250,6 +262,8 @@ Callers then use `session.operations` directly. Commands that validate or combin
 
 ## Phase 4: backend interface and test double (M–L)
 
+> **Status: implemented** ([phase-4-backend-contract.md](phase-4-backend-contract.md)). We **kept** `FakeGitBackend` instead of shrinking it to a stub, because tests depend on its write semantics (~370 operation calls and ~300 direct uses of its internals). All 27 interface defaults on `GitBackend` and `GitOperations` are now `abstract`, and `tests/test_backend_contract.vala` runs shared scenarios against both real git (`CliHarness`) and `FakeGitBackend` (`FakeHarness`), replacing `test_fake_operations.vala`, `test_fake_backend.vala`, and the mirrored half of `test_cli_operations.vala`. Running `--demo` on a real temporary repository remains deferred.
+
 ### Problems
 
 1. **Silent no-op defaults.** About 20 `GitOperations` methods are `virtual … {}` with empty bodies (`submodule_update`, `submodule_sync`, `submodule_add`, `write_commit_graph`, `rebuild_index`, `start_maintenance`, …).
@@ -270,6 +284,8 @@ Callers then use `session.operations` directly. Commands that validate or combin
 ---
 
 ## Phase 5: test suite (M, can run alongside the other phases)
+
+Detailed plan: [phase-5-test-suite.md](phase-5-test-suite.md). It adds one item not listed below, moving timing budgets into a `perf` suite, because they caused three false failures during the Phase 2–4 reviews. It also finds two items already done: hard-coded counts (Phase 2), and visual baselines, now one per screen with no reduction needed.
 
 - **Hard-coded counts break on every new screen.** Examples: `/windows/registry_covers_all_23_screens`, `/windows/all_23_screens_build_and_render`, `/windows/all_19_drawing_areas_attached`. Derive the expected sets from `ScreenRegistry` and the `.ui` files.
 - **Tests named after milestones.** Rename tests named after milestones to the behaviour they check. Split the "review fixes" grab-bags into the feature suites they belong to.

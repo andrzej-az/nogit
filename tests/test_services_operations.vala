@@ -404,7 +404,7 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
-    private static void test_stage9_submodule_fake_ops () {
+    private static void test_submodule_ops_on_fake () {
         var fake = new FakeGitBackend ();
         fake.primary_state.seed_demo_submodules ();
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
@@ -491,7 +491,7 @@ namespace NoGitTests {
         Test.add_func ("/services/auto_fetch_and_auth_note", test_auto_fetch_service_and_auth_failure);
         Test.add_func ("/services/maintenance_ops_on_fake", test_maintenance_ops_on_fake);
         Test.add_func ("/services/auto_fetch_cli_never_prompts", test_auto_fetch_cli_never_prompts_on_unreachable_ssh);
-        Test.add_func ("/services/stage9_submodule_fake_ops", test_stage9_submodule_fake_ops);
+        Test.add_func ("/services/submodule_ops_on_fake", test_submodule_ops_on_fake);
 
         return Test.run ();
     }

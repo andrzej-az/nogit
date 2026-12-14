@@ -91,10 +91,6 @@ namespace NoGit.App {
             return services ?? demo_services ();
         }
 
-        public bool demo_mode {
-            get { return services == null || services == _demo_services; }
-        }
-
         /** Builds the view (and its window) for screen_id; the window is not presented. */
         public View build (string screen_id, Gtk.Application? app = null, ViewContext? context = null) throws GLib.Error {
             var spec = ScreenRegistry.spec_for (screen_id);
@@ -107,13 +103,15 @@ namespace NoGit.App {
             var view = ScreenRegistry.create_view (screen_id);
             view.navigator = this;
             ViewContext? ctx = context;
-            if ((ctx == null || ctx.session == null) && ScreenRegistry.needs_repository (screen_id)) {
+            bool attached_demo = false;
+            if (ctx == null && ScreenRegistry.needs_repository (screen_id)) {
                 // A repository screen opened without a repository (tests, --render-all, the
                 // gallery or another app-level window): show the demo repository.
-                ctx = new ViewContext (demo_services (), demo_session_sync (), true);
+                ctx = new ViewContext (demo_services (), demo_session_sync ());
+                attached_demo = true;
             }
-            view.context = ctx ?? new ViewContext (current_services (), null, demo_mode);
-            if (view.context.demo && view.context.target == null && ScreenRegistry.is_file_tool (screen_id)) {
+            view.context = ctx ?? new ViewContext (current_services ());
+            if (attached_demo && view.context.target == null && ScreenRegistry.is_file_tool (screen_id)) {
                 // Demo tool windows (tests, --render-all) show the sample's modified file.
                 view.context.target = (screen_id == "investigate")
                     ? new NoGit.ViewModels.FileTarget (DemoServices.TOOL_FILE_PATH, null, null, false, false, 11, 15)
@@ -209,7 +207,7 @@ namespace NoGit.App {
             if (open_t0 != 0) {
                 profiler.add_phase_us ("open_repo", GLib.get_monotonic_time () - open_t0);
             }
-            var context = new ViewContext (svc, session, demo_mode, true);
+            var context = new ViewContext (svc, session, true);
             string effective_screen = screen_id;
             if ((session.info.is_bare || session.info.work_tree == null)
                 && (screen_id == "working_tree_window" || screen_id.has_prefix ("standard_"))) {
@@ -244,8 +242,7 @@ namespace NoGit.App {
                                              GLib.File repository,
                                              Gtk.Application? app) throws GLib.Error {
             var old_view = View.for_window (window);
-            if (old_view == null || old_view.context == null || old_view.context.session == null
-                || !is_main_screen (old_view.screen_id)) {
+            if (old_view == null || old_view.context == null || !is_main_screen (old_view.screen_id)) {
                 throw new GLib.IOError.INVALID_ARGUMENT ("This window does not show a repository");
             }
             foreach (var other in Gtk.Window.list_toplevels ()) {
@@ -267,7 +264,7 @@ namespace NoGit.App {
                 svc.sessions.release (session);
                 return;
             }
-            if (session == old_session) {
+            if (old_session != null && session == old_session) {
                 // Same repository: drop the reference just taken and keep the window as it is.
                 svc.sessions.release (session);
                 return;
@@ -282,11 +279,14 @@ namespace NoGit.App {
             string old_screen = old_view.screen_id;
             string? carried_page = old_view.carried_mode_page ();
             string? carried_filter = old_view.carried_repos_filter ();
-            var old_root = old_session.info.work_tree ?? old_session.info.git_dir;
-            var old_file = GLib.File.new_for_path (old_root.get_path ());
+            GLib.File? old_file = null;
+            if (old_session != null) {
+                var old_root = old_session.info.work_tree ?? old_session.info.git_dir;
+                old_file = GLib.File.new_for_path (old_root.get_path ());
+            }
             string new_path = repository.get_path () ?? repository.get_uri ();
 
-            var context = new ViewContext (svc, session, demo_mode, true);
+            var context = new ViewContext (svc, session, true);
             var new_view = ScreenRegistry.create_view (target_screen);
             new_view.navigator = this;
             new_view.context = context;
@@ -302,7 +302,11 @@ namespace NoGit.App {
             } catch (GLib.Error e) {
                 context.release ();
                 try {
-                    yield restore_screen (window, old_screen, old_file, svc, app);
+                    if (old_file != null) {
+                        yield restore_screen (window, old_screen, old_file, svc, app);
+                    } else {
+                        restore_empty_screen (window, old_screen, svc);
+                    }
                 } catch (GLib.Error restore_err) {
                     warning ("Could not restore the previous repository: %s", restore_err.message);
                     window.close ();
@@ -349,16 +353,16 @@ namespace NoGit.App {
         }
 
         /**
-         * Stage 11.8: shows `screen_id` (Standard, Log or Working Tree) in `window`, for the repository
+         * Shows `screen_id` (Standard, Log or Working Tree) in `window`, for the repository
          * it already shows. The session is not reopened: the new view takes its own reference before
          * the old view releases its one. Carried state: the Standard mode page and the repositories
          * filter, kept on the window while a view that has no such control is shown.
          */
         public void switch_screen (Gtk.Window window, string screen_id) throws GLib.Error {
             var old_view = View.for_window (window);
-            if (old_view == null || old_view.context == null || old_view.context.session == null
+            if (old_view == null || old_view.context == null
                 || !is_main_screen (old_view.screen_id) || !is_main_screen (screen_id)) {
-                throw new GLib.IOError.INVALID_ARGUMENT ("This window does not show a repository");
+                throw new GLib.IOError.INVALID_ARGUMENT ("This window does not show a main screen");
             }
             foreach (var other in Gtk.Window.list_toplevels ()) {
                 if (other != window && other.transient_for == window && other.modal) {
@@ -368,7 +372,7 @@ namespace NoGit.App {
 
             var session = old_view.context.session;
             var svc = old_view.context.services;
-            string target = screen_for_session (session, screen_id);
+            string target = (session != null) ? screen_for_session (session, screen_id) : screen_id;
             if (old_view.screen_id == target) {
                 return;
             }
@@ -386,10 +390,14 @@ namespace NoGit.App {
             }
             string old_screen = old_view.screen_id;
 
-            // Two references are taken before the old view lets go: one for the new view, one for
-            // a rollback that rebuilds the old screen if the new one fails to load.
-            var context = new ViewContext (svc, session, demo_mode, svc.sessions.retain (session));
-            var rollback = new ViewContext (svc, session, demo_mode, svc.sessions.retain (session));
+            // Two references are taken before the old view lets go when a session is open: one for
+            // the new view, one for a rollback if the new screen fails to load.
+            var context = (session != null)
+                ? new ViewContext (svc, session, svc.sessions.retain (session))
+                : new ViewContext (svc, null, false);
+            var rollback = (session != null)
+                ? new ViewContext (svc, session, svc.sessions.retain (session))
+                : new ViewContext (svc, null, false);
             var new_view = ScreenRegistry.create_view (target);
             new_view.navigator = this;
             new_view.context = context;
@@ -438,7 +446,20 @@ namespace NoGit.App {
         private async void restore_screen (Gtk.Window window, string screen_id, GLib.File file,
                                            AppServices svc, Gtk.Application? app) throws GLib.Error {
             var session = yield svc.open_repository (file);
-            var context = new ViewContext (svc, session, demo_mode, true);
+            var context = new ViewContext (svc, session, true);
+            var view = ScreenRegistry.create_view (screen_id);
+            view.navigator = this;
+            view.context = context;
+            try {
+                view.load_into (window, screen_id, ScreenRegistry.spec_for (screen_id));
+            } catch (GLib.Error e) {
+                context.release ();
+                throw e;
+            }
+        }
+
+        private void restore_empty_screen (Gtk.Window window, string screen_id, AppServices svc) throws GLib.Error {
+            var context = new ViewContext (svc, null, false);
             var view = ScreenRegistry.create_view (screen_id);
             view.navigator = this;
             view.context = context;

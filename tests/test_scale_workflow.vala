@@ -94,25 +94,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void rm_tree (string path) {
-        if (GLib.FileUtils.test (path, GLib.FileTest.IS_DIR) && !GLib.FileUtils.test (path, GLib.FileTest.IS_SYMLINK)) {
-            GLib.FileUtils.chmod (path, 0755);
-            try {
-                var dir = GLib.Dir.open (path);
-                string? name;
-                while ((name = dir.read_name ()) != null) {
-                    rm_tree (GLib.Path.build_filename (path, name));
-                }
-            } catch (GLib.FileError e) {
-                // ignore
-            }
-            GLib.DirUtils.remove (path);
-        } else if (GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
-            GLib.FileUtils.chmod (path, 0644);
-            GLib.FileUtils.unlink (path);
-        }
-    }
-
     private static Gtk.Application? _scale_app = null;
 
     private static Gtk.Application make_scale_app () {
@@ -244,13 +225,13 @@ namespace NoGitTests {
             win = nav.build_window_for (
                 "log_window",
                 make_scale_app (),
-                new ViewContext (services, session, false, false)
+                new ViewContext (services, session, false)
             );
         } catch (GLib.Error e) {
             error ("Failed to build log_window: %s", e.message);
         }
         View.track_first_frame (win, win_prof);
-        var log_view = View.for_window (win) as LogWindowView;
+        var log_view = View.for_window (win) as MainWindowView;
         assert (log_view != null);
         var gvm = log_view.graph_vm;
         assert (gvm != null);
@@ -356,7 +337,7 @@ namespace NoGitTests {
         services.sessions.release (session);
         services.shutdown ();
         nav.services = orig_services;
-        rm_tree (cfg);
+        TestHelpers.remove_tree (cfg);
     }
 
     private static void test_50k_status () {
@@ -397,13 +378,13 @@ namespace NoGitTests {
             win = nav.build_window_for (
                 "working_tree_window",
                 make_scale_app (),
-                new ViewContext (services, session, false, false)
+                new ViewContext (services, session, false)
             );
         } catch (GLib.Error e) {
             error ("Failed to build working_tree_window: %s", e.message);
         }
         View.track_first_frame (win, wt_prof);
-        var wt_view = View.for_window (win) as WorkingTreeView;
+        var wt_view = View.for_window (win) as MainWindowView;
         assert (wt_view != null);
         win.present ();
         // The window's own build + first layout is one synchronous block on any repository
@@ -418,7 +399,7 @@ namespace NoGitTests {
         post.start ();
         drain_scale (25);
         // Scroll the unstaged list end to end: rows are bound lazily by the ListView factory.
-        var unstaged_list = wt_view.builder.get_object ("wt_unstaged_list") as Gtk.ListView;
+        var unstaged_list = wt_view.builder.get_object ("wt_files_list") as Gtk.ListView;
         if (unstaged_list != null) {
             unstaged_list.scroll_to (wt_view.working_tree_vm.unstaged.get_n_items () - 1, Gtk.ListScrollFlags.NONE, null);
             drain_scale (10);
@@ -450,7 +431,7 @@ namespace NoGitTests {
         services.sessions.release (session);
         services.shutdown ();
         nav.services = orig_services;
-        rm_tree (cfg);
+        TestHelpers.remove_tree (cfg);
     }
 
     private static int run_startup_child (string repo_path) {
@@ -536,7 +517,7 @@ namespace NoGitTests {
             error ("Failed to run startup child: %s", e.message);
         } finally {
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 

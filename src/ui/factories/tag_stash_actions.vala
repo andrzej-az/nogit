@@ -111,8 +111,8 @@ namespace NoGit.UI {
                     var s = sess_ref.get_obj () as RepositorySession;
                     int idx = -1;
                     Oid? expected_oid = null;
-                    if (s != null && parse_stash_target (param, out idx, out expected_oid)) {
-                        TagStashCommands.apply_stash.begin (s, idx, false, expected_oid);
+                    if (s != null && s.operations != null && parse_stash_target (param, out idx, out expected_oid)) {
+                        s.operations.stash_apply.begin (idx, false, expected_oid);
                     }
                 });
                 group.add_action (act);
@@ -125,8 +125,8 @@ namespace NoGit.UI {
                     var s = sess_ref.get_obj () as RepositorySession;
                     int idx = -1;
                     Oid? expected_oid = null;
-                    if (s != null && parse_stash_target (param, out idx, out expected_oid)) {
-                        TagStashCommands.apply_stash.begin (s, idx, true, expected_oid);
+                    if (s != null && s.operations != null && parse_stash_target (param, out idx, out expected_oid)) {
+                        s.operations.stash_apply.begin (idx, true, expected_oid);
                     }
                 });
                 group.add_action (act);
@@ -213,7 +213,9 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield TagStashCommands.delete_tag (session, name);
+            if (session.operations != null) {
+                yield session.operations.delete_tag (name);
+            }
         }
 
         private static async void run_save_stash (Gtk.Window win, RepositorySession session) {
@@ -247,10 +249,10 @@ namespace NoGit.UI {
                 1,
                 0
             );
-            if (choice == 1) {
-                yield TagStashCommands.apply_stash (session, entry.index, false, entry.oid);
-            } else if (choice == 2) {
-                yield TagStashCommands.apply_stash (session, entry.index, true, entry.oid);
+            if (choice == 1 && session.operations != null) {
+                yield session.operations.stash_apply (entry.index, false, entry.oid);
+            } else if (choice == 2 && session.operations != null) {
+                yield session.operations.stash_apply (entry.index, true, entry.oid);
             }
         }
 
@@ -275,7 +277,9 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield TagStashCommands.drop_stash (session, index, expected_oid);
+            if (session.operations != null) {
+                yield session.operations.stash_drop (index, expected_oid);
+            }
         }
 
         private static async void run_show_stash_changes (

@@ -1,5 +1,4 @@
 using NoGit.Core;
-using NoGit.Fixtures;
 using NoGit.ViewModels;
 
 namespace NoGit.UI {
@@ -541,8 +540,8 @@ namespace NoGit.UI {
             return row;
         }
 
-        private static Gee.ArrayList<GraphCommit> build_nav_graph_commits (InvestigateViewModel? vm) {
-            var list = new Gee.ArrayList<GraphCommit> ();
+        private static Gee.ArrayList<CommitGraphRow> build_nav_graph_commits (InvestigateViewModel? vm) {
+            var list = new Gee.ArrayList<CommitGraphRow> ();
             if (vm == null || vm.nav_commits.size == 0) {
                 return list;
             }
@@ -554,7 +553,7 @@ namespace NoGit.UI {
                 }
                 string author = cm.author.name;
                 string initials = author.length >= 2 ? author.substring (0, 2).up () : author.up ();
-                list.add (new GraphCommit (
+                list.add (new CommitGraphRow (
                     cm.oid.short_hex (8),
                     p_arr,
                     0,
@@ -562,12 +561,9 @@ namespace NoGit.UI {
                     i == 0,
                     {},
                     null,
-                    author,
                     initials,
                     Format.relative_date (cm.committer.when),
-                    cm.subject,
-                    cm.subject,
-                    {}
+                    cm.subject
                 ));
             }
             return list;

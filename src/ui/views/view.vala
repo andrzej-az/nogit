@@ -47,7 +47,7 @@ namespace NoGit.UI {
 
         /**
          * Shows `screen_id` (Standard, Log or Working Tree) in `window` itself, for the repository
-         * the window already shows (Stage 11.8). Nothing is reloaded. Throws, leaving the window as
+         * the window already shows. Nothing is reloaded. Throws, leaving the window as
          * it was, when the change can't be made.
          */
         public abstract void switch_screen (Gtk.Window window, string screen_id) throws GLib.Error;
@@ -82,16 +82,6 @@ namespace NoGit.UI {
 
         public GLib.Object? get_obj () {
             return _ref.get ();
-        }
-    }
-
-    internal class PanelMountEntry : GLib.Object {
-        public string panel_id { get; private set; }
-        public string object_id { get; private set; }
-
-        public PanelMountEntry (string panel_id, string object_id) {
-            this.panel_id = panel_id;
-            this.object_id = object_id;
         }
     }
 
@@ -218,6 +208,14 @@ namespace NoGit.UI {
             int64 cfg_t0 = profiler.is_enabled () ? GLib.get_monotonic_time () : 0;
             int64 dock_before = (profiler.current != null) ? profiler.current.docking_us : 0;
             configure ();
+            if (configure_error != null) {
+                // Never shown, so it is destroyed; the caller owns the context and releases it.
+                try {
+                    abort_configure (win);
+                } finally {
+                    win.destroy ();
+                }
+            }
             if (cfg_t0 != 0) {
                 int64 dock_delta = (profiler.current != null) ? (profiler.current.docking_us - dock_before) : 0;
                 int64 vm_us = (GLib.get_monotonic_time () - cfg_t0) - dock_delta;
@@ -288,7 +286,7 @@ namespace NoGit.UI {
         }
 
         /**
-         * Carry-over across a repository switch (Stage 11.5): the visible mode page and the
+         * Carry-over across a repository switch: the visible mode page and the
          * repository filter text. Views without them keep the defaults.
          */
         public virtual string? carried_mode_page () {
@@ -325,6 +323,33 @@ namespace NoGit.UI {
 
         /** Wires widgets after the .ui file is loaded. */
         protected abstract void configure ();
+
+        /**
+         * Set by `configure ()` when the screen cannot be built (for example a panel template
+         * failed to load). `load` and `load_into` then undo the view's partial state and throw it,
+         * so callers see the failure and the navigator's rollback runs.
+         */
+        protected GLib.Error? configure_error = null;
+
+        /*
+         * Undoes what a failed configure attached to `w` (the context is the caller's to release)
+         * and throws the recorded error.
+         */
+        private void abort_configure (Gtk.Window w) throws GLib.Error {
+            GLib.Error err = configure_error.copy ();
+            configure_error = null;
+            cleanup ();
+            OperationFeedback.detach_from (w);
+            WindowAttachments.of (w).clear ();
+            w.insert_action_group ("repo", null);
+            w.insert_action_group ("view", null);
+            workspace = null;
+            mode_workspaces = null;
+            if (for_window (w) == this) {
+                w.set_data<View?> (WINDOW_KEY, null);
+            }
+            throw err;
+        }
 
         /** Called once when the window closes or is destroyed, before the view is released. */
         protected virtual void cleanup () {
@@ -420,6 +445,10 @@ namespace NoGit.UI {
             existing.insert_action_group ("view", view_actions);
 
             configure ();
+            if (configure_error != null) {
+                // The navigator releases the context and re-hosts the previous screen.
+                abort_configure (existing);
+            }
             if (context != null && context.session != null && context.services != null) {
                 context.services.auto_fetch.window_opened (context.session);
             }

@@ -11,7 +11,7 @@ namespace NoGit.App {
             stdout.printf (_("Options:\n"));
             stdout.printf (_("  --list                 List all NoGit screen IDs, then exit.\n"));
             stdout.printf (_("  PATH                   Open the repository at PATH in the main window chosen in the welcome wizard.\n"));
-            stdout.printf (_("  --screen ID            Open a specific screen ID (default: the start-up flow: setup on first run, else the last repository or the start window).\n"));
+            stdout.printf (_("  --screen ID            Open a specific screen ID (default: the start-up flow: setup on first run, else the last repository or an empty main window).\n"));
             stdout.printf (_(""));
             stdout.printf (_("  --demo                 Use in-memory FakeGitBackend with sample data instead of git CLI.\n"));
             stdout.printf (_("  --new-instance         Run as a standalone process instead of forwarding to a running instance.\n"));
@@ -145,7 +145,7 @@ namespace NoGit.App {
                 return (repo_app.launch_rc != 0) ? repo_app.launch_rc : repo_rc;
             }
 
-            // No screen given: the start-up flow (setup on first run, else the last repository or the start window).
+            // No screen given: the start-up flow (setup on first run, else the last repository or an empty main window).
             if (screen_arg == null) {
                 var flow_app = new Application (null, demo_mode, null, new_instance || demo_mode);
                 int flow_rc = flow_app.run ({});

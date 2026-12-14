@@ -29,6 +29,8 @@ Run unit + git suites locally:
 meson test -C build --no-suite visual --no-suite scale --print-errorlogs
 ```
 
+When adding or modifying a `GitBackend` or `GitOperations` method, add or update a shared scenario in `tests/test_backend_contract.vala` so both `CliOperations` and `FakeGitBackend` are verified together (add a test to `tests/test_cli_operations.vala` / `tests/test_cli_backend.vala` only for CLI/process-specific behaviour).
+
 Run the full CI pipeline (fatal Vala warnings, `G_DEBUG=fatal-warnings`, headless Weston visual baselines, CLI smoke check, packaging & i18n checks):
 
 ```bash
@@ -40,6 +42,13 @@ Helpful `./ci.sh` flags:
 - `--no-visual`: skip `tests/baseline/` comparison when host fonts differ.
 - `--scale`: run the slow 1 000 000-commit / 50 000-file scale benchmark suite.
 - `--git238`: run git-layer tests inside a git 2.38 container when Docker is available.
+
+Test naming and placement (Phase 5):
+
+- Name a test after the behaviour it checks, for example `/windows/branches_dialog_and_menu_actions`. Never name it after a stage, step or review (`stage7_*`, `step56_*`, `*review*`).
+- Do not put a timing budget in a functional test. Budgets belong in `tests/test_perf_budgets.vala` (suite `perf`) and are measured as a median. A functional test may keep a generous guard (about 10× the budget) for pathological slowdowns.
+- Use the shared helpers in `tests/support/` (`ui_test_kit.vala`, `vm_test_kit.vala`, `perf_kit.vala`) rather than copying them into a test file.
+- A new window or view-model test goes into the file for its area, not into a new monolith.
 
 ## 3. Architecture & Coding Rules
 

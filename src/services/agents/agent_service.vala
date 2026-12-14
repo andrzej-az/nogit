@@ -66,21 +66,6 @@ namespace NoGit.Services {
             }
         }
 
-        public AgentProvider[] all_real_providers () {
-            return { claude_provider, codex_provider };
-        }
-
-        public async AgentProviderDescriptor detect_provider (
-            AgentProviderId id,
-            GLib.Cancellable? c = null
-        ) {
-            var prov = provider_for (id);
-            string? custom_path = (id == AgentProviderId.CLAUDE_CODE)
-                ? settings.ai_claude_path
-                : settings.ai_codex_path;
-            return yield prov.detect (custom_path, c);
-        }
-
         public int active_sessions_count () {
             int n = 0;
             foreach (var p in active_processes.values) {

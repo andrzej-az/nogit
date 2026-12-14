@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_commit">
+    <property name="orientation">vertical</property>
+    <style>
+      <class name="sg-pane"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="@P@_commit_toolbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">6</property>
+        <style>
+          <class name="sg-panel-header"/>
+        </style>
+        <child>
+          <object class="GtkLabel">
+            <property name="label" translatable="yes">Commit to:</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="@P@_commit_branch_label">
+            <property name="ellipsize">middle</property>
+            <property name="max-width-chars">34</property>
+            <style><class name="sg-pill-head"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_commit_ai_btn">
+            <property name="visible">false</property>
+            <property name="tooltip-text" translatable="yes">AI Commit Message</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">sg-ai-sparkle-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <property name="vexpand">true</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <property name="margin-start">8</property>
+        <property name="margin-end">8</property>
+        <child>
+          <object class="GtkFrame">
+            <property name="vexpand">true</property>
+            <property name="child">
+              <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="GtkTextView" id="@P@_commit_text">
+                    <property name="wrap-mode">word-char</property>
+                    <property name="left-margin">6</property>
+                    <property name="right-margin">6</property>
+                    <property name="top-margin">6</property>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="@P@_commit_status_box">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <property name="visible">false</property>
+            <child>
+              <object class="GtkLabel" id="@P@_commit_status_label">
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="hexpand">true</property>
+                <style><class name="sg-muted"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="@P@_commit_settings_btn">
+                <property name="label" translatable="yes">Repository Settings…</property>
+                <property name="visible">false</property>
+                <style><class name="flat"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkCheckButton" id="@P@_commit_amend_check">
+                <property name="label" translatable="yes">Amend last commit</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="@P@_commit_push_check">
+                <property name="label" translatable="yes">Push</property>
+                <property name="tooltip-text" translatable="yes">Push after committing</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="@P@_commit_btn">
+                <property name="label" translatable="yes">Commit</property>
+                <style><class name="sg-primary-btn"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

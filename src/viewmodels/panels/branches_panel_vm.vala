@@ -7,7 +7,7 @@ namespace NoGit.ViewModels {
     public class BranchRow : GLib.Object {
         public Ref git_ref { get; construct; }
         public uint position { get; construct; }
-        /** Index into the lane palette (the graph assigns real lane colours in Stage 4.4). */
+        /** Index into the lane palette (the graph assigns the real lane colours). */
         public int color_index { get; construct; }
 
         public string name { owned get { return git_ref.short_name; } }
@@ -19,7 +19,7 @@ namespace NoGit.ViewModels {
         public string ahead_behind { get; construct; }
         /** "= origin" when in sync with its upstream, "gone" when the upstream was deleted, else "". */
         public string tracking_text { get; construct; }
-        /** Shown in the graph (Log window checkboxes; used by the graph filter in Stage 4.4). */
+        /** Shown in the graph (Log window checkboxes; used by the graph filter). */
         public bool visible_in_graph { get; set; default = true; }
 
         public BranchRow (Ref git_ref, uint position, int color_index) {

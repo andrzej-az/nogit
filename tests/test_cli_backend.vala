@@ -787,7 +787,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_stage8_cli_reads () {
+    private static void test_worktree_line_history_pickaxe_reflog_and_global_config () {
         string dir = builder.new_dir ("stage8_reads");
         builder.git (dir, { "init", "-b", "main" });
         builder.commit_file (dir, "notes.txt", "header\nalpha_unique_fn ()\nfooter\n", "Initial notes");
@@ -908,7 +908,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_stage9_submodule_reads () {
+    private static void test_submodule_status_unpushed_and_error_mapping () {
         var rb = new RepoBuilder ();
         try {
             // Nested submodule + tag/remote-branch/branch/detached/uninit label coverage
@@ -1142,8 +1142,8 @@ namespace NoGitTests {
         Test.add_func ("/cli/states_and_conflicts", test_states_and_conflicts);
         Test.add_func ("/cli/detect_operation_real_git_states", test_detect_operation_real_git_states);
         Test.add_func ("/cli/bare_worktree_sub_sha256_blame", test_bare_worktree_submodule_sha256_blame_config);
-        Test.add_func ("/cli/stage8_reads", test_stage8_cli_reads);
-        Test.add_func ("/cli/stage9_submodule_reads", test_stage9_submodule_reads);
+        Test.add_func ("/cli/worktree_line_history_pickaxe_reflog_and_global_config", test_worktree_line_history_pickaxe_reflog_and_global_config);
+        Test.add_func ("/cli/submodule_status_unpushed_and_error_mapping", test_submodule_status_unpushed_and_error_mapping);
         Test.add_func ("/cli/open_reports_superproject", test_open_reports_superproject);
 
         int rc = Test.run ();

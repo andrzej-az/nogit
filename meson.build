@@ -43,8 +43,8 @@ nogit_resources = gnome.compile_resources(
 subdir('data')
 nogit_schema_dir = meson.project_build_root() / 'data'
 
-# Layer libraries, each linking only the layers below it (see git-backend.md §1.1):
-#   core <- git <- services <- viewmodels <- ui <- app;  fixtures (sample data) <- viewmodels
+# Layer libraries, each linking only the layers below it (see docs/architecture.md):
+#   core <- git <- services <- viewmodels <- ui <- app;  fixtures <- app, tests
 subdir('src/core')
 subdir('src/git')
 subdir('src/askpass')
@@ -60,11 +60,27 @@ gtk4_builder_tool = find_program('gtk4-builder-tool', required: true)
 
 ui_files = [
   'ui/dialogs_workflow.ui',
-  'ui/main_log_window.ui',
-  'ui/main_standard_window.ui',
-  'ui/main_working_tree_window.ui',
+  'ui/main_chrome_classic.ui',
+  'ui/main_chrome_standard.ui',
+  'ui/main_menu.ui',
+  'ui/menus/files_context.ui',
+  'ui/menus/toolbar_menus.ui',
   'ui/prefs_window.ui',
-  'ui/start_window.ui',
+  'ui/panels/agent_composer.ui',
+  'ui/panels/agent_conversation.ui',
+  'ui/panels/agent_sessions.ui',
+  'ui/panels/branches.ui',
+  'ui/panels/changes.ui',
+  'ui/panels/comments.ui',
+  'ui/panels/commit_box.ui',
+  'ui/panels/commit_details.ui',
+  'ui/panels/commit_files.ui',
+  'ui/panels/directories.ui',
+  'ui/panels/graph.ui',
+  'ui/panels/history_sidebar.ui',
+  'ui/panels/journal.ui',
+  'ui/panels/repositories.ui',
+  'ui/panels/working_files.ui',
   'ui/tool_agent_window.ui',
   'ui/tool_blame_window.ui',
   'ui/tool_compare_editor.ui',

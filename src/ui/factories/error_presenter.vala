@@ -57,11 +57,29 @@ namespace NoGit.UI {
         }
     }
 
+    /** Test hook receiving presented error dialogs for inspection in tests. */
+    public delegate void ErrorDialogTestHook (PresentedError error, Gtk.Window dialog);
+
     /**
      * Single presentation layer translating {@link GitError} codes and contexts into plain
      * user-facing explanations, next-step hints, and redacted diagnostic payloads for Copy Details.
      */
     public class ErrorPresenter : GLib.Object {
+
+        private class DialogHookBox : GLib.Object {
+            public ErrorDialogTestHook hook;
+
+            public DialogHookBox (owned ErrorDialogTestHook hook) {
+                this.hook = (owned) hook;
+            }
+        }
+
+        private static DialogHookBox? dialog_hook = null;
+
+        /** Registers a test hook called whenever {@link present_presented_dialog} opens a dialog. */
+        public static void set_test_hook (owned ErrorDialogTestHook? hook) {
+            dialog_hook = (hook == null) ? null : new DialogHookBox ((owned) hook);
+        }
 
         public static PresentedError describe (
             GLib.Error err,
@@ -196,6 +214,7 @@ namespace NoGit.UI {
             RepositoryOperations? ops = null
         ) {
             var dlg = new Gtk.Window ();
+            dlg.set_name ("error_presenter_dialog");
             dlg.set_title (pres.title);
             if (parent != null) {
                 dlg.set_transient_for (parent);
@@ -212,12 +231,14 @@ namespace NoGit.UI {
             root.set_margin_end (18);
 
             var title_lbl = new Gtk.Label (pres.title);
+            title_lbl.set_name ("error_presenter_title");
             title_lbl.set_xalign (0);
             title_lbl.set_wrap (true);
             title_lbl.add_css_class ("sg-section-title");
             root.append (title_lbl);
 
             var msg_lbl = new Gtk.Label (pres.message);
+            msg_lbl.set_name ("error_presenter_message");
             msg_lbl.set_xalign (0);
             msg_lbl.set_wrap (true);
             msg_lbl.set_selectable (true);
@@ -309,6 +330,7 @@ namespace NoGit.UI {
             }
 
             var close_btn = new Gtk.Button.with_label (_("Close"));
+            close_btn.set_name ("error_presenter_close_btn");
             close_btn.add_css_class ("suggested-action");
             close_btn.clicked.connect (() => {
                 var w = dlg_ref.get_window ();
@@ -322,6 +344,9 @@ namespace NoGit.UI {
             dlg.set_child (root);
             dlg.set_default_widget (close_btn);
             Escape.close_on_escape (dlg);
+            if (dialog_hook != null) {
+                dialog_hook.hook (pres, dlg);
+            }
             dlg.present ();
             return dlg;
         }

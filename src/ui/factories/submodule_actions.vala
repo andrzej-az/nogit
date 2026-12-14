@@ -75,8 +75,8 @@ namespace NoGit.UI {
             var sync_act = new GLib.SimpleAction ("submodule_sync", null);
             sync_act.activate.connect (() => {
                 var s = sess_ref.get_obj () as RepositorySession;
-                if (s != null) {
-                    SubmoduleCommands.run_sync.begin (s, null, false);
+                if (s != null && s.operations != null) {
+                    s.operations.submodule_sync.begin (null, false);
                 }
             });
             group.add_action (sync_act);
@@ -165,7 +165,7 @@ namespace NoGit.UI {
             }
             try {
                 var sub_session = yield services.open_repository (GLib.File.new_for_path (sub_worktree));
-                var ctx = new ViewContext (services, sub_session, false, false);
+                var ctx = new ViewContext (services, sub_session, false);
                 ctx.start_label = "HEAD";
                 if (sub_session.head != null && sub_session.head.oid != null) {
                     ctx.start_commit = sub_session.head.oid;
@@ -241,7 +241,10 @@ namespace NoGit.UI {
                     return false;
                 }
             }
-            var outcome = yield SubmoduleCommands.run_deinit (session, path, had_risk);
+            if (session.operations == null) {
+                return false;
+            }
+            var outcome = yield session.operations.submodule_deinit (path, had_risk);
             return outcome.ok;
         }
 
@@ -276,7 +279,10 @@ namespace NoGit.UI {
                 }
             }
 
-            var outcome = yield SubmoduleCommands.run_remove_worktree (session, path, had_risk);
+            if (session.operations == null) {
+                return false;
+            }
+            var outcome = yield session.operations.submodule_remove (path, had_risk, false);
             if (!outcome.ok) {
                 return false;
             }

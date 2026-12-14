@@ -14,6 +14,16 @@ namespace NoGit.UI {
                                  Gtk.Box? header, Gtk.ListView? files_list, Gtk.SearchEntry? files_filter,
                                  bool files_with_state = true, NoGit.Core.Commit? initial_override = null,
                                  Gtk.Label? files_hidden_label = null) {
+            bind_links (graph, details, files, changes, initial_override);
+            if (header != null) {
+                bind_details_header (details, header);
+            }
+            bind_files (files, files_list, files_filter, null, files_hidden_label, files_with_state);
+        }
+
+        public static void bind_links (GraphPanelViewModel graph, CommitDetailsViewModel details,
+                                       FilesPanelViewModel files, ChangesPanelViewModel changes,
+                                       NoGit.Core.Commit? initial_override = null) {
             var g_ref = new WeakObjectRef (graph);
             var d_ref = new WeakObjectRef (details);
             var f_ref = new WeakObjectRef (files);
@@ -68,28 +78,6 @@ namespace NoGit.UI {
                 }
             });
 
-            if (header != null) {
-                var header_ref = new WeakObjectRef (header);
-                details.header_changed.connect (() => {
-                    render_header (header_ref.get_obj () as Gtk.Box, d_ref.get_obj () as CommitDetailsViewModel);
-                });
-            }
-            if (files_list != null) {
-                bind_files_list (files_list, files, files_with_state);
-            }
-            if (files_filter != null) {
-                files_filter.search_changed.connect ((e) => {
-                    var f = f_ref.get_obj () as FilesPanelViewModel;
-                    if (f != null) {
-                        f.filter_text = e.get_text ();
-                    }
-                });
-            }
-            if (files_hidden_label != null) {
-                files.bind_property ("hidden-text", files_hidden_label, "label", GLib.BindingFlags.SYNC_CREATE);
-                files.bind_property ("hidden-text", files_hidden_label, "visible", GLib.BindingFlags.SYNC_CREATE, not_empty);
-            }
-
             if (initial_override != null) {
                 details.show_commit (initial_override, true);
             } else {
@@ -98,6 +86,51 @@ namespace NoGit.UI {
                 }
                 // The graph may still be loading: show its first selection without the debounce.
                 first_selection_immediate (graph, details, files);
+            }
+        }
+
+        public static void bind_files (
+            FilesPanelViewModel files,
+            Gtk.ListView? files_list,
+            Gtk.SearchEntry? files_filter,
+            Gtk.Label? files_count_label = null,
+            Gtk.Label? files_hidden_label = null,
+            bool with_state = false
+        ) {
+            if (files_list != null) {
+                bind_files_list (files_list, files, with_state);
+            }
+            if (files_filter != null) {
+                var f_ref = new WeakObjectRef (files);
+                files_filter.search_changed.connect ((e) => {
+                    var f = f_ref.get_obj () as FilesPanelViewModel;
+                    if (f != null) {
+                        f.filter_text = e.get_text ();
+                    }
+                });
+            }
+            if (files_count_label != null) {
+                files.bind_property ("total-count", files_count_label, "label",
+                                     GLib.BindingFlags.SYNC_CREATE, files_count_text);
+            }
+            if (files_hidden_label != null) {
+                files.bind_property ("hidden-text", files_hidden_label, "label", GLib.BindingFlags.SYNC_CREATE);
+                files.bind_property ("hidden-text", files_hidden_label, "visible",
+                                     GLib.BindingFlags.SYNC_CREATE, not_empty);
+            }
+        }
+
+        public static void bind_details_header (CommitDetailsViewModel details, Gtk.Box? header) {
+            if (header == null) {
+                return;
+            }
+            var header_ref = new WeakObjectRef (header);
+            var d_ref = new WeakObjectRef (details);
+            details.header_changed.connect (() => {
+                render_header (header_ref.get_obj () as Gtk.Box, d_ref.get_obj () as CommitDetailsViewModel);
+            });
+            if (details.has_commit || details.is_working_tree) {
+                render_header (header, details);
             }
         }
 
@@ -247,6 +280,12 @@ namespace NoGit.UI {
                     sel.set_selected (pos);
                 }
             }
+        }
+
+        private static bool files_count_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {
+            uint n = src.get_uint ();
+            dst.set_string (ngettext ("%u file", "%u files", n).printf (n));
+            return true;
         }
 
         private static bool not_empty (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {

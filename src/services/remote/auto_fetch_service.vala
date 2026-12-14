@@ -114,6 +114,7 @@ namespace NoGit.Services {
             }
         }
 
+        /* Test hook: runs one auto-fetch now instead of waiting for the timer. */
         public async bool trigger_now (RepositorySession session) {
             if (shut_down || session.closed) {
                 return false;

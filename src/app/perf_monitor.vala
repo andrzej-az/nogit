@@ -2,7 +2,7 @@ namespace NoGit.App {
 
     /**
      * Main-loop stall detector, enabled with `NOGIT_DEBUG=perf`: a 16 ms timer that logs every
-     * gap longer than 50 ms (Stage 4 exit criterion: no stall > 50 ms while browsing).
+     * gap longer than 50 ms (the target is no stall > 50 ms while browsing).
      */
     public class PerfMonitor : GLib.Object {
         public const int64 STALL_THRESHOLD_US = 50 * 1000;

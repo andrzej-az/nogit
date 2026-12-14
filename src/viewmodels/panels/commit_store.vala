@@ -369,6 +369,7 @@ namespace NoGit.ViewModels {
             return Oid.bytes_to_hex (parent_oid_bytes, pos * oid_byte_len, oid_byte_len);
         }
 
+        /* Test hook: tests check the parent index the store resolves for a commit. */
         public int parent_index_at (int idx, int p_idx) {
             int pos = parent_start[idx] + p_idx;
             int pi = parent_index[pos];

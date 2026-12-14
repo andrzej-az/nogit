@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_journal">
+    <property name="orientation">vertical</property>
+    <style>
+      <class name="sg-pane"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="@P@_journal_toolbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">8</property>
+        <style>
+          <class name="sg-panel-header"/>
+        </style>
+        <child>
+          <object class="GtkLabel" id="@P@_journal_title_label">
+            <property name="label" translatable="yes">Journal</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="@P@_journal_branch_label">
+            <property name="ellipsize">middle</property>
+            <style><class name="sg-pill-head"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="@P@_journal_tracking_label">
+            <style><class name="sg-badge-ahead"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage">
+            <property name="icon-name">open-menu-symbolic</property>
+            <property name="pixel-size">12</property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="hexpand">true</property>
+        <property name="hscrollbar-policy">never</property>
+        <property name="child">
+          <object class="GtkDrawingArea" id="@P@_journal_canvas">
+            <property name="accessible-role">list</property>
+            <property name="content-width">320</property>
+            <property name="content-height">140</property>
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </object>
+</interface>

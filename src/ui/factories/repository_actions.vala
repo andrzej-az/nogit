@@ -4,14 +4,13 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * Repository → Open…, Clone…, Init… and Add Group…: the same entries in the three main windows,
-     * the start window and the app menus (Stage 12). Opening goes through RepositorySwitch: a main
-     * window shows the repository itself; the start window, or no window, opens a main window for it
-     * and the start window closes.
+     * Repository → Open…, Clone…, Init… and Add Group…: the same entries in every main window and in
+     * the app menus. Opening goes through RepositorySwitch: a main window, including an empty one,
+     * shows the repository itself; with no window, a main window opens for it.
      */
     public class RepositoryActions : GLib.Object {
 
-        /* Main screens show a repository; the start window does not. */
+        /* The screens that can show a repository: Standard, Log and Working Tree. */
         public static bool is_main_screen (string? screen_id) {
             return screen_id != null && (screen_id == "log_window" || screen_id == "working_tree_window"
                 || screen_id.has_prefix ("standard_"));
@@ -37,8 +36,8 @@ namespace NoGit.UI {
 
         /**
          * Opens the repository at {@link path} (a submodule folder opens its parent). In a main window
-         * it is shown there; otherwise a new main window opens and {@link from} (the start window)
-         * closes. Errors are shown in a dialog.
+         * If {@link from} is a main window and !{@link new_window}, it switches in place; otherwise
+         * a new main window opens. Errors are shown in a dialog.
          */
         public static async void open_path (Gtk.Window? from, string path, AppServices services, bool new_window) {
             var file = GLib.File.new_for_path (RepositoryIntake.resolve_open_target (path));
@@ -56,9 +55,6 @@ namespace NoGit.UI {
                 string screen = services.settings.main_window_style.screen_id ();
                 var win = yield nav.open_repository_window (screen, file, app);
                 win.present ();
-                if (from != null && View.screen_id_of (from) == "start_window") {
-                    from.close ();
-                }
             } catch (GLib.Error e) {
                 ErrorPresenter.present_dialog (from, e, ErrorContext.REPO_OPEN, services.cached_git_version,
                                                _("Open Repository"));

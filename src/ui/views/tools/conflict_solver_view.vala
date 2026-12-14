@@ -1,5 +1,4 @@
 using NoGit.Core;
-using NoGit.Fixtures;
 using NoGit.Git;
 using NoGit.Services;
 using NoGit.ViewModels;
@@ -31,14 +30,13 @@ namespace NoGit.UI {
         }
 
         protected override void configure () {
-            if (context != null && context.session != null) {
-                view_model = new ConflictSolverViewModel (
-                    context.session, context.services.settings, context.target
-                );
-                configure_live (builder, window, this, view_model, view_actions);
-            } else {
-                configure_conflict_solver (builder);
+            if (context == null || context.session == null) {
+                return;
             }
+            view_model = new ConflictSolverViewModel (
+                context.session, context.services.settings, context.target
+            );
+            configure_live (builder, window, this, view_model, view_actions);
         }
 
         protected override void cleanup () {
@@ -264,39 +262,6 @@ namespace NoGit.UI {
                 });
             }
             return vpaned;
-        }
-
-        // ---- Static Sample Mode (for --render-all and layout tests without session) ------------
-
-        internal static void configure_conflict_solver (Gtk.Builder builder) {
-            var conflict = SampleData.conflict_panes ();
-            Widgets.populate_diff_side (
-                builder.get_object ("conflict_ours_view") as Gtk.TextView,
-                conflict.ours.lines
-            );
-            Widgets.populate_diff_side (
-                builder.get_object ("conflict_working_view") as Gtk.TextView,
-                conflict.working.lines
-            );
-            Widgets.populate_diff_side (
-                builder.get_object ("conflict_theirs_view") as Gtk.TextView,
-                conflict.theirs.lines
-            );
-
-            var left_ribbons = SampleData.conflict_left_ribbons ();
-            var right_ribbons = SampleData.conflict_right_ribbons ();
-            var markers = SampleData.conflict_overview_markers ();
-
-            var rib_l = Widgets.bind_drawing_area (builder, "conflict_ribbon_left", (a, cr, w, h) => {
-                Renderers.draw_conflict_ribbons (a, cr, w, h, left_ribbons);
-            });
-            var rib_r = Widgets.bind_drawing_area (builder, "conflict_ribbon_right", (a, cr, w, h) => {
-                Renderers.draw_conflict_ribbons (a, cr, w, h, right_ribbons);
-            });
-            Widgets.bind_drawing_area (builder, "conflict_overview_stripe", (a, cr, w, h) => {
-                Renderers.draw_overview_stripe (a, cr, w, h, markers);
-            });
-            setup_layout_panes (builder, rib_l, rib_r);
         }
 
         // ---- Live Session Mode -----------------------------------------------------------------

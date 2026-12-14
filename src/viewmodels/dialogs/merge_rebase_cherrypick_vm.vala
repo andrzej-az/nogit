@@ -99,12 +99,6 @@ namespace NoGit.ViewModels {
             base.dispose_vm ();
         }
 
-        public void replace_selected_commits (Gee.List<Commit> commits) {
-            selected_commits.clear ();
-            selected_commits.add_all (commits);
-            on_source_or_mode_changed ();
-        }
-
         private void on_busy_changed () {
             update_validation_and_op ();
         }

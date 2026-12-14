@@ -1,5 +1,4 @@
 using NoGit.Core;
-using NoGit.Fixtures;
 using NoGit.Git;
 using NoGit.Services;
 using NoGit.ViewModels;
@@ -64,52 +63,15 @@ namespace NoGit.UI {
             if (screen_id == "interactive_rebase") {
                 if (rebase_vm != null) {
                     configure_interactive_rebase_live (builder, window, rebase_vm);
-                    return;
                 }
-                var graph_commits = SampleData.graph_commits ();
-                var rebase_list = builder.get_object ("rebase_commits_list") as Gtk.ListBox;
-                if (rebase_list != null) {
-                    Widgets.clear_listbox (rebase_list);
-                    string[] actions = { "Pick", "Squash", "Reword", "Edit", "Drop" };
-                    string[] action_css = {
-                        "sg-badge-pass",
-                        "sg-badge-ahead",
-                        "sg-pill-local",
-                        "sg-pill-tag",
-                        "sg-badge-conflict"
-                    };
-                    int[] indices = { 0, 3, 6, 2, 7 };
-                    for (int idx = 0; idx < actions.length; idx++) {
-                        var commit = graph_commits.get (indices[idx]);
-                        var row = new Gtk.ListBoxRow ();
-                        if (idx % 2 == 1) {
-                            row.add_css_class ("sg-row-alt");
-                        }
-                        var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-                        box.append (Widgets.make_pill (actions[idx], action_css[idx], 80));
-                        box.append (Widgets.make_label (commit.sha, "sg-secondary", 0.0f, false, null, false, 74));
-                        box.append (Widgets.make_label (commit.subject, null, 0.0f, true, Pango.EllipsizeMode.END));
-                        box.append (Widgets.make_label (commit.author, "sg-muted", 0.0f, false, Pango.EllipsizeMode.END, false, 130));
-                        row.set_child (box);
-                        rebase_list.append (row);
-                    }
-                    Widgets.select_row (rebase_list, 0);
-                }
-
-                var msg_tv = builder.get_object ("rebase_message_view") as Gtk.TextView;
-                if (msg_tv != null) {
-                    msg_tv.get_buffer ().set_text (
-                        "Bind Ctrl+Shift+P to propulsion preset & shortcut tooltips\n\n" +
-                        "Adds keyboard command shortcuts for stage ignition presets and overlay tooltips on the throttle slider.\n\n" +
-                        "Co-authored-by: Clara Lindqvist <clara@orbital.example>",
-                        -1
-                    );
-                }
-                ViewHelpers.wire_close_button (builder, "rebase_cancel_btn", window);
             } else if (screen_id == "merge_rebase_cherrypick") {
-                configure_mrc_dialog (builder, window, mrc_vm);
+                if (mrc_vm != null) {
+                    configure_mrc_dialog (builder, window, mrc_vm);
+                }
             } else if (screen_id == "git_flow") {
-                configure_git_flow_dialog (builder, window, gf_vm);
+                if (gf_vm != null) {
+                    configure_git_flow_dialog (builder, window, gf_vm);
+                }
             } else if (screen_id == "credential_helper") {
                 ViewHelpers.wire_close_button (builder, "cred_cancel_btn", window);
             }
@@ -118,7 +80,7 @@ namespace NoGit.UI {
         private static void configure_mrc_dialog (
             Gtk.Builder builder,
             Gtk.Window window,
-            MergeRebaseCherryPickViewModel? vm
+            MergeRebaseCherryPickViewModel vm
         ) {
             ViewHelpers.wire_close_button (builder, "mrc_cancel_btn", window);
             Escape.close_on_escape (window);
@@ -126,25 +88,23 @@ namespace NoGit.UI {
             var cs_btn = builder.get_object ("mrc_conflict_solver_btn") as Gtk.Button;
             if (cs_btn != null) {
                 var win_ref = new WeakWindowRef (window);
+                var cs_vm_ref = new WeakObjectRef (vm);
                 cs_btn.clicked.connect (() => {
                     var w = win_ref.get_window ();
+                    var v = cs_vm_ref.get_obj () as MergeRebaseCherryPickViewModel;
                     if (w != null) {
                         var owner = w.get_transient_for () ?? w;
-                        if (vm != null && vm.session.operation.conflicted_paths.size > 0) {
+                        if (v != null && v.session.operation.conflicted_paths.size > 0) {
                             ToolActions.open (
                                 owner,
                                 "conflict_solver",
-                                new FileTarget (vm.session.operation.conflicted_paths.get (0))
+                                new FileTarget (v.session.operation.conflicted_paths.get (0))
                             );
                         } else {
                             View.open_from (owner, "conflict_solver", false, false);
                         }
                     }
                 });
-            }
-
-            if (vm == null) {
-                return;
             }
 
             var mode_merge = builder.get_object ("mrc_mode_merge") as Gtk.ToggleButton;
@@ -396,9 +356,10 @@ namespace NoGit.UI {
                 cont_btn.clicked.connect (() => {
                     var v = vm_ref.get_obj () as MergeRebaseCherryPickViewModel;
                     var w = win_ref.get_window ();
-                    if (v != null) {
-                        HistoryCommands.execute_continue_operation.begin (v.session, (o, r) => {
-                            var out_res = HistoryCommands.execute_continue_operation.end (r);
+                    if (v != null && v.session.operations != null) {
+                        var ops = v.session.operations;
+                        ops.continue_operation.begin ((o, r) => {
+                            var out_res = ops.continue_operation.end (r);
                             var w2 = win_ref.get_window ();
                             if (w2 != null && out_res != null && out_res.ok && v.session.operation.kind == RepoState.CLEAN) {
                                 w2.close ();
@@ -890,14 +851,10 @@ namespace NoGit.UI {
         private static void configure_git_flow_dialog (
             Gtk.Builder builder,
             Gtk.Window window,
-            GitFlowDialogViewModel? vm
+            GitFlowDialogViewModel vm
         ) {
             ViewHelpers.wire_close_button (builder, "gf_cancel_btn", window);
             Escape.close_on_escape (window);
-            if (vm == null) {
-                ViewHelpers.wire_close_button (builder, "gf_save_btn", window);
-                return;
-            }
 
             var m_dd = builder.get_object ("gf_master_dropdown") as Gtk.DropDown;
             var d_dd = builder.get_object ("gf_develop_dropdown") as Gtk.DropDown;

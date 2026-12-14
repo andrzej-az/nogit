@@ -65,23 +65,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void rm_rf (string path) {
-        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-            FileUtils.chmod (path, 0755);
-            try {
-                var dir = GLib.Dir.open (path);
-                string? name = null;
-                while ((name = dir.read_name ()) != null) {
-                    rm_rf (GLib.Path.build_filename (path, name));
-                }
-            } catch (GLib.FileError e) {
-            }
-            DirUtils.remove (path);
-        } else {
-            FileUtils.unlink (path);
-        }
-    }
-
     private static RepositorySession open_repo_sync (AppServices services, string repo_path) {
         RepositorySession? session = null;
         services.open_repository.begin (File.new_for_path (repo_path), null, (o, r) => {
@@ -297,7 +280,7 @@ namespace NoGitTests {
         nav.services = services;
         try {
             var session = open_repo_sync (services, repo);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             Gtk.Window win;
             try {
                 win = nav.build_window_for ("log_window", app, ctx);
@@ -305,7 +288,7 @@ namespace NoGitTests {
                 error (e.message);
             }
             win.present ();
-            var view = View.for_window (win) as LogWindowView;
+            var view = View.for_window (win) as MainWindowView;
             assert (view != null && view.graph_vm != null);
             wait_a11y ("graph rows", () => view.graph_vm.row_count >= 4);
             drain_a11y (15);
@@ -338,7 +321,7 @@ namespace NoGitTests {
         } finally {
             services.shutdown ();
             nav.services = orig_services;
-            rm_rf (cfg);
+            TestHelpers.remove_tree (cfg);
             rb.cleanup ();
         }
     }
@@ -365,7 +348,7 @@ namespace NoGitTests {
         nav.services = services;
         try {
             var session = open_repo_sync (services, repo);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             Gtk.Window win;
             try {
                 win = nav.build_window_for ("working_tree_window", app, ctx);
@@ -373,7 +356,7 @@ namespace NoGitTests {
                 error (e.message);
             }
             win.present ();
-            var view = View.for_window (win) as WorkingTreeView;
+            var view = View.for_window (win) as MainWindowView;
             assert (view != null && view.working_tree_vm != null && view.commit_box_vm != null);
             wait_a11y ("unstaged row", () => view.working_tree_vm.unstaged.get_n_items () == 1);
             drain_a11y (15);
@@ -384,7 +367,7 @@ namespace NoGitTests {
             drain_a11y (5);
             assert (win.get_focus () != null && (win.get_focus () == filter || win.get_focus ().is_ancestor (filter)));
 
-            var unstaged = view.builder.get_object ("wt_unstaged_list") as Gtk.ListView;
+            var unstaged = view.builder.get_object ("wt_files_list") as Gtk.ListView;
             assert (unstaged != null);
             unstaged.grab_focus ();
             Widgets.select_listview_item (unstaged, 0);
@@ -414,7 +397,7 @@ namespace NoGitTests {
         } finally {
             services.shutdown ();
             nav.services = orig_services;
-            rm_rf (cfg);
+            TestHelpers.remove_tree (cfg);
             rb.cleanup ();
         }
     }
@@ -446,7 +429,7 @@ namespace NoGitTests {
         nav.services = services;
         try {
             var session = open_repo_sync (services, repo);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             ctx.target = new FileTarget ("conf.txt");
             Gtk.Window win;
             try {
@@ -483,7 +466,7 @@ namespace NoGitTests {
         } finally {
             services.shutdown ();
             nav.services = orig_services;
-            rm_rf (cfg);
+            TestHelpers.remove_tree (cfg);
             rb.cleanup ();
         }
     }

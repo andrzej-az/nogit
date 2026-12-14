@@ -14,7 +14,7 @@ namespace NoGit.ViewModels {
     }
 
     /**
-     * The Standard window's repository button (Stage 11.6): shows the repository and branch, and
+     * The Standard window's repository button: shows the repository and branch, and
      * lists the recent repositories other than this one.
      */
     public class RepositorySwitcherViewModel : RepositoryViewModel {

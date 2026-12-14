@@ -61,6 +61,9 @@ namespace NoGit.Services {
         public string? custom_runtime_dir { get; construct; }
         public string? socket_path { get; private set; default = null; }
         public bool is_running { get { return service != null; } }
+        public int active_token_count { get { return tokens.size; } }
+        public int total_tokens_issued { get; private set; default = 0; }
+        public int total_tokens_revoked { get; private set; default = 0; }
 
         private GLib.SocketService? service = null;
         private Gee.HashMap<string, TokenEntry> tokens = new Gee.HashMap<string, TokenEntry> ();
@@ -128,12 +131,13 @@ namespace NoGit.Services {
             string tok = generate_token ();
             var ctx = new JobAuthContext (tok, repo_key);
             tokens.set (tok, new TokenEntry (ctx, handler, cancellable));
+            total_tokens_issued++;
             return tok;
         }
 
         public void revoke_token (string? token) {
-            if (token != null) {
-                tokens.unset (token);
+            if (token != null && tokens.unset (token)) {
+                total_tokens_revoked++;
             }
         }
 

@@ -44,7 +44,6 @@ namespace NoGit.UI {
         private static Gee.ArrayList<ShortcutEntry>? _entries = null;
 
         private const string[] ALL_SCREENS = {
-            "start_window",
             "welcome_wizard",
             "prefs_window",
             "standard_history",

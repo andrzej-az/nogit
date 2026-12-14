@@ -1,6 +1,5 @@
 using NoGit.UI;
 using NoGit.App;
-using NoGit.Fixtures;
 
 /*
  * Visual regression test: renders every registered screen to PNG and

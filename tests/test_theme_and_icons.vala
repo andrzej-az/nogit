@@ -1,6 +1,5 @@
 using NoGit.UI;
 using NoGit.App;
-using NoGit.Fixtures;
 
 int main (string[] args) {
     Gtk.init ();
@@ -36,37 +35,11 @@ int main (string[] args) {
         }
     });
 
-    Test.add_func ("/sample_data/odyssey_and_dialog_datasets", () => {
+    Test.add_func ("/theme/palette_defaults", () => {
         var palette = Theme.load_palette ();
         assert (palette.get ("bg_app") == "#1e1e21");
         assert (palette.get ("bg_selection") == "#434e90");
         assert (palette.get ("accent_primary") == "#2b72d6");
-
-        assert (SampleData.repositories ().size == 6);
-        assert (SampleData.branch_tree ().has_key ("My History"));
-        assert (SampleData.branch_tree ().has_key ("Local Branches"));
-        assert (SampleData.branch_tree ().has_key ("origin"));
-        assert (SampleData.branch_tree ().has_key ("Tags"));
-        assert (SampleData.branch_tree ().has_key ("Other Refs"));
-        assert (SampleData.branch_tree ().has_key ("Stashes"));
-        assert (SampleData.branch_tree ().has_key ("Reflog"));
-        assert (SampleData.branch_tree ().has_key ("Recyclable Commits"));
-
-        assert (SampleData.graph_commits ().size >= 12);
-        assert (SampleData.journal_commits ().size >= 5);
-        assert (SampleData.local_files ().size == 10);
-        assert (SampleData.propulsion_diff_left ().size == 17);
-        assert (SampleData.propulsion_diff_right ().size == 17);
-        assert (SampleData.conflict_panes ().ours.lines.size == 10);
-        assert (SampleData.conflict_panes ().working.lines.size == 16);
-        assert (SampleData.conflict_panes ().theirs.lines.size == 10);
-        assert (SampleData.agent_sessions ().size == 4);
-        assert (SampleData.blame_lines ().size == 16);
-        assert (SampleData.investigate_candidates ().size == 4);
-
-        assert (SampleData.commit_local_files ().size == 8);
-        assert (SampleData.commit_staged_files ().size == 4);
-        assert (SampleData.branch_suggestions ().length >= 4);
     });
 
     return Test.run ();

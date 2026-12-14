@@ -15,7 +15,7 @@ namespace NoGit.Core {
         public string text { get; construct; }
         /**
          * Exact bytes of the line when they are not valid UTF-8 (then `text` has replacement
-         * characters); null otherwise. Patches built from a diff (Stage 5) must use these bytes.
+         * characters); null otherwise. Patches built from a diff must use these bytes.
          */
         public GLib.Bytes? text_bytes { get; construct; }
 

@@ -432,6 +432,7 @@ namespace NoGit.ViewModels {
             }
         }
 
+        /* Test hook: loads the whole history at once (used by the scale tests). */
         public async void load_all_async (GLib.Cancellable? c = null) {
             load_all_requested = true;
             resume_stream ();
@@ -1070,7 +1071,7 @@ namespace NoGit.ViewModels {
             on_commits_appended (prev_count);
         }
 
-        /** CommitSink: one streamed batch from FakeGitBackend / tests. */
+        /** CommitSink: one streamed batch from the backend / tests. */
         public void commits (Gee.List<Commit> batch) {
             if (load_cancel == null || load_cancel.is_cancelled ()) {
                 return;

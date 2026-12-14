@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <menu id="@P@_prompts_menu">
+    <item><attribute name="label" translatable="yes">Keyboard shortcut audit</attribute><attribute name="action">view.prompt_audit</attribute></item>
+    <item><attribute name="label" translatable="yes">Explain current diff</attribute><attribute name="action">view.prompt_diff</attribute></item>
+    <item><attribute name="label" translatable="yes">Generate commit message</attribute><attribute name="action">view.prompt_commit</attribute></item>
+  </menu>
+
+  <object class="GtkBox" id="@P@_panel_composer">
+    <property name="orientation">vertical</property>
+    <property name="spacing">6</property>
+    <style><class name="sg-pane-recessed"/></style>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">6</property>
+        <property name="margin-top">8</property>
+        <property name="margin-bottom">8</property>
+        <property name="margin-start">10</property>
+        <property name="margin-end">10</property>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child><object class="GtkLabel"><property name="label" translatable="yes">Model:</property><style><class name="sg-muted"/></style></object></child>
+            <child>
+              <object class="GtkDropDown" id="@P@_model_drop">
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item>gpt-6.1-sol</item>
+                      <item>claude-opus-4</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkLabel"><property name="label" translatable="yes">Effort:</property><style><class name="sg-muted"/></style></object></child>
+            <child>
+              <object class="GtkDropDown" id="@P@_effort_drop">
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item>xhigh</item>
+                      <item>high</item>
+                      <item>medium</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkLabel"><property name="label" translatable="yes">Sandboxing:</property><style><class name="sg-muted"/></style></object></child>
+            <child>
+              <object class="GtkDropDown" id="@P@_sandbox_drop">
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes">Workspace Write</item>
+                      <item translatable="yes">Read Only</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child>
+              <object class="GtkMenuButton">
+                <property name="label" translatable="yes">Prompts ▾</property>
+                <property name="menu-model">@P@_prompts_menu</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkFrame">
+                <property name="hexpand">true</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow" id="@P@_prompt_scroll">
+                    <property name="height-request">40</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkTextView" id="@P@_prompt_view">
+                        <property name="wrap-mode">word-char</property>
+                        <property name="left-margin">6</property>
+                        <property name="right-margin">6</property>
+                        <property name="top-margin">6</property>
+                        <property name="buffer">
+                          <object class="GtkTextBuffer">
+                            <property name="text"></property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="@P@_mic_btn">
+                <property name="tooltip-text" translatable="yes">Voice input (Mic)</property>
+                <property name="visible">false</property>
+                <property name="valign">end</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">4</property>
+                    <child><object class="GtkImage"><property name="icon-name">audio-input-microphone-symbolic</property><property name="pixel-size">14</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Mic</property></object></child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="@P@_steer_btn">
+                <property name="label" translatable="yes">Steer</property>
+                <property name="valign">end</property>
+                <style><class name="sg-primary-btn"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="@P@_resume_btn">
+                <property name="label" translatable="yes">Resume</property>
+                <property name="valign">end</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

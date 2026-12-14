@@ -331,19 +331,6 @@ namespace NoGit.ViewModels {
             return new ResetPlan.ready (false, null, null, summary_override, 0, leaving);
         }
 
-        public static async OpOutcome? execute_reset (
-            RepositorySession session,
-            Oid target,
-            ResetMode mode,
-            string? summary_override = null
-        ) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.reset_with_summary (target, mode, summary_override);
-        }
-
         public static async UndoCommitPlan prepare_undo_commit (
             RepositorySession session,
             string existing_draft
@@ -493,58 +480,6 @@ namespace NoGit.ViewModels {
                 "Skip Commit?",
                 "Skip %s? Its changes won't be applied.".printf (what)
             );
-        }
-
-        public static async OpOutcome? execute_abort_operation (RepositorySession session) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.abort_operation ();
-        }
-
-        public static async OpOutcome? execute_continue_operation (RepositorySession session) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.continue_operation ();
-        }
-
-        public static async OpOutcome? execute_skip_operation (RepositorySession session) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.skip_operation ();
-        }
-
-        public static async OpOutcome? execute_resolve_conflict (
-            RepositorySession session,
-            string path,
-            ConflictResolution resolution
-        ) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.resolve_conflict (path, resolution);
-        }
-
-        public static async OpOutcome? execute_restore_conflict (RepositorySession session, string path) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.restore_conflict (path);
-        }
-
-        public static async OpOutcome? revert_commit (RepositorySession session, Oid target) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.revert (target);
         }
 
         public static MergePlan plan_merge (RepositorySession session, string source_raw) {
@@ -824,38 +759,6 @@ namespace NoGit.ViewModels {
                 yield ops.backend.clear_autostash_marker (session.info);
             } catch (GLib.Error e) {}
             yield session.refresh_now (RefreshScope.STATE);
-        }
-
-        public static async OpOutcome? execute_merge (RepositorySession session, MergeRequest req) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.merge (req);
-        }
-
-        public static async OpOutcome? execute_rebase (RepositorySession session, RebaseRequest req) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.rebase (req);
-        }
-
-        public static async OpOutcome? execute_cherry_pick (RepositorySession session, CherryPickRequest req) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.cherry_pick (req);
-        }
-
-        public static async OpOutcome? execute_revert_many (RepositorySession session, RevertRequest req) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.revert_many (req);
         }
 
         public static async Commit? load_commit_by_oid (RepositorySession session, Oid oid) {

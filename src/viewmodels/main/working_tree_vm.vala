@@ -447,6 +447,14 @@ namespace NoGit.ViewModels {
         public StatusRowStore unstaged { get; private set; }
         public StatusRowStore staged { get; private set; }
         public string filter_text { get; set; default = ""; }
+        public bool regex_filter { get; set; default = false; }
+        /** True while `regex_filter` is on and the filter text does not compile; it then matches as plain text. */
+        public bool filter_regex_invalid { get; private set; default = false; }
+        public bool show_modified { get; set; default = true; }
+        public bool show_added { get; set; default = true; }
+        public bool show_removed { get; set; default = true; }
+        public bool show_untracked { get; set; default = true; }
+        public bool show_conflicts { get; set; default = true; }
         /** Directories with changes: the root first, then the others by path. */
         public GLib.ListStore directories { get; private set; }
         /** Shows only files in this directory and below ("" = all files). */
@@ -493,6 +501,7 @@ namespace NoGit.ViewModels {
         private StatusSnapshot? last_status = null;
         private string last_filter = "";
         private string last_dir = "";
+        private uint last_filter_mask = 0;
         private bool has_built = false;
         private bool internal_selection_update = false;
 
@@ -515,6 +524,12 @@ namespace NoGit.ViewModels {
                 busy = ops.busy;
             }
             notify["filter-text"].connect (on_filter_changed);
+            notify["regex-filter"].connect (on_filter_changed);
+            notify["show-modified"].connect (on_filter_changed);
+            notify["show-added"].connect (on_filter_changed);
+            notify["show-removed"].connect (on_filter_changed);
+            notify["show-untracked"].connect (on_filter_changed);
+            notify["show-conflicts"].connect (on_filter_changed);
             notify["directory"].connect (on_filter_changed);
             notify["selected"].connect (on_selected_changed);
             sync_from_session ();
@@ -906,19 +921,76 @@ namespace NoGit.ViewModels {
             rebuild ();
         }
 
+        private uint filter_flags_mask () {
+            uint mask = 0;
+            if (regex_filter) mask |= 1 << 0;
+            if (show_modified) mask |= 1 << 1;
+            if (show_added) mask |= 1 << 2;
+            if (show_removed) mask |= 1 << 3;
+            if (show_untracked) mask |= 1 << 4;
+            if (show_conflicts) mask |= 1 << 5;
+            return mask;
+        }
+
+        private bool matches_entry_state (StatusEntry e) {
+            if (e.conflict != ConflictKind.NONE) {
+                return show_conflicts;
+            }
+            if (e.worktree_status == FileStatus.UNTRACKED && !e.staged) {
+                return show_untracked;
+            }
+            if (e.worktree_status == FileStatus.ADDED || e.index_status == FileStatus.ADDED) {
+                return show_added;
+            }
+            if (e.worktree_status == FileStatus.DELETED || e.index_status == FileStatus.DELETED) {
+                return show_removed;
+            }
+            return show_modified;
+        }
+
+        private static bool matches_path_filter (string path, string needle, GLib.Regex? regex, bool is_regex) {
+            if (needle == "") {
+                return true;
+            }
+            if (is_regex) {
+                return regex != null && regex.match (path);
+            }
+            return needle in path.casefold ();
+        }
+
         private void rebuild () {
             var status = session.status;
             // A refresh without changes (the watcher fires often) must not rebuild every row.
             bool same_status = (status == last_status)
                 || (status != null && last_status != null && status.equal_to (last_status));
-            if (has_built && same_status && filter_text == last_filter && directory == last_dir) {
+            uint mask = filter_flags_mask ();
+            if (has_built && same_status && filter_text == last_filter
+                && directory == last_dir && mask == last_filter_mask) {
                 return;
             }
             has_built = true;
             last_status = status;
             last_filter = filter_text;
             last_dir = directory;
-            string needle = filter_text.strip ().casefold ();
+            last_filter_mask = mask;
+            string raw_filter = filter_text.strip ();
+            string needle = raw_filter.casefold ();
+            GLib.Regex? filter_regex = null;
+            bool use_regex = false;
+            bool invalid = false;
+            if (regex_filter && raw_filter != "") {
+                try {
+                    filter_regex = new GLib.Regex (raw_filter, GLib.RegexCompileFlags.CASELESS);
+                    use_regex = true;
+                } catch (GLib.RegexError e) {
+                    // Usually a pattern still being typed ("[a-"): match it as plain text until it
+                    // compiles, rather than hiding every file.
+                    invalid = true;
+                }
+            }
+            if (filter_regex_invalid != invalid) {
+                filter_regex_invalid = invalid;
+            }
             var keep = selected;
             bool has_keep_keys = selection.size > 0;
             var keep_keys = has_keep_keys ? selection : null;
@@ -958,7 +1030,8 @@ namespace NoGit.ViewModels {
                     if (in_index) {
                         staged_n++;
                     }
-                    if (needle != "" && !(needle in e.path.casefold ())) {
+                    if (!matches_path_filter (e.path, needle, filter_regex, use_regex)
+                        || !matches_entry_state (e)) {
                         continue;
                     }
                     if (dir_prefix != "" && !e.path.has_prefix (dir_prefix)) {

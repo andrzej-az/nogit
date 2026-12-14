@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_directories">
+    <property name="orientation">vertical</property>
+    <property name="width-request">210</property>
+    <style><class name="sg-sidebar"/></style>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">6</property>
+        <style><class name="sg-panel-header"/></style>
+        <child><object class="GtkLabel"><property name="label" translatable="yes">Directories</property><property name="hexpand">true</property><property name="xalign">0</property></object></child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="child">
+          <object class="GtkListBox" id="@P@_dirs_list">
+            <property name="selection-mode">single</property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </object>
+</interface>

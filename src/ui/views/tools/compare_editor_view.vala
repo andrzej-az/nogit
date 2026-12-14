@@ -4,7 +4,7 @@ namespace NoGit.UI {
 
     /**
      * Compare Editor: two-pane diff with ribbons, overview stripes, find bar, and working-tree
-     * editing with safe mtime/etag save checks via {@link NoGit.Services.WorktreeWriter} (Stage 5.5).
+     * editing with safe mtime/etag save checks via {@link NoGit.Services.WorktreeWriter}.
      */
     public class CompareEditorView : View {
         public CompareViewModel? view_model { get; private set; }

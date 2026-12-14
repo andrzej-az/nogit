@@ -12,7 +12,7 @@ namespace NoGit.UI {
         protected override void configure () {
             if (context != null && context.services != null) {
                 view_model = new PrefsViewModel (context.services);
-                if (!context.demo) {
+                if (!context.services.in_memory) {
                     load_cancellable = new GLib.Cancellable ();
                     view_model.load_external_state_async.begin (load_cancellable);
                 }
@@ -28,23 +28,6 @@ namespace NoGit.UI {
             if (view_model != null) {
                 view_model.dispose_vm ();
                 view_model = null;
-            }
-        }
-
-        public void select_category (string id) {
-            if (view_model == null) {
-                return;
-            }
-            for (uint i = 0; i < view_model.categories.get_n_items (); i++) {
-                var cat = view_model.categories.get_item (i) as PrefCategoryItem;
-                if (cat != null && cat.id == id) {
-                    view_model.selected_category = cat;
-                    var list = builder.get_object ("prefs_category_list") as Gtk.ListBox;
-                    if (list != null) {
-                        Widgets.select_row (list, (int) i);
-                    }
-                    break;
-                }
             }
         }
 

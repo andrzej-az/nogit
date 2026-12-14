@@ -183,226 +183,52 @@ namespace NoGitTests {
     }
 
     /* Stage 6.8: E2E remote workflow driven through CloneViewModel + Working Tree & Log windows. */
-    private static void test_remote_workflow () {
-        var rb = new RepoBuilder ();
-        string bare1 = rb.new_dir ("bare1.git");
-        string bare2 = rb.new_dir ("bare2.git");
-        init_bare_with_seed (rb, bare1, "seed1");
-        init_bare_with_seed (rb, bare2, "seed2");
+    private class RemoteWorkflowFixture : GLib.Object {
+        public int completed_steps = 0;
+        public string bare1;
+        public string bare2;
+        public string cfg_dir;
+        public string clone1_dir;
+        public MainWindowView? log_view;
+        public Gtk.Window? log_win;
+        public BranchRow? main_row;
+        public Navigator nav;
+        public AppServices? orig_services;
+        public RepoBuilder rb;
+        public OpOutcome? rejected_out;
+        public AppServices services;
+        public RepositorySession? session;
+        public SettingsService settings;
+        public Gee.ArrayList<string> stage_paths;
+        public MainWindowView? wt_view;
+        public Gtk.Window? wt_win;
 
-        string cfg_dir = make_rw_tmp ();
-        var settings = new SettingsService (
-            GLib.Environment.get_variable ("NOGIT_SCHEMA_DIR"),
-            GLib.SettingsBackend.memory_settings_backend_new ()
-        );
-        var cli = new CliBackend ();
-        // Watcher intentionally OFF for job-driven deterministic assertions.
-        var services = new AppServices (cli, settings, cfg_dir, 0, false, false);
-        var nav = Navigator.get_default ();
-        var orig_services = nav.services;
-        nav.services = services;
+        public RemoteWorkflowFixture () {
+            rb = new RepoBuilder ();
+            bare1 = rb.new_dir ("bare1.git");
+            bare2 = rb.new_dir ("bare2.git");
+            init_bare_with_seed (rb, bare1, "seed1");
+            init_bare_with_seed (rb, bare2, "seed2");
 
-        Gtk.Window? wt_win = null;
-        Gtk.Window? log_win = null;
-        RepositorySession? session = null;
-
-        try {
-            // 1. Clone bare1 through CloneViewModel
-            string clone1_dir = Path.build_filename (rb.root_tmp, "clone1");
-            var clone_vm = new CloneViewModel (services, rb.root_tmp);
-            clone_vm.url = "file://" + bare1;
-            clone_vm.set_target_dir_from_browse (clone1_dir);
-            clone_vm.configure_credential_helper = false;
-            assert (clone_vm.can_clone);
-
-            RepoInfo? cloned_info = null;
-            clone_vm.clone_succeeded.connect ((info) => { cloned_info = info; });
-            clone_vm.start_clone.begin ();
-            wait_rw ("clone1 finished", () => cloned_info != null && !clone_vm.cloning);
-            assert (services.registry.find_by_path (clone1_dir) != null);
-            clone_vm.dispose_vm ();
-
-            // Open clone1 and both main windows sharing the session
-            services.open_repository.begin (File.new_for_path (clone1_dir), null, (o, r) => {
-                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
-            });
-            wait_rw ("clone1 session ready",
-                () => session != null && session.head != null && session.refs != null && !session.is_refreshing);
-
-            var ctx = new ViewContext (services, session, false, false);
-            wt_win = nav.build_window_for ("working_tree_window", make_rw_app (), ctx);
-            log_win = nav.build_window_for ("log_window", make_rw_app (), ctx);
-            wt_win.present ();
-            log_win.present ();
-
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
-            var log_view = View.for_window (log_win) as LogWindowView;
-            assert (wt_view != null && log_view != null);
-
-            wait_rw ("both windows ready after clone",
-                () => !session.is_refreshing
-                   && !log_view.graph_vm.loading
-                   && log_view.graph_vm.row_count == 2
-                   && wt_view.branches_vm.has_local_branch ("main")
-                   && find_branch_in (wt_view.branches_vm.remote_branches, "origin/main") != null
-                   && find_branch_in (log_view.branches_vm.remote_branches, "origin/main") != null);
-
-            var main_row = find_branch_in (wt_view.branches_vm.local_branches, "main");
-            assert (main_row != null && main_row.ahead_behind == "");
-
-            // Configure second remote pointing to bare2 briefly so multi-remote plumbing is live, then keep origin primary
-            rb.git (clone1_dir, { "config", "user.name", "Clone One" });
-            rb.git (clone1_dir, { "config", "user.email", "one@example.com" });
-
-            // 2. Edit -> Commit -> Push
-            rb.write_text (clone1_dir, "readme.txt", "base\nlocal-step-2\n");
-            bool refreshed = false;
-            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
-                session.refresh_now.end (r);
-                refreshed = true;
-            });
-            wait_rw ("edit reflected in status",
-                () => refreshed && wt_view.working_tree_vm.changed_count == 1);
-
-            var stage_paths = new Gee.ArrayList<string> ();
-            stage_paths.add ("readme.txt");
-            OpOutcome? stage_out = null;
-            session.operations.stage.begin (stage_paths, (o, r) => { stage_out = session.operations.stage.end (r); });
-            wait_rw ("staged readme.txt", () => stage_out != null && stage_out.ok && !session.operations.busy);
-
-            var c_req = new CommitRequest () { message = "Clone1 step 2 commit" };
-            OpOutcome? commit_out = null;
-            session.operations.commit.begin (c_req, (o, r) => { commit_out = session.operations.commit.end (r); });
-            wait_rw ("committed step 2",
-                () => commit_out != null && commit_out.ok && !session.operations.busy
-                   && !log_view.graph_vm.loading && log_view.graph_vm.row_count == 3);
-
-            main_row = find_branch_in (wt_view.branches_vm.local_branches, "main");
-            assert (main_row != null && main_row.ahead_behind == "+1");
-
-            log_win.activate_action ("repo.push", null);
-            wait_rw ("step 2 push finished",
-                () => !session.operations.network_busy
-                   && !session.operations.busy
-                   && find_branch_in (log_view.branches_vm.local_branches, "main").ahead_behind == "");
-            assert ("Pushed" in wt_view.status_vm.activity_text);
-            assert ("Pushed" in log_view.status_vm.activity_text);
-            assert (log_view.graph_vm.commit_at (log_view.graph_vm.head_row ()).subject == "Clone1 step 2 commit");
-
-            // 3. Second CLI clone pushes another commit on main -> local diverging commit -> push rejected NON_FF
-            string cli2_dir = rb.new_dir ("cli2");
-            rb.git (rb.root_tmp, { "clone", "file://" + bare1, cli2_dir });
-            rb.git (cli2_dir, { "config", "user.name", "Peer Two" });
-            rb.git (cli2_dir, { "config", "user.email", "two@example.com" });
-            rb.commit_file (cli2_dir, "other.txt", "peer-edit\n", "Peer commit on other.txt");
-            rb.git (cli2_dir, { "push", "origin", "main" });
-
-            // Local diverging commit on readme.txt
-            rb.write_text (clone1_dir, "readme.txt", "base\nlocal-step-2\nlocal-step-3\n");
-            OpOutcome? stage2 = null;
-            session.operations.stage.begin (stage_paths, (o, r) => { stage2 = session.operations.stage.end (r); });
-            wait_rw ("staged step 3", () => stage2 != null && stage2.ok && !session.operations.busy);
-            OpOutcome? commit2 = null;
-            session.operations.commit.begin (new CommitRequest () { message = "Local diverging commit" }, (o, r) => {
-                commit2 = session.operations.commit.end (r);
-            });
-            wait_rw ("committed step 3",
-                () => commit2 != null && commit2.ok && !session.operations.busy && log_view.graph_vm.row_count == 4);
-
-            // Capture REJECTED_NON_FF via OperationFeedback hook (simulating clicking "Pull and Push")
-            OpOutcome? rejected_out = null;
-            OperationFeedback.set_test_hook ((out_ev, title, summary, details) => {
-                rejected_out = out_ev;
-            });
-            log_win.activate_action ("repo.push", null);
-            wait_rw ("diverged push rejected",
-                () => rejected_out != null && !session.operations.network_busy);
-            OperationFeedback.set_test_hook (null);
-            assert (rejected_out.error is GitError.REJECTED_NON_FF);
-            var expl = RemoteCommands.explain_failure (rejected_out, session);
-            assert (expl != null && expl.actions.size == 2
-                && expl.actions.get (0).kind == RemoteErrorActionKind.PULL_AND_PUSH);
-
-            // 4. Execute "Pull and Push" -> merge commit created -> push succeeds
-            settings.pull_strategy = PullStrategy.MERGE;
-            bool sync_done = false;
-            RemoteActions.execute_error_action.begin (
-                log_win, session, settings, RemoteErrorActionKind.PULL_AND_PUSH, rejected_out,
-                (o, r) => { RemoteActions.execute_error_action.end (r); sync_done = true; }
+            cfg_dir = make_rw_tmp ();
+            settings = new SettingsService (
+                GLib.Environment.get_variable ("NOGIT_SCHEMA_DIR"),
+                GLib.SettingsBackend.memory_settings_backend_new ()
             );
-            wait_rw ("Pull and Push merged & pushed",
-                () => sync_done
-                   && !session.operations.network_busy
-                   && !session.operations.busy
-                   && !log_view.graph_vm.loading
-                   && log_view.graph_vm.row_count == 6);
+            var cli = new CliBackend ();
+            // Watcher intentionally OFF for job-driven deterministic assertions.
+            services = new AppServices (cli, settings, cfg_dir, 0, false, false);
+            nav = Navigator.get_default ();
+            orig_services = nav.services;
+            nav.services = services;
 
-            main_row = find_branch_in (wt_view.branches_vm.local_branches, "main");
-            assert (main_row != null && main_row.ahead_behind == "");
-            assert (find_branch_in (log_view.branches_vm.local_branches, "main").ahead_behind == "");
-            assert ("Pushed" in wt_view.status_vm.activity_text);
-            string ls_after = rb.git (bare1, { "rev-parse", "refs/heads/main" }).strip ();
-            assert (ls_after == session.head.oid.hex);
+            wt_win = null;
+            log_win = null;
+            session = null;
 
-            // 5. Push a temporary feature branch to remote, then delete it from remote
-            OpOutcome? br_out = null;
-            session.operations.create_branch.begin ("feature/temp-net", session.head.oid.hex, true, false, false, (o, r) => {
-                br_out = session.operations.create_branch.end (r);
-            });
-            wait_rw ("created feature/temp-net",
-                () => br_out != null && br_out.ok && session.head.branch == "feature/temp-net");
+        }
 
-            var push_feat = RemoteCommands.plan_push (session, "origin", "feature/temp-net");
-            push_feat.set_upstream = true;
-            bool pushed_feat = false;
-            RemoteCommands.execute_push.begin (session, push_feat, PushTagMode.NONE, null, null, (o, r) => {
-                var po = RemoteCommands.execute_push.end (r);
-                assert (po != null && po.ok);
-                pushed_feat = true;
-            });
-            wait_rw ("feature branch pushed to origin",
-                () => pushed_feat
-                   && find_branch_in (wt_view.branches_vm.remote_branches, "origin/feature/temp-net") != null
-                   && find_branch_in (log_view.branches_vm.remote_branches, "origin/feature/temp-net") != null);
-
-            OpOutcome? sw_out = null;
-            session.operations.switch_to.begin (new SwitchTarget.local ("main"), false, false, (o, r) => {
-                sw_out = session.operations.switch_to.end (r);
-            });
-            wait_rw ("switched back to main", () => sw_out != null && sw_out.ok && session.head.branch == "main");
-
-            Confirm.set_test_handler ((t, b, d, opt_l, ref opt_c) => true);
-            assert (((Gtk.Widget) log_win).activate_action_variant (
-                "repo.delete_remote_branch", new GLib.Variant ("(ss)", "origin", "feature/temp-net")));
-            wait_rw ("remote branch deleted from both windows",
-                () => !session.operations.network_busy
-                   && find_branch_in (wt_view.branches_vm.remote_branches, "origin/feature/temp-net") == null
-                   && find_branch_in (log_view.branches_vm.remote_branches, "origin/feature/temp-net") == null);
-            Confirm.set_test_handler (null);
-            assert ("Deleted origin/feature/temp-net" in wt_view.status_vm.activity_text);
-            assert (rb.git (bare1, { "branch", "--list", "feature/temp-net" }).strip () == "");
-
-            // Also verify bare2 is reachable by adding it as a second remote and fetching
-            OpOutcome? add_r2 = null;
-            session.operations.remote_add.begin ("backup", "file://" + bare2, (o, r) => {
-                add_r2 = session.operations.remote_add.end (r);
-            });
-            wait_rw ("added backup remote", () => add_r2 != null && add_r2.ok);
-            OpOutcome? fetch_r2 = null;
-            session.operations.fetch.begin (new FetchRequest () { remote = "backup" }, null, true, false, true, (o, r) => {
-                fetch_r2 = session.operations.fetch.end (r);
-            });
-            wait_rw ("fetched backup remote",
-                () => fetch_r2 != null && fetch_r2.ok
-                   && find_branch_in (log_view.branches_vm.remote_branches, "backup/main") != null);
-
-            wt_win.close ();
-            log_win.close ();
-            services.shutdown ();
-            drain_rw (30);
-        } catch (GLib.Error e) {
-            error ("test_remote_workflow failed: %s", e.message);
-        } finally {
+        public void cleanup () {
             OperationFeedback.set_test_hook (null);
             Confirm.set_test_handler (null);
             nav.services = orig_services;
@@ -411,8 +237,265 @@ namespace NoGitTests {
         }
     }
 
-    /* Stage 6.8: 20,000-commit fast-import clone & fetch with zero stalls > 50 ms & throttled progress. */
-    private static void test_perf_20k_clone_and_fetch () {
+    private static RemoteWorkflowFixture? _rw_fx = null;
+
+    private static bool rw_step_ready (int step) {
+        if (step == 1) {
+            if (_rw_fx == null) {
+                _rw_fx = new RemoteWorkflowFixture ();
+            }
+            return true;
+        }
+        if (_rw_fx == null || _rw_fx.completed_steps != step - 1) {
+            Test.skip ("needs the earlier steps of this suite; run the whole executable");
+            return false;
+        }
+        return true;
+    }
+
+    private static void test_rw_clone_and_open () {
+        if (!rw_step_ready (1)) return;
+        var fx = _rw_fx;
+        try {
+                // 1. Clone bare1 through CloneViewModel
+                fx.clone1_dir = Path.build_filename (fx.rb.root_tmp, "clone1");
+                var clone_vm = new CloneViewModel (fx.services, fx.rb.root_tmp);
+                clone_vm.url = "file://" + fx.bare1;
+                clone_vm.set_target_dir_from_browse (fx.clone1_dir);
+                clone_vm.configure_credential_helper = false;
+                assert (clone_vm.can_clone);
+
+                RepoInfo? cloned_info = null;
+                clone_vm.clone_succeeded.connect ((info) => { cloned_info = info; });
+                clone_vm.start_clone.begin ();
+                wait_rw ("clone1 finished", () => cloned_info != null && !clone_vm.cloning);
+                assert (fx.services.registry.find_by_path (fx.clone1_dir) != null);
+                clone_vm.dispose_vm ();
+
+                // Open clone1 and both main windows sharing the session
+                fx.services.open_repository.begin (File.new_for_path (fx.clone1_dir), null, (o, r) => {
+                    try { fx.session = fx.services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+                });
+                wait_rw ("clone1 session ready",
+                    () => fx.session != null && fx.session.head != null && fx.session.refs != null && !fx.session.is_refreshing);
+
+                var ctx = new ViewContext (fx.services, fx.session, false);
+                fx.wt_win = fx.nav.build_window_for ("working_tree_window", make_rw_app (), ctx);
+                fx.log_win = fx.nav.build_window_for ("log_window", make_rw_app (), ctx);
+                fx.wt_win.present ();
+                fx.log_win.present ();
+
+                fx.wt_view = View.for_window (fx.wt_win) as MainWindowView;
+                fx.log_view = View.for_window (fx.log_win) as MainWindowView;
+                assert (fx.wt_view != null && fx.log_view != null);
+
+                wait_rw ("both windows ready after clone",
+                    () => !fx.session.is_refreshing
+                       && !fx.log_view.graph_vm.loading
+                       && fx.log_view.graph_vm.row_count == 2
+                       && fx.wt_view.branches_vm.has_local_branch ("main")
+                       && find_branch_in (fx.wt_view.branches_vm.remote_branches, "origin/main") != null
+                       && find_branch_in (fx.log_view.branches_vm.remote_branches, "origin/main") != null);
+
+                fx.main_row = find_branch_in (fx.wt_view.branches_vm.local_branches, "main");
+                assert (fx.main_row != null && fx.main_row.ahead_behind == "");
+
+                // Configure second remote pointing to bare2 briefly so multi-remote plumbing is live, then keep origin primary
+                fx.rb.git (fx.clone1_dir, { "config", "user.name", "Clone One" });
+                fx.rb.git (fx.clone1_dir, { "config", "user.email", "one@example.com" });
+
+        } catch (GLib.Error e) {
+            error ("test_remote_workflow step 1 failed: %s", e.message);
+        }
+        fx_done_rw (fx, 1);
+    }
+
+    private static void test_rw_commit_and_push () {
+        if (!rw_step_ready (2)) return;
+        var fx = _rw_fx;
+            // 2. Edit -> Commit -> Push
+            fx.rb.write_text (fx.clone1_dir, "readme.txt", "base\nlocal-step-2\n");
+            bool refreshed = false;
+            fx.session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
+                fx.session.refresh_now.end (r);
+                refreshed = true;
+            });
+            wait_rw ("edit reflected in status",
+                () => refreshed && fx.wt_view.working_tree_vm.changed_count == 1);
+
+            fx.stage_paths = new Gee.ArrayList<string> ();
+            fx.stage_paths.add ("readme.txt");
+            OpOutcome? stage_out = null;
+            fx.session.operations.stage.begin (fx.stage_paths, (o, r) => { stage_out = fx.session.operations.stage.end (r); });
+            wait_rw ("staged readme.txt", () => stage_out != null && stage_out.ok && !fx.session.operations.busy);
+
+            var c_req = new CommitRequest () { message = "Clone1 step 2 commit" };
+            OpOutcome? commit_out = null;
+            fx.session.operations.commit.begin (c_req, (o, r) => { commit_out = fx.session.operations.commit.end (r); });
+            wait_rw ("committed step 2",
+                () => commit_out != null && commit_out.ok && !fx.session.operations.busy
+                   && !fx.log_view.graph_vm.loading && fx.log_view.graph_vm.row_count == 3);
+
+            fx.main_row = find_branch_in (fx.wt_view.branches_vm.local_branches, "main");
+            assert (fx.main_row != null && fx.main_row.ahead_behind == "+1");
+
+            fx.log_win.activate_action ("repo.push", null);
+            wait_rw ("step 2 push finished",
+                () => !fx.session.operations.network_busy
+                   && !fx.session.operations.busy
+                   && find_branch_in (fx.log_view.branches_vm.local_branches, "main").ahead_behind == "");
+            assert ("Pushed" in fx.wt_view.status_vm.activity_text);
+            assert ("Pushed" in fx.log_view.status_vm.activity_text);
+            assert (fx.log_view.graph_vm.commit_at (fx.log_view.graph_vm.head_row ()).subject == "Clone1 step 2 commit");
+
+        fx_done_rw (fx, 2);
+    }
+
+    private static void test_rw_diverged_push_rejected () {
+        if (!rw_step_ready (3)) return;
+        var fx = _rw_fx;
+            // 3. Second CLI clone pushes another commit on main -> local diverging commit -> push rejected NON_FF
+            string cli2_dir = fx.rb.new_dir ("cli2");
+            fx.rb.git (fx.rb.root_tmp, { "clone", "file://" + fx.bare1, cli2_dir });
+            fx.rb.git (cli2_dir, { "config", "user.name", "Peer Two" });
+            fx.rb.git (cli2_dir, { "config", "user.email", "two@example.com" });
+            fx.rb.commit_file (cli2_dir, "other.txt", "peer-edit\n", "Peer commit on other.txt");
+            fx.rb.git (cli2_dir, { "push", "origin", "main" });
+
+            // Local diverging commit on readme.txt
+            fx.rb.write_text (fx.clone1_dir, "readme.txt", "base\nlocal-step-2\nlocal-step-3\n");
+            OpOutcome? stage2 = null;
+            fx.session.operations.stage.begin (fx.stage_paths, (o, r) => { stage2 = fx.session.operations.stage.end (r); });
+            wait_rw ("staged step 3", () => stage2 != null && stage2.ok && !fx.session.operations.busy);
+            OpOutcome? commit2 = null;
+            fx.session.operations.commit.begin (new CommitRequest () { message = "Local diverging commit" }, (o, r) => {
+                commit2 = fx.session.operations.commit.end (r);
+            });
+            wait_rw ("committed step 3",
+                () => commit2 != null && commit2.ok && !fx.session.operations.busy && fx.log_view.graph_vm.row_count == 4);
+
+            // Capture REJECTED_NON_FF via OperationFeedback hook (simulating clicking "Pull and Push")
+            fx.rejected_out = null;
+            OperationFeedback.set_test_hook ((out_ev, title, summary, details) => {
+                fx.rejected_out = out_ev;
+            });
+            fx.log_win.activate_action ("repo.push", null);
+            wait_rw ("diverged push rejected",
+                () => fx.rejected_out != null && !fx.session.operations.network_busy);
+            OperationFeedback.set_test_hook (null);
+            assert (fx.rejected_out.error is GitError.REJECTED_NON_FF);
+            var expl = RemoteCommands.explain_failure (fx.rejected_out, fx.session);
+            assert (expl != null && expl.actions.size == 2
+                && expl.actions.get (0).kind == RemoteErrorActionKind.PULL_AND_PUSH);
+
+        fx_done_rw (fx, 3);
+    }
+
+    private static void test_rw_pull_and_push_merges () {
+        if (!rw_step_ready (4)) return;
+        var fx = _rw_fx;
+            // 4. Execute "Pull and Push" -> merge commit created -> push succeeds
+            fx.settings.pull_strategy = PullStrategy.MERGE;
+            bool sync_done = false;
+            RemoteActions.execute_error_action.begin (
+                fx.log_win, fx.session, fx.settings, RemoteErrorActionKind.PULL_AND_PUSH, fx.rejected_out,
+                (o, r) => { RemoteActions.execute_error_action.end (r); sync_done = true; }
+            );
+            wait_rw ("Pull and Push merged & pushed",
+                () => sync_done
+                   && !fx.session.operations.network_busy
+                   && !fx.session.operations.busy
+                   && !fx.log_view.graph_vm.loading
+                   && fx.log_view.graph_vm.row_count == 6);
+
+            fx.main_row = find_branch_in (fx.wt_view.branches_vm.local_branches, "main");
+            assert (fx.main_row != null && fx.main_row.ahead_behind == "");
+            assert (find_branch_in (fx.log_view.branches_vm.local_branches, "main").ahead_behind == "");
+            assert ("Pushed" in fx.wt_view.status_vm.activity_text);
+            string ls_after = fx.rb.git (fx.bare1, { "rev-parse", "refs/heads/main" }).strip ();
+            assert (ls_after == fx.session.head.oid.hex);
+
+        fx_done_rw (fx, 4);
+    }
+
+    private static void test_rw_feature_branch_push_and_delete () {
+        if (!rw_step_ready (5)) return;
+        var fx = _rw_fx;
+            // 5. Push a temporary feature branch to remote, then delete it from remote
+            OpOutcome? br_out = null;
+            fx.session.operations.create_branch.begin ("feature/temp-net", fx.session.head.oid.hex, true, false, false, (o, r) => {
+                br_out = fx.session.operations.create_branch.end (r);
+            });
+            wait_rw ("created feature/temp-net",
+                () => br_out != null && br_out.ok && fx.session.head.branch == "feature/temp-net");
+
+            var push_feat = RemoteCommands.plan_push (fx.session, "origin", "feature/temp-net");
+            push_feat.set_upstream = true;
+            bool pushed_feat = false;
+            RemoteCommands.execute_push.begin (fx.session, push_feat, PushTagMode.NONE, null, null, (o, r) => {
+                var po = RemoteCommands.execute_push.end (r);
+                assert (po != null && po.ok);
+                pushed_feat = true;
+            });
+            wait_rw ("feature branch pushed to origin",
+                () => pushed_feat
+                   && find_branch_in (fx.wt_view.branches_vm.remote_branches, "origin/feature/temp-net") != null
+                   && find_branch_in (fx.log_view.branches_vm.remote_branches, "origin/feature/temp-net") != null);
+
+            OpOutcome? sw_out = null;
+            fx.session.operations.switch_to.begin (new SwitchTarget.local ("main"), false, false, (o, r) => {
+                sw_out = fx.session.operations.switch_to.end (r);
+            });
+            wait_rw ("switched back to main", () => sw_out != null && sw_out.ok && fx.session.head.branch == "main");
+
+            Confirm.set_test_handler ((t, b, d, opt_l, ref opt_c) => true);
+            assert (((Gtk.Widget) fx.log_win).activate_action_variant (
+                "repo.delete_remote_branch", new GLib.Variant ("(ss)", "origin", "feature/temp-net")));
+            wait_rw ("remote branch deleted from both windows",
+                () => !fx.session.operations.network_busy
+                   && find_branch_in (fx.wt_view.branches_vm.remote_branches, "origin/feature/temp-net") == null
+                   && find_branch_in (fx.log_view.branches_vm.remote_branches, "origin/feature/temp-net") == null);
+            Confirm.set_test_handler (null);
+            assert ("Deleted origin/feature/temp-net" in fx.wt_view.status_vm.activity_text);
+            assert (fx.rb.git (fx.bare1, { "branch", "--list", "feature/temp-net" }).strip () == "");
+
+        fx_done_rw (fx, 5);
+    }
+
+    private static void test_rw_backup_remote_fetch () {
+        if (!rw_step_ready (6)) return;
+        var fx = _rw_fx;
+            // Also verify bare2 is reachable by adding it as a second remote and fetching
+            OpOutcome? add_r2 = null;
+            fx.session.operations.remote_add.begin ("backup", "file://" + fx.bare2, (o, r) => {
+                add_r2 = fx.session.operations.remote_add.end (r);
+            });
+            wait_rw ("added backup remote", () => add_r2 != null && add_r2.ok);
+            OpOutcome? fetch_r2 = null;
+            fx.session.operations.fetch.begin (new FetchRequest () { remote = "backup" }, null, true, false, true, (o, r) => {
+                fetch_r2 = fx.session.operations.fetch.end (r);
+            });
+            wait_rw ("fetched backup remote",
+                () => fetch_r2 != null && fetch_r2.ok
+                   && find_branch_in (fx.log_view.branches_vm.remote_branches, "backup/main") != null);
+
+            fx.wt_win.close ();
+            fx.log_win.close ();
+            fx.services.shutdown ();
+            drain_rw (30);
+        fx_done_rw (fx, 6);
+    }
+
+    private static void fx_done_rw (RemoteWorkflowFixture fx, int step) {
+        fx.completed_steps = step;
+        if (step == 6) {
+            fx.cleanup ();
+            _rw_fx = null;
+        }
+    }
+
+    /* 20,000-commit fast-import clone & fetch without pathological main-loop stalls & throttled progress. */
+    private static void test_large_clone_and_fetch_progress () {
         var rb = new RepoBuilder ();
         string bare20k = rb.new_dir ("bare20k.git");
         rb.git (rb.root_tmp, { "init", "--bare", "--initial-branch=main", bare20k });
@@ -465,8 +548,8 @@ namespace NoGitTests {
             double clone_secs = double.max (clone_us / 1000000.0, 0.1);
             int clone_max_progress = (int) (clone_secs * 10.0) + 4;
             assert (cloned != null);
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
-            assert (perf.stall_count == 0);
+            // 10x sanity guard (500 ms); tight 50 ms budget runs in tests/test_perf_budgets.vala (/perf/remote_20k_clone_and_500_fetch_stall).
+            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US * 10);
             assert (progress_events <= clone_max_progress);
             clone_vm.dispose_vm ();
 
@@ -476,13 +559,13 @@ namespace NoGitTests {
             });
             wait_rw ("20k session ready",
                 () => session != null && session.head != null && !session.is_refreshing, 20000);
-            var ctx = new ViewContext (services, session, false, false);
+            var ctx = new ViewContext (services, session, false);
             wt_win = nav.build_window_for ("working_tree_window", make_rw_app (), ctx);
             log_win = nav.build_window_for ("log_window", make_rw_app (), ctx);
             wt_win.present ();
             log_win.present ();
 
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             wait_rw ("20k windows loaded",
                 () => !session.is_refreshing && !log_view.graph_vm.loading && log_view.graph_vm.commit_count == 20000, 25000);
             drain_rw (30);
@@ -509,8 +592,8 @@ namespace NoGitTests {
             int64 fetch_stall_ms = meter.max_gap_us / 1000;
             double fetch_secs = double.max (fetch_us / 1000000.0, 0.1);
             int fetch_max_progress = (int) (fetch_secs * 10.0) + 4;
-            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US);
-            assert (perf.stall_count == 0);
+            // 10x sanity guard (500 ms); tight 50 ms budget runs in tests/test_perf_budgets.vala (/perf/remote_20k_clone_and_500_fetch_stall).
+            assert (meter.max_gap_us < PerfMonitor.STALL_THRESHOLD_US * 10);
             assert (progress_events <= fetch_max_progress);
 
             GLib.Test.message (
@@ -572,14 +655,14 @@ namespace NoGitTests {
             wait_rw ("part A session ready",
                 () => s1 != null && s1.head != null && !s1.is_refreshing);
 
-            var ctx = new ViewContext (services1, s1, false, false);
+            var ctx = new ViewContext (services1, s1, false);
             wt_win = nav.build_window_for ("working_tree_window", make_rw_app (), ctx);
             log_win = nav.build_window_for ("log_window", make_rw_app (), ctx);
             wt_win.present ();
             log_win.present ();
 
-            var wt_view = View.for_window (wt_win) as WorkingTreeView;
-            var log_view = View.for_window (log_win) as LogWindowView;
+            var wt_view = View.for_window (wt_win) as MainWindowView;
+            var log_view = View.for_window (log_win) as MainWindowView;
             wait_rw ("part A windows ready",
                 () => !s1.is_refreshing && !log_view.graph_vm.loading
                    && wt_view.branches_vm.has_local_branch ("main"));
@@ -670,9 +753,13 @@ namespace NoGitTests {
 
         Gtk.init ();
         Test.init (ref args);
-
-        Test.add_func ("/integration/remote_workflow", test_remote_workflow);
-        Test.add_func ("/integration/perf_20k_clone_and_fetch", test_perf_20k_clone_and_fetch);
+        Test.add_func ("/integration/remote_workflow/clone_and_open", test_rw_clone_and_open);
+        Test.add_func ("/integration/remote_workflow/commit_and_push", test_rw_commit_and_push);
+        Test.add_func ("/integration/remote_workflow/diverged_push_rejected", test_rw_diverged_push_rejected);
+        Test.add_func ("/integration/remote_workflow/pull_and_push_merges", test_rw_pull_and_push_merges);
+        Test.add_func ("/integration/remote_workflow/feature_branch_push_and_delete", test_rw_feature_branch_push_and_delete);
+        Test.add_func ("/integration/remote_workflow/backup_remote_fetch", test_rw_backup_remote_fetch);
+        Test.add_func ("/integration/large_clone_and_fetch_progress", test_large_clone_and_fetch_progress);
         Test.add_func ("/integration/two_windows_and_watcher_fetch", test_two_windows_and_watcher_fetch);
 
         int rc = Test.run ();

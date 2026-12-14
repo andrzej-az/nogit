@@ -1,4 +1,3 @@
-using NoGit.Fixtures;
 using NoGit.ViewModels;
 
 namespace NoGit.UI {
@@ -8,11 +7,12 @@ namespace NoGit.UI {
         public AddBranchViewModel? view_model { get; private set; }
 
         protected override void configure () {
-            if (context != null && context.session != null) {
-                view_model = new AddBranchViewModel (
-                    context.session, context.start_commit, context.start_label
-                );
+            if (context == null || context.session == null) {
+                return;
             }
+            view_model = new AddBranchViewModel (
+                context.session, context.start_commit, context.start_label
+            );
             configure_add_branch_dialog (builder, window, view_model);
         }
 
@@ -29,6 +29,11 @@ namespace NoGit.UI {
             Gtk.Window window,
             AddBranchViewModel? vm = null
         ) {
+            ViewHelpers.wire_close_button (builder, "add_branch_cancel_btn", window);
+            if (vm == null) {
+                return;
+            }
+
             var entry = builder.get_object ("add_branch_entry") as Gtk.Entry;
             var create_btn = builder.get_object ("add_branch_create_btn") as Gtk.Button;
             var checkout_btn = builder.get_object ("add_branch_checkout_btn") as Gtk.Button;
@@ -38,102 +43,65 @@ namespace NoGit.UI {
             var err_lbl = builder.get_object ("add_branch_error_label") as Gtk.Label;
 
             var win_ref = new WeakWindowRef (window);
-            var vm_ref = (vm != null) ? new WeakObjectRef (vm) : null;
+            var vm_ref = new WeakObjectRef (vm);
 
             if (suggest_menu != null) {
-                if (vm != null) {
-                    populate_suggestions (suggest_menu, vm);
-                    var menu_ref = new WeakObjectRef (suggest_menu);
-                    vm.suggestions_changed.connect (() => {
-                        var m = menu_ref.get_obj () as GLib.Menu;
-                        var v = vm_ref.get_obj () as AddBranchViewModel;
-                        if (m != null && v != null) {
-                            populate_suggestions (m, v);
-                        }
-                    });
-                } else {
-                    suggest_menu.remove_all ();
-                    foreach (string suggestion in SampleData.branch_suggestions ()) {
-                        var item = new GLib.MenuItem (suggestion, null);
-                        item.set_action_and_target_value ("dialog.suggest_branch", new GLib.Variant.string (suggestion));
-                        suggest_menu.append_item (item);
+                populate_suggestions (suggest_menu, vm);
+                var menu_ref = new WeakObjectRef (suggest_menu);
+                vm.suggestions_changed.connect (() => {
+                    var m = menu_ref.get_obj () as GLib.Menu;
+                    var v = vm_ref.get_obj () as AddBranchViewModel;
+                    if (m != null && v != null) {
+                        populate_suggestions (m, v);
                     }
-                }
+                });
             }
 
-            if (banner_title != null && vm != null) {
+            if (banner_title != null) {
                 vm.bind_property ("banner-title", banner_title, "label", GLib.BindingFlags.SYNC_CREATE);
             }
-            if (banner_sub != null && vm != null) {
+            if (banner_sub != null) {
                 vm.bind_property ("banner-subtitle", banner_sub, "label", GLib.BindingFlags.SYNC_CREATE);
             }
-            if (err_lbl != null && vm != null) {
+            if (err_lbl != null) {
                 vm.bind_property ("error-message", err_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
                 vm.bind_property ("has-error", err_lbl, "visible", GLib.BindingFlags.SYNC_CREATE);
             }
 
             if (entry != null) {
                 var entry_ref = new WeakObjectRef (entry);
-                if (vm != null) {
-                    vm.bind_property (
-                        "branch-name", entry, "text",
-                        GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                vm.bind_property (
+                    "branch-name", entry, "text",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
+                if (create_btn != null) {
+                    vm.bind_property ("can-create-only", create_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                    create_btn.set_tooltip_text (
+                        vm.is_unborn ? _("No commits yet — only 'Create and switch' is possible") : null
                     );
-                    if (create_btn != null) {
-                        vm.bind_property ("can-create-only", create_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
-                        create_btn.set_tooltip_text (
-                            vm.is_unborn ? _("No commits yet — only 'Create and switch' is possible") : null
-                        );
-                        var create_ref = new WeakObjectRef (create_btn);
-                        vm.notify["is-unborn"].connect (() => {
-                            var cb = create_ref.get_obj () as Gtk.Button;
-                            var v = vm_ref.get_obj () as AddBranchViewModel;
-                            if (cb != null && v != null) {
-                                cb.set_tooltip_text (
-                                    v.is_unborn ? _("No commits yet — only 'Create and switch' is possible") : null
-                                );
-                            }
-                        });
-                        create_btn.clicked.connect (() => {
-                            submit_branch.begin (vm_ref, win_ref, false);
-                        });
-                    }
-                    if (checkout_btn != null) {
-                        vm.bind_property ("can-create", checkout_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
-                        checkout_btn.clicked.connect (() => {
-                            submit_branch.begin (vm_ref, win_ref, true);
-                        });
-                    }
-                    entry.activate.connect (() => {
+                    var create_ref = new WeakObjectRef (create_btn);
+                    vm.notify["is-unborn"].connect (() => {
+                        var cb = create_ref.get_obj () as Gtk.Button;
+                        var v = vm_ref.get_obj () as AddBranchViewModel;
+                        if (cb != null && v != null) {
+                            cb.set_tooltip_text (
+                                v.is_unborn ? _("No commits yet — only 'Create and switch' is possible") : null
+                            );
+                        }
+                    });
+                    create_btn.clicked.connect (() => {
+                        submit_branch.begin (vm_ref, win_ref, false);
+                    });
+                }
+                if (checkout_btn != null) {
+                    vm.bind_property ("can-create", checkout_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                    checkout_btn.clicked.connect (() => {
                         submit_branch.begin (vm_ref, win_ref, true);
                     });
-                } else {
-                    var create_ref = (create_btn != null) ? new WeakObjectRef (create_btn) : null;
-                    var checkout_ref = (checkout_btn != null) ? new WeakObjectRef (checkout_btn) : null;
-                    entry.changed.connect (() => {
-                        var e = entry_ref.get_obj () as Gtk.Entry;
-                        if (e == null) {
-                            return;
-                        }
-                        bool valid = e.get_text ().strip ().length > 0;
-                        var cb = (create_ref != null) ? (create_ref.get_obj () as Gtk.Button) : null;
-                        if (cb != null) cb.set_sensitive (valid);
-                        var chb = (checkout_ref != null) ? (checkout_ref.get_obj () as Gtk.Button) : null;
-                        if (chb != null) chb.set_sensitive (valid);
-                    });
-                    entry.activate.connect (() => {
-                        var e = entry_ref.get_obj () as Gtk.Entry;
-                        if (e != null && e.get_text ().strip ().length > 0) {
-                            var w = win_ref.get_window ();
-                            if (w != null) w.close ();
-                        }
-                    });
-                    bool init_valid = entry.get_text ().strip ().length > 0;
-                    if (create_btn != null) create_btn.set_sensitive (init_valid);
-                    if (checkout_btn != null) checkout_btn.set_sensitive (init_valid);
-                    ViewHelpers.wire_close_button (builder, "add_branch_create_btn", window);
-                    ViewHelpers.wire_close_button (builder, "add_branch_checkout_btn", window);
                 }
+                entry.activate.connect (() => {
+                    submit_branch.begin (vm_ref, win_ref, true);
+                });
 
                 var group = new GLib.SimpleActionGroup ();
                 var suggest_act = new GLib.SimpleAction ("suggest_branch", GLib.VariantType.STRING);
@@ -148,8 +116,6 @@ namespace NoGit.UI {
                 group.add_action (suggest_act);
                 window.insert_action_group ("dialog", group);
             }
-
-            ViewHelpers.wire_close_button (builder, "add_branch_cancel_btn", window);
         }
 
         private static void populate_suggestions (GLib.Menu menu, AddBranchViewModel vm) {

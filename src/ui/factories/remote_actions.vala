@@ -424,7 +424,9 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield RemoteCommands.delete_remote_tag (session, remote, tag_name);
+            if (session.operations != null) {
+                yield session.operations.push_delete (remote, "refs/tags/" + tag_name);
+            }
         }
 
         private static async void run_delete_remote_branch (
@@ -454,7 +456,9 @@ namespace NoGit.UI {
             if (!ok) {
                 return;
             }
-            yield RemoteCommands.delete_remote_branch (session, remote, branch);
+            if (session.operations != null) {
+                yield session.operations.push_delete (remote, "refs/heads/" + branch);
+            }
         }
 
         public static async void execute_error_action (

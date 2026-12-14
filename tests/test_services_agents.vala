@@ -527,7 +527,8 @@ namespace NoGitTests {
         wait_until ("1000 agent events delivered", () => done && count == 1000, 10000);
         GLib.Source.remove (tick_id);
         assert (count == 1000);
-        assert (max_stall_us < 50000);
+        // 10x sanity guard; tight 50 ms budget runs in tests/test_perf_budgets.vala (/perf/advanced_targets_and_agent_stream).
+        assert (max_stall_us < 500000);
     }
 
     private static void test_agent_service_lifecycle_recovery_and_safe_delete () {

@@ -619,6 +619,7 @@ namespace NoGit.ViewModels {
             return working_spans.read_only_view;
         }
 
+        /* Test hook: tests check where conflict navigation lands. */
         public int first_line_of_region (int region_index) {
             if (region_index < 0 || region_index >= working_spans.size) {
                 return -1;

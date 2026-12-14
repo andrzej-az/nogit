@@ -10,6 +10,7 @@ namespace NoGit.Services {
     public class AppServices : GLib.Object {
         public SettingsService settings { get; private set; }
         public GitBackend raw_backend { get; private set; }
+        public bool in_memory { get { return raw_backend is InMemoryBackend; } }
         public GitOperations operations { get; private set; }
         public TrashService trash { get; private set; }
         public WorktreeWriter worktree_writer { get; private set; }

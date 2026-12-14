@@ -78,14 +78,6 @@ namespace NoGit.ViewModels {
             return yield ops.create_tag (name, target.hex, msg);
         }
 
-        public static async OpOutcome? delete_tag (RepositorySession session, string name) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.delete_tag (name);
-        }
-
         public static async OpOutcome? save_stash (
             RepositorySession session,
             string? raw_message,
@@ -98,31 +90,6 @@ namespace NoGit.ViewModels {
             }
             string? msg = (raw_message != null && raw_message.strip () != "") ? raw_message.strip () : null;
             return yield ops.stash_push (msg, include_untracked, keep_index);
-        }
-
-        public static async OpOutcome? apply_stash (
-            RepositorySession session,
-            int index,
-            bool pop,
-            Oid? expected_oid = null
-        ) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.stash_apply (index, pop, expected_oid);
-        }
-
-        public static async OpOutcome? drop_stash (
-            RepositorySession session,
-            int index,
-            Oid? expected_oid = null
-        ) {
-            var ops = session.operations;
-            if (ops == null) {
-                return null;
-            }
-            return yield ops.stash_drop (index, expected_oid);
         }
 
         public static async StashInspectResult load_stash_commit (

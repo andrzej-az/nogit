@@ -118,7 +118,6 @@ meson compile -C build
 
 | Option | Default | Meaning |
 |---|---|---|
-| `demo` | `true` | Build the sample-data demo mode (defines `NOGIT_DEMO`) |
 | `fatal_vala_warnings` | `false` | Treat Vala warnings as errors (CI turns this on) |
 
 Check installed binary version:
@@ -178,7 +177,7 @@ it starts a private headless Weston compositor. `--no-visual` skips the visual s
 ## Architecture
 
 MVVM on top of a layered core; each layer is a Meson static library that links only the layers
-below it, and only `ui` and `app` use GTK. Details and the roadmap: [git-backend.md](git-backend.md).
+below it, and only `ui` and `app` use GTK. Details: [docs/architecture.md](docs/architecture.md).
 
 | Layer | Namespace | Contents |
 |---|---|---|

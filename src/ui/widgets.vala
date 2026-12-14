@@ -1,5 +1,3 @@
-using NoGit.Fixtures;
-
 namespace NoGit.UI {
 
     public delegate void DrawAreaCallback (Gtk.DrawingArea area, Cairo.Context cr, int width, int height);
@@ -190,74 +188,6 @@ namespace NoGit.UI {
                 return "sg-pill-remote";
             }
             return "sg-muted";
-        }
-
-        public static Gtk.ListBoxRow make_file_row (
-            FileEntry file_info,
-            int state_width = 74,
-            int dir_width_chars = 22,
-            int dir_width_request = -1,
-            bool show_state = true,
-            bool show_checkbox = false,
-            bool checked = false,
-            bool alt = false
-        ) {
-            var row = new Gtk.ListBoxRow ();
-            if (alt) {
-                row.add_css_class ("sg-row-alt");
-            }
-
-            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-            if (show_checkbox) {
-                var chk = new Gtk.CheckButton ();
-                chk.set_active (checked);
-                box.append (chk);
-            }
-
-            string state = file_info.state;
-            string icon_name = (file_info.icon_name != "") ? file_info.icon_name : state_icon_name (state);
-            var img = new Gtk.Image.from_icon_name (icon_name);
-            img.set_pixel_size (14);
-            box.append (img);
-
-            var name_lbl = make_label (
-                file_info.name,
-                null,
-                0.0f,
-                true,
-                Pango.EllipsizeMode.END
-            );
-            box.append (name_lbl);
-
-            if (show_state) {
-                string css = state_css_class (state);
-                if (css == "sg-muted") {
-                    var state_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-                    if (state_width >= 0) {
-                        state_box.set_size_request (state_width, -1);
-                    }
-                    state_box.append (make_label (state, "sg-muted"));
-                    box.append (state_box);
-                } else {
-                    box.append (make_pill (state, css, state_width));
-                }
-            }
-
-            string rel_dir = file_info.relative_dir;
-            var dir_lbl = make_label (
-                rel_dir,
-                "sg-muted",
-                show_state ? 0.0f : 1.0f,
-                false,
-                Pango.EllipsizeMode.END,
-                false,
-                dir_width_request,
-                dir_width_chars
-            );
-            box.append (dir_lbl);
-
-            row.set_child (box);
-            return row;
         }
 
         /**
@@ -554,8 +484,8 @@ namespace NoGit.UI {
 
         public static void populate_diff_side (
             Gtk.TextView? view,
-            Gee.List<DiffLine> lines,
-            Gee.List<DiffLine>? peer_lines = null,
+            Gee.List<DiffTextLine> lines,
+            Gee.List<DiffTextLine>? peer_lines = null,
             bool is_right_side = false
         ) {
             if (view == null) {
@@ -671,28 +601,6 @@ namespace NoGit.UI {
             }
         }
 
-        private class BlameSpan {
-            public int line_start;
-            public int meta_chars;
-            public int ln_chars;
-            public int code_chars;
-            public BlameLine entry;
-
-            public BlameSpan (
-                int line_start,
-                int meta_chars,
-                int ln_chars,
-                int code_chars,
-                BlameLine entry
-            ) {
-                this.line_start = line_start;
-                this.meta_chars = meta_chars;
-                this.ln_chars = ln_chars;
-                this.code_chars = code_chars;
-                this.entry = entry;
-            }
-        }
-
         /** Commit header from plain values (avatar initials, "Commit id", "by author · date", parents, message). */
         public static void populate_commit_header_values (
             Gtk.Box? box,
@@ -721,67 +629,6 @@ namespace NoGit.UI {
             var msg = make_label (message, null, 0.0f, false, null, true);
             msg.set_selectable (true);
             box.append (msg);
-        }
-
-        public static void populate_agent_sessions_list (
-            Gtk.ListBox? listbox,
-            Gee.List<AgentSession> sessions
-        ) {
-            if (listbox == null) {
-                return;
-            }
-            disable_horizontal_scroll (listbox);
-            clear_listbox (listbox);
-
-            for (int idx = 0; idx < sessions.size; idx++) {
-                var session = sessions.get (idx);
-                var row = new Gtk.ListBoxRow ();
-                if (idx % 2 == 1) {
-                    row.add_css_class ("sg-row-alt");
-                }
-                var col = new Gtk.Box (Gtk.Orientation.VERTICAL, 3);
-                var top = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-                top.append (make_label (session.title, null, 0.0f, true, Pango.EllipsizeMode.END));
-
-                string raw_status = session.status;
-                string status = (raw_status.length > 0)
-                    ? raw_status.substring (0, 1).ascii_up () + raw_status.substring (1).ascii_down ()
-                    : "Read";
-                string status_css = "sg-pill-remote";
-                string status_label = status;
-                if (status == "Running") {
-                    status_css = "sg-badge-pass";
-                    status_label = _("Running");
-                } else if (status == "Unread") {
-                    status_css = "sg-badge-ahead";
-                    status_label = _("Unread");
-                } else if (status == "Read") {
-                    status_label = _("Read");
-                } else if (status == "Done") {
-                    status_label = _("Done");
-                } else if (status == "Draft") {
-                    status_label = _("Draft");
-                } else if (status == "Paused") {
-                    status_label = _("Paused");
-                }
-                top.append (make_pill (status_label, status_css));
-                col.append (top);
-
-                string sub = "%s · %s · %s".printf (session.provider, session.branch, session.model);
-                var sub_lbl = make_label (
-                    sub,
-                    (idx > 0) ? "sg-muted" : "sg-secondary",
-                    0.0f,
-                    false,
-                    Pango.EllipsizeMode.END
-                );
-                sub_lbl.set_max_width_chars (34);
-                col.append (sub_lbl);
-
-                row.set_child (col);
-                listbox.append (row);
-            }
-            select_row (listbox, 0);
         }
 
         private static Gsk.RenderNode? pump_layout_and_snapshot (

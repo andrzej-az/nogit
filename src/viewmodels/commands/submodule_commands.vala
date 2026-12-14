@@ -430,36 +430,6 @@ namespace NoGit.ViewModels {
             return null;
         }
 
-        public static async OpOutcome discard_submodule_pointers (
-            RepositorySession session,
-            string[] paths,
-            Gee.List<string>? staged_paths = null
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            var copy_paths = new Gee.ArrayList<string> ();
-            foreach (string p in paths) {
-                if (p != "") {
-                    copy_paths.add (p);
-                }
-            }
-            if (staged_paths != null && staged_paths.size > 0) {
-                var unstage_out = yield session.operations.unstage (staged_paths);
-                if (!unstage_out.ok) {
-                    return unstage_out;
-                }
-                yield session.refresh_now (RefreshScope.SUBMODULES | RefreshScope.STATUS);
-            }
-            return yield run_init_update (
-                session,
-                copy_paths.size > 0 ? copy_paths.to_array () : null,
-                false,
-                true,
-                SubmoduleUpdateMode.RECORDED
-            );
-        }
-
         public static async SubmoduleGuardPlan plan_guard (
             RepositorySession session,
             SubmoduleGuardActionKind kind,
@@ -526,28 +496,6 @@ namespace NoGit.ViewModels {
             return yield session.operations.submodule_init_update (req);
         }
 
-        public static async OpOutcome run_deinit (
-            RepositorySession session,
-            string path,
-            bool force = false
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            return yield session.operations.submodule_deinit (path, force);
-        }
-
-        public static async OpOutcome run_sync (
-            RepositorySession session,
-            string? path = null,
-            bool recursive = false
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            return yield session.operations.submodule_sync (path, recursive);
-        }
-
         public static async SubmoduleRemoveInfo inspect_remove (
             RepositorySession session,
             string sub_path
@@ -598,18 +546,6 @@ namespace NoGit.ViewModels {
             }
 
             return new SubmoduleRemoveInfo (name, sub_path, mod_dir, bytes, risk, unpushed_branches);
-        }
-
-        /** Step 1: removes submodule from worktree, `.gitmodules`, and `.git/config` while keeping `.git/modules/<name>`. */
-        public static async OpOutcome run_remove_worktree (
-            RepositorySession session,
-            string path,
-            bool force = false
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            return yield session.operations.submodule_remove (path, force, false);
         }
 
         /**

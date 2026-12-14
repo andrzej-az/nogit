@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+
+  <!-- Shared toolbar dropdown menus -->
+  <menu id="pull_menu">
+    <item><attribute name="label" translatable="yes">Pull (Fetch + Rebase/Merge)...</attribute><attribute name="action">repo.pull</attribute></item>
+    <item><attribute name="label" translatable="yes">Pull Options...</attribute><attribute name="action">repo.pull_dialog</attribute></item>
+    <item><attribute name="label" translatable="yes">Fetch Only</attribute><attribute name="action">repo.fetch</attribute></item>
+  </menu>
+  <menu id="sync_menu">
+    <item><attribute name="label" translatable="yes">Sync (Pull + Push)</attribute><attribute name="action">repo.sync</attribute></item>
+  </menu>
+  <menu id="push_menu">
+    <item><attribute name="label" translatable="yes">Push Commits</attribute><attribute name="action">repo.push</attribute></item>
+    <item><attribute name="label" translatable="yes">Push To...</attribute><attribute name="action">repo.push_to</attribute></item>
+  </menu>
+  <menu id="stash_menu">
+    <item><attribute name="label" translatable="yes">Save Stash...</attribute><attribute name="action">repo.save_stash</attribute></item>
+  </menu>
+  <menu id="apply_menu">
+    <item><attribute name="label" translatable="yes">Apply Stash...</attribute><attribute name="action">repo.apply_stash</attribute></item>
+    <item><attribute name="label" translatable="yes">Cherry-Pick...</attribute><attribute name="action">repo.cherry_pick</attribute></item>
+  </menu>
+  <menu id="wt_log_menu">
+    <item><attribute name="label" translatable="yes">Switch to Log Window</attribute><attribute name="action">app.open_log</attribute></item>
+    <item><attribute name="label" translatable="yes">Scoped File Log...</attribute><attribute name="action">repo.scoped_log</attribute></item>
+  </menu>
+  <menu id="gitflow_menu">
+    <item><attribute name="label" translatable="yes">Start Feature...</attribute><attribute name="action">repo.gf_feature</attribute></item>
+    <item><attribute name="label" translatable="yes">Start Release...</attribute><attribute name="action">repo.gf_release</attribute></item>
+    <item><attribute name="label" translatable="yes">Start Hotfix...</attribute><attribute name="action">repo.gf_hotfix</attribute></item>
+    <item><attribute name="label" translatable="yes">Finish Current Branch...</attribute><attribute name="action">repo.gf_finish</attribute></item>
+    <item><attribute name="label" translatable="yes">Configure Git-Flow...</attribute><attribute name="action">repo.git_flow</attribute></item>
+  </menu>
+</interface>

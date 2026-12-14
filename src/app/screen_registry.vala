@@ -22,7 +22,6 @@ namespace NoGit.App {
             "agent_window",
             "scoped_git_log",
             "prefs_window",
-            "start_window",
             "welcome_wizard",
             "clone_wizard",
             "repo_settings",
@@ -46,31 +45,31 @@ namespace NoGit.App {
                 if (_specs == null) {
                     var reg = new Gee.HashMap<string, ScreenSpec> ();
                     reg.set ("standard_history", new ScreenSpec (
-                        "main_standard_window.ui",
-                        "standard_window",
+                        "main_chrome_standard.ui",
+                        "main_window",
                         N_ ("features-odyssey - NoGit (History)"),
                         "page_history"
                     ));
                     reg.set ("standard_local_files", new ScreenSpec (
-                        "main_standard_window.ui",
-                        "standard_window",
+                        "main_chrome_standard.ui",
+                        "main_window",
                         N_ ("features-odyssey - NoGit (Local Files)"),
                         "page_local_files"
                     ));
                     reg.set ("standard_agents", new ScreenSpec (
-                        "main_standard_window.ui",
-                        "standard_window",
+                        "main_chrome_standard.ui",
+                        "main_window",
                         N_ ("features-odyssey - NoGit (Agents)"),
                         "page_agents"
                     ));
                     reg.set ("log_window", new ScreenSpec (
-                        "main_log_window.ui",
-                        "log_window",
+                        "main_chrome_classic.ui",
+                        "main_window",
                         N_ ("features-odyssey - NoGit (Log)")
                     ));
                     reg.set ("working_tree_window", new ScreenSpec (
-                        "main_working_tree_window.ui",
-                        "working_tree_window",
+                        "main_chrome_classic.ui",
+                        "main_window",
                         N_ ("working-tree-odyssey - NoGit (Working Tree)")
                     ));
                     reg.set ("conflict_solver", new ScreenSpec (
@@ -112,11 +111,6 @@ namespace NoGit.App {
                         "prefs_window.ui",
                         "preferences_window",
                         N_ ("Preferences")
-                    ));
-                    reg.set ("start_window", new ScreenSpec (
-                        "start_window.ui",
-                        "start_window",
-                        N_ ("NoGit")
                     ));
                     reg.set ("welcome_wizard", new ScreenSpec (
                         "welcome_wizard.ui",
@@ -201,7 +195,7 @@ namespace NoGit.App {
 
         /* Screens that show one repository and need a session (the rest are app-level). */
         private const string[] APP_LEVEL_SCREENS = {
-            "prefs_window", "start_window", "welcome_wizard",
+            "prefs_window", "welcome_wizard",
             "welcome_wizard_revisit", "clone_wizard", "credential_helper"
         };
 
@@ -234,11 +228,9 @@ namespace NoGit.App {
                 case "standard_history":
                 case "standard_local_files":
                 case "standard_agents":
-                    return new StandardWindowView ();
                 case "log_window":
-                    return new LogWindowView ();
                 case "working_tree_window":
-                    return new WorkingTreeView ();
+                    return new MainWindowView ();
                 case "conflict_solver":
                     return new ConflictSolverView ();
                 case "compare_editor":
@@ -255,8 +247,6 @@ namespace NoGit.App {
                     return new ScopedLogView ();
                 case "prefs_window":
                     return new PrefsView ();
-                case "start_window":
-                    return new StartView ();
                 case "welcome_wizard":
                 case "welcome_wizard_revisit":
                     return new WelcomeWizardView ();

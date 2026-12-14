@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkBox" id="@P@_panel_files">
+    <property name="orientation">vertical</property>
+    <property name="vexpand">true</property>
+    <style>
+      <class name="sg-pane"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="@P@_files_toolbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">6</property>
+        <style>
+          <class name="sg-panel-header"/>
+        </style>
+        <child>
+          <object class="GtkLabel" id="@P@_files_title_label">
+            <property name="label" translatable="yes">Changed files ▾</property>
+            <property name="xalign">0</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="@P@_files_count_label">
+            <style><class name="sg-muted"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSearchEntry" id="@P@_files_filter_entry">
+            <property name="placeholder-text" translatable="yes">File Filter</property>
+            <property name="hexpand">true</property>
+            <property name="width-chars">10</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_files_filter_modified">
+            <property name="active">true</property>
+            <property name="tooltip-text" translatable="yes">Show modified files</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">sg-file-modified-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_files_filter_added">
+            <property name="active">true</property>
+            <property name="tooltip-text" translatable="yes">Show added files</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">sg-file-added-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_files_filter_removed">
+            <property name="active">true</property>
+            <property name="tooltip-text" translatable="yes">Show removed files</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">sg-file-removed-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="@P@_files_filter_untracked">
+            <property name="active">true</property>
+            <property name="tooltip-text" translatable="yes">Show untracked files</property>
+            <style><class name="flat"/></style>
+            <property name="child">
+              <object class="GtkImage">
+                <property name="icon-name">sg-file-untracked-symbolic</property>
+                <property name="pixel-size">14</property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="child">
+          <object class="GtkListView" id="@P@_files_list">
+            <property name="single-click-activate">false</property>
+            <style><class name="sg-striped"/></style>
+          </object>
+        </property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel" id="@P@_files_hidden_label">
+        <property name="visible">false</property>
+        <property name="xalign">0</property>
+        <property name="margin-start">8</property>
+        <property name="margin-end">8</property>
+        <property name="margin-top">4</property>
+        <property name="margin-bottom">4</property>
+        <style><class name="sg-muted"/></style>
+      </object>
+    </child>
+  </object>
+</interface>
