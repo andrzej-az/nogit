@@ -1680,6 +1680,601 @@ namespace NoGitTests {
         }
     }
 
+    private static RepoInfo create_bare (BackendHarness h, string name) {
+        RepoInfo? bare = null;
+        TestAsync.run ((done) => {
+            h.create_bare_remote.begin (name, (o, r) => {
+                try { bare = h.create_bare_remote.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (bare != null);
+        return bare;
+    }
+
+    private static RepoInfo clone_repo (BackendHarness h, string url, string dir_path, CloneRequest? template = null) {
+        RepoInfo? out_info = null;
+        var req = new CloneRequest () {
+            url = url,
+            directory = GLib.File.new_for_path (dir_path)
+        };
+        if (template != null) {
+            req.branch = template.branch;
+            req.depth = template.depth;
+            req.recurse_submodules = template.recurse_submodules;
+            req.single_branch = template.single_branch;
+            req.no_tags = template.no_tags;
+        }
+        TestAsync.run ((done) => {
+            h.ops.clone.begin (req, null, null, null, (o, r) => {
+                try { out_info = h.ops.clone.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (out_info != null);
+        TestAsync.run ((done) => {
+            h.ops.set_config.begin (out_info, "user.name", "Test Author", null, (o, r) => {
+                try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.set_config.begin (out_info, "user.email", "author@example.com", null, (o, r) => {
+                try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        return out_info;
+    }
+
+    private static void contract_network_fetch_and_branches (BackendHarness h) {
+        string? tmp = null;
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-contract-net-fetch-XXXXXX");
+            var bare = create_bare (h, "origin");
+            string bare_url = h.remote_url (bare);
+
+            var seed = ContractHelpers.create_repo (h, "main");
+            ContractHelpers.commit_file (h, seed, "a.txt", "v1\n", "c1");
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (seed, "topic", "HEAD", true, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, seed, "topic.txt", "t1\n", "topic1");
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (seed, new SwitchTarget.local ("main"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.remote_add.begin (seed, "origin", bare_url, null, (o, r) => {
+                    try { h.ops.remote_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            foreach (string br in new string[] { "main", "topic" }) {
+                TestAsync.run ((done) => {
+                    var req = new PushRequest () {
+                        remote = "origin",
+                        src_ref = "refs/heads/" + br,
+                        dst_ref = "refs/heads/" + br
+                    };
+                    h.ops.push.begin (seed, req, null, null, null, (o, r) => {
+                        try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+            }
+
+            var clone_info = clone_repo (h, bare_url, Path.build_filename (tmp, "clone1"));
+
+            // Advance main, add new-branch, and delete topic on bare
+            Oid main_v2 = ContractHelpers.commit_file (h, seed, "a.txt", "v2\n", "main-v2");
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (seed, "new-branch", "HEAD", true, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, seed, "new.txt", "n1\n", "new1");
+            foreach (string br in new string[] { "main", "new-branch" }) {
+                TestAsync.run ((done) => {
+                    var req = new PushRequest () {
+                        remote = "origin",
+                        src_ref = "refs/heads/" + br,
+                        dst_ref = "refs/heads/" + br
+                    };
+                    h.ops.push.begin (seed, req, null, null, null, (o, r) => {
+                        try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+            }
+            TestAsync.run ((done) => {
+                h.ops.push_delete.begin (seed, "origin", "refs/heads/topic", null, null, null, (o, r) => {
+                    try { h.ops.push_delete.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 1. Fetch without prune updates origin/main, adds origin/new-branch, keeps origin/topic
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (clone_info, new FetchRequest () { remote = "origin", prune = false }, null, null, null, (o, r) => {
+                    try { h.ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var refs = ContractHelpers.refs_of (h, clone_info);
+            var names = ContractHelpers.ref_names (refs);
+            assert (names.contains ("refs/remotes/origin/main"));
+            assert (names.contains ("refs/remotes/origin/new-branch"));
+            assert (names.contains ("refs/remotes/origin/topic"));
+            assert (Oid.equal (ContractHelpers.find_ref (refs, "refs/remotes/origin/main").peeled, main_v2));
+
+            // 2. Fetch with prune removes origin/topic
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (clone_info, new FetchRequest () { remote = "origin", prune = true }, null, null, null, (o, r) => {
+                    try { h.ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            names = ContractHelpers.ref_names (ContractHelpers.refs_of (h, clone_info));
+            assert (names.contains ("refs/remotes/origin/new-branch"));
+            assert (!names.contains ("refs/remotes/origin/topic"));
+
+            // 3. SwitchTarget.remote creates tracking local branch with upstream set
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (clone_info, new SwitchTarget.remote ("origin/new-branch"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var head = ContractHelpers.head_of (h, clone_info);
+            assert (head.branch == "new-branch" && !head.detached);
+            var nb_ref = ContractHelpers.find_ref (ContractHelpers.refs_of (h, clone_info), "refs/heads/new-branch");
+            assert (nb_ref != null && nb_ref.upstream != null && "origin/new-branch" in nb_ref.upstream.upstream_ref);
+            assert (read_blob_str (h, clone_info, BlobKind.WORKTREE, "new.txt") == "n1\n");
+
+            // 4. delete_branch -d respects upstream reachability
+            // Merged to HEAD (main) only, NOT its divergent upstream -> refused with NOT_FULLY_MERGED
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (clone_info, new SwitchTarget.local ("main"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            Oid ahead_up = ContractHelpers.commit_file (h, clone_info, "up_diverge.txt", "u1\n", "ahead-up");
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (clone_info, "head-only", "HEAD", false, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/head-only",
+                    dst_ref = "refs/heads/head-only",
+                    set_upstream = true
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (seed, new SwitchTarget.local ("new-branch"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, seed, "up_extra.txt", "u2\n", "divergent upstream commit");
+            TestAsync.run ((done) => {
+                var req = new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/new-branch",
+                    dst_ref = "refs/heads/head-only",
+                    force_with_lease_oid = ahead_up.hex
+                };
+                h.ops.push.begin (seed, req, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (clone_info, new FetchRequest () { remote = "origin" }, null, null, null, (o, r) => {
+                    try { h.ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            GLib.Error? del_err = null;
+            TestAsync.run ((done) => {
+                h.ops.delete_branch.begin (clone_info, "head-only", false, null, (o, r) => {
+                    try { h.ops.delete_branch.end (r); } catch (GLib.Error e) { del_err = e; }
+                    done ();
+                });
+            });
+            assert (del_err is GitError.NOT_FULLY_MERGED);
+            TestAsync.run ((done) => {
+                h.ops.delete_branch.begin (clone_info, "head-only", true, null, (o, r) => {
+                    try { h.ops.delete_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_network_fetch_and_branches: %s", e.message);
+        } finally {
+            if (tmp != null) remove_dir_recursive (tmp);
+        }
+    }
+
+    private static void contract_network_push (BackendHarness h) {
+        string? tmp = null;
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-contract-net-push-XXXXXX");
+            var bare = create_bare (h, "origin");
+            string bare_url = h.remote_url (bare);
+
+            var seed = ContractHelpers.create_repo (h, "main");
+            ContractHelpers.commit_file (h, seed, "a.txt", "v1\n", "initial");
+            TestAsync.run ((done) => {
+                h.ops.remote_add.begin (seed, "origin", bare_url, null, (o, r) => {
+                    try { h.ops.remote_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.push.begin (seed, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/main"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            var clone_info = clone_repo (h, bare_url, Path.build_filename (tmp, "clone1"));
+
+            // 1. Push new branch with -u
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (clone_info, "feat/push-test", "HEAD", true, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, clone_info, "feat.txt", "f1\n", "feat 1");
+            PushResult? res1 = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/feat/push-test",
+                    dst_ref = "refs/heads/feat/push-test",
+                    set_upstream = true
+                }, null, null, null, (o, r) => {
+                    try { res1 = h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res1 != null && res1.refs.size == 1 && res1.refs.get (0).flag == PushRefFlag.NEW);
+            assert (config_of (h, clone_info).get_string ("branch.feat/push-test.merge") == "refs/heads/feat/push-test");
+
+            // 2. Fast-forward push
+            ContractHelpers.commit_file (h, clone_info, "feat.txt", "f2\n", "feat 2");
+            PushResult? res_ff = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/feat/push-test",
+                    dst_ref = "refs/heads/feat/push-test"
+                }, null, null, null, (o, r) => {
+                    try { res_ff = h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_ff != null && res_ff.refs.size >= 1 && res_ff.refs.get (0).flag == PushRefFlag.FAST_FORWARD);
+
+            // 3. Non-FF rejection + force-with-lease stale/matching
+            var refs = ContractHelpers.refs_of (h, clone_info);
+            string stale_oid = ContractHelpers.find_ref (refs, "refs/remotes/origin/main").peeled.hex;
+
+            Oid remote_main_oid = ContractHelpers.commit_file (h, seed, "seed.txt", "from seed\n", "seed main 2");
+            TestAsync.run ((done) => {
+                h.ops.push.begin (seed, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/main"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (clone_info, new SwitchTarget.local ("main"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, clone_info, "local.txt", "from clone\n", "clone main diverge");
+
+            GLib.Error? non_ff_err = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/main"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); } catch (GLib.Error e) { non_ff_err = e; }
+                    done ();
+                });
+            });
+            assert (non_ff_err is GitError.REJECTED_NON_FF);
+
+            GLib.Error? lease_fail_err = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main",
+                    force_with_lease_oid = stale_oid
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); } catch (GLib.Error e) { lease_fail_err = e; }
+                    done ();
+                });
+            });
+            assert (lease_fail_err is GitError.REJECTED_NON_FF);
+
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (clone_info, new FetchRequest () { remote = "origin" }, null, null, null, (o, r) => {
+                    try { h.ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            PushResult? lease_ok = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main",
+                    force_with_lease_oid = remote_main_oid.hex
+                }, null, null, null, (o, r) => {
+                    try { lease_ok = h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (lease_ok != null && lease_ok.refs.get (0).flag == PushRefFlag.FORCED);
+
+            // 4. Push tags (--tags) & push_delete branch and tag
+            TestAsync.run ((done) => {
+                h.ops.create_tag.begin (clone_info, "v1.0", "HEAD", "Release 1.0", null, (o, r) => {
+                    try { h.ops.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            PushResult? tag_res = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main",
+                    tags = true
+                }, null, null, null, (o, r) => {
+                    try { tag_res = h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (tag_res != null);
+            bool saw_tag = false;
+            foreach (var pr in tag_res.refs) {
+                if (pr.dst == "refs/tags/v1.0" && pr.flag == PushRefFlag.NEW) saw_tag = true;
+            }
+            assert (saw_tag);
+
+            PushResult? del_br = null;
+            TestAsync.run ((done) => {
+                h.ops.push_delete.begin (clone_info, "origin", "refs/heads/feat/push-test", null, null, null, (o, r) => {
+                    try { del_br = h.ops.push_delete.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (del_br != null && del_br.refs.get (0).flag == PushRefFlag.DELETED);
+
+            PushResult? del_tag = null;
+            TestAsync.run ((done) => {
+                h.ops.push_delete.begin (clone_info, "origin", "refs/tags/v1.0", null, null, null, (o, r) => {
+                    try { del_tag = h.ops.push_delete.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (del_tag != null && del_tag.refs.get (0).flag == PushRefFlag.DELETED);
+            var verify_clone = clone_repo (h, bare_url, Path.build_filename (tmp, "verify"));
+            var vnames = ContractHelpers.ref_names (ContractHelpers.refs_of (h, verify_clone));
+            assert (!vnames.contains ("refs/remotes/origin/feat/push-test") && !vnames.contains ("refs/tags/v1.0"));
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_network_push: %s", e.message);
+        } finally {
+            if (tmp != null) remove_dir_recursive (tmp);
+        }
+    }
+
+    private static void contract_network_pull_and_clone_opts (BackendHarness h) {
+        string? tmp = null;
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-contract-net-pull-XXXXXX");
+            var bare = create_bare (h, "origin");
+            string bare_url = h.remote_url (bare);
+
+            var seed = ContractHelpers.create_repo (h, "main");
+            ContractHelpers.commit_file (h, seed, "a.txt", "base\n", "base");
+            ContractHelpers.commit_file (h, seed, "shared.txt", "line1\nline2\n", "base shared");
+            TestAsync.run ((done) => {
+                h.ops.create_tag.begin (seed, "v1.0", "HEAD", null, null, (o, r) => {
+                    try { h.ops.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (seed, "topic", "HEAD", true, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, seed, "topic.txt", "t1\n", "topic1");
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (seed, new SwitchTarget.local ("main"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.remote_add.begin (seed, "origin", bare_url, null, (o, r) => {
+                    try { h.ops.remote_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            foreach (string br in new string[] { "main", "topic" }) {
+                TestAsync.run ((done) => {
+                    h.ops.push.begin (seed, new PushRequest () {
+                        remote = "origin", src_ref = "refs/heads/" + br, dst_ref = "refs/heads/" + br, tags = true
+                    }, null, null, null, (o, r) => {
+                        try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+            }
+
+            // Clone with options (branch, single_branch, no_tags)
+            var opts_clone = clone_repo (h, bare_url, Path.build_filename (tmp, "opts"), new CloneRequest () {
+                branch = "topic",
+                depth = 1,
+                single_branch = true,
+                no_tags = true
+            });
+            assert (ContractHelpers.head_of (h, opts_clone).branch == "topic");
+            var opts_refs = ContractHelpers.refs_of (h, opts_clone);
+            var opts_names = ContractHelpers.ref_names (opts_refs);
+            assert (!opts_names.contains ("refs/remotes/origin/main"));
+            assert (!opts_names.contains ("refs/tags/v1.0"));
+
+            var clone_info = clone_repo (h, bare_url, Path.build_filename (tmp, "puller"));
+
+            // 1. Fast-forward pull
+            ContractHelpers.commit_file (h, seed, "a.txt", "ff1\n", "remote ff");
+            TestAsync.run ((done) => {
+                h.ops.push.begin (seed, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/main"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            PullResult? res_ff = null;
+            TestAsync.run ((done) => {
+                h.ops.pull.begin (clone_info, new PullRequest () {
+                    remote = "origin", branch = "main", mode = PullMode.MERGE
+                }, null, null, null, (o, r) => {
+                    try { res_ff = h.ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_ff != null && res_ff.status == PullStatus.OK && res_ff.fast_forward);
+            assert (read_blob_str (h, clone_info, BlobKind.WORKTREE, "a.txt") == "ff1\n");
+
+            // 2. Diverged: ff-only fails, merge creates 2-parent merge commit
+            ContractHelpers.commit_file (h, seed, "remote_only.txt", "r2\n", "remote diverge");
+            TestAsync.run ((done) => {
+                h.ops.push.begin (seed, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/main"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, clone_info, "local_only.txt", "l2\n", "local diverge");
+
+            GLib.Error? ff_err = null;
+            TestAsync.run ((done) => {
+                h.ops.pull.begin (clone_info, new PullRequest () {
+                    remote = "origin", branch = "main", mode = PullMode.FF_ONLY
+                }, null, null, null, (o, r) => {
+                    try { h.ops.pull.end (r); } catch (GLib.Error e) { ff_err = e; }
+                    done ();
+                });
+            });
+            assert (ff_err is GitError.NOT_FAST_FORWARD);
+
+            PullResult? res_merge = null;
+            TestAsync.run ((done) => {
+                h.ops.pull.begin (clone_info, new PullRequest () {
+                    remote = "origin", branch = "main", mode = PullMode.MERGE
+                }, null, null, null, (o, r) => {
+                    try { res_merge = h.ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_merge != null && res_merge.status == PullStatus.OK && !res_merge.fast_forward);
+            assert (ContractHelpers.log_of (h, clone_info, new LogQuery () { max_count = 1 }).get (0).parent_count == 2);
+
+            // 3. Rebase pull with autostash over dirty tracked file
+            ContractHelpers.commit_file (h, seed, "remote_only.txt", "r3\n", "remote rebase target");
+            TestAsync.run ((done) => {
+                h.ops.push.begin (seed, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/main"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, clone_info, "local_only.txt", "l3\n", "local rebase commit");
+            h.write_file (clone_info, "a.txt", "dirty local change\n");
+
+            PullResult? res_rebase = null;
+            TestAsync.run ((done) => {
+                h.ops.pull.begin (clone_info, new PullRequest () {
+                    remote = "origin", branch = "main", mode = PullMode.REBASE, autostash = true
+                }, null, null, null, (o, r) => {
+                    try { res_rebase = h.ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_rebase != null && res_rebase.status == PullStatus.OK);
+            assert (read_blob_str (h, clone_info, BlobKind.WORKTREE, "a.txt") == "dirty local change\n");
+            TestAsync.run ((done) => {
+                h.ops.discard.begin (clone_info, str_list ({ "a.txt" }), false, null, (o, r) => {
+                    try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 4. Conflicting merge pull -> MERGING -> abort; conflicting rebase pull -> REBASING -> abort
+            ContractHelpers.commit_file (h, seed, "shared.txt", "remote conflict\n", "remote conflict");
+            TestAsync.run ((done) => {
+                h.ops.push.begin (seed, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/main"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, clone_info, "shared.txt", "local conflict\n", "local conflict");
+
+            PullResult? res_mc = null;
+            TestAsync.run ((done) => {
+                h.ops.pull.begin (clone_info, new PullRequest () {
+                    remote = "origin", branch = "main", mode = PullMode.MERGE
+                }, null, null, null, (o, r) => {
+                    try { res_mc = h.ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_mc != null && res_mc.status == PullStatus.CONFLICTS && state_of (h, clone_info) == RepoState.MERGING);
+            TestAsync.run ((done) => {
+                h.ops.abort_operation.begin (clone_info, null, (o, r) => {
+                    try { h.ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            PullResult? res_rc = null;
+            TestAsync.run ((done) => {
+                h.ops.pull.begin (clone_info, new PullRequest () {
+                    remote = "origin", branch = "main", mode = PullMode.REBASE
+                }, null, null, null, (o, r) => {
+                    try { res_rc = h.ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res_rc != null && res_rc.status == PullStatus.CONFLICTS);
+            var rstate = state_of (h, clone_info);
+            assert (rstate == RepoState.REBASING || rstate == RepoState.REBASE_INTERACTIVE);
+            TestAsync.run ((done) => {
+                h.ops.abort_operation.begin (clone_info, null, (o, r) => {
+                    try { h.ops.abort_operation.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 5. Autostash conflict reported cleanly for both MERGE and REBASE
+            foreach (var pmode in new PullMode[] { PullMode.MERGE, PullMode.REBASE }) {
+                string tag = (pmode == PullMode.REBASE) ? "rb" : "mg";
+                var peer = clone_repo (h, bare_url, Path.build_filename (tmp, "peer-" + tag));
+                var local = clone_repo (h, bare_url, Path.build_filename (tmp, "local-" + tag));
+                ContractHelpers.commit_file (h, peer, "shared.txt", "peer-" + tag + "\n", "peer edit " + tag);
+                TestAsync.run ((done) => {
+                    h.ops.push.begin (peer, new PushRequest () {
+                        remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/main"
+                    }, null, null, null, (o, r) => {
+                        try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+                h.write_file (local, "shared.txt", "local-uncommitted-" + tag + "\n");
+                PullResult? a_res = null;
+                TestAsync.run ((done) => {
+                    h.ops.pull.begin (local, new PullRequest () {
+                        remote = "origin", branch = "main", mode = pmode, autostash = true
+                    }, null, null, null, (o, r) => {
+                        try { a_res = h.ops.pull.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                });
+                assert (a_res != null && a_res.status == PullStatus.AUTOSTASH_CONFLICT);
+                assert ("kept in the stash" in a_res.summary);
+                assert (conflicts_of (h, local).entries.size >= 1);
+                assert (stashes_of (h, local).size >= 1);
+            }
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_network_pull_and_clone_opts: %s", e.message);
+        } finally {
+            if (tmp != null) remove_dir_recursive (tmp);
+        }
+    }
+
     [CCode (has_target = false)]
     private delegate void ContractScenario (BackendHarness h);
 
@@ -1728,6 +2323,12 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/interactive_rebase", () => run_fake (contract_interactive_rebase));
         Test.add_func ("/contract/cli/config_remotes_and_init", () => run_cli (contract_config_remotes_and_init));
         Test.add_func ("/contract/fake/config_remotes_and_init", () => run_fake (contract_config_remotes_and_init));
+        Test.add_func ("/contract/cli/network_fetch_and_branches", () => run_cli (contract_network_fetch_and_branches));
+        Test.add_func ("/contract/fake/network_fetch_and_branches", () => run_fake (contract_network_fetch_and_branches));
+        Test.add_func ("/contract/cli/network_push", () => run_cli (contract_network_push));
+        Test.add_func ("/contract/fake/network_push", () => run_fake (contract_network_push));
+        Test.add_func ("/contract/cli/network_pull_and_clone_opts", () => run_cli (contract_network_pull_and_clone_opts));
+        Test.add_func ("/contract/fake/network_pull_and_clone_opts", () => run_fake (contract_network_pull_and_clone_opts));
 
         return Test.run ();
     }

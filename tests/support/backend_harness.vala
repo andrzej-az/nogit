@@ -138,8 +138,8 @@ namespace NoGitTests {
         }
 
         public async RepoInfo create_bare_remote (string remote_name) throws GLib.Error {
-            var dir = GLib.File.new_for_path ("/fake/remotes/%s.git".printf (remote_name));
-            return new RepoInfo (null, dir, dir, true, "sha1", false);
+            var dir = GLib.File.new_for_path ("/fake/remotes/%s-%d.git".printf (remote_name, ++repo_seq));
+            return yield fake_backend.init_bare (dir, "main");
         }
 
         public string remote_url (RepoInfo remote) {

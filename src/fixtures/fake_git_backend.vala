@@ -151,9 +151,9 @@ namespace NoGit.Fixtures {
             }
         }
 
-        public FakeRepoState.empty_initialized (GLib.File directory, string branch) {
-            var git_dir = directory.get_child (".git");
-            info = new RepoInfo (directory, git_dir, git_dir, false, "sha1", false);
+        public FakeRepoState.empty_initialized (GLib.File directory, string branch, bool bare = false) {
+            var git_dir = bare ? directory : directory.get_child (".git");
+            info = new RepoInfo (bare ? null : directory, git_dir, git_dir, bare, "sha1", false);
             head = new HeadInfo (branch, null, false, true);
             state = RepoState.CLEAN;
             refs = new Gee.ArrayList<Ref> ();
@@ -164,7 +164,7 @@ namespace NoGit.Fixtures {
             reflog_entries = new Gee.ArrayList<ReflogEntry> ();
             conflicts = new ConflictSet (new Gee.ArrayList<ConflictEntry> ());
             config_entries = new Gee.ArrayList<ConfigEntry> ();
-            config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "core.bare", "false"));
+            config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "core.bare", bare ? "true" : "false"));
             config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "init.defaultbranch", branch));
             rebuild_config ();
 
@@ -3886,21 +3886,36 @@ namespace NoGit.Fixtures {
             return new SequenceResult (SequenceStatus.OK, null, 0, 0, "Merged %s".printf (target));
         }
 
+        private void collect_rebase_dfs (
+            FakeRepoState st,
+            Oid oid,
+            Gee.Set<string> excluded,
+            Gee.Set<string> seen,
+            Gee.ArrayList<Oid?> out_list
+        ) {
+            if (excluded.contains (oid.hex) || !seen.add (oid.hex)) {
+                return;
+            }
+            var cm = find_commit (st, oid.hex);
+            if (cm != null) {
+                foreach (var p in cm.parents) {
+                    if (p != null) {
+                        collect_rebase_dfs (st, p, excluded, seen, out_list);
+                    }
+                }
+                if (cm.parents.size <= 1) {
+                    out_list.add (oid);
+                }
+            } else {
+                out_list.add (oid);
+            }
+        }
+
         private Gee.ArrayList<Oid?> collect_linear_commits (FakeRepoState st, Oid exclude_oid, Oid tip_oid) {
             var excluded = reachable (st, exclude_oid.hex);
-            var list = new Gee.ArrayList<Oid?> ();
-            Oid? cur = tip_oid;
-            var seen = new Gee.HashSet<string> ();
-            while (cur != null && !excluded.contains (cur.hex) && seen.add (cur.hex)) {
-                list.add (cur);
-                var cm = find_commit (st, cur.hex);
-                cur = (cm != null && cm.parents.size > 0) ? cm.parents.get (0) : null;
-            }
-            // Reverse to oldest-first
             var rev = new Gee.ArrayList<Oid?> ();
-            for (int i = list.size - 1; i >= 0; i--) {
-                rev.add (list.get (i));
-            }
+            var seen = new Gee.HashSet<string> ();
+            collect_rebase_dfs (st, tip_oid, excluded, seen, rev);
             return rev;
         }
 
@@ -3935,6 +3950,27 @@ namespace NoGit.Fixtures {
 
             var todo = collect_linear_commits (st, up_oid, st.head.oid);
             if (todo.size == 0) {
+                if (!Oid.equal (st.head.oid, onto_oid)) {
+                    string? ff_autostash = req.autostash ? yield push_fake_autostash (r, st, c) : null;
+                    var target_tree = tree_for_oid (st, onto_oid);
+                    st.head_files.clear ();
+                    st.head_files.set_all (target_tree);
+                    st.index_files.clear ();
+                    st.index_files.set_all (target_tree);
+                    st.worktree_files.clear ();
+                    st.worktree_files.set_all (target_tree);
+                    Oid? old_head = st.head.oid;
+                    set_head_and_branch_target (st, onto_oid);
+                    record_head_move (st, old_head, onto_oid, "rebase (finish): returning to refs/heads/" + (st.head.branch ?? "HEAD"),
+                        new Signature ("Fake User", "fake@example.com", new GLib.DateTime.now_utc ()));
+                    if (ff_autostash != null) {
+                        st.seq_autostash_ref = ff_autostash;
+                        yield pop_fake_autostash (r, st, c);
+                    }
+                    st.recompute_upstream_counts ();
+                    st.rebuild_status ();
+                    return new SequenceResult (SequenceStatus.FAST_FORWARD, null, 0, 0, "Fast-forwarded %s".printf (upstream));
+                }
                 return new SequenceResult (SequenceStatus.UP_TO_DATE, null, 0, 0, "Current branch is up to date");
             }
 
@@ -4322,10 +4358,14 @@ namespace NoGit.Fixtures {
                 : (st.seq_is_rebase
                     ? RepoState.REBASING
                     : (st.seq_is_revert ? RepoState.REVERTING : RepoState.CHERRY_PICKING));
-            yield pop_fake_autostash (r, st, c);
+            string? saved_autostash = st.seq_autostash_ref;
             st.clear_sequence_state ();
             st.git_files.unset ("MERGE_MSG");
             st.state = RepoState.CLEAN;
+            if (saved_autostash != null) {
+                st.seq_autostash_ref = saved_autostash;
+                yield pop_fake_autostash (r, st, c);
+            }
             st.recompute_upstream_counts ();
             st.rebuild_status ();
             string label = (finished_kind == RepoState.REBASING || finished_kind == RepoState.REBASE_INTERACTIVE)
@@ -4608,6 +4648,7 @@ namespace NoGit.Fixtures {
                 ConfigScope.LOCAL, "file:.git/config",
                 "remote.%s.fetch".printf (n), "+refs/heads/*:refs/remotes/%s/*".printf (n)
             ));
+            st.remote_states.unset (n);
             st.rebuild_config ();
         }
 
@@ -4658,6 +4699,11 @@ namespace NoGit.Fixtures {
                     ));
                 }
             }
+            if (st.remote_states.has_key (o)) {
+                var moved = st.remote_states.get (o);
+                st.remote_states.unset (o);
+                st.remote_states.set (n, moved);
+            }
             st.rebuild_config ();
             st.rebuild_status ();
         }
@@ -4689,6 +4735,7 @@ namespace NoGit.Fixtures {
                     ));
                 }
             }
+            st.remote_states.unset (n);
             st.rebuild_config ();
             st.rebuild_status ();
         }
@@ -4716,7 +4763,22 @@ namespace NoGit.Fixtures {
             if (!replaced) {
                 st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", key, u));
             }
+            st.remote_states.unset (n);
             st.rebuild_config ();
+        }
+
+        public async RepoInfo init_bare (GLib.File directory, string? initial_branch = "main", GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("init", c);
+            string? dir_path = directory.get_path ();
+            if (dir_path == null || dir_path == "") {
+                throw new GitError.FAILED ("Target directory has no local path.");
+            }
+            string branch = (initial_branch != null && initial_branch.strip () != "")
+                ? initial_branch.strip ()
+                : "main";
+            var st = new FakeRepoState.empty_initialized (directory, branch, true);
+            register_state (st);
+            return st.info;
         }
 
         public async RepoInfo init (GLib.File directory, string? initial_branch, GLib.Cancellable? c = null) throws GLib.Error {
@@ -4780,6 +4842,42 @@ namespace NoGit.Fixtures {
             return names;
         }
 
+        private FakeRepoState? resolve_state_by_url (string raw_url) {
+            string u = raw_url.strip ();
+            if (u.has_prefix ("file://")) {
+                u = u.substring ("file://".length);
+            }
+            while (u.length > 1 && u.has_suffix ("/")) {
+                u = u.substring (0, u.length - 1);
+            }
+            if (u == "") {
+                return null;
+            }
+            if (states_by_key.has_key (u)) {
+                return states_by_key.get (u);
+            }
+            string dotgit = u + "/.git";
+            if (states_by_key.has_key (dotgit)) {
+                return states_by_key.get (dotgit);
+            }
+            return null;
+        }
+
+        private FakeRepoState? resolve_remote_state (FakeRepoState st, string rname) {
+            if (st.remote_states.has_key (rname)) {
+                return st.remote_states.get (rname);
+            }
+            string? url = st.config != null ? st.config.get_string ("remote.%s.url".printf (rname)) : null;
+            if (url != null) {
+                var target = resolve_state_by_url (url);
+                if (target != null) {
+                    st.remote_states.set (rname, target);
+                    return target;
+                }
+            }
+            return null;
+        }
+
         private static void merge_commits_from (FakeRepoState dst, FakeRepoState src) {
             var existing = new Gee.HashSet<string> ();
             foreach (var cm in dst.commits) {
@@ -4797,6 +4895,18 @@ namespace NoGit.Fixtures {
             foreach (var entry in src.details_by_oid.entries) {
                 if (!dst.details_by_oid.has_key (entry.key)) {
                     dst.details_by_oid.set (entry.key, entry.value);
+                }
+            }
+            foreach (var tentry in src.commit_trees.entries) {
+                if (!dst.commit_trees.has_key (tentry.key)) {
+                    var tree_copy = new Gee.HashMap<string, GLib.Bytes> ();
+                    tree_copy.set_all (tentry.value);
+                    dst.commit_trees.set (tentry.key, tree_copy);
+                }
+            }
+            foreach (var mentry in src.file_modes.entries) {
+                if (!dst.file_modes.has_key (mentry.key)) {
+                    dst.file_modes.set (mentry.key, mentry.value);
                 }
             }
         }
@@ -4831,7 +4941,7 @@ namespace NoGit.Fixtures {
             yield step_progress (progress, "Receiving objects", 0.8, "(5/5)", c);
 
             foreach (string rname in remotes) {
-                var rstate = st.remote_states.get (rname);
+                var rstate = resolve_remote_state (st, rname);
                 if (rstate == null) {
                     continue;
                 }
@@ -4930,13 +5040,13 @@ namespace NoGit.Fixtures {
                 throw new GitError.REMOTE_REJECTED ("%s rejected the push: %s", rname, st.push_rejection_reason);
             }
 
-            var rstate = st.remote_states.get (rname);
+            var rstate = resolve_remote_state (st, rname);
             if (rstate == null) {
                 if (!(rname in configured_remotes (st))) {
                     throw new GitError.REMOTE_NOT_FOUND ("No such remote '%s'.", rname);
                 }
                 var rdir = GLib.File.new_for_path ("/demo-remote/%s".printf (rname));
-                rstate = new FakeRepoState.empty_initialized (rdir, "main");
+                rstate = new FakeRepoState.empty_initialized (rdir, "main", true);
                 st.remote_states.set (rname, rstate);
             }
 
@@ -5027,10 +5137,17 @@ namespace NoGit.Fixtures {
             }
 
             merge_commits_from (rstate, st);
+            Oid remote_target_oid = src_oid;
+            if (is_tag) {
+                var local_tag = find_ref (st, dst_full, RefKind.TAG);
+                if (local_tag != null) {
+                    remote_target_oid = local_tag.target;
+                }
+            }
             var new_remote_ref = new Ref (
                 dst_full, dst_short,
                 is_tag ? RefKind.TAG : RefKind.LOCAL_BRANCH,
-                src_oid, src_oid, false
+                remote_target_oid, src_oid, false
             );
             if (r_idx >= 0) {
                 rstate.refs.set (r_idx, new_remote_ref);
@@ -5072,14 +5189,16 @@ namespace NoGit.Fixtures {
                             break;
                         }
                     }
-                    st.config_entries.add (new ConfigEntry (
-                        ConfigScope.LOCAL, "file:.git/config",
-                        "branch.%s.remote".printf (local_branch), rname
-                    ));
-                    st.config_entries.add (new ConfigEntry (
-                        ConfigScope.LOCAL, "file:.git/config",
-                        "branch.%s.merge".printf (local_branch), dst_full
-                    ));
+                    string rem_key = "branch.%s.remote".printf (local_branch);
+                    string mrg_key = "branch.%s.merge".printf (local_branch);
+                    for (int i = st.config_entries.size - 1; i >= 0; i--) {
+                        string k = canonical_config_key (st.config_entries.get (i).key);
+                        if (k == canonical_config_key (rem_key) || k == canonical_config_key (mrg_key)) {
+                            st.config_entries.remove_at (i);
+                        }
+                    }
+                    st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", rem_key, rname));
+                    st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", mrg_key, dst_full));
                     st.rebuild_config ();
                 }
             }
@@ -5153,6 +5272,65 @@ namespace NoGit.Fixtures {
             }
             if (st.head.oid != null && (Oid.equal (st.head.oid, target_oid) || st.is_ancestor_oid (target_oid, st.head.oid))) {
                 return new PullResult (PullStatus.UP_TO_DATE, false, 0, "Already up to date");
+            }
+
+            if (st.commit_trees.has_key (target_oid.hex)) {
+                var target_reach = reachable (st, target_oid.hex);
+                var head_reach = (st.head.oid != null) ? reachable (st, st.head.oid.hex) : new Gee.HashSet<string> ();
+                int incoming_count = 0;
+                foreach (string hex in target_reach) {
+                    if (!head_reach.contains (hex)) {
+                        incoming_count++;
+                    }
+                }
+                if (req.mode == PullMode.REBASE) {
+                    try {
+                        var seq = yield rebase (r, new RebaseRequest () {
+                            upstream = target_full,
+                            autostash = req.autostash
+                        }, null, c);
+                        if (seq.status == SequenceStatus.UP_TO_DATE) {
+                            return new PullResult (PullStatus.UP_TO_DATE, false, 0, "Already up to date");
+                        }
+                        if (seq.status == SequenceStatus.CONFLICTS) {
+                            return new PullResult (PullStatus.CONFLICTS, false, incoming_count,
+                                "Pull resulted in conflicts — resolve them in Conflict Solver.");
+                        }
+                        bool is_ff = (seq.status == SequenceStatus.FAST_FORWARD);
+                        string summary = is_ff
+                            ? (incoming_count == 1 ? "Fast-forwarded by 1 commit" : "Fast-forwarded by %d commits".printf (incoming_count))
+                            : "Rebased onto %s/%s".printf (remote, branch);
+                        return new PullResult (PullStatus.OK, is_ff, incoming_count, summary);
+                    } catch (GitError.STASH_CONFLICT e) {
+                        return new PullResult (PullStatus.AUTOSTASH_CONFLICT, false, incoming_count,
+                            "Pulled, but your local changes conflicted. They are kept in the stash.");
+                    }
+                } else {
+                    var m_mode = (req.mode == PullMode.FF_ONLY) ? MergeMode.FF_ONLY : MergeMode.DEFAULT;
+                    try {
+                        var seq = yield merge (r, new MergeRequest () {
+                            target = target_full,
+                            mode = m_mode,
+                            autostash = req.autostash,
+                            message = "Merge remote-tracking branch '%s/%s'".printf (remote, branch)
+                        }, c);
+                        if (seq.status == SequenceStatus.UP_TO_DATE) {
+                            return new PullResult (PullStatus.UP_TO_DATE, false, 0, "Already up to date");
+                        }
+                        if (seq.status == SequenceStatus.CONFLICTS) {
+                            return new PullResult (PullStatus.CONFLICTS, false, incoming_count,
+                                "Pull resulted in conflicts — resolve them in Conflict Solver.");
+                        }
+                        bool is_ff = (seq.status == SequenceStatus.FAST_FORWARD);
+                        string summary = is_ff
+                            ? (incoming_count == 1 ? "Fast-forwarded by 1 commit" : "Fast-forwarded by %d commits".printf (incoming_count))
+                            : "Merged %s/%s".printf (remote, branch);
+                        return new PullResult (PullStatus.OK, is_ff, incoming_count, summary);
+                    } catch (GitError.STASH_CONFLICT e) {
+                        return new PullResult (PullStatus.AUTOSTASH_CONFLICT, false, incoming_count,
+                            "Pulled, but your local changes conflicted. They are kept in the stash.");
+                    }
+                }
             }
 
             bool is_ff = (st.head.oid == null || st.is_ancestor_oid (st.head.oid, target_oid));
@@ -5234,11 +5412,74 @@ namespace NoGit.Fixtures {
             yield step_progress (progress, "Updating files", 1.0, "", c);
 
             var dir = req.directory;
-            var git_dir = dir.get_child (".git");
-            var info = new RepoInfo (dir, git_dir, git_dir, false, "sha1", false);
-            var st = new FakeRepoState.from_sample (sample, info);
-            st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.url", url));
-            st.rebuild_config ();
+            var remote_src = resolve_state_by_url (url);
+            FakeRepoState st;
+            if (remote_src != null) {
+                string default_branch = (req.branch != null && req.branch.strip () != "")
+                    ? req.branch.strip ()
+                    : (remote_src.head.branch ?? "main");
+                st = new FakeRepoState.empty_initialized (dir, default_branch);
+                merge_commits_from (st, remote_src);
+                st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.url", url));
+                st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"));
+                st.remote_states.set ("origin", remote_src);
+
+                Ref? chosen = null;
+                foreach (var rf in remote_src.refs) {
+                    if (rf.kind != RefKind.LOCAL_BRANCH) continue;
+                    if (!req.single_branch || rf.short_name == default_branch) {
+                        st.refs.add (new Ref (
+                            "refs/remotes/origin/" + rf.short_name, "origin/" + rf.short_name,
+                            RefKind.REMOTE_BRANCH, rf.target, rf.peeled, false, null, null, "origin"
+                        ));
+                    }
+                    if (rf.short_name == default_branch) {
+                        chosen = rf;
+                    }
+                }
+                if (chosen == null && remote_src.refs.size > 0) {
+                    foreach (var rf in remote_src.refs) {
+                        if (rf.kind == RefKind.LOCAL_BRANCH) {
+                            chosen = rf;
+                            default_branch = rf.short_name;
+                            break;
+                        }
+                    }
+                }
+                if (!req.no_tags) {
+                    foreach (var rf in remote_src.refs) {
+                        if (rf.kind == RefKind.TAG) {
+                            st.refs.add (rf);
+                        }
+                    }
+                }
+                if (chosen != null) {
+                    st.head = new HeadInfo (default_branch, chosen.peeled, false, false);
+                    st.refs.add (new Ref (
+                        "refs/heads/" + default_branch, default_branch, RefKind.LOCAL_BRANCH,
+                        chosen.peeled, chosen.peeled, true, null,
+                        new UpstreamTrack ("refs/remotes/origin/" + default_branch, 0, 0, false), "origin"
+                    ));
+                    st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "branch.%s.remote".printf (default_branch), "origin"));
+                    st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "branch.%s.merge".printf (default_branch), "refs/heads/" + default_branch));
+                    var ctree = tree_for_oid (st, chosen.peeled);
+                    st.head_files.set_all (ctree);
+                    st.index_files.set_all (ctree);
+                    st.worktree_files.set_all (ctree);
+                    foreach (string p in ctree.keys) {
+                        if (!(p in st.path_order)) st.path_order.add (p);
+                    }
+                }
+                st.recompute_upstream_counts ();
+                st.rebuild_config ();
+                st.rebuild_status ();
+            } else {
+                var git_dir = dir.get_child (".git");
+                var info = new RepoInfo (dir, git_dir, git_dir, false, "sha1", false);
+                st = new FakeRepoState.from_sample (sample, info);
+                st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.url", url));
+                st.rebuild_config ();
+            }
             register_state (st);
             return st.info;
         }
