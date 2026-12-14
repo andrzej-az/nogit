@@ -258,6 +258,8 @@ Callers then use `session.operations` directly. Commands that validate or combin
 
 ## Phase 4: backend interface and test double (M–L)
 
+> **Detailed plan:** [phase-4-backend-contract.md](phase-4-backend-contract.md). It **keeps** `FakeGitBackend` instead of shrinking it to a stub, because tests depend on its write semantics: about 370 operation calls and 300 direct uses of its internals. Instead, one contract suite runs every shared scenario against both git and the fake. All 27 interface defaults become `abstract`. Running the demo on a real temporary repository is deferred.
+
 ### Problems
 
 1. **Silent no-op defaults.** About 20 `GitOperations` methods are `virtual … {}` with empty bodies (`submodule_update`, `submodule_sync`, `submodule_add`, `write_commit_graph`, `rebuild_index`, `start_maintenance`, …).
