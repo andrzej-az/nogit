@@ -92,14 +92,6 @@ test('backend_contract', t_backend_contract, suite: 'git', timeout: 120,
   depends: [askpass_exe],
 )
 
-t_fake_backend = executable(
-  'test-fake-backend',
-  ['support/test_async.vala', 'test_fake_backend.vala'],
-  dependencies: [nogit_fixtures_dep],
-  vala_args: nogit_vala_args,
-)
-test('fake_backend', t_fake_backend, suite: 'unit')
-
 t_fake_operations = executable(
   'test-fake-operations',
   ['support/test_async.vala', 'test_fake_operations.vala'],
@@ -278,7 +270,6 @@ headless_bins = ':'.join([
   t_cli_backend.full_path(),
   t_cli_operations.full_path(),
   t_backend_contract.full_path(),
-  t_fake_backend.full_path(),
   t_fake_operations.full_path(),
   t_jobs.full_path(),
   t_session.full_path(),
@@ -313,7 +304,7 @@ test('layering', t_layering, suite: 'unit',
   },
   depends: [
     t_core_models, t_core_utils, t_settings,
-    t_git_parsers, t_graph_layout, t_patch_builder, t_git_runner, t_cli_backend, t_cli_operations, t_backend_contract, t_fake_backend, t_fake_operations,
+    t_git_parsers, t_graph_layout, t_patch_builder, t_git_runner, t_cli_backend, t_cli_operations, t_backend_contract, t_fake_operations,
     t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions, t_services_operations, t_operation_outcomes, t_services_agents,
     t_viewmodels, t_credentials, askpass_exe,
     nogit_core_lib, nogit_git_lib, nogit_services_lib,

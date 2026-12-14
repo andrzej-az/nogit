@@ -2632,6 +2632,309 @@ namespace NoGitTests {
         }
     }
 
+    private static Gee.List<Commit> log_query_of (BackendHarness h, RepoInfo r, LogQuery q) throws GLib.Error {
+        var col = new ContractCommitCollector ();
+        TestAsync.run ((done) => {
+            h.backend.log.begin (r, q, col, null, (o, res) => {
+                try { h.backend.log.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        return col.items;
+    }
+
+    private static void contract_reads_history_and_blobs (BackendHarness h) {
+        try {
+            var repo = ContractHelpers.create_repo (h, "main");
+            Oid c1 = ContractHelpers.commit_file (h, repo, "a.txt", "l1\nl2\nl3\nl4\nl5\n", "Commit 1");
+            Oid c2 = ContractHelpers.commit_file (h, repo, "a.txt", "l1\nl2-edit\nl3\nl4\nl5\n", "Commit 2");
+            ContractHelpers.commit_file (h, repo, "x.txt", "x\n", "Commit 3");
+            ContractHelpers.commit_file (h, repo, "y.txt", "y\n", "Commit 4");
+
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (repo, "topic", c2.hex, true, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            Oid topic_c = ContractHelpers.commit_file (h, repo, "topic.txt", "topic\n", "Topic commit");
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (repo, new SwitchTarget.local ("main"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            Oid main_tip = ContractHelpers.head_of (h, repo).oid;
+
+            // refs + status (staged + unstaged + untracked)
+            var refs = ContractHelpers.refs_of (h, repo);
+            assert (ContractHelpers.find_ref (refs, "refs/heads/main") != null);
+            assert (ContractHelpers.find_ref (refs, "refs/heads/topic") != null);
+
+            h.write_file (repo, "a.txt", "l1\nl2-staged\nl3\nl4\nl5\n");
+            TestAsync.run ((done) => {
+                h.ops.stage.begin (repo, str_list ({ "a.txt" }), null, (o, r) => {
+                    try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            h.write_file (repo, "a.txt", "l1\nl2-wt\nl3\nl4\nl5\n");
+            h.write_file (repo, "untracked.txt", "u\n");
+
+            var st_set = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+            assert (st_set.contains ("MM a.txt") && st_set.contains ("? untracked.txt"));
+
+            // log: all, skip/max_count, path filter, ranges, walk_reflogs, and GraphLayout
+            var all_commits = log_query_of (h, repo, new LogQuery ());
+            assert (all_commits.size == 5);
+
+            var paged_q = new LogQuery ();
+            paged_q.skip = 1;
+            paged_q.max_count = 2;
+            var paged = log_query_of (h, repo, paged_q);
+            assert (paged.size == 2 && Oid.equal (paged.get (0).oid, all_commits.get (1).oid));
+
+            var path_q = new LogQuery ();
+            path_q.paths.add ("a.txt");
+            var path_commits = log_query_of (h, repo, path_q);
+            assert (path_commits.size == 2);
+
+            var out_q = new LogQuery ();
+            out_q.revisions.add ("topic..HEAD");
+            assert (log_query_of (h, repo, out_q).size == 2);
+
+            var in_q = new LogQuery ();
+            in_q.revisions.add ("HEAD..topic");
+            var in_commits = log_query_of (h, repo, in_q);
+            assert (in_commits.size == 1 && Oid.equal (in_commits.get (0).oid, topic_c));
+
+            int range_cnt = -1;
+            TestAsync.run ((done) => {
+                h.backend.count_range.begin (repo, "HEAD..topic", null, (o, r) => {
+                    try { range_cnt = h.backend.count_range.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (range_cnt == 1);
+
+            var rlog_q = new LogQuery ();
+            rlog_q.walk_reflogs = true;
+            var rlog_commits = log_query_of (h, repo, rlog_q);
+            assert (rlog_commits.size >= 4 && rlog_commits.get (0).reflog_selector != null);
+
+            var layout = new GraphLayout ();
+            var rows = layout.add (all_commits);
+            assert (rows.size == all_commits.size);
+
+            // log_stream + paused LogStream backpressure resume
+            var stream_col = new ContractCommitCollector ();
+            var stream_ctl = new LogStream ();
+            TestAsync.run ((done) => {
+                h.backend.log_stream.begin (repo, new LogQuery (), stream_col, stream_ctl, null, (o, r) => {
+                    try { h.backend.log_stream.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (stream_col.items.size == all_commits.size);
+
+            var paused_col = new ContractCommitCollector ();
+            var paused_ctl = new LogStream ();
+            paused_ctl.pause ();
+            bool resumed_from_idle = false;
+            GLib.Timeout.add (20, () => {
+                resumed_from_idle = true;
+                paused_ctl.resume ();
+                return GLib.Source.REMOVE;
+            });
+            TestAsync.run ((done) => {
+                h.backend.log_stream.begin (repo, new LogQuery (), paused_col, paused_ctl, null, (o, r) => {
+                    try { h.backend.log_stream.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (resumed_from_idle && paused_col.items.size == all_commits.size);
+
+            // is_ancestor_of_any
+            bool c1_in_head = false;
+            bool c1_empty_tips = false;
+            bool topic_in_main = true;
+            bool topic_in_topic = false;
+            bool bogus_anc = true;
+            TestAsync.run ((done) => {
+                h.backend.is_ancestor_of_any.begin (repo, c1, { "HEAD" }, null, (o, r) => {
+                    try { c1_in_head = h.backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.backend.is_ancestor_of_any.begin (repo, c1, {}, null, (o, r) => {
+                    try { c1_empty_tips = h.backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.backend.is_ancestor_of_any.begin (repo, topic_c, { "HEAD" }, null, (o, r) => {
+                    try { topic_in_main = h.backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.backend.is_ancestor_of_any.begin (repo, topic_c, { "refs/heads/topic" }, null, (o, r) => {
+                    try { topic_in_topic = h.backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.backend.is_ancestor_of_any.begin (repo, Oid.parse (string.nfill (40, 'a')), {}, null, (o, r) => {
+                    try { bogus_anc = h.backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (c1_in_head && c1_empty_tips && !topic_in_main && topic_in_topic && !bogus_anc);
+
+            // commit_details + read_blob + object_size
+            var det = commit_details_of (h, repo, c2);
+            assert (change_paths (det).contains ("a.txt"));
+
+            var known_spec = new BlobSpec (BlobKind.REVISION, "a.txt", "HEAD");
+            GLib.Bytes? known_bytes = null;
+            int64 known_sz = -1;
+            int64 missing_sz = 0;
+            TestAsync.run ((done) => {
+                h.backend.read_blob.begin (repo, known_spec, null, (o, r) => {
+                    try { known_bytes = h.backend.read_blob.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.backend.object_size.begin (repo, known_spec, null, (o, r) => {
+                    try { known_sz = h.backend.object_size.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.backend.object_size.begin (repo, new BlobSpec (BlobKind.REVISION, "missing/file.txt", "HEAD"), null, (o, r) => {
+                    try { missing_sz = h.backend.object_size.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (known_bytes != null && known_sz == (int64) known_bytes.get_size () && known_sz > 0);
+            assert (missing_sz == -1);
+
+            // diff: unstaged, staged, commit, range
+            Gee.List<FileDiff>? wt_diffs = null;
+            TestAsync.run ((done) => {
+                h.backend.diff.begin (repo, new DiffSpec (), null, (o, r) => {
+                    try { wt_diffs = h.backend.diff.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (wt_diffs != null && wt_diffs.size == 1 && wt_diffs.get (0).hunks.size == 1);
+
+            Gee.List<FileDiff>? idx_diffs = null;
+            var idx_spec = new DiffSpec ();
+            idx_spec.kind = DiffKind.INDEX_VS_HEAD;
+            TestAsync.run ((done) => {
+                h.backend.diff.begin (repo, idx_spec, null, (o, r) => {
+                    try { idx_diffs = h.backend.diff.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (idx_diffs != null && idx_diffs.size == 1 && idx_diffs.get (0).hunks.size == 1);
+
+            Gee.List<FileDiff>? cm_diffs = null;
+            var cm_spec = new DiffSpec ();
+            cm_spec.kind = DiffKind.COMMIT;
+            cm_spec.oid_a = c2;
+            TestAsync.run ((done) => {
+                h.backend.diff.begin (repo, cm_spec, null, (o, r) => {
+                    try { cm_diffs = h.backend.diff.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (cm_diffs != null && cm_diffs.size == 1 && cm_diffs.get (0).new_path == "a.txt");
+
+            Gee.List<FileDiff>? rng_diffs = null;
+            var rng_spec = new DiffSpec ();
+            rng_spec.kind = DiffKind.RANGE;
+            rng_spec.oid_a = main_tip;
+            rng_spec.oid_b = topic_c;
+            TestAsync.run ((done) => {
+                h.backend.diff.begin (repo, rng_spec, null, (o, r) => {
+                    try { rng_diffs = h.backend.diff.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (rng_diffs != null && rng_diffs.size == 3);
+
+            // blame + line_history
+            BlameResult? blame = null;
+            var bq = new BlameQuery ("a.txt");
+            bq.revision = "HEAD";
+            TestAsync.run ((done) => {
+                h.backend.blame.begin (repo, bq, null, (o, r) => {
+                    try { blame = h.backend.blame.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (blame != null && blame.lines.size == 5 && blame.hunks.size >= 2);
+            assert (blame.lines.get (1) == "l2-edit");
+
+            Gee.List<Commit>? lh = null;
+            TestAsync.run ((done) => {
+                h.backend.line_history.begin (repo, "HEAD", "a.txt", 1, 5, true, 10, null, (o, r) => {
+                    try { lh = h.backend.line_history.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (lh != null && lh.size >= 2);
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_reads_history_and_blobs: %s", e.message);
+        }
+    }
+
+    private static void contract_reads_repo_metadata (BackendHarness h) {
+        try {
+            var repo = ContractHelpers.create_repo (h, "main");
+            ContractHelpers.commit_file (h, repo, "shared.txt", "base\n", "Initial");
+
+            // config + reflog + worktrees + empty submodules
+            TestAsync.run ((done) => {
+                h.ops.set_config.begin (repo, "contract.readkey", "readval", null, (o, r) => {
+                    try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var cfg = config_of (h, repo);
+            assert (cfg.get_string ("contract.readkey") == "readval");
+
+            Gee.List<ReflogEntry>? reflogs = null;
+            TestAsync.run ((done) => {
+                h.backend.reflog.begin (repo, "HEAD", 10, null, (o, r) => {
+                    try { reflogs = h.backend.reflog.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (reflogs != null && reflogs.size >= 1);
+
+            var wts = worktrees_of (h, repo);
+            assert (wts.size == 1 && wts.get (0).is_main);
+            assert (submodules_of (h, repo).size == 0);
+
+            // stashes
+            h.write_file (repo, "shared.txt", "stashed edit\n");
+            TestAsync.run ((done) => {
+                h.ops.stash_push.begin (repo, "WIP read check", false, false, null, (o, r) => {
+                    try { h.ops.stash_push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var stashes = stashes_of (h, repo);
+            assert (stashes.size == 1 && stashes.get (0).message.contains ("WIP read check"));
+
+            // conflicts
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (repo, "side", "HEAD", true, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, repo, "shared.txt", "side line\n", "Side edit");
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (repo, new SwitchTarget.local ("main"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, repo, "shared.txt", "main line\n", "Main edit");
+            SequenceResult? m_res = null;
+            TestAsync.run ((done) => {
+                h.ops.merge.begin (repo, new MergeRequest () { target = "side" }, null, (o, r) => {
+                    try { m_res = h.ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (m_res != null && m_res.status == SequenceStatus.CONFLICTS);
+            var cs = conflicts_of (h, repo);
+            assert (cs.entries.size == 1 && cs.entries.get (0).path == "shared.txt");
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_reads_repo_metadata: %s", e.message);
+        }
+    }
+
     [CCode (has_target = false)]
     private delegate void ContractScenario (BackendHarness h);
 
@@ -2690,6 +2993,10 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/worktrees_and_global_config", () => run_fake (contract_worktrees_and_global_config));
         Test.add_func ("/contract/cli/submodules", () => run_cli (contract_submodules));
         Test.add_func ("/contract/fake/submodules", () => run_fake (contract_submodules));
+        Test.add_func ("/contract/cli/reads_history_and_blobs", () => run_cli (contract_reads_history_and_blobs));
+        Test.add_func ("/contract/fake/reads_history_and_blobs", () => run_fake (contract_reads_history_and_blobs));
+        Test.add_func ("/contract/cli/reads_repo_metadata", () => run_cli (contract_reads_repo_metadata));
+        Test.add_func ("/contract/fake/reads_repo_metadata", () => run_fake (contract_reads_repo_metadata));
 
         return Test.run ();
     }

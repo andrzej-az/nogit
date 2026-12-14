@@ -1516,6 +1516,55 @@ namespace NoGit.Fixtures {
             return det;
         }
 
+        private Gee.List<FileDiff> diff_between_trees (
+            FakeRepoState st,
+            Gee.HashMap<string, GLib.Bytes> old_tree,
+            Gee.HashMap<string, GLib.Bytes> new_tree,
+            DiffSpec spec
+        ) {
+            var keys = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (string p in st.path_order) {
+                if ((old_tree.has_key (p) || new_tree.has_key (p)) && !seen.contains (p)) {
+                    keys.add (p);
+                    seen.add (p);
+                }
+            }
+            var extra = new Gee.ArrayList<string> ();
+            foreach (string p in old_tree.keys) {
+                if (!seen.contains (p)) {
+                    extra.add (p);
+                    seen.add (p);
+                }
+            }
+            foreach (string p in new_tree.keys) {
+                if (!seen.contains (p)) {
+                    extra.add (p);
+                    seen.add (p);
+                }
+            }
+            extra.sort ((a, b) => strcmp (a, b));
+            keys.add_all (extra);
+
+            var out_list = new Gee.ArrayList<FileDiff> ();
+            foreach (string p in keys) {
+                if (spec.paths.size > 0 && !(p in spec.paths)) {
+                    continue;
+                }
+                var ob = old_tree.get (p);
+                var nb = new_tree.get (p);
+                if (same_bytes (ob, nb)) {
+                    continue;
+                }
+                string mode = st.file_modes.has_key (p) ? st.file_modes.get (p) : "100644";
+                var fd = build_file_diff_from_bytes (p, ob, nb, mode, spec.context_lines);
+                if (fd != null) {
+                    out_list.add (fd);
+                }
+            }
+            return out_list.read_only_view;
+        }
+
         public async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, GLib.Cancellable? c = null) throws Error {
             diff_calls++;
             yield async_hop ("diff", c);
@@ -1534,29 +1583,72 @@ namespace NoGit.Fixtures {
                 }
                 return out_list.read_only_view;
             }
+            if (st.sample_diffs.size == 0) {
+                if (spec.kind == DiffKind.COMMIT && spec.oid_a != null && st.commit_trees.has_key (spec.oid_a.hex)) {
+                    var cm = find_commit (st, spec.oid_a.hex);
+                    Gee.HashMap<string, GLib.Bytes> old_tree;
+                    if (cm != null && cm.parents.size > 0 && st.commit_trees.has_key (cm.parents.get (0).hex)) {
+                        old_tree = st.commit_trees.get (cm.parents.get (0).hex);
+                    } else {
+                        old_tree = new Gee.HashMap<string, GLib.Bytes> ();
+                    }
+                    var new_tree = st.commit_trees.get (spec.oid_a.hex);
+                    return diff_between_trees (st, old_tree, new_tree, spec);
+                }
+                if (spec.kind == DiffKind.RANGE && spec.oid_a != null && spec.oid_b != null
+                    && (st.commit_trees.has_key (spec.oid_a.hex) || st.commit_trees.has_key (spec.oid_b.hex))) {
+                    var old_tree = tree_for_oid (st, (Oid) spec.oid_a);
+                    var new_tree = tree_for_oid (st, (Oid) spec.oid_b);
+                    return diff_between_trees (st, old_tree, new_tree, spec);
+                }
+            }
             if (spec.kind == DiffKind.INDEX_VS_HEAD && !has_staged_entry (st, spec.paths)) {
                 return new Gee.ArrayList<FileDiff> ();   // nothing staged for these paths
             }
             if (spec.paths.size == 0) {
-                if (spec.kind == DiffKind.WORKTREE_VS_INDEX) {
-                    var list = new Gee.ArrayList<FileDiff> ();
-                    foreach (var fd in st.sample_diffs) {
-                        string? p = fd.new_path ?? fd.old_path;
-                        if (p == null || !has_unstaged_entry (st, p)) {
-                            continue;
-                        }
-                        if (st.dirty_diff_paths.contains (p)) {
-                            var synth = synthesize_diff (st, p, spec.kind, spec.context_lines);
-                            if (synth != null) {
-                                list.add (synth);
+                if (st.sample_diffs.size > 0) {
+                    if (spec.kind == DiffKind.WORKTREE_VS_INDEX) {
+                        var list = new Gee.ArrayList<FileDiff> ();
+                        foreach (var fd in st.sample_diffs) {
+                            string? p = fd.new_path ?? fd.old_path;
+                            if (p == null || !has_unstaged_entry (st, p)) {
+                                continue;
                             }
-                        } else {
-                            list.add (fd);
+                            if (st.dirty_diff_paths.contains (p)) {
+                                var synth = synthesize_diff (st, p, spec.kind, spec.context_lines);
+                                if (synth != null) {
+                                    list.add (synth);
+                                }
+                            } else {
+                                list.add (fd);
+                            }
                         }
+                        return list.read_only_view;
                     }
-                    return list.read_only_view;
+                    return st.sample_diffs.read_only_view;
                 }
-                return st.sample_diffs.read_only_view;
+                var list = new Gee.ArrayList<FileDiff> ();
+                foreach (var entry in st.status.entries) {
+                    bool include = false;
+                    if (spec.kind == DiffKind.WORKTREE_VS_INDEX) {
+                        include = (entry.worktree_status != FileStatus.UNMODIFIED && entry.worktree_status != FileStatus.UNTRACKED)
+                            || entry.conflict != ConflictKind.NONE;
+                    } else if (spec.kind == DiffKind.INDEX_VS_HEAD) {
+                        include = entry.index_status != FileStatus.UNMODIFIED && entry.index_status != FileStatus.UNTRACKED;
+                    } else if (spec.kind == DiffKind.WORKTREE_VS_HEAD) {
+                        include = (entry.index_status != FileStatus.UNMODIFIED && entry.index_status != FileStatus.UNTRACKED)
+                            || (entry.worktree_status != FileStatus.UNMODIFIED && entry.worktree_status != FileStatus.UNTRACKED)
+                            || entry.conflict != ConflictKind.NONE;
+                    }
+                    if (!include) {
+                        continue;
+                    }
+                    var synth = synthesize_diff (st, entry.path, spec.kind, spec.context_lines);
+                    if (synth != null) {
+                        list.add (synth);
+                    }
+                }
+                return list.read_only_view;
             }
             var filtered = new Gee.ArrayList<FileDiff> ();
             foreach (string p in spec.paths) {
@@ -1835,7 +1927,105 @@ namespace NoGit.Fixtures {
         public async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error {
             blame_calls++;
             yield async_hop ("blame", c);
-            return sample.sample_blame;
+            var st = state_for (r);
+            if (q.path == "console/web/templates/propulsion.html" && st.sample_diffs.size > 0) {
+                return sample.sample_blame;
+            }
+            Oid? target_oid = null;
+            if (q.revision != null && q.revision.strip () != "") {
+                target_oid = resolve (st, q.revision.strip ());
+            } else {
+                target_oid = st.head.oid;
+            }
+            GLib.Bytes? target_bytes = null;
+            if (q.revision == null && st.worktree_files.has_key (q.path)) {
+                target_bytes = st.worktree_files.get (q.path);
+            } else if (target_oid != null && st.commit_trees.has_key (((Oid) target_oid).hex)) {
+                target_bytes = st.commit_trees.get (((Oid) target_oid).hex).get (q.path);
+            } else if (target_oid == st.head.oid && st.head_files.has_key (q.path)) {
+                target_bytes = st.head_files.get (q.path);
+            }
+            if (target_bytes == null) {
+                if (st.sample_diffs.size > 0) {
+                    return sample.sample_blame;
+                }
+                throw new GitError.NOT_FOUND ("Blame path not found: %s", q.path);
+            }
+            bool unused_nl = true;
+            var raw_lines = split_raw_lines (target_bytes, out unused_nl);
+            int total = raw_lines.size;
+            int lo = (q.start_line > 0) ? int.max (1, q.start_line) : 1;
+            int hi = (q.end_line > 0) ? int.min (total, q.end_line) : total;
+            var lines = new Gee.ArrayList<string> ();
+            var hunks = new Gee.ArrayList<BlameHunk> ();
+
+            // Build first-parent chain from target_oid so each line tracks the earliest touching commit
+            // where the line stayed identical down the chain.
+            var chain = new Gee.ArrayList<Commit> ();
+            Oid? cur_oid = target_oid;
+            var seen_oids = new Gee.HashSet<string> ();
+            while (cur_oid != null && !seen_oids.contains (((Oid) cur_oid).hex)) {
+                seen_oids.add (((Oid) cur_oid).hex);
+                var cm = find_commit (st, ((Oid) cur_oid).hex);
+                if (cm == null) {
+                    break;
+                }
+                chain.add (cm);
+                cur_oid = (cm.parents.size > 0) ? cm.parents.get (0) : null;
+            }
+            var fallback_sig = new Signature ("Test", "test@example.com", new GLib.DateTime.now_utc ());
+            var fallback_oid = target_oid ?? Oid.parse (string.nfill (40, '0'));
+            Commit? tip_cm = chain.size > 0 ? chain.get (0) : null;
+            BlameCommit? cur_bc = null;
+            int hunk_start = lo;
+            int hunk_len = 0;
+            for (int ln = lo; ln <= hi; ln++) {
+                GLib.Bytes? unused_raw = null;
+                string txt = PathUtil.decode_bytes (raw_lines.get (ln - 1).get_data (), out unused_raw);
+                lines.add (txt);
+
+                Commit? attr = tip_cm;
+                for (int ci = 0; ci < chain.size; ci++) {
+                    var cm = chain.get (ci);
+                    var ctree = st.commit_trees.get (cm.oid.hex);
+                    var cbytes = (ctree != null) ? ctree.get (q.path) : null;
+                    if (cbytes == null) {
+                        break;
+                    }
+                    bool p_nl = true;
+                    var clines = split_raw_lines (cbytes, out p_nl);
+                    bool found_line = false;
+                    foreach (var cb in clines) {
+                        GLib.Bytes? r2 = null;
+                        if (PathUtil.decode_bytes (cb.get_data (), out r2) == txt) {
+                            found_line = true;
+                            break;
+                        }
+                    }
+                    if (found_line) {
+                        attr = cm;
+                    } else {
+                        break;
+                    }
+                }
+                var bc = (attr != null)
+                    ? new BlameCommit (attr.oid, attr.author, attr.committer, attr.subject)
+                    : new BlameCommit (fallback_oid, fallback_sig, fallback_sig, "working");
+                if (cur_bc != null && Oid.equal (cur_bc.oid, bc.oid)) {
+                    hunk_len++;
+                } else {
+                    if (cur_bc != null && hunk_len > 0) {
+                        hunks.add (new BlameHunk (cur_bc, q.path, hunk_start, hunk_start, hunk_len));
+                    }
+                    cur_bc = bc;
+                    hunk_start = ln;
+                    hunk_len = 1;
+                }
+            }
+            if (cur_bc != null && hunk_len > 0) {
+                hunks.add (new BlameHunk (cur_bc, q.path, hunk_start, hunk_start, hunk_len));
+            }
+            return new BlameResult (hunks, lines);
         }
 
         private GLib.Bytes? try_read_blob_bytes (FakeRepoState st, BlobSpec spec) {
