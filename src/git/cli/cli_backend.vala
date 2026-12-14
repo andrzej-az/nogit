@@ -396,10 +396,16 @@ namespace NoGit.Git {
             string[] tips,
             GLib.Cancellable? c = null
         ) throws Error {
+            var tip_list = new Gee.ArrayList<string> ();
+            foreach (unowned string t in tips) {
+                if (t != null && t != "") {
+                    tip_list.add (t);
+                }
+            }
             var cwd = repo_cwd (r);
             var opts = new RunOptions ();
             opts.ok_exit_codes = { 0, 1, 128, 129 };
-            if (tips.length == 0) {
+            if (tip_list.size == 0) {
                 var res = yield runner.run (
                     cwd,
                     { "for-each-ref", "--count=1", "--contains=" + commit.hex },
@@ -431,9 +437,7 @@ namespace NoGit.Git {
             }
             if (res.exit_status == 0 && res.stdout_text.length > 0) {
                 var tip_set = new Gee.HashSet<string> ();
-                foreach (unowned string t in tips) {
-                    tip_set.add (t);
-                }
+                tip_set.add_all (tip_list);
                 foreach (unowned string line in res.stdout_text.split ("\n")) {
                     string rn = line.strip ();
                     if (rn != "" && tip_set.contains (rn)) {
@@ -441,7 +445,7 @@ namespace NoGit.Git {
                     }
                 }
             }
-            foreach (unowned string tip in tips) {
+            foreach (string tip in tip_list) {
                 if (!tip.has_prefix ("refs/")) {
                     var chk = yield runner.run (
                         cwd,

@@ -1138,7 +1138,78 @@ namespace NoGit.Fixtures {
         public async void log (RepoInfo r, LogQuery q, CommitSink sink, GLib.Cancellable? c = null) throws Error {
             log_calls++;
             yield async_hop ("log", c);
+            var out_batch = query_log_commits (state_for (r), q);
+            if (out_batch.size > 0) {
+                sink.commits (out_batch.read_only_view);
+            }
+        }
+
+        public async void log_stream (
+            RepoInfo r,
+            LogQuery q,
+            CommitSink sink,
+            LogStream? stream_ctl,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            log_calls++;
+            yield async_hop ("log", c);
+            var items = query_log_commits (state_for (r), q);
+            const int BATCH = 64;
+            for (int i = 0; i < items.size; i += BATCH) {
+                if (stream_ctl != null && stream_ctl.paused) {
+                    yield stream_ctl.wait_resumed (c);
+                }
+                if (c != null && c.is_cancelled ()) {
+                    throw new GLib.IOError.CANCELLED ("Log stream cancelled");
+                }
+                int end = int.min (items.size, i + BATCH);
+                var batch = new Gee.ArrayList<Commit> ();
+                for (int j = i; j < end; j++) {
+                    batch.add (items.get (j));
+                }
+                sink.commits (batch.read_only_view);
+            }
+        }
+
+        public async bool is_ancestor_of_any (
+            RepoInfo r,
+            Oid commit,
+            string[] tips,
+            GLib.Cancellable? c = null
+        ) throws Error {
+            var tip_list = new Gee.ArrayList<string> ();
+            foreach (unowned string tip in tips) {
+                if (tip != null && tip != "") {
+                    tip_list.add (tip);
+                }
+            }
+            yield async_hop ("is_ancestor_of_any", c);
             var st = state_for (r);
+            if (find_commit (st, commit.hex) == null) {
+                return false;
+            }
+            if (tip_list.size == 0) {
+                foreach (var rf in st.refs) {
+                    if (rf.peeled.hex != null && rf.peeled.hex != "" &&
+                        reachable (st, rf.peeled.hex).contains (commit.hex)) {
+                        return true;
+                    }
+                }
+                if (st.head != null && !st.head.unborn && st.head.oid != null &&
+                    st.head.oid.hex != null && st.head.oid.hex != "") {
+                    return reachable (st, st.head.oid.hex).contains (commit.hex);
+                }
+                return false;
+            }
+            foreach (string tip in tip_list) {
+                if (reachable (st, tip).contains (commit.hex)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private Gee.ArrayList<Commit> query_log_commits (FakeRepoState st, LogQuery q) {
             if (q.walk_reflogs) {
                 var rlist = new Gee.ArrayList<Commit> ();
                 string? target_ref = (q.revisions.size > 0) ? q.revisions.get (0) : null;
@@ -1188,10 +1259,7 @@ namespace NoGit.Fixtures {
                 for (int i = rstart; i < rend; i++) {
                     rbatch.add (rlist.get (i));
                 }
-                if (rbatch.size > 0) {
-                    sink.commits (rbatch.read_only_view);
-                }
-                return;
+                return rbatch;
             }
             Gee.Set<string>? selected = null;
             if (q.no_walk) {
@@ -1258,9 +1326,7 @@ namespace NoGit.Fixtures {
             for (int i = start; i < end; i++) {
                 out_batch.add (filtered.get (i));
             }
-            if (out_batch.size > 0) {
-                sink.commits (out_batch.read_only_view);
-            }
+            return out_batch;
         }
 
         /*
@@ -1713,10 +1779,10 @@ namespace NoGit.Fixtures {
             return sample.sample_blame;
         }
 
-        public async GLib.Bytes read_blob (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws Error {
-            read_blob_calls++;
-            yield async_hop ("read_blob", c);
-            var st = state_for (r);
+        private GLib.Bytes? try_read_blob_bytes (FakeRepoState st, BlobSpec spec) {
+            if (spec.path.length == 0) {
+                return null;
+            }
             if (spec.kind == BlobKind.INDEX_STAGE) {
                 if (spec.stage == 1 && st.stage1_files.has_key (spec.path)) {
                     return st.stage1_files.get (spec.path);
@@ -1765,7 +1831,24 @@ namespace NoGit.Fixtures {
             if (spec.kind == BlobKind.REVISION && at_head && st.head_files.has_key (spec.path)) {
                 return st.head_files.get (spec.path);
             }
+            return null;
+        }
+
+        public async GLib.Bytes read_blob (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws Error {
+            read_blob_calls++;
+            yield async_hop ("read_blob", c);
+            var st = state_for (r);
+            var bytes = try_read_blob_bytes (st, spec);
+            if (bytes != null) {
+                return bytes;
+            }
             throw new GitError.NOT_FOUND ("Sample blob not found: %s", spec.path);
+        }
+
+        public async int64 object_size (RepoInfo r, BlobSpec spec, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("object_size", c);
+            var bytes = try_read_blob_bytes (state_for (r), spec);
+            return (bytes != null) ? (int64) bytes.get_size () : -1;
         }
 
         public async Gee.List<StashEntry> stashes (RepoInfo r, GLib.Cancellable? c = null) throws Error {

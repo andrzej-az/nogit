@@ -230,6 +230,92 @@ namespace NoGitTests {
                 }
             });
         });
+
+        // Step 4.1: log_stream, is_ancestor_of_any, object_size
+        var stream_col = new FakeCommitCollector ();
+        var stream_ctl = new LogStream ();
+        TestAsync.run ((done) => {
+            backend.log_stream.begin (info, new LogQuery (), stream_col, stream_ctl, null, (o, r) => {
+                try { backend.log_stream.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (stream_col.items.size == all_col.items.size);
+
+        // Pre-paused LogStream waits until resumed
+        var paused_col = new FakeCommitCollector ();
+        var paused_ctl = new LogStream ();
+        paused_ctl.pause ();
+        bool resumed_from_idle = false;
+        GLib.Timeout.add (20, () => {
+            resumed_from_idle = true;
+            paused_ctl.resume ();
+            return GLib.Source.REMOVE;
+        });
+        TestAsync.run ((done) => {
+            backend.log_stream.begin (info, new LogQuery (), paused_col, paused_ctl, null, (o, r) => {
+                try { backend.log_stream.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (resumed_from_idle && paused_col.items.size == all_col.items.size);
+
+        bool head_anc = false;
+        bool head_empty_tips = false;
+        bool incoming_in_head = true;
+        bool incoming_in_upstream = false;
+        bool fake_oid_anc = true;
+        Oid incoming_oid = incoming.items.get (0).oid;
+        TestAsync.run ((done) => {
+            backend.is_ancestor_of_any.begin (info, head.oid, { "HEAD" }, null, (o, r) => {
+                try { head_anc = backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            backend.is_ancestor_of_any.begin (info, head.oid, {}, null, (o, r) => {
+                try { head_empty_tips = backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            backend.is_ancestor_of_any.begin (info, incoming_oid, { "HEAD" }, null, (o, r) => {
+                try { incoming_in_head = backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            backend.is_ancestor_of_any.begin (info, incoming_oid, { upstream }, null, (o, r) => {
+                try { incoming_in_upstream = backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            backend.is_ancestor_of_any.begin (info, Oid.parse (string.nfill (40, 'a')), {}, null, (o, r) => {
+                try { fake_oid_anc = backend.is_ancestor_of_any.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (head_anc);
+        assert (head_empty_tips);
+        assert (!incoming_in_head);
+        assert (incoming_in_upstream);
+        assert (!fake_oid_anc);
+
+        var known_spec = new BlobSpec (BlobKind.REVISION, "console/web/templates/propulsion.html", "HEAD");
+        GLib.Bytes? known_bytes = null;
+        int64 known_sz = -1;
+        int64 missing_sz = 0;
+        TestAsync.run ((done) => {
+            backend.read_blob.begin (info, known_spec, null, (o, r) => {
+                try { known_bytes = backend.read_blob.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            backend.object_size.begin (info, known_spec, null, (o, r) => {
+                try { known_sz = backend.object_size.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            backend.object_size.begin (info, new BlobSpec (BlobKind.REVISION, "does/not/exist.txt", "HEAD"), null, (o, r) => {
+                try { missing_sz = backend.object_size.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (known_bytes != null && known_sz == (int64) known_bytes.get_size () && known_sz > 0);
+        assert (missing_sz == -1);
     }
 
     private static void test_sample_data_seeds () {

@@ -378,13 +378,13 @@ namespace NoGitTests {
         vm.reload ();
         assert (vm.loading);
         GoToCommitOutcome? cancel_out = null;
-        vm.go_to_commit_async.begin (Oid (string.nfill (40, 'f')), null, (o, r) => {
+        vm.go_to_commit_async.begin (target_commit.oid, null, (o, r) => {
             cancel_out = vm.go_to_commit_async.end (r);
         });
         pump_until (() => vm.searching_unloaded);
         vm.cancel_search ();
         pump_until (() => cancel_out != null);
-        assert (!vm.searching_unloaded);
+        assert (cancel_out == GoToCommitOutcome.CANCELLED && !vm.searching_unloaded);
         fake.set_delay ("log", 0);
         pump_until (() => !vm.loading);
 
