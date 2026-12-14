@@ -84,7 +84,7 @@ Anything a view attaches to the window itself must go through `WindowAttachments
 |---|---|
 | `ui` | XML/GtkBuilder schema & `.ui` validation, `gschema_validate`, `desktop_validate`, `metainfo_validate`, `accessibility`, `i18n` |
 | `unit` | Layering rules, core models/utils, git parsers, `GraphLayout`, `FakeGitBackend` viewmodels/services/outcomes, `pot_currency`, `install_layout` |
-| `git` | Real `git` CLI runner, streaming, cancellation, error mapping, `CliBackend`, `RepositoryWatcher`, `services_integration`, plus `backend_contract` (shared scenarios run identically against `CliOperations` and `FakeGitBackend` so the fake stays verified against real git) |
+| `git` | Real `git` CLI runner, streaming, cancellation, error mapping, `CliBackend`, `RepositoryWatcher`, `services_integration`, plus `backend_contract` (shared scenarios run identically against `CliOperations` and `FakeGitBackend` on built-from-scratch repositories; pre-seeded `/demo/*` fixtures still serve canned `diff`/`blame` for initial UI screens) |
 | `integration` | Live window instantiation, docking, local/remote/history/advanced/robustness workflows over real temp repos |
 | `visual` | Pixel diff of every screen against `tests/baseline/*.png` (C locale under headless Weston) |
 | `scale` | Opt-in (`./ci.sh --scale`) 1 000 000-commit fixture and 50 000-file status benchmark |

@@ -1994,6 +1994,20 @@ namespace NoGitTests {
             });
             assert (lease_fail_err is GitError.REJECTED_NON_FF);
 
+            GLib.Error? empty_lease_fail_err = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/main",
+                    dst_ref = "refs/heads/main",
+                    force_with_lease_oid = ""
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); } catch (GLib.Error e) { empty_lease_fail_err = e; }
+                    done ();
+                });
+            });
+            assert (empty_lease_fail_err is GitError.REJECTED_NON_FF);
+
             TestAsync.run ((done) => {
                 h.ops.fetch.begin (clone_info, new FetchRequest () { remote = "origin" }, null, null, null, (o, r) => {
                     try { h.ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
@@ -2011,6 +2025,76 @@ namespace NoGitTests {
                 });
             });
             assert (lease_ok != null && lease_ok.refs.get (0).flag == PushRefFlag.FORCED);
+
+            // Empty force_with_lease_oid succeeds once local tracking ref matches remote after fetch.
+            Oid seed_rebased = ContractHelpers.commit_file (h, seed, "seed3.txt", "seed3\n", "seed branch advance");
+            TestAsync.run ((done) => {
+                h.ops.push.begin (seed, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/lease-test"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (clone_info, new FetchRequest () { remote = "origin" }, null, null, null, (o, r) => {
+                    try { h.ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (clone_info, "lease-test", seed_rebased.hex, true, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            // Advance remote lease-test from seed -> empty lease must reject until clone fetches.
+            ContractHelpers.commit_file (h, seed, "seed4.txt", "seed4\n", "seed lease-test advance");
+            TestAsync.run ((done) => {
+                h.ops.push.begin (seed, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/main", dst_ref = "refs/heads/lease-test"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, clone_info, "clone_lease.txt", "cl\n", "clone diverge lease-test");
+            GLib.Error? empty_lease_fail2 = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/lease-test",
+                    dst_ref = "refs/heads/lease-test",
+                    force_with_lease_oid = ""
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); } catch (GLib.Error e) { empty_lease_fail2 = e; }
+                    done ();
+                });
+            });
+            assert (empty_lease_fail2 is GitError.REJECTED_NON_FF);
+            TestAsync.run ((done) => {
+                h.ops.fetch.begin (clone_info, new FetchRequest () { remote = "origin" }, null, null, null, (o, r) => {
+                    try { h.ops.fetch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            PushResult? empty_lease_ok = null;
+            TestAsync.run ((done) => {
+                h.ops.push.begin (clone_info, new PushRequest () {
+                    remote = "origin",
+                    src_ref = "refs/heads/lease-test",
+                    dst_ref = "refs/heads/lease-test",
+                    force_with_lease_oid = ""
+                }, null, null, null, (o, r) => {
+                    try { empty_lease_ok = h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (empty_lease_ok != null && empty_lease_ok.refs.get (0).flag == PushRefFlag.FORCED);
+            TestAsync.run ((done) => {
+                h.ops.push_delete.begin (clone_info, "origin", "refs/heads/lease-test", null, null, null, (o, r) => {
+                    try { h.ops.push_delete.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (clone_info, new SwitchTarget.local ("main"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
 
             // 4. Push tags (--tags) & push_delete branch and tag
             TestAsync.run ((done) => {

@@ -1287,7 +1287,7 @@ namespace NoGitTests {
         }
     }
 
-    private static void test_stage7_review_cli_ops () {
+    private static void test_sequencer_state_and_autostash_markers_cli () {
         var builder = new RepoBuilder ();
         try {
             var cli = new CliBackend ();
@@ -1709,8 +1709,8 @@ namespace NoGitTests {
         Test.add_func ("/cli_ops/push_prereceive_hook", test_push_prereceive_hook_cli);
         Test.add_func ("/cli_ops/clone_depth_cancel_and_nonempty", test_clone_depth_cancel_and_nonempty_cli);
         Test.add_func ("/cli_ops/merge_unrelated_histories", test_merge_unrelated_histories_cli);
-        Test.add_func ("/cli_ops/stage7_review_cli_ops",
-            test_stage7_review_cli_ops);
+        Test.add_func ("/cli_ops/sequencer_state_and_autostash_markers",
+            test_sequencer_state_and_autostash_markers_cli);
         Test.add_func ("/cli_ops/commit_graph_and_ancestor_cli",
             test_commit_graph_and_ancestor_cli);
         Test.add_func ("/cli_ops/submodule_gitdir_and_recurse",

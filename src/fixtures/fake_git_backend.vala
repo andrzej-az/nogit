@@ -73,6 +73,10 @@ namespace NoGit.Fixtures {
         public Gee.HashMap<string, SubmoduleRisk> scripted_risks { get; private set; default = new Gee.HashMap<string, SubmoduleRisk> (); }
         public Gee.HashMap<string, Gee.List<Commit>> scripted_submodule_logs { get; private set; default = new Gee.HashMap<string, Gee.List<Commit>> (); }
         public Gee.ArrayList<string> unpushed_submodule_warnings { get; private set; default = new Gee.ArrayList<string> (); }
+        internal int reachable_cache_len = -1;
+        internal string? reachable_cache_top = null;
+        internal Gee.HashMap<string, Gee.List<Oid?>> cached_parents_of = new Gee.HashMap<string, Gee.List<Oid?>> ();
+        internal Gee.HashMap<string, Gee.Set<string>> reachable_cache = new Gee.HashMap<string, Gee.Set<string>> ();
         public Gee.HashMap<string, Gee.HashMap<string, SubmoduleFlags>> scripted_child_flags { get; private set; default = new Gee.HashMap<string, Gee.HashMap<string, SubmoduleFlags>> (); }
         public Gee.HashMap<string, FakeRepoState> submodule_states { get; private set; default = new Gee.HashMap<string, FakeRepoState> (); }
         private int commit_seq = 0;
@@ -1457,15 +1461,25 @@ namespace NoGit.Fixtures {
         }
 
         private Gee.Set<string> reachable (FakeRepoState st, string name) {
-            var result = new Gee.HashSet<string> ();
             Oid? start = resolve (st, name);
             if (start == null) {
-                return result;
+                return new Gee.HashSet<string> ();
             }
-            var parents_of = new Gee.HashMap<string, Gee.List<Oid?>> ();
-            foreach (var cm in st.commits) {
-                parents_of.set (cm.oid.hex, cm.parents);
+            string? top_hex = st.commits.size > 0 ? st.commits.get (0).oid.hex : null;
+            if (st.reachable_cache_len != st.commits.size || st.reachable_cache_top != top_hex) {
+                st.cached_parents_of.clear ();
+                foreach (var cm in st.commits) {
+                    st.cached_parents_of.set (cm.oid.hex, cm.parents);
+                }
+                st.reachable_cache.clear ();
+                st.reachable_cache_len = st.commits.size;
+                st.reachable_cache_top = top_hex;
             }
+            var cached = st.reachable_cache.get (start.hex);
+            if (cached != null) {
+                return cached;
+            }
+            var result = new Gee.HashSet<string> ();
             var queue = new Gee.ArrayQueue<string> ();
             queue.offer (start.hex);
             while (!queue.is_empty) {
@@ -1473,14 +1487,16 @@ namespace NoGit.Fixtures {
                 if (!result.add (hex)) {
                     continue;
                 }
-                var ps = parents_of.get (hex);
+                var ps = st.cached_parents_of.get (hex);
                 if (ps != null) {
                     foreach (var p in ps) {
                         queue.offer (p.hex);
                     }
                 }
             }
-            return result;
+            var ro = result.read_only_view;
+            st.reachable_cache.set (start.hex, ro);
+            return ro;
         }
 
         private Oid? resolve (FakeRepoState st, string name) {
@@ -5373,7 +5389,16 @@ namespace NoGit.Fixtures {
                 flag = PushRefFlag.UP_TO_DATE;
                 summary = "[up to date]";
             } else if (req.force_with_lease_oid != null) {
-                if (req.force_with_lease_oid != "" && r_oid.hex != req.force_with_lease_oid) {
+                Oid? expected = null;
+                if (req.force_with_lease_oid != "") {
+                    expected = Oid.parse (req.force_with_lease_oid);
+                } else if (!is_tag) {
+                    var tr = find_ref (st, "refs/remotes/%s/%s".printf (rname, dst_short), RefKind.REMOTE_BRANCH);
+                    if (tr != null) {
+                        expected = tr.peeled;
+                    }
+                }
+                if (expected == null || !Oid.equal (r_oid, (Oid) expected)) {
                     throw new GitError.REJECTED_NON_FF (
                         "Push of '%s' to '%s' rejected (stale info).", dst_full, rname
                     );
