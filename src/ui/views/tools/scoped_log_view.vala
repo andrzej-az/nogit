@@ -3,7 +3,7 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * Log scoped to a single file (`git log -- path`, optionally `--follow`). Stage 4.8: graph,
+     * Log scoped to a single file (`git log -- path`, optionally `--follow`): graph,
      * branches, commit details, files and diff bound to view models; the file stays selected
      * across commits.
      */

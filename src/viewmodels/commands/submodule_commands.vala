@@ -430,36 +430,6 @@ namespace NoGit.ViewModels {
             return null;
         }
 
-        public static async OpOutcome discard_submodule_pointers (
-            RepositorySession session,
-            string[] paths,
-            Gee.List<string>? staged_paths = null
-        ) {
-            if (session.operations == null) {
-                return ops_unavailable ();
-            }
-            var copy_paths = new Gee.ArrayList<string> ();
-            foreach (string p in paths) {
-                if (p != "") {
-                    copy_paths.add (p);
-                }
-            }
-            if (staged_paths != null && staged_paths.size > 0) {
-                var unstage_out = yield session.operations.unstage (staged_paths);
-                if (!unstage_out.ok) {
-                    return unstage_out;
-                }
-                yield session.refresh_now (RefreshScope.SUBMODULES | RefreshScope.STATUS);
-            }
-            return yield run_init_update (
-                session,
-                copy_paths.size > 0 ? copy_paths.to_array () : null,
-                false,
-                true,
-                SubmoduleUpdateMode.RECORDED
-            );
-        }
-
         public static async SubmoduleGuardPlan plan_guard (
             RepositorySession session,
             SubmoduleGuardActionKind kind,

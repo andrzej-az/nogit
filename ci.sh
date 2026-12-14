@@ -94,11 +94,22 @@ fi
 # 1600x900 screen is about 140 pixels, less than any new control. The test's own default (0.2 %)
 # stays for local runs on machines whose fonts differ. Override with NOGIT_VISUAL_MAX_DIFF.
 export NOGIT_VISUAL_MAX_DIFF="${NOGIT_VISUAL_MAX_DIFF:-0.0001}"
-G_DEBUG=fatal-warnings meson test -C "${BUILD}" "${test_args[@]}"
+# A failing functional test must not hide the performance budgets, so record the result,
+# run the perf suite, and only then stop.
+test_rc=0
+G_DEBUG=fatal-warnings meson test -C "${BUILD}" "${test_args[@]}" || test_rc=$?
 
 if [[ "$perf" == 1 ]]; then
   step "Performance budgets"
-  G_DEBUG=fatal-warnings meson test -C "${BUILD}" --suite perf --num-processes 1 --print-errorlogs
+  perf_rc=0
+  G_DEBUG=fatal-warnings meson test -C "${BUILD}" --suite perf --num-processes 1 --print-errorlogs || perf_rc=$?
+  if [[ "$test_rc" == 0 && "$perf_rc" != 0 ]]; then
+    exit "$perf_rc"
+  fi
+fi
+if [[ "$test_rc" != 0 ]]; then
+  echo "ci.sh: functional tests failed (meson exit $test_rc)" >&2
+  exit "$test_rc"
 fi
 
 step "Packaging, i18n, and install-layout verification"

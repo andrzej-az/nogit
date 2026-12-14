@@ -24,7 +24,7 @@ namespace NoGitTests {
             );
         }
 
-        private static void remove_recursive (string path) {
+        internal static void remove_recursive (string path) {
             if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
                 FileUtils.chmod (path, 0755);
                 try {
@@ -127,6 +127,39 @@ namespace NoGitTests {
         var ctx = GLib.MainContext.default ();
         while (ctx.pending ()) {
             ctx.iteration (false);
+        }
+    }
+
+    public static void drain_passes (int passes = 20) {
+        var ctx = GLib.MainContext.default ();
+        for (int i = 0; i < passes; i++) {
+            while (ctx.pending ()) {
+                ctx.iteration (false);
+            }
+            Thread.usleep (1000);
+        }
+    }
+
+    public static void remove_dir_recursive (string path) {
+        WindowTestSandbox.remove_recursive (path);
+    }
+
+    public static void wait_cond_ms (string what, WindowCond cond, int timeout_ms = 12000) {
+        var ctx = GLib.MainContext.default ();
+        int64 deadline = GLib.get_monotonic_time () + (int64) timeout_ms * 1000;
+        while (!cond () && GLib.get_monotonic_time () < deadline) {
+            while (!cond () && ctx.pending () && GLib.get_monotonic_time () < deadline) {
+                ctx.iteration (false);
+            }
+            if (!cond ()) {
+                ctx.iteration (false);
+                if (!cond ()) {
+                    Thread.usleep (1000);
+                }
+            }
+        }
+        if (!cond ()) {
+            error ("Timed out waiting for: %s", what);
         }
     }
 

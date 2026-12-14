@@ -3,14 +3,6 @@ using NoGit.Git;
 
 namespace NoGitTests {
 
-    private static Gee.List<string> str_list (string[] items) {
-        var list = new Gee.ArrayList<string> ();
-        foreach (unowned string s in items) {
-            list.add (s);
-        }
-        return list;
-    }
-
     private static Gee.List<FileDiff> diff_of (BackendHarness h, RepoInfo r, DiffKind kind, string path, int ctx_lines = 3) {
         Gee.List<FileDiff>? list = null;
         TestAsync.run ((done) => {
@@ -46,7 +38,7 @@ namespace NoGitTests {
         var unborn = ContractHelpers.create_repo (h, "main");
         h.write_file (unborn, "hello world.txt", "hi\n");
         h.write_file (unborn, "-dash.txt", "dash\n");
-        var u_paths = str_list ({ "hello world.txt", "-dash.txt" });
+        var u_paths = TestHelpers.str_list ({ "hello world.txt", "-dash.txt" });
 
         TestAsync.run ((done) => {
             h.ops.stage.begin (unborn, u_paths, null, (o, r) => {
@@ -86,7 +78,7 @@ namespace NoGitTests {
         h.write_file (repo, "new name.txt", "rename line 1\nrename line 2\nrename line 3\n");
         h.write_file (repo, "-extra.txt", "extra\n");
 
-        var to_stage = str_list ({ "mod.txt", "del.txt", "old_name.txt", "new name.txt", "-extra.txt" });
+        var to_stage = TestHelpers.str_list ({ "mod.txt", "del.txt", "old_name.txt", "new name.txt", "-extra.txt" });
         TestAsync.run ((done) => {
             h.ops.stage.begin (repo, to_stage, null, (o, r) => {
                 try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
@@ -127,7 +119,7 @@ namespace NoGitTests {
         });
         // Discard tracked modification only
         TestAsync.run ((done) => {
-            h.ops.discard.begin (repo, str_list ({ "mod.txt" }), false, null, (o, r) => {
+            h.ops.discard.begin (repo, TestHelpers.str_list ({ "mod.txt" }), false, null, (o, r) => {
                 try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
@@ -136,13 +128,13 @@ namespace NoGitTests {
         // Stage -extra.txt (not in HEAD) + edit & stage mod.txt -> discard(include_staged: true)
         h.write_file (repo, "mod.txt", "v3\n");
         TestAsync.run ((done) => {
-            h.ops.stage.begin (repo, str_list ({ "-extra.txt", "mod.txt" }), null, (o, r) => {
+            h.ops.stage.begin (repo, TestHelpers.str_list ({ "-extra.txt", "mod.txt" }), null, (o, r) => {
                 try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
         Gee.List<string>? left = null;
         TestAsync.run ((done) => {
-            h.ops.discard.begin (repo, str_list ({ "-extra.txt", "mod.txt" }), true, null, (o, r) => {
+            h.ops.discard.begin (repo, TestHelpers.str_list ({ "-extra.txt", "mod.txt" }), true, null, (o, r) => {
                 try { left = h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
@@ -307,7 +299,7 @@ namespace NoGitTests {
             var req = new CommitRequest () {
                 message = "Feat: initial commit — café\n\nBody naïve résumé",
                 sign_off = true,
-                only_paths = str_list ({ "first.txt" })
+                only_paths = TestHelpers.str_list ({ "first.txt" })
             };
             h.ops.commit.begin (repo, req, null, (o, r) => {
                 try { c1 = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
@@ -326,7 +318,7 @@ namespace NoGitTests {
         h.write_file (repo, "pick.txt", "staged\n");
         h.write_file (repo, "stay.txt", "stay\n");
         TestAsync.run ((done) => {
-            h.ops.stage.begin (repo, str_list ({ "pick.txt", "stay.txt" }), null, (o, r) => {
+            h.ops.stage.begin (repo, TestHelpers.str_list ({ "pick.txt", "stay.txt" }), null, (o, r) => {
                 try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
@@ -336,7 +328,7 @@ namespace NoGitTests {
         TestAsync.run ((done) => {
             var req = new CommitRequest () {
                 message = "pick index only",
-                index_paths = str_list ({ "pick.txt" })
+                index_paths = TestHelpers.str_list ({ "pick.txt" })
             };
             h.ops.commit.begin (repo, req, null, (o, r) => {
                 try { c_pick = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
@@ -399,7 +391,7 @@ namespace NoGitTests {
             var req = new CommitRequest () {
                 message = "Only literal",
                 no_verify = true,
-                only_paths = str_list ({ "[ab].txt" })
+                only_paths = TestHelpers.str_list ({ "[ab].txt" })
             };
             h.ops.commit.begin (repo, req, null, (o, r) => {
                 try { c_lit = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
@@ -562,7 +554,7 @@ namespace NoGitTests {
             });
         });
         assert (err is GitError.WOULD_OVERWRITE);
-        assert (ErrorMapper.parse_would_overwrite_paths (err.message).contains ("dirty_switch.txt"));
+        assert ("dirty_switch.txt" in err.message);
 
         TestAsync.run ((done) => {
             h.ops.stash_push.begin (repo, "Before switch", false, false, null, (o, r) => {
@@ -664,7 +656,7 @@ namespace NoGitTests {
         // 3. Stash push with --keep-index preserves index & matching worktree
         h.write_file (repo, "base.txt", "staged-keep\n");
         TestAsync.run ((done) => {
-            h.ops.stage.begin (repo, str_list ({ "base.txt" }), null, (o, r) => {
+            h.ops.stage.begin (repo, TestHelpers.str_list ({ "base.txt" }), null, (o, r) => {
                 try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
@@ -745,7 +737,7 @@ namespace NoGitTests {
         assert (stashes_of (h, repo).size == 2);
 
         TestAsync.run ((done) => {
-            h.ops.discard.begin (repo, str_list ({ "base.txt" }), false, null, (o, r) => {
+            h.ops.discard.begin (repo, TestHelpers.str_list ({ "base.txt" }), false, null, (o, r) => {
                 try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
@@ -762,7 +754,7 @@ namespace NoGitTests {
         assert (stashes_of (h, repo).size == 2);
 
         TestAsync.run ((done) => {
-            h.ops.discard.begin (repo, str_list ({ "base.txt" }), false, null, (o, r) => {
+            h.ops.discard.begin (repo, TestHelpers.str_list ({ "base.txt" }), false, null, (o, r) => {
                 try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
@@ -778,7 +770,7 @@ namespace NoGitTests {
         assert (stashes.size == 1 && Oid.equal (stashes.get (0).oid, s1.oid));
 
         TestAsync.run ((done) => {
-            h.ops.discard.begin (repo, str_list ({ "base.txt" }), false, null, (o, r) => {
+            h.ops.discard.begin (repo, TestHelpers.str_list ({ "base.txt" }), false, null, (o, r) => {
                 try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
             });
         });
@@ -991,22 +983,6 @@ namespace NoGitTests {
             });
         });
         return exists;
-    }
-
-    private static void remove_dir_recursive (string path) {
-        if (!FileUtils.test (path, FileTest.EXISTS)) return;
-        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-            try {
-                var dir = GLib.Dir.open (path);
-                string? name;
-                while ((name = dir.read_name ()) != null) {
-                    remove_dir_recursive (Path.build_filename (path, name));
-                }
-            } catch (GLib.Error e) {}
-            DirUtils.remove (path);
-        } else {
-            FileUtils.unlink (path);
-        }
     }
 
     private static void contract_sequencer_merge (BackendHarness h) {
@@ -1387,7 +1363,7 @@ namespace NoGitTests {
             Oid rv_tip = ContractHelpers.commit_file (h, rv, "r.txt", "a\ny\n", "C2 x to y");
             h.write_file (rv, "wip.txt", "my wip\n");
             TestAsync.run ((done) => {
-                h.ops.stage.begin (rv, str_list ({ "wip.txt" }), null, (o, r) => {
+                h.ops.stage.begin (rv, TestHelpers.str_list ({ "wip.txt" }), null, (o, r) => {
                     try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
@@ -1521,7 +1497,7 @@ namespace NoGitTests {
 
             h.write_file (er, "shared.txt", "v-edited-at-stop\n");
             TestAsync.run ((done) => {
-                h.ops.stage.begin (er, str_list ({ "shared.txt" }), null, (o, r) => {
+                h.ops.stage.begin (er, TestHelpers.str_list ({ "shared.txt" }), null, (o, r) => {
                     try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
@@ -1558,7 +1534,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Unexpected error in contract_interactive_rebase: %s", e.message);
         } finally {
-            if (tmp != null) remove_dir_recursive (tmp);
+            if (tmp != null) TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -1676,7 +1652,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Unexpected error in contract_config_remotes_and_init: %s", e.message);
         } finally {
-            if (tmp != null) remove_dir_recursive (tmp);
+            if (tmp != null) TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -1886,7 +1862,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Unexpected error in contract_network_fetch_and_branches: %s", e.message);
         } finally {
-            if (tmp != null) remove_dir_recursive (tmp);
+            if (tmp != null) TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -2141,7 +2117,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Unexpected error in contract_network_push: %s", e.message);
         } finally {
-            if (tmp != null) remove_dir_recursive (tmp);
+            if (tmp != null) TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -2277,7 +2253,7 @@ namespace NoGitTests {
             assert (res_rebase != null && res_rebase.status == PullStatus.OK);
             assert (read_blob_str (h, clone_info, BlobKind.WORKTREE, "a.txt") == "dirty local change\n");
             TestAsync.run ((done) => {
-                h.ops.discard.begin (clone_info, str_list ({ "a.txt" }), false, null, (o, r) => {
+                h.ops.discard.begin (clone_info, TestHelpers.str_list ({ "a.txt" }), false, null, (o, r) => {
                     try { h.ops.discard.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
@@ -2355,7 +2331,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Unexpected error in contract_network_pull_and_clone_opts: %s", e.message);
         } finally {
-            if (tmp != null) remove_dir_recursive (tmp);
+            if (tmp != null) TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -2469,7 +2445,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Unexpected error in contract_worktrees_and_global_config: %s", e.message);
         } finally {
-            if (tmp != null) remove_dir_recursive (tmp);
+            if (tmp != null) TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -2612,7 +2588,7 @@ namespace NoGitTests {
                 });
             });
             TestAsync.run ((done) => {
-                h.ops.stage.begin (parent, str_list ({ ".gitmodules" }), null, (o, r) => {
+                h.ops.stage.begin (parent, TestHelpers.str_list ({ ".gitmodules" }), null, (o, r) => {
                     try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
@@ -2649,7 +2625,7 @@ namespace NoGitTests {
             });
             Oid oid_b = ContractHelpers.commit_file (h, mod_repo, "b.txt", "b\n", "Commit B");
             TestAsync.run ((done) => {
-                h.ops.stage.begin (parent, str_list ({ "libs/mod" }), null, (o, r) => {
+                h.ops.stage.begin (parent, TestHelpers.str_list ({ "libs/mod" }), null, (o, r) => {
                     try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
@@ -2671,7 +2647,7 @@ namespace NoGitTests {
             });
             ContractHelpers.commit_file (h, mod_repo, "a.txt", "a\n", "Commit A");
             TestAsync.run ((done) => {
-                h.ops.stage.begin (parent, str_list ({ "libs/mod" }), null, (o, r) => {
+                h.ops.stage.begin (parent, TestHelpers.str_list ({ "libs/mod" }), null, (o, r) => {
                     try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
@@ -2754,7 +2730,7 @@ namespace NoGitTests {
 
             h.write_file (repo, "a.txt", "l1\nl2-staged\nl3\nl4\nl5\n");
             TestAsync.run ((done) => {
-                h.ops.stage.begin (repo, str_list ({ "a.txt" }), null, (o, r) => {
+                h.ops.stage.begin (repo, TestHelpers.str_list ({ "a.txt" }), null, (o, r) => {
                     try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });

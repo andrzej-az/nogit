@@ -228,7 +228,7 @@ msgstr ""
 #, c-format
 msgid ""
 "  --screen ID            Open a specific screen ID (default: the start-up "
-"flow: setup on first run, else the last repository or the start window).\n"
+"flow: setup on first run, else the last repository or an empty main window).\n"
 msgstr ""
 
 #: src/app/cli.vala:16
@@ -5479,16 +5479,6 @@ msgstr ""
 msgid "Synced submodule URLs."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:880
-#, c-format
-msgid "Updated submodule from remote branch."
-msgstr ""
-
-#: src/viewmodels/dialogs/repo_settings_vm.vala:880
-#, c-format
-msgid "Updated submodule."
-msgstr ""
-
 #: src/viewmodels/dialogs/repo_settings_vm.vala:893
 #, c-format
 msgid "Updated submodule URL for %s."
@@ -5652,18 +5642,6 @@ msgstr ""
 #, c-format
 msgid "%s %d"
 msgstr ""
-
-#: src/viewmodels/format.vala:123
-#, c-format
-msgid "Clean"
-msgstr ""
-
-#: src/viewmodels/format.vala:125
-#, c-format
-msgid "%d uncommitted change"
-msgid_plural "%d uncommitted changes"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/viewmodels/large_file_guard.vala:62
 #, c-format

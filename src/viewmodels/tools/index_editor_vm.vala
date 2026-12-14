@@ -47,7 +47,7 @@ namespace NoGit.ViewModels {
 
     /**
      * Index Editor: HEAD | Index | Working Tree of one file, aligned on the index lines.
-     * Supports plain-text editing of the Index entry (Stage 5.5) and partial hunk/line stage,
+     * Supports plain-text editing of the Index entry and partial hunk/line stage,
      * unstage, and revert via PatchBuilder.
      */
     public class IndexEditorViewModel : RepositoryViewModel, EditableBufferModel, DirtyClosable {

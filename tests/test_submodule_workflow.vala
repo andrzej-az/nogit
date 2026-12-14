@@ -152,278 +152,367 @@ namespace NoGitTests {
     }
 
     // 1. BSP end-to-end fixture: 6 submodules + 1 nested + file:// remotes + all §1 workflows.
-    private static void test_bsp_end_to_end_workflow () {
-        var rb = new RepoBuilder ();
-        string cfg = make_sm_cfg ();
-        try {
+    private class BspEndToEndFixture : GLib.Object {
+        public int completed_steps = 0;
+        public string build_parent;
+        public string c_det;
+        public string cfg;
+        public Gtk.Window? log_win;
+        public Navigator nav;
+        public AppServices? orig_srv;
+        public string r_extra;
+        public RepoBuilder rb;
+        public RepoTreeRow? row_a;
+        public RepoTreeRow? row_b;
+        public RepoTreeRow? row_core;
+        public RepositoriesPanelViewModel? rvm;
+        public string seed_b;
+        public string seed_core;
+        public AppServices services;
+        public RepositorySession session;
+        public string work;
+        public MainWindowView? wt_view;
+        public Gtk.Window? wt_win;
+
+        public BspEndToEndFixture () {
+            rb = new RepoBuilder ();
+            cfg = make_sm_cfg ();
+        }
+
+        public void cleanup () {
+            rm_sm_dir (cfg);
+            rb.cleanup ();
+        }
+    }
+
+    private static BspEndToEndFixture? _bsp_fx = null;
+
+    private static bool bsp_step_ready (int step) {
+        if (step == 1) {
+            if (_bsp_fx == null) {
+                _bsp_fx = new BspEndToEndFixture ();
+            }
+            return true;
+        }
+        if (_bsp_fx == null || _bsp_fx.completed_steps != step - 1) {
+            Test.skip ("needs the earlier steps of this suite; run the whole executable");
+            return false;
+        }
+        return true;
+    }
+
+    private static void test_bsp_setup_upstreams_and_open_windows () {
+        if (!bsp_step_ready (1)) return;
+        var fx = _bsp_fx;
             // Create bare upstream remotes for nested + 6 direct submodules + parent
-            string r_nested = create_bare_repo_with_commit (rb, "third-party", "tp.txt", "v2.8.0\n", "Third-party 2.8.0");
-            string seed_tp = rb.new_dir ("seed-tp");
-            rb.git (seed_tp, { "clone", r_nested, "." });
-            rb.git (seed_tp, { "tag", "v2.8.0" });
-            rb.git (seed_tp, { "push", "--tags" });
+            string r_nested = create_bare_repo_with_commit (fx.rb, "third-party", "tp.txt", "v2.8.0\n", "Third-party 2.8.0");
+            string seed_tp = fx.rb.new_dir ("seed-tp");
+            fx.rb.git (seed_tp, { "clone", r_nested, "." });
+            fx.rb.git (seed_tp, { "tag", "v2.8.0" });
+            fx.rb.git (seed_tp, { "push", "--tags" });
 
-            string r_core = create_bare_repo_with_commit (rb, "core", "core.txt", "core\n", "Core init");
-            string seed_core = rb.new_dir ("seed-core");
-            rb.git (seed_core, { "-c", "protocol.file.allow=always", "clone", r_core, "." });
-            rb.git (seed_core, { "checkout", "-b", "develop" });
-            rb.git (seed_core, { "-c", "protocol.file.allow=always", "submodule", "add", r_nested, "third-party" });
-            rb.git (seed_core, { "-C", "third-party", "checkout", "v2.8.0" });
-            rb.git (seed_core, { "commit", "-am", "Add nested third-party at v2.8.0" });
-            rb.git (seed_core, { "push", "-u", "origin", "develop" });
-            string r_core_head = rb.git (seed_core, { "rev-parse", "develop" }).strip ();
+            string r_core = create_bare_repo_with_commit (fx.rb, "core", "core.txt", "core\n", "Core init");
+            fx.seed_core = fx.rb.new_dir ("seed-core");
+            fx.rb.git (fx.seed_core, { "-c", "protocol.file.allow=always", "clone", r_core, "." });
+            fx.rb.git (fx.seed_core, { "checkout", "-b", "develop" });
+            fx.rb.git (fx.seed_core, { "-c", "protocol.file.allow=always", "submodule", "add", r_nested, "third-party" });
+            fx.rb.git (fx.seed_core, { "-C", "third-party", "checkout", "v2.8.0" });
+            fx.rb.git (fx.seed_core, { "commit", "-am", "Add nested third-party at v2.8.0" });
+            fx.rb.git (fx.seed_core, { "push", "-u", "origin", "develop" });
+            string r_core_head = fx.rb.git (fx.seed_core, { "rev-parse", "develop" }).strip ();
             // Advance one more commit for v2 pointer bump later
-            rb.write_text (seed_core, "core2.txt", "core v2\n");
-            rb.git (seed_core, { "add", "core2.txt" });
-            rb.git (seed_core, { "commit", "-m", "Core v2" });
-            rb.git (seed_core, { "push", "origin", "develop" });
+            fx.rb.write_text (fx.seed_core, "core2.txt", "core v2\n");
+            fx.rb.git (fx.seed_core, { "add", "core2.txt" });
+            fx.rb.git (fx.seed_core, { "commit", "-m", "Core v2" });
+            fx.rb.git (fx.seed_core, { "push", "origin", "develop" });
 
-            string r_a = create_bare_repo_with_commit (rb, "libA", "a.txt", "a1\n", "libA initial");
-            string seed_a = rb.new_dir ("seed-a");
-            rb.git (seed_a, { "clone", r_a, "." });
-            rb.git (seed_a, { "checkout", "-b", "develop" });
-            rb.write_text (seed_a, "a.txt", "a-dev\n");
-            rb.git (seed_a, { "commit", "-am", "libA develop" });
-            rb.git (seed_a, { "push", "-u", "origin", "develop" });
+            string r_a = create_bare_repo_with_commit (fx.rb, "libA", "a.txt", "a1\n", "libA initial");
+            string seed_a = fx.rb.new_dir ("seed-a");
+            fx.rb.git (seed_a, { "clone", r_a, "." });
+            fx.rb.git (seed_a, { "checkout", "-b", "develop" });
+            fx.rb.write_text (seed_a, "a.txt", "a-dev\n");
+            fx.rb.git (seed_a, { "commit", "-am", "libA develop" });
+            fx.rb.git (seed_a, { "push", "-u", "origin", "develop" });
 
-            string r_b = create_bare_repo_with_commit (rb, "libB", "b.txt", "b1\n", "libB initial");
-            string seed_b = rb.new_dir ("seed-b");
-            rb.git (seed_b, { "clone", r_b, "." });
-            rb.git (seed_b, { "checkout", "-b", "scarthgap" });
-            rb.write_text (seed_b, "b.txt", "b-scarthgap\n");
-            rb.git (seed_b, { "commit", "-am", "libB scarthgap" });
-            rb.git (seed_b, { "push", "-u", "origin", "scarthgap" });
+            string r_b = create_bare_repo_with_commit (fx.rb, "libB", "b.txt", "b1\n", "libB initial");
+            fx.seed_b = fx.rb.new_dir ("seed-b");
+            fx.rb.git (fx.seed_b, { "clone", r_b, "." });
+            fx.rb.git (fx.seed_b, { "checkout", "-b", "scarthgap" });
+            fx.rb.write_text (fx.seed_b, "b.txt", "b-scarthgap\n");
+            fx.rb.git (fx.seed_b, { "commit", "-am", "libB scarthgap" });
+            fx.rb.git (fx.seed_b, { "push", "-u", "origin", "scarthgap" });
 
-            string r_c = create_bare_repo_with_commit (rb, "libC", "c.txt", "c1\n", "libC base");
-            string seed_c = rb.new_dir ("seed-c");
-            rb.git (seed_c, { "clone", r_c, "." });
-            rb.git (seed_c, { "tag", "poky" });
-            rb.write_text (seed_c, "c.txt", "c2\n");
-            rb.git (seed_c, { "commit", "-am", "libC detached step" });
-            string c_det = rb.git (seed_c, { "rev-parse", "HEAD" }).strip ();
-            rb.write_text (seed_c, "c.txt", "c3\n");
-            rb.git (seed_c, { "commit", "-am", "libC tip beyond detached" });
-            rb.git (seed_c, { "push", "origin", "--all" });
-            rb.git (seed_c, { "push", "origin", "--tags" });
+            string r_c = create_bare_repo_with_commit (fx.rb, "libC", "c.txt", "c1\n", "libC base");
+            string seed_c = fx.rb.new_dir ("seed-c");
+            fx.rb.git (seed_c, { "clone", r_c, "." });
+            fx.rb.git (seed_c, { "tag", "poky" });
+            fx.rb.write_text (seed_c, "c.txt", "c2\n");
+            fx.rb.git (seed_c, { "commit", "-am", "libC detached step" });
+            fx.c_det = fx.rb.git (seed_c, { "rev-parse", "HEAD" }).strip ();
+            fx.rb.write_text (seed_c, "c.txt", "c3\n");
+            fx.rb.git (seed_c, { "commit", "-am", "libC tip beyond detached" });
+            fx.rb.git (seed_c, { "push", "origin", "--all" });
+            fx.rb.git (seed_c, { "push", "origin", "--tags" });
 
-            string r_d = create_bare_repo_with_commit (rb, "libD", "d.txt", "d1\n", "libD initial");
-            string r_e = create_bare_repo_with_commit (rb, "libE", "e.txt", "e1\n", "libE initial");
-            string r_extra = create_bare_repo_with_commit (rb, "libExtra", "x.txt", "x1\n", "libExtra initial");
+            string r_d = create_bare_repo_with_commit (fx.rb, "libD", "d.txt", "d1\n", "libD initial");
+            string r_e = create_bare_repo_with_commit (fx.rb, "libE", "e.txt", "e1\n", "libE initial");
+            fx.r_extra = create_bare_repo_with_commit (fx.rb, "libExtra", "x.txt", "x1\n", "libExtra initial");
 
             // Assemble parent BSP repo and push to parent.git bare remote
-            string parent_bare = rb.new_dir ("parent.git");
-            rb.git (parent_bare, { "init", "--bare" });
-            string build_parent = rb.build_empty ();
-            rb.write_text (build_parent, "README.md", "BSP root\n");
-            rb.git (build_parent, { "add", "README.md" });
-            rb.git (build_parent, { "commit", "-m", "Root init" });
-            string def_br = rb.git (build_parent, { "symbolic-ref", "--short", "HEAD" }).strip ();
+            string parent_bare = fx.rb.new_dir ("parent.git");
+            fx.rb.git (parent_bare, { "init", "--bare" });
+            fx.build_parent = fx.rb.build_empty ();
+            fx.rb.write_text (fx.build_parent, "README.md", "BSP root\n");
+            fx.rb.git (fx.build_parent, { "add", "README.md" });
+            fx.rb.git (fx.build_parent, { "commit", "-m", "Root init" });
+            string def_br = fx.rb.git (fx.build_parent, { "symbolic-ref", "--short", "HEAD" }).strip ();
 
-            rb.git (build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", "-b", "develop", r_a, "mods/libA" });
-            rb.git (build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", "-b", "scarthgap", r_b, "mods/libB" });
-            rb.git (build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", r_c, "mods/libC" });
-            rb.git (build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", r_d, "mods/libD" });
-            rb.git (build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", r_e, "mods/libE" });
-            rb.git (build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", "-b", "develop", r_core, "mods/core" });
-            rb.git (build_parent, { "-C", "mods/core", "checkout", r_core_head });
-            rb.git (build_parent, { "-C", "mods/libC", "checkout", c_det });
-            rb.git (build_parent, { "commit", "-am", "Add 6 BSP submodules" });
-            rb.git (build_parent, { "remote", "add", "origin", "file://" + parent_bare });
-            rb.git (build_parent, { "push", "-u", "origin", def_br });
+            fx.rb.git (fx.build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", "-b", "develop", r_a, "mods/libA" });
+            fx.rb.git (fx.build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", "-b", "scarthgap", r_b, "mods/libB" });
+            fx.rb.git (fx.build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", r_c, "mods/libC" });
+            fx.rb.git (fx.build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", r_d, "mods/libD" });
+            fx.rb.git (fx.build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", r_e, "mods/libE" });
+            fx.rb.git (fx.build_parent, { "-c", "protocol.file.allow=always", "submodule", "add", "-b", "develop", r_core, "mods/core" });
+            fx.rb.git (fx.build_parent, { "-C", "mods/core", "checkout", r_core_head });
+            fx.rb.git (fx.build_parent, { "-C", "mods/libC", "checkout", fx.c_det });
+            fx.rb.git (fx.build_parent, { "commit", "-am", "Add 6 BSP submodules" });
+            fx.rb.git (fx.build_parent, { "remote", "add", "origin", "file://" + parent_bare });
+            fx.rb.git (fx.build_parent, { "push", "-u", "origin", def_br });
 
             // Create release-v2 branch advancing mods/core and mods/libB
-            rb.write_text (seed_b, "b.txt", "b-v2\n");
-            rb.git (seed_b, { "commit", "-am", "libB v2" });
-            rb.git (seed_b, { "push", "origin", "scarthgap" });
-            rb.git (build_parent, { "checkout", "-b", "release-v2" });
-            rb.git (build_parent, { "-c", "protocol.file.allow=always", "submodule", "update", "--remote", "mods/core", "mods/libB" });
-            rb.git (build_parent, { "commit", "-am", "Bump core + libB for release-v2" });
-            rb.git (build_parent, { "push", "-u", "origin", "release-v2" });
-            rb.git (build_parent, { "checkout", def_br });
-            rb.git (parent_bare, { "symbolic-ref", "HEAD", "refs/heads/" + def_br });
+            fx.rb.write_text (fx.seed_b, "b.txt", "b-v2\n");
+            fx.rb.git (fx.seed_b, { "commit", "-am", "libB v2" });
+            fx.rb.git (fx.seed_b, { "push", "origin", "scarthgap" });
+            fx.rb.git (fx.build_parent, { "checkout", "-b", "release-v2" });
+            fx.rb.git (fx.build_parent, { "-c", "protocol.file.allow=always", "submodule", "update", "--remote", "mods/core", "mods/libB" });
+            fx.rb.git (fx.build_parent, { "commit", "-am", "Bump core + libB for release-v2" });
+            fx.rb.git (fx.build_parent, { "push", "-u", "origin", "release-v2" });
+            fx.rb.git (fx.build_parent, { "checkout", def_br });
+            fx.rb.git (parent_bare, { "symbolic-ref", "HEAD", "refs/heads/" + def_br });
 
             // Clone fresh working copy keeping mods/libD uninitialised initially!
-            string work = rb.new_dir ("bsp-work");
-            rb.git (rb.root_tmp, { "-c", "protocol.file.allow=always", "clone", "file://" + parent_bare, work });
+            fx.work = fx.rb.new_dir ("bsp-work");
+            fx.rb.git (fx.rb.root_tmp, { "-c", "protocol.file.allow=always", "clone", "file://" + parent_bare, fx.work });
             // Initialise 5 submodules + nested, leave mods/libD uninitialised
-            rb.git (work, { "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive",
+            fx.rb.git (fx.work, { "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive",
                             "mods/libA", "mods/libB", "mods/libC", "mods/libE", "mods/core" });
             // Allow file:// in worktree repo config for in-app operations
-            rb.git (work, { "config", "protocol.file.allow", "always" });
+            fx.rb.git (fx.work, { "config", "protocol.file.allow", "always" });
             // Match labels requested in Exit Criterion 1:
-            rb.git (Path.build_filename (work, "mods/libA"), { "checkout", "develop" });
-            rb.git (Path.build_filename (work, "mods/core"), { "checkout", "develop" });
-            rb.git (Path.build_filename (work, "mods/libB"), { "checkout", "origin/scarthgap" });
-            rb.git (Path.build_filename (work, "mods/libC"), { "checkout", c_det });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libA"), { "checkout", "develop" });
+            fx.rb.git (Path.build_filename (fx.work, "mods/core"), { "checkout", "develop" });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libB"), { "checkout", "origin/scarthgap" });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libC"), { "checkout", fx.c_det });
 
             // Open parent in Log + Working Tree windows
-            var services = make_sm_services (cfg);
-            services.registry.add (work);
-            var session = open_sm_repo (services, work);
+            fx.services = make_sm_services (fx.cfg);
+            fx.services.registry.add (fx.work);
+            fx.session = open_sm_repo (fx.services, fx.work);
             var app = make_sm_app ();
-            var nav = Navigator.get_default ();
-            var orig_srv = nav.services;
-            nav.services = services;
+            fx.nav = Navigator.get_default ();
+            fx.orig_srv = fx.nav.services;
+            fx.nav.services = fx.services;
 
-            Gtk.Window log_win;
-            Gtk.Window wt_win;
             try {
-                log_win = nav.build_window_for ("log_window", app, new ViewContext (services, session, false));
-                wt_win = nav.build_window_for ("working_tree_window", app, new ViewContext (services, session, false));
+                fx.log_win = fx.nav.build_window_for ("log_window", app, new ViewContext (fx.services, fx.session, false));
+                fx.wt_win = fx.nav.build_window_for ("working_tree_window", app, new ViewContext (fx.services, fx.session, false));
             } catch (GLib.Error e) {
                 error (e.message);
             }
-            log_win.present ();
-            var log_view = View.for_window (log_win) as MainWindowView;
+            fx.log_win.present ();
+            var log_view = View.for_window (fx.log_win) as MainWindowView;
             assert (log_view != null && log_view.repositories_vm != null);
 
-            wt_win.present ();
-            var wt_view = View.for_window (wt_win) as MainWindowView;
-            assert (wt_view != null);
+            fx.wt_win.present ();
+            fx.wt_view = View.for_window (fx.wt_win) as MainWindowView;
+            assert (fx.wt_view != null);
             drain_sm (150);
 
-            var rvm = log_view.repositories_vm;
-            wait_sm ("repo tree populated", () => rvm.find_submodule_row ("mods/libD") != null);
+            fx.rvm = log_view.repositories_vm;
+            wait_sm ("repo tree populated", () => fx.rvm.find_submodule_row ("mods/libD") != null);
 
+        fx_done_bsp (fx, 1);
+    }
+
+    private static void test_bsp_tree_labels () {
+        if (!bsp_step_ready (2)) return;
+        var fx = _bsp_fx;
             // Check tree labels (branch develop, tag v2.8.0, remote origin/scarthgap, detached describe, uninitialised)
-            var row_a = rvm.find_submodule_row ("mods/libA");
-            var row_b = rvm.find_submodule_row ("mods/libB");
-            var row_core = rvm.find_submodule_row ("mods/core");
-            var row_tp = rvm.find_submodule_row ("mods/core/third-party");
-            var row_c = rvm.find_submodule_row ("mods/libC");
-            var row_d = rvm.find_submodule_row ("mods/libD");
-            assert (row_a != null && row_a.label == "develop");
-            assert (row_b != null && row_b.label == "origin/scarthgap");
-            assert (row_core != null && row_core.label == "develop");
+            fx.row_a = fx.rvm.find_submodule_row ("mods/libA");
+            fx.row_b = fx.rvm.find_submodule_row ("mods/libB");
+            fx.row_core = fx.rvm.find_submodule_row ("mods/core");
+            var row_tp = fx.rvm.find_submodule_row ("mods/core/third-party");
+            var row_c = fx.rvm.find_submodule_row ("mods/libC");
+            var row_d = fx.rvm.find_submodule_row ("mods/libD");
+            assert (fx.row_a != null && fx.row_a.label == "develop");
+            assert (fx.row_b != null && fx.row_b.label == "origin/scarthgap");
+            assert (fx.row_core != null && fx.row_core.label == "develop");
             assert (row_tp != null && "v2.8.0" in row_tp.label);
             assert (row_c != null && "poky" in row_c.label);
             assert (row_d != null && row_d.uninitialised);
 
+        fx_done_bsp (fx, 2);
+    }
+
+    private static void test_bsp_dirty_submodule_clears_on_commit () {
+        if (!bsp_step_ready (3)) return;
+        var fx = _bsp_fx;
             // Dirty submodule makes submodule + parent bold, clears on commit
-            rb.write_text (Path.build_filename (work, "mods/libA"), "a.txt", "edited-in-libA\n");
+            fx.rb.write_text (Path.build_filename (fx.work, "mods/libA"), "a.txt", "edited-in-libA\n");
             TestAsync.run ((done) => {
-                session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); done (); });
+                fx.session.refresh_now.begin (RefreshScope.ALL, (o, r) => { fx.session.refresh_now.end (r); done (); });
             });
             wait_sm ("bold dirty submodule and parent", () => {
-                var ra = rvm.find_submodule_row ("mods/libA");
-                var pr = rvm.find_row ("repo:" + PathUtil.canonical_path (work));
+                var ra = fx.rvm.find_submodule_row ("mods/libA");
+                var pr = fx.rvm.find_row ("repo:" + PathUtil.canonical_path (fx.work));
                 return ra != null && ra.bold && pr != null && pr.bold;
             });
-            rb.git (Path.build_filename (work, "mods/libA"), { "commit", "-am", "Commit inside libA" });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libA"), { "commit", "-am", "Commit inside libA" });
             TestAsync.run ((done) => {
-                session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); done (); });
+                fx.session.refresh_now.begin (RefreshScope.ALL, (o, r) => { fx.session.refresh_now.end (r); done (); });
             });
             wait_sm ("libA no longer bold after commit", () => {
-                var ra = rvm.find_submodule_row ("mods/libA");
+                var ra = fx.rvm.find_submodule_row ("mods/libA");
                 return ra != null && !ra.bold;
             });
 
+        fx_done_bsp (fx, 3);
+    }
+
+    private static void test_bsp_initialise_and_update_pointers () {
+        if (!bsp_step_ready (4)) return;
+        var fx = _bsp_fx;
             // Revert libA, libB, and mods/core pointers to recorded so parent is clean, deinit nested child too,
             // verify uninitialised notice (#8), then Initialise all via SubmoduleCommands (#1)
-            string a_rec = ((Oid) row_a.recorded_oid).hex;
-            string b_rec = ((Oid) row_b.recorded_oid).hex;
-            string core_rec = ((Oid) row_core.recorded_oid).hex;
-            rb.git (Path.build_filename (work, "mods/libA"), { "checkout", a_rec });
-            rb.git (Path.build_filename (work, "mods/libB"), { "checkout", b_rec });
-            rb.git (Path.build_filename (work, "mods/core"), { "checkout", core_rec });
-            rb.git (Path.build_filename (work, "mods/core"), { "submodule", "deinit", "-f", "third-party" });
+            string a_rec = ((Oid) fx.row_a.recorded_oid).hex;
+            string b_rec = ((Oid) fx.row_b.recorded_oid).hex;
+            string core_rec = ((Oid) fx.row_core.recorded_oid).hex;
+            fx.rb.git (Path.build_filename (fx.work, "mods/libA"), { "checkout", a_rec });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libB"), { "checkout", b_rec });
+            fx.rb.git (Path.build_filename (fx.work, "mods/core"), { "checkout", core_rec });
+            fx.rb.git (Path.build_filename (fx.work, "mods/core"), { "submodule", "deinit", "-f", "third-party" });
             TestAsync.run ((done) => {
-                session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); done (); });
+                fx.session.refresh_now.begin (RefreshScope.ALL, (o, r) => { fx.session.refresh_now.end (r); done (); });
             });
-            var uninit_banner = new SubmoduleSyncBannerViewModel (session, services.settings);
+            var uninit_banner = new SubmoduleSyncBannerViewModel (fx.session, fx.services.settings);
             wait_sm ("uninitialised notice visible", () => uninit_banner.visible && uninit_banner.is_uninitialised_notice);
             assert (uninit_banner.action_label == "Initialise");
 
             // Initialise all via UI command path -> must be recursive (initialises nested third-party too!)
             TestAsync.run ((done) => {
-                SubmoduleCommands.run_init_update.begin (session, null, true, true, SubmoduleUpdateMode.RECORDED, (o, r) => {
+                SubmoduleCommands.run_init_update.begin (fx.session, null, true, true, SubmoduleUpdateMode.RECORDED, (o, r) => {
                     assert (SubmoduleCommands.run_init_update.end (r).ok);
                     done ();
                 });
             });
             wait_sm ("mods/libD and nested third-party initialised", () => {
-                var rd = rvm.find_submodule_row ("mods/libD");
-                var rtp = rvm.find_submodule_row ("mods/core/third-party");
+                var rd = fx.rvm.find_submodule_row ("mods/libD");
+                var rtp = fx.rvm.find_submodule_row ("mods/core/third-party");
                 return rd != null && !rd.uninitialised && rtp != null && !rtp.uninitialised && !uninit_banner.visible;
             });
             uninit_banner.dispose_vm ();
 
             // SubmoduleChangeViewModel.init_submodule (Finding #3) works on uninitialised submodule
-            rb.git (work, { "submodule", "deinit", "-f", "mods/libD" });
+            fx.rb.git (fx.work, { "submodule", "deinit", "-f", "mods/libD" });
             TestAsync.run ((done) => {
-                session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); done (); });
+                fx.session.refresh_now.begin (RefreshScope.ALL, (o, r) => { fx.session.refresh_now.end (r); done (); });
             });
-            var card_init_vm = new SubmoduleChangeViewModel (session, "mods/libD", true, false);
+            var card_init_vm = new SubmoduleChangeViewModel (fx.session, "mods/libD", true, false);
             TestAsync.run ((done) => {
                 card_init_vm.init_submodule.begin ((o, r) => {
                     assert (card_init_vm.init_submodule.end (r).ok);
                     done ();
                 });
             });
-            assert (FileUtils.test (Path.build_filename (work, "mods/libD/.git"), FileTest.EXISTS));
+            assert (FileUtils.test (Path.build_filename (fx.work, "mods/libD/.git"), FileTest.EXISTS));
 
             // "Update to remote branch" driven through SubmoduleCommands (Finding #1)
-            rb.write_text (seed_b, "b.txt", "b-remote-tip\n");
-            rb.git (seed_b, { "commit", "-am", "libB remote tip" });
-            rb.git (seed_b, { "push", "origin", "scarthgap" });
-            string b_remote_tip = rb.git (seed_b, { "rev-parse", "scarthgap" }).strip ();
+            fx.rb.write_text (fx.seed_b, "b.txt", "b-remote-tip\n");
+            fx.rb.git (fx.seed_b, { "commit", "-am", "libB remote tip" });
+            fx.rb.git (fx.seed_b, { "push", "origin", "scarthgap" });
+            string b_remote_tip = fx.rb.git (fx.seed_b, { "rev-parse", "scarthgap" }).strip ();
             TestAsync.run ((done) => {
                 SubmoduleCommands.run_init_update.begin (
-                    session, { "mods/libB" }, true, true, SubmoduleUpdateMode.REMOTE_CHECKOUT,
+                    fx.session, { "mods/libB" }, true, true, SubmoduleUpdateMode.REMOTE_CHECKOUT,
                     (o, r) => {
                         assert (SubmoduleCommands.run_init_update.end (r).ok);
                         done ();
                     }
                 );
             });
-            assert (rb.git (Path.build_filename (work, "mods/libB"), { "rev-parse", "HEAD" }).strip () == b_remote_tip);
+            assert (fx.rb.git (Path.build_filename (fx.work, "mods/libB"), { "rev-parse", "HEAD" }).strip () == b_remote_tip);
             // Parent sees "new commits"; test staging + staged discard (#10) back to HEAD recorded OID!
             TestAsync.run ((done) => {
                 var st_paths = new Gee.ArrayList<string> ();
                 st_paths.add ("mods/libB");
-                session.operations.stage.begin (st_paths, (o, r) => {
-                    assert (session.operations.stage.end (r).ok);
+                fx.session.operations.stage.begin (st_paths, (o, r) => {
+                    assert (fx.session.operations.stage.end (r).ok);
                     done ();
                 });
             });
             Oid? discard_target = null;
             TestAsync.run ((done) => {
-                SubmoduleCommands.resolve_discard_target_oid.begin (session, "mods/libB", true, (o, r) => {
+                SubmoduleCommands.resolve_discard_target_oid.begin (fx.session, "mods/libB", true, (o, r) => {
                     discard_target = SubmoduleCommands.resolve_discard_target_oid.end (r);
                     done ();
                 });
             });
             assert (discard_target != null && ((Oid) discard_target).hex != b_remote_tip);
+            // Unstage the pointer, then check out the recorded commit (what Discard does).
             TestAsync.run ((done) => {
                 var unst = new Gee.ArrayList<string> ();
                 unst.add ("mods/libB");
-                SubmoduleCommands.discard_submodule_pointers.begin (session, { "mods/libB" }, unst, (o, r) => {
-                    assert (SubmoduleCommands.discard_submodule_pointers.end (r).ok);
+                fx.session.operations.unstage.begin (unst, (o, r) => {
+                    assert (fx.session.operations.unstage.end (r).ok);
                     done ();
                 });
             });
-            assert (rb.git (Path.build_filename (work, "mods/libB"), { "rev-parse", "HEAD" }).strip () == ((Oid) discard_target).hex);
+            TestAsync.run ((done) => {
+                fx.session.refresh_now.begin (RefreshScope.SUBMODULES | RefreshScope.STATUS, (o, r) => {
+                    fx.session.refresh_now.end (r);
+                    done ();
+                });
+            });
+            TestAsync.run ((done) => {
+                SubmoduleCommands.run_init_update.begin (fx.session, { "mods/libB" }, false, true, SubmoduleUpdateMode.RECORDED, (o, r) => {
+                    assert (SubmoduleCommands.run_init_update.end (r).ok);
+                    done ();
+                });
+            });
+            assert (fx.rb.git (Path.build_filename (fx.work, "mods/libB"), { "rev-parse", "HEAD" }).strip () == ((Oid) discard_target).hex);
 
+        fx_done_bsp (fx, 4);
+    }
+
+    private static void test_bsp_detached_work_guard () {
+        if (!bsp_step_ready (5)) return;
+        var fx = _bsp_fx;
             // Detached-work guard blocks silent discard when detached commit exists in mods/libC
-            rb.write_text (Path.build_filename (work, "mods/libC"), "local.txt", "detached commit\n");
-            rb.git (Path.build_filename (work, "mods/libC"), { "add", "local.txt" });
-            rb.git (Path.build_filename (work, "mods/libC"), { "commit", "-m", "Detached local work" });
+            fx.rb.write_text (Path.build_filename (fx.work, "mods/libC"), "local.txt", "detached commit\n");
+            fx.rb.git (Path.build_filename (fx.work, "mods/libC"), { "add", "local.txt" });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libC"), { "commit", "-m", "Detached local work" });
             SubmoduleGuardPlan? gp = null;
             TestAsync.run ((done) => {
-                SubmoduleCommands.plan_guard.begin (session, SubmoduleGuardActionKind.UPDATE, { "mods/libC" }, (o, r) => {
+                SubmoduleCommands.plan_guard.begin (fx.session, SubmoduleGuardActionKind.UPDATE, { "mods/libC" }, (o, r) => {
                     gp = SubmoduleCommands.plan_guard.end (r);
                     done ();
                 });
             });
             assert (gp != null && gp.has_risk && gp.risks.get (0).detached_commit_count >= 1);
             // Reset libC back before branch switch test
-            rb.git (Path.build_filename (work, "mods/libC"), { "checkout", c_det });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libC"), { "checkout", fx.c_det });
 
+        fx_done_bsp (fx, 5);
+    }
+
+    private static void test_bsp_branch_switch_sync_banner () {
+        if (!bsp_step_ready (6)) return;
+        var fx = _bsp_fx;
             // Switch parent to release-v2 -> SubmoduleSyncBanner shows count == 2 -> guarded Update clears it
-            var banner = new SubmoduleSyncBannerViewModel (session, services.settings);
+            var banner = new SubmoduleSyncBannerViewModel (fx.session, fx.services.settings);
             TestAsync.run ((done) => {
-                session.operations.switch_to.begin (new SwitchTarget.remote ("origin/release-v2", "release-v2"), false, false, (o, r) => {
-                    var res = session.operations.switch_to.end (r);
+                fx.session.operations.switch_to.begin (new SwitchTarget.remote ("origin/release-v2", "release-v2"), false, false, (o, r) => {
+                    var res = fx.session.operations.switch_to.end (r);
                     assert (res.ok);
                     done ();
                 });
@@ -432,7 +521,7 @@ namespace NoGitTests {
             OpOutcome? upd_out = null;
             TestAsync.run ((done) => {
                 SubmoduleCommands.run_init_update.begin (
-                    session, banner.out_of_sync_paths (), true, true, SubmoduleUpdateMode.RECORDED,
+                    fx.session, banner.out_of_sync_paths (), true, true, SubmoduleUpdateMode.RECORDED,
                     (o, r) => {
                         upd_out = SubmoduleCommands.run_init_update.end (r);
                         done ();
@@ -443,98 +532,110 @@ namespace NoGitTests {
             wait_sm ("sync banner hides after update", () => !banner.visible);
             banner.dispose_vm ();
 
+        fx_done_bsp (fx, 6);
+    }
+
+    private static void test_bsp_commit_in_submodule_and_push_warning () {
+        if (!bsp_step_ready (7)) return;
+        var fx = _bsp_fx;
             // Commit inside mods/libB -> WorkingTree "new commits" + SubmoduleChangeCard -> stage & commit parent + push warning!
-            rb.git (Path.build_filename (work, "mods/libB"), { "checkout", "scarthgap" });
-            rb.write_text (Path.build_filename (work, "mods/libB"), "b.txt", "local-unpushed-in-libB\n");
-            rb.git (Path.build_filename (work, "mods/libB"), { "commit", "-am", "Unpushed libB commit" });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libB"), { "checkout", "scarthgap" });
+            fx.rb.write_text (Path.build_filename (fx.work, "mods/libB"), "b.txt", "local-unpushed-in-libB\n");
+            fx.rb.git (Path.build_filename (fx.work, "mods/libB"), { "commit", "-am", "Unpushed libB commit" });
             TestAsync.run ((done) => {
-                session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); done (); });
+                fx.session.refresh_now.begin (RefreshScope.ALL, (o, r) => { fx.session.refresh_now.end (r); done (); });
             });
             wait_sm ("WorkingTree shows mods/libB new commits", () => {
-                var wvm = wt_view.working_tree_vm;
+                var wvm = fx.wt_view.working_tree_vm;
                 if (wvm == null) return false;
                 for (uint i = 0; i < wvm.unstaged.get_n_items (); i++) {
                     var wr = (WorkingFileRow) wvm.unstaged.get_item (i);
                     if (wr.path == "mods/libB" && wr.is_submodule && "new commits" in wr.state_text) {
-                        wt_view.changes_vm.show_working_file (wr);
+                        fx.wt_view.changes_vm.show_working_file (wr);
                         return true;
                     }
                 }
                 return false;
             });
-            wait_sm ("SubmoduleChangeCard populated", () => wt_view.changes_vm.submodule_change != null
-                && wt_view.changes_vm.submodule_change.brings_in.get_n_items () >= 1);
+            wait_sm ("SubmoduleChangeCard populated", () => fx.wt_view.changes_vm.submodule_change != null
+                && fx.wt_view.changes_vm.submodule_change.brings_in.get_n_items () >= 1);
 
             // Stage & commit pointer in parent, then verify push warning detects unpushed submodule commit
             TestAsync.run ((done) => {
                 var paths = new Gee.ArrayList<string> ();
                 paths.add ("mods/libB");
-                session.operations.stage.begin (paths, (o, r) => {
-                    assert (session.operations.stage.end (r).ok);
+                fx.session.operations.stage.begin (paths, (o, r) => {
+                    assert (fx.session.operations.stage.end (r).ok);
                     var creq = new CommitRequest () { message = "Record unpushed libB" };
-                    session.operations.commit.begin (creq, (o2, r2) => {
-                        assert (session.operations.commit.end (r2).ok);
+                    fx.session.operations.commit.begin (creq, (o2, r2) => {
+                        assert (fx.session.operations.commit.end (r2).ok);
                         done ();
                     });
                 });
             });
             Gee.List<string>? unpushed_warn = null;
             TestAsync.run ((done) => {
-                RemoteCommands.check_unpushed_submodule_pointers.begin (session, null, (o, r) => {
+                RemoteCommands.check_unpushed_submodule_pointers.begin (fx.session, null, (o, r) => {
                     unpushed_warn = RemoteCommands.check_unpushed_submodule_pointers.end (r);
                     done ();
                 });
             });
             assert (unpushed_warn != null && unpushed_warn.size == 1 && "mods/libB" in unpushed_warn.get (0));
             // Push libB upstream -> warning clears!
-            rb.git (Path.build_filename (work, "mods/libB"), { "push", "origin", "scarthgap" });
+            fx.rb.git (Path.build_filename (fx.work, "mods/libB"), { "push", "origin", "scarthgap" });
             TestAsync.run ((done) => {
-                RemoteCommands.check_unpushed_submodule_pointers.begin (session, null, (o, r) => {
+                RemoteCommands.check_unpushed_submodule_pointers.begin (fx.session, null, (o, r) => {
                     unpushed_warn = RemoteCommands.check_unpushed_submodule_pointers.end (r);
                     done ();
                 });
             });
             assert (unpushed_warn != null && unpushed_warn.size == 0);
 
+        fx_done_bsp (fx, 7);
+    }
+
+    private static void test_bsp_add_and_remove_submodule () {
+        if (!bsp_step_ready (8)) return;
+        var fx = _bsp_fx;
             // AddSubmoduleViewModel + 2-step remove
-            var add_vm = new AddSubmoduleViewModel (session);
-            add_vm.url = r_extra;
+            var add_vm = new AddSubmoduleViewModel (fx.session);
+            add_vm.url = fx.r_extra;
             add_vm.sub_path = "mods/libExtra";
             bool added = false;
             add_vm.add_async.begin ((o, r) => { added = add_vm.add_async.end (r); });
             wait_sm ("submodule added", () => added);
             add_vm.dispose_vm ();
-            assert (FileUtils.test (Path.build_filename (work, "mods/libExtra/x.txt"), FileTest.IS_REGULAR));
+            assert (FileUtils.test (Path.build_filename (fx.work, "mods/libExtra/x.txt"), FileTest.IS_REGULAR));
 
             TestAsync.run ((done) => {
                 var creq = new CommitRequest () { message = "Commit added libExtra" };
-                session.operations.commit.begin (creq, (o, r) => {
-                    assert (session.operations.commit.end (r).ok);
+                fx.session.operations.commit.begin (creq, (o, r) => {
+                    assert (fx.session.operations.commit.end (r).ok);
                     done ();
                 });
             });
             SubmoduleRemoveInfo? rm_info = null;
             TestAsync.run ((done) => {
-                SubmoduleCommands.inspect_remove.begin (session, "mods/libExtra", (o, r) => {
+                SubmoduleCommands.inspect_remove.begin (fx.session, "mods/libExtra", (o, r) => {
                     rm_info = SubmoduleCommands.inspect_remove.end (r);
                     done ();
                 });
             });
             assert (rm_info != null);
             TestAsync.run ((done) => {
-                session.operations.submodule_remove.begin ("mods/libExtra", true, false, (o, r) => {
-                    assert (session.operations.submodule_remove.end (r).ok);
+                fx.session.operations.submodule_remove.begin ("mods/libExtra", true, false, (o, r) => {
+                    assert (fx.session.operations.submodule_remove.end (r).ok);
                     done ();
                 });
             });
-            assert (!FileUtils.test (Path.build_filename (work, "mods/libExtra"), FileTest.EXISTS));
+            assert (!FileUtils.test (Path.build_filename (fx.work, "mods/libExtra"), FileTest.EXISTS));
             assert (rm_info.modules_dir_path != null && FileUtils.test (rm_info.modules_dir_path, FileTest.IS_DIR)); // Kept by step 1!
             TestAsync.run ((done) => {
-                SubmoduleCommands.delete_modules_dir.begin (session, rm_info, false, (o, r) => {
+                SubmoduleCommands.delete_modules_dir.begin (fx.session, rm_info, false, (o, r) => {
                     var del_res = SubmoduleCommands.delete_modules_dir.end (r);
                     if (del_res.needs_permanent_confirm) {
                         assert (FileUtils.test (rm_info.modules_dir_path, FileTest.IS_DIR));
-                        SubmoduleCommands.delete_modules_dir.begin (session, rm_info, true, (o2, r2) => {
+                        SubmoduleCommands.delete_modules_dir.begin (fx.session, rm_info, true, (o2, r2) => {
                             assert (SubmoduleCommands.delete_modules_dir.end (r2).deleted);
                             done ();
                         });
@@ -546,22 +647,28 @@ namespace NoGitTests {
             });
             assert (!FileUtils.test (rm_info.modules_dir_path, FileTest.EXISTS));
 
+        fx_done_bsp (fx, 8);
+    }
+
+    private static void test_bsp_conflict_in_submodule () {
+        if (!bsp_step_ready (9)) return;
+        var fx = _bsp_fx;
             // Merge conflict in a submodule -> ConflictSolverViewModel -> resolve
-            rb.git (work, { "checkout", "-b", "merge-branch" });
-            rb.write_text (Path.build_filename (work, "mods/libE"), "e.txt", "e-branch\n");
-            rb.git (Path.build_filename (work, "mods/libE"), { "commit", "-am", "libE branch bump" });
-            rb.git (work, { "commit", "-am", "Bump libE on merge-branch" });
-            string e_branch_hex = rb.git (Path.build_filename (work, "mods/libE"), { "rev-parse", "HEAD" }).strip ();
-            rb.git (work, { "checkout", "release-v2" });
-            rb.git (work, { "-c", "protocol.file.allow=always", "submodule", "update", "mods/libE" });
-            rb.write_text (Path.build_filename (work, "mods/libE"), "e.txt", "e-main\n");
-            rb.git (Path.build_filename (work, "mods/libE"), { "commit", "-am", "libE main bump" });
-            rb.git (work, { "commit", "-am", "Bump libE on release-v2" });
-            rb.git (work, { "merge", "--no-ff", "merge-branch" }, null, null, true);
+            fx.rb.git (fx.work, { "checkout", "-b", "merge-branch" });
+            fx.rb.write_text (Path.build_filename (fx.work, "mods/libE"), "e.txt", "e-branch\n");
+            fx.rb.git (Path.build_filename (fx.work, "mods/libE"), { "commit", "-am", "libE branch bump" });
+            fx.rb.git (fx.work, { "commit", "-am", "Bump libE on merge-branch" });
+            string e_branch_hex = fx.rb.git (Path.build_filename (fx.work, "mods/libE"), { "rev-parse", "HEAD" }).strip ();
+            fx.rb.git (fx.work, { "checkout", "release-v2" });
+            fx.rb.git (fx.work, { "-c", "protocol.file.allow=always", "submodule", "update", "mods/libE" });
+            fx.rb.write_text (Path.build_filename (fx.work, "mods/libE"), "e.txt", "e-main\n");
+            fx.rb.git (Path.build_filename (fx.work, "mods/libE"), { "commit", "-am", "libE main bump" });
+            fx.rb.git (fx.work, { "commit", "-am", "Bump libE on release-v2" });
+            fx.rb.git (fx.work, { "merge", "--no-ff", "merge-branch" }, null, null, true);
             TestAsync.run ((done) => {
-                session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); done (); });
+                fx.session.refresh_now.begin (RefreshScope.ALL, (o, r) => { fx.session.refresh_now.end (r); done (); });
             });
-            var cs_vm = new ConflictSolverViewModel (session, services.settings, new FileTarget ("mods/libE"));
+            var cs_vm = new ConflictSolverViewModel (fx.session, fx.services.settings, new FileTarget ("mods/libE"));
             wait_sm ("ConflictSolver submodule loaded", () => !cs_vm.loading && cs_vm.is_submodule_conflict);
             Oid? parsed_eb = Oid.parse (e_branch_hex);
             assert (parsed_eb != null);
@@ -574,40 +681,46 @@ namespace NoGitTests {
             assert (cs_vm.all_conflicts_resolved);
             cs_vm.dispose_vm ();
 
+        fx_done_bsp (fx, 9);
+    }
+
+    private static void test_bsp_recursive_pull () {
+        if (!bsp_step_ready (10)) return;
+        var fx = _bsp_fx;
             // Recursive pull brings new upstream commit from file:// remote + submodule commit
-            rb.write_text (seed_core, "core3.txt", "remote pull core\n");
-            rb.git (seed_core, { "add", "core3.txt" });
-            rb.git (seed_core, { "commit", "-m", "Core upstream update" });
-            rb.git (seed_core, { "push", "origin", "develop" });
-            rb.git (build_parent, { "checkout", "release-v2" });
-            rb.git (build_parent, { "-c", "protocol.file.allow=always", "submodule", "update", "--remote", "mods/core" });
-            rb.git (build_parent, { "commit", "-am", "Upstream release-v2 bump" });
-            rb.git (build_parent, { "push", "origin", "release-v2" });
+            fx.rb.write_text (fx.seed_core, "core3.txt", "remote pull core\n");
+            fx.rb.git (fx.seed_core, { "add", "core3.txt" });
+            fx.rb.git (fx.seed_core, { "commit", "-m", "Core upstream update" });
+            fx.rb.git (fx.seed_core, { "push", "origin", "develop" });
+            fx.rb.git (fx.build_parent, { "checkout", "release-v2" });
+            fx.rb.git (fx.build_parent, { "-c", "protocol.file.allow=always", "submodule", "update", "--remote", "mods/core" });
+            fx.rb.git (fx.build_parent, { "commit", "-am", "Upstream release-v2 bump" });
+            fx.rb.git (fx.build_parent, { "push", "origin", "release-v2" });
             // Reset back to origin/release-v2 before verifying recursive pull brings upstream core3.txt
-            rb.git (work, { "merge", "--abort" }, null, null, true);
-            rb.git (work, { "reset", "--hard", "origin/release-v2" });
-            rb.git (work, { "-c", "protocol.file.allow=always", "submodule", "update", "mods/libE" });
+            fx.rb.git (fx.work, { "merge", "--abort" }, null, null, true);
+            fx.rb.git (fx.work, { "reset", "--hard", "origin/release-v2" });
+            fx.rb.git (fx.work, { "-c", "protocol.file.allow=always", "submodule", "update", "mods/libE" });
             var pull_req = new PullRequest () {
                 remote = "origin",
                 branch = "release-v2",
                 mode = PullMode.MERGE,
                 recurse_submodules = true
             };
-            var pre_rec = SubmoduleCommands.snapshot_recorded_oids (session);
+            var pre_rec = SubmoduleCommands.snapshot_recorded_oids (fx.session);
             TestAsync.run ((done) => {
-                session.operations.pull.begin (pull_req, false, true, (o, r) => {
-                    assert (session.operations.pull.end (r).ok);
+                fx.session.operations.pull.begin (pull_req, false, true, (o, r) => {
+                    assert (fx.session.operations.pull.end (r).ok);
                     done ();
                 });
             });
-            string[] post_changed = SubmoduleCommands.changed_submodules_after_pull (session, pre_rec);
+            string[] post_changed = SubmoduleCommands.changed_submodules_after_pull (fx.session, pre_rec);
             assert ("mods/core" in post_changed);
             TestAsync.run ((done) => {
-                SubmoduleCommands.plan_guard.begin (session, SubmoduleGuardActionKind.SWITCH_OR_PULL, post_changed, (o, r) => {
+                SubmoduleCommands.plan_guard.begin (fx.session, SubmoduleGuardActionKind.SWITCH_OR_PULL, post_changed, (o, r) => {
                     var gp_pull = SubmoduleCommands.plan_guard.end (r);
                     assert (!gp_pull.has_risk);
                     SubmoduleCommands.run_init_update.begin (
-                        session, post_changed, false, true, SubmoduleUpdateMode.RECORDED,
+                        fx.session, post_changed, false, true, SubmoduleUpdateMode.RECORDED,
                         (o2, r2) => {
                             assert (SubmoduleCommands.run_init_update.end (r2).ok);
                             done ();
@@ -615,18 +728,23 @@ namespace NoGitTests {
                     );
                 });
             });
-            assert (FileUtils.test (Path.build_filename (work, "mods/core/core3.txt"), FileTest.IS_REGULAR));
+            assert (FileUtils.test (Path.build_filename (fx.work, "mods/core/core3.txt"), FileTest.IS_REGULAR));
 
-            wt_win.close ();
-            wt_win.destroy ();
-            log_win.close ();
-            log_win.destroy ();
+            fx.wt_win.close ();
+            fx.wt_win.destroy ();
+            fx.log_win.close ();
+            fx.log_win.destroy ();
             drain_sm ();
-            nav.services = orig_srv;
-            services.shutdown ();
-        } finally {
-            rm_sm_dir (cfg);
-            rb.cleanup ();
+            fx.nav.services = fx.orig_srv;
+            fx.services.shutdown ();
+        fx_done_bsp (fx, 10);
+    }
+
+    private static void fx_done_bsp (BspEndToEndFixture fx, int step) {
+        fx.completed_steps = step;
+        if (step == 10) {
+            fx.cleanup ();
+            _bsp_fx = null;
         }
     }
 
@@ -1130,12 +1248,26 @@ namespace NoGitTests {
     public static int main (string[] args) {
         Test.init (ref args);
         Gtk.init ();
-        Test.add_func ("/submodule_workflow/bsp_end_to_end", test_bsp_end_to_end_workflow);
+        Test.add_func ("/submodule_workflow/bsp/setup_upstreams_and_open_windows", test_bsp_setup_upstreams_and_open_windows);
+        Test.add_func ("/submodule_workflow/bsp/tree_labels", test_bsp_tree_labels);
+        Test.add_func ("/submodule_workflow/bsp/dirty_submodule_clears_on_commit", test_bsp_dirty_submodule_clears_on_commit);
+        Test.add_func ("/submodule_workflow/bsp/initialise_and_update_pointers", test_bsp_initialise_and_update_pointers);
+        Test.add_func ("/submodule_workflow/bsp/detached_work_guard", test_bsp_detached_work_guard);
+        Test.add_func ("/submodule_workflow/bsp/branch_switch_sync_banner", test_bsp_branch_switch_sync_banner);
+        Test.add_func ("/submodule_workflow/bsp/commit_in_submodule_and_push_warning", test_bsp_commit_in_submodule_and_push_warning);
+        Test.add_func ("/submodule_workflow/bsp/add_and_remove_submodule", test_bsp_add_and_remove_submodule);
+        Test.add_func ("/submodule_workflow/bsp/conflict_in_submodule", test_bsp_conflict_in_submodule);
+        Test.add_func ("/submodule_workflow/bsp/recursive_pull", test_bsp_recursive_pull);
         Test.add_func ("/submodule_workflow/watcher_terminal_updates", test_watcher_terminal_updates);
         Test.add_func ("/submodule_workflow/30_submodules_perf_and_cancel", test_30_submodules_perf_and_cancel);
         Test.add_func ("/submodule_workflow/selection_nesting_and_agent_worktree_init", test_selection_nesting_and_agent_worktree_init);
         Test.add_func ("/submodule_workflow/probes_pull_switch_guard_and_perf", test_probes_pull_switch_guard_and_perf);
         Test.add_func ("/submodule_workflow/embedded_git_submodule_watcher", test_embedded_git_submodule_watcher);
-        return Test.run ();
+        int rc = Test.run ();
+        if (_bsp_fx != null) {
+            _bsp_fx.cleanup ();
+            _bsp_fx = null;
+        }
+        return rc;
     }
 }

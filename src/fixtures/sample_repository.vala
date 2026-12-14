@@ -3,7 +3,7 @@ using NoGit.Core;
 namespace NoGit.Fixtures {
 
     /**
-     * Converts Stage 1 SampleData literals into immutable NoGit.Core domain models
+     * Converts SampleData literals into immutable NoGit.Core domain models
      * with deterministic OIDs and fixed DateTimes relative to 2026-12-03T15:00:00Z.
      */
     public class SampleRepository : GLib.Object {

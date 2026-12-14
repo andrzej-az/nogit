@@ -145,7 +145,7 @@ namespace NoGit.App {
             });
             add_action (prefs_action);
 
-            // Window → New Window (Stage 11.8): a second main window of the active window's type on its repository.
+            // Window → New Window: a second main window of the active window's type on its repository.
             var new_window_action = new GLib.SimpleAction ("new_window", null);
             new_window_action.activate.connect (() => {
                 open_new_window_of_active_type ();
@@ -247,7 +247,7 @@ namespace NoGit.App {
             var active = get_active_window ();
             var active_view = (active != null) ? NoGit.UI.View.for_window (active) : null;
             var session = (active_view != null && active_view.context != null) ? active_view.context.session : null;
-            // Stage 11.8: any main window (even empty) changes its type in place; no second window opens.
+            // Any main window (even empty) changes its type in place; no second window opens.
             if (active_view != null && Navigator.is_main_screen (active_view.screen_id)
                 && Navigator.is_main_screen (screen_id)) {
                 NoGit.UI.RepositorySwitch.request_screen.begin (active, screen_id);

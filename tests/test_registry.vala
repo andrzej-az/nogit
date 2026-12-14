@@ -3,36 +3,10 @@ using NoGit.Services;
 
 namespace NoGitTests {
 
-    private static string make_temp_dir (string prefix) {
-        try {
-            return GLib.DirUtils.make_tmp (prefix + "-XXXXXX");
-        } catch (GLib.FileError e) {
-            error ("make_tmp failed: %s", e.message);
-        }
-    }
-
-    private static void remove_dir_recursive (string path) {
-        var f = GLib.File.new_for_path (path);
-        if (!f.query_exists (null)) return;
-        try {
-            if (f.query_file_type (GLib.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null) == GLib.FileType.DIRECTORY) {
-                var en = f.enumerate_children (GLib.FileAttribute.STANDARD_NAME,
-                    GLib.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
-                GLib.FileInfo? info;
-                while ((info = en.next_file (null)) != null) {
-                    remove_dir_recursive (GLib.Path.build_filename (path, info.get_name ()));
-                }
-            }
-            f.delete (null);
-        } catch (GLib.Error e) {
-            // Ignore cleanup errors.
-        }
-    }
-
     private static void test_registry_persistence_dedup_and_corrupt_backup () {
-        string cfg_dir = make_temp_dir ("nogit-reg-cfg");
-        string repo_dir = make_temp_dir ("nogit-reg-repo");
-        string link_parent = make_temp_dir ("nogit-reg-link");
+        string cfg_dir = TestHelpers.make_temp_dir ("nogit-reg-cfg");
+        string repo_dir = TestHelpers.make_temp_dir ("nogit-reg-repo");
+        string link_parent = TestHelpers.make_temp_dir ("nogit-reg-link");
         string link_path = GLib.Path.build_filename (link_parent, "repo-symlink");
 
         try {
@@ -56,7 +30,7 @@ namespace NoGitTests {
         assert (e1.last_branch == "main");
 
         // Second repo for recent ordering.
-        string repo2_dir = make_temp_dir ("nogit-reg-repo2");
+        string repo2_dir = TestHelpers.make_temp_dir ("nogit-reg-repo2");
         var e_other = reg.add (repo2_dir, "SecondRepo");
         var earlier = new GLib.DateTime.now_utc ().add_seconds (-60);
         e_other.last_opened = earlier;
@@ -97,7 +71,7 @@ namespace NoGitTests {
         assert (loaded_first.last_branch == "main");
 
         // Remove repo2 directory from disk and verify check_missing_async marks it missing.
-        remove_dir_recursive (repo2_dir);
+        TestHelpers.remove_tree (repo2_dir);
         TestAsync.run ((done) => {
             reg2.check_missing_async.begin (null, (o, r) => {
                 reg2.check_missing_async.end (r);
@@ -130,9 +104,9 @@ namespace NoGitTests {
         assert (reg_corrupt.last_backup_path != null);
         assert (GLib.FileUtils.test (reg_corrupt.last_backup_path, GLib.FileTest.IS_REGULAR));
 
-        remove_dir_recursive (cfg_dir);
-        remove_dir_recursive (repo_dir);
-        remove_dir_recursive (link_parent);
+        TestHelpers.remove_tree (cfg_dir);
+        TestHelpers.remove_tree (repo_dir);
+        TestHelpers.remove_tree (link_parent);
     }
 
     private static void test_discovery_finds_repos_worktrees_submodules_skips_ignored () {

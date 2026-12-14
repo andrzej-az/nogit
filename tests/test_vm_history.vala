@@ -1,0 +1,645 @@
+using NoGit.Core;
+using NoGit.Git;
+using NoGit.Services;
+using NoGit.Fixtures;
+using NoGit.ViewModels;
+
+namespace NoGitTests {
+
+    private static void test_commit_files_changes () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var graph = new GraphPanelViewModel (session, services.settings);
+        pump_until (() => !graph.loading && graph.row_count > 0);
+        var head = graph.commit_at (graph.head_row ());
+
+        var details = new CommitDetailsViewModel (session);
+        int header_signals = 0;
+        details.header_changed.connect (() => { header_signals++; });
+        bool loaded = false;
+        details.load_now.begin (head, (o, r) => { details.load_now.end (r); loaded = true; });
+        pump_until (() => loaded);
+        assert (details.has_commit && details.short_id == head.oid.short_hex ());
+        assert (details.parents_text.has_prefix ("parent "));
+        assert (details.message.has_prefix (head.subject) && details.message.length > head.subject.length);
+        assert (details.details != null && details.details.changes.size >= 1);
+        assert (header_signals >= 2);
+
+        var files = new FilesPanelViewModel ();
+        files.show_changes (head.oid, details.details.changes);
+        assert (files.files.get_n_items () == details.details.changes.size);
+        assert (files.selected == files.files.get_item (0));
+        var first = (FileRow) files.files.get_item (0);
+        assert (first.state_text == "Modified" && first.name == GLib.Path.get_basename (first.path));
+        files.filter_text = "no-such-file";
+        assert (files.files.get_n_items () == 0 && files.selected == null);
+        assert (files.hidden_count == 0 && files.hidden_text == "");
+        files.filter_text = "";
+        assert (files.selected != null && files.selected.path == first.path);
+
+        // Large change list renders all rows without a hard row cap; filter still narrows cleanly.
+        var many = new Gee.ArrayList<FileChange> ();
+        for (int i = 1; i <= 250; i++) {
+            many.add (new FileChange (ChangeKind.MODIFIED, "dir/f%03d.txt".printf (i), null, 0, 1, 1, false, "100644", "100644"));
+        }
+        files.show_changes (head.oid, many);
+        assert (files.total_count == 250);
+        assert (files.files.get_n_items () == 250);
+        assert (files.hidden_count == 0);
+        assert (files.hidden_text == "");
+        files.filter_text = "f250";
+        assert (files.files.get_n_items () == 1);
+        assert (files.hidden_count == 0 && files.hidden_text == "");
+        assert (files.selected != null && files.selected.path == "dir/f250.txt");
+        files.filter_text = "";
+        files.show_changes (head.oid, details.details.changes);
+
+        var changes = new ChangesPanelViewModel (session, services.settings);
+        int diff_signals = 0;
+        changes.diff_changed.connect (() => { diff_signals++; });
+        changes.show_file (head.oid, files.selected);
+        pump_until (() => !changes.busy && changes.rows.size > 0);
+        assert (changes.title == "%s (Modified)".printf (first.path));
+        assert (changes.notice == null && changes.blocks.size >= 1);
+        assert (changes.unified_text.has_prefix ("@@ "));
+        int modified = 0;
+        foreach (var r in changes.rows) {
+            if (r.kind == DiffRowKind.MODIFIED) {
+                assert (r.left_text != null && r.right_text != null);
+                modified++;
+            }
+            if (r.kind == DiffRowKind.ADDED) {
+                assert (r.left_text == null && r.left_no == -1 && r.right_no > 0);
+            }
+        }
+        assert (modified >= 1);
+        int scrolled_to = -1;
+        changes.scroll_to_row.connect ((row) => { scrolled_to = row; });
+        changes.next_change ();
+        assert (scrolled_to == changes.blocks.get (0).first_row && changes.current_block == 0);
+        changes.prev_change ();
+        assert (changes.current_block == 0);
+
+        // Ignore whitespace goes to the settings and reloads.
+        int before = diff_signals;
+        changes.ignore_whitespace = true;
+        assert (services.settings.diff_whitespace == NoGit.Git.DiffWhitespace.IGNORE_ALL);
+        pump_until (() => diff_signals > before);
+        changes.dispose_vm ();
+        details.dispose_vm ();
+        graph.dispose_vm ();
+        services.shutdown ();
+    }
+
+
+    /* Stage 4.6: the journal of the checked-out branch against its upstream (sample graph). */
+    private static void test_journal_panel () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var vm = new JournalPanelViewModel (session);
+        pump_until (() => !vm.loading && vm.rows.get_n_items () > 0);
+        assert (vm.branch_label == "▶ feature/2284-keyboard-command-shortcuts");
+        assert (vm.ahead == 5 && vm.incoming == 1);
+        assert (vm.tracking_text == "+5 ahead · 1 incoming");
+        var head = (JournalRow) vm.rows.get_item (0);
+        assert (head.is_head && head.state == "ahead");
+        int ahead = 0;
+        int incoming = 0;
+        int common = 0;
+        JournalRow? incoming_row = null;
+        for (uint i = 0; i < vm.rows.get_n_items (); i++) {
+            var row = (JournalRow) vm.rows.get_item (i);
+            switch (row.state) {
+                case "ahead": ahead++; break;
+                case "incoming": incoming++; incoming_row = row; break;
+                default: common++; break;
+            }
+        }
+        assert (ahead == 5 && incoming == 1 && common >= 1);
+        assert (incoming_row.commit.oid.short_hex () == "b720f91a");
+        string[] labels;
+        string[] kinds;
+        vm.pills_for (head, out labels, out kinds);
+        assert (labels.length >= 1 && kinds[0] == "head");
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+
+    private static void test_graph_panel () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var fake = (FakeGitBackend) services.raw_backend;
+        var vm = new GraphPanelViewModel (session, services.settings);
+        pump_until (() => !vm.loading && vm.row_count > 0);
+        int total = vm.row_count;
+        assert (vm.has_working_tree_row);
+        assert (total >= 11 && vm.commit_count == total - 1);
+        assert (vm.head_row () == 1 && vm.selected_index == 1);
+        assert (vm.max_lanes >= 2);
+        // Every row has a graph row (Working Tree placeholder at 0, real commits from 1).
+        assert (vm.is_working_tree_at (0) && vm.commit_at (0) == null);
+        assert (vm.graph_at (0).oid.hex == vm.working_tree_oid_hex);
+        for (int i = 1; i < total; i++) {
+            assert (Oid.equal (vm.commit_at (i).oid, vm.graph_at (i).oid));
+        }
+        string[] labels;
+        string[] kinds;
+        vm.pills_at (vm.head_row (), out labels, out kinds);
+        assert (labels.length >= 2 && labels[0] == "▶ feature/2284-keyboard-command-shortcuts" && kinds[0] == "head");
+        bool saw_other = false;
+        foreach (var l in labels) {
+            if (l == "review/keyboard-ready") saw_other = true;
+        }
+        assert (saw_other);
+
+        // Text filter: subset, selection kept when it matches, lanes hidden.
+        vm.selected_index = 2;
+        string kept = vm.selected_commit.oid.hex;
+        vm.filter_text = vm.commit_at (2).subject.substring (0, 12).up ();
+        assert (vm.filter_active && vm.row_count >= 1 && vm.row_count < total);
+        assert (vm.selected_commit.oid.hex == kept);
+        vm.filter_text = "";
+        assert (vm.row_count == total && vm.selected_commit.oid.hex == kept);
+
+        // Hiding a branch reloads the walk; refs changes reload too and keep the selection.
+        int calls = fake.log_calls;
+        var hidden = new Gee.HashSet<string> ();
+        hidden.add ("refs/heads/develop");
+        vm.set_hidden_branches (hidden);
+        pump_until (() => fake.log_calls > calls && !vm.loading);
+        assert (fake.log_calls == calls + 1);
+        assert (vm.selected_commit != null && vm.selected_commit.oid.hex == kept);
+
+        // Go-to-commit: loaded hit selects row, unknown OID returns NOT_IN_HISTORY,
+        // and cancel_search resolves a suspended search while log is still loading.
+        var target_commit = vm.commit_at (3);
+        assert (target_commit != null);
+        GoToCommitOutcome? hit_out = null;
+        vm.go_to_commit_async.begin (target_commit.oid, null, (o, r) => {
+            hit_out = vm.go_to_commit_async.end (r);
+        });
+        pump_until (() => hit_out != null);
+        assert (hit_out == GoToCommitOutcome.FOUND);
+        assert (vm.selected_commit != null && Oid.equal (vm.selected_commit.oid, target_commit.oid));
+
+        GoToCommitOutcome? miss_out = null;
+        vm.go_to_commit_async.begin (Oid (string.nfill (40, 'e')), null, (o, r) => {
+            miss_out = vm.go_to_commit_async.end (r);
+        });
+        pump_until (() => miss_out != null);
+        assert (miss_out == GoToCommitOutcome.NOT_IN_HISTORY);
+
+        fake.set_delay ("log", 120);
+        vm.reload ();
+        assert (vm.loading);
+        GoToCommitOutcome? cancel_out = null;
+        vm.go_to_commit_async.begin (target_commit.oid, null, (o, r) => {
+            cancel_out = vm.go_to_commit_async.end (r);
+        });
+        pump_until (() => vm.searching_unloaded);
+        vm.cancel_search ();
+        pump_until (() => cancel_out != null);
+        assert (cancel_out == GoToCommitOutcome.CANCELLED && !vm.searching_unloaded);
+        fake.set_delay ("log", 0);
+        pump_until (() => !vm.loading);
+
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+
+    private static void test_graph_working_tree_node () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_linear ();
+        rb.git (repo, { "checkout", "-b", "other" });
+        rb.commit_file (repo, "other.txt", "x\n", "Newer on other branch");
+        rb.git (repo, { "checkout", "main" });
+        rb.commit_file (repo, "sub/deep.txt", "d1\n", "Add sub/deep.txt");
+
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.refs != null && session.status != null, 3000));
+
+        var graph = new GraphPanelViewModel (session, settings);
+        pump_until (() => !graph.loading && graph.row_count > 0);
+        // Clean initially: no Working Tree row, HEAD selected.
+        assert (!graph.has_working_tree_row);
+        int clean_commits = graph.commit_count;
+        assert (graph.row_count == clean_commits);
+        assert (graph.selected_index == graph.head_row ());
+
+        // Make dirty: Working Tree/Index appears at row 0 connected down to HEAD, even below newer branch commit.
+        rb.write_text (repo, "file.txt", "dirty edit\n");
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        pump_until (() => graph.has_working_tree_row && !graph.loading);
+        assert (graph.row_count == clean_commits + 1);
+        assert (graph.commit_count == clean_commits);
+        assert (graph.is_working_tree_at (0));
+        assert (graph.working_tree_changed_count == 1);
+        assert ("Working Tree/Index (1 changed)" == graph.working_tree_label);
+        // HEAD selection shifted by +1 cleanly, and GraphLayout kept a continuous edge from lane 0 to HEAD.
+        assert (graph.selected_index == graph.head_row ());
+        assert (graph.graph_at (0).edges.size == 1);
+        assert (graph.working_tree_lane == graph.graph_at (0).lane);
+
+        // Text filter with zero matching commits still keeps working-tree row at index 0.
+        graph.filter_text = "zzznonexistentmatchzzz";
+        assert (graph.filter_active);
+        assert (graph.row_count == 1);
+        assert (graph.is_working_tree_at (0));
+        graph.filter_text = "";
+        assert (!graph.filter_active && graph.row_count == clean_commits + 1);
+
+        // Selecting row 0 leaves selected_commit null and disables revert.
+        graph.selected_index = 0;
+        assert (graph.selected_is_working_tree);
+        assert (graph.selected_commit == null);
+        assert (graph.has_selection);
+        assert (!graph.can_revert_selection);
+
+        // Adding a second dirty file in sub/ keeps row 0 selected and updates count without full reload.
+        rb.write_text (repo, "sub/deep.txt", "d2\n");
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        assert (graph.selected_index == 0);
+        assert (graph.working_tree_changed_count == 2);
+
+        // Scoped graph on directory `sub` counts and displays sub/deep.txt.
+        var scoped = new GraphPanelViewModel (session, settings, "sub");
+        pump_until (() => !scoped.loading && scoped.row_count > 0);
+        assert (scoped.has_working_tree_row);
+        assert (scoped.working_tree_changed_count == 1);
+        assert (scoped.is_working_tree_at (0));
+        scoped.dispose_vm ();
+
+        // Clean again removes row 0 and returns selection to HEAD.
+        rb.git (repo, { "checkout", "--", "file.txt", "sub/deep.txt" });
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        pump_until (() => !graph.has_working_tree_row && !graph.loading);
+        assert (graph.row_count == clean_commits);
+        assert (graph.selected_index == graph.head_row ());
+
+        // Non-HEAD selection must not jump by +-1 across clean <-> dirty transitions.
+        int non_head_row = graph.head_row () + 1;
+        assert (non_head_row < graph.row_count);
+        graph.selected_index = non_head_row;
+        Oid non_head_oid = graph.selected_commit.oid;
+        rb.write_text (repo, "file.txt", "keep selection dirty\n");
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        pump_until (() => graph.has_working_tree_row && !graph.loading);
+        assert (graph.selected_commit != null && Oid.equal (graph.selected_commit.oid, non_head_oid));
+
+        rb.git (repo, { "checkout", "--", "file.txt" });
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        pump_until (() => !graph.has_working_tree_row && !graph.loading);
+        assert (graph.selected_commit != null && Oid.equal (graph.selected_commit.oid, non_head_oid));
+
+        // Scoped graph when HEAD did not touch the scoped file: WT placeholder connects to newest scoped commit in lane 0.
+        rb.commit_file (repo, "other_only.txt", "only\n", "HEAD touches other_only.txt");
+        rb.write_text (repo, "file.txt", "scoped dirty edit\n");
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS, (o, r) => {
+                session.refresh_now.end (r);
+                done ();
+            });
+        });
+        pump_until (() => graph.has_working_tree_row && !graph.loading);
+        var scoped_file = new GraphPanelViewModel (session, settings, "file.txt");
+        pump_until (() => !scoped_file.loading && scoped_file.row_count > 1);
+        assert (scoped_file.has_working_tree_row);
+        assert (scoped_file.head_row () == -1);
+        assert (scoped_file.working_tree_target_row () == 1);
+        assert (scoped_file.graph_at (1).lane == 0);
+        assert (scoped_file.max_lanes == 1);
+        scoped_file.dispose_vm ();
+
+        // Hiding the current branch drops WT parent so there is no dangling lane.
+        var hide_main = new Gee.HashSet<string> ();
+        hide_main.add ("refs/heads/main");
+        graph.set_hidden_branches (hide_main);
+        pump_until (() => graph.working_tree_parent_oid == null && !graph.loading);
+        assert (graph.has_working_tree_row);
+        assert (graph.working_tree_target_row () == -1);
+        assert (graph.working_tree_parent_oid == null);
+        assert (graph.graph_at (0).edges.size == 0);
+
+        graph.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+
+        // Dirty -> clean transition while a reload is provably still running (FakeGitBackend log delay).
+        var fake_services = demo_like_services ();
+        var fake_session = open_demo_session (fake_services);
+        var fake = (FakeGitBackend) fake_services.raw_backend;
+        var mid_graph = new GraphPanelViewModel (fake_session, fake_services.settings);
+        pump_until (() => !mid_graph.loading && mid_graph.row_count > 0);
+        assert (mid_graph.has_working_tree_row);
+
+        fake.set_delay ("log", 120);
+        mid_graph.reload ();
+        assert (mid_graph.loading);
+
+        var st = fake.primary_state;
+        st.conflict_by_path.clear ();
+        st.index_files.clear ();
+        st.worktree_files.clear ();
+        foreach (var he in st.head_files.entries) {
+            st.index_files.set (he.key, he.value);
+            st.worktree_files.set (he.key, he.value);
+        }
+        st.rebuild_status ();
+
+        bool status_refreshed = false;
+        fake_session.refresh_now.begin (RefreshScope.STATUS, (o, r) => {
+            fake_session.refresh_now.end (r);
+            status_refreshed = true;
+        });
+        pump_until (() => status_refreshed);
+        assert (mid_graph.loading);
+
+        fake.set_delay ("log", 0);
+        pump_until (() => !mid_graph.loading);
+        assert (!mid_graph.has_working_tree_row);
+        assert (mid_graph.row_count == mid_graph.commit_count);
+        assert (mid_graph.commit_at (0) != null);
+
+        mid_graph.dispose_vm ();
+        fake_services.shutdown ();
+    }
+
+
+    private static void test_commit_store_and_graph_row_store () {
+        // SHA-1 CommitStore: raw fields, parent index resolution, timezone, ASCII & UTF-8 filter
+        var store = new CommitStore (false);
+        string oid1 = "1111111111111111111111111111111111111111";
+        string oid0 = "0000000000000000000000000000000000000000";
+        string[] f1 = {
+            oid1, oid0,
+            "Ada Lovelace", "ada@example.com", "1700000000", "2023-11-14T23:13:20+01:00",
+            "Ada Lovelace", "ada@example.com", "1700000000", "Fix café parser"
+        };
+        string[] f0 = {
+            oid0, "",
+            "Grace Hopper", "grace@example.com", "1699990000", "2023-11-14T19:26:40Z",
+            "Grace Hopper", "grace@example.com", "1699990000", "Initial commit"
+        };
+        try {
+            int i1 = store.append_raw_fields (f1, 0, 10);
+            int i0 = store.append_raw_fields (f0, 0, 10);
+            assert (i1 == 0 && i0 == 1 && store.count == 2);
+            assert (store.index_of_hex (oid1) == 0);
+            assert (store.index_of_hex (oid0) == 1);
+            assert (store.parent_index_at (0, 0) == 1);
+            var c1 = store.commit_at (0);
+            assert (c1.oid.hex == oid1);
+            assert (c1.parents.size == 1 && c1.parents.get (0).hex == oid0);
+            assert (c1.author.name == "Ada Lovelace");
+            assert (c1.author.when.get_utc_offset () == (int64) 3600 * 1000000);
+            assert (c1.subject == "Fix café parser");
+            assert (store.matches_filter (0, "café", false));
+            assert (store.matches_filter (0, "lovelace", true));
+            assert (!store.matches_filter (0, "initial", true));
+            assert (store.matches_filter (1, "initial", true));
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+
+        // SHA-256 CommitStore + GraphRowStore round-trip
+        var store256 = new CommitStore (true);
+        string s256 = string.nfill (64, 'b');
+        var c256 = new Commit (
+            Oid (s256),
+            new Gee.ArrayList<Oid?> (),
+            new Signature ("Linus", "linus@example.com", new GLib.DateTime.now_utc ()),
+            new Signature ("Linus", "linus@example.com", new GLib.DateTime.now_utc ()),
+            "SHA-256 root"
+        );
+        int idx256 = store256.append_commit (c256);
+        assert (idx256 == 0 && store256.index_of_hex (s256) == 0);
+        assert (store256.commit_at (0).oid.hex == s256);
+
+        var grow_store = new GraphRowStore ();
+        GraphEdge[] edges = { GraphEdge (0, 1, 2, EdgeKind.FROM_NODE) };
+        grow_store.append_raw (0, 2, 2, true, false, edges, 1);
+        var gr = grow_store.row_at (0, Oid (oid1));
+        assert (gr.lane == 0 && gr.color == 2 && gr.lane_count == 2 && gr.is_merge && !gr.is_root);
+        assert (gr.edges.size == 1 && gr.edges.get (0).to_lane == 1);
+    }
+
+
+    private static void test_graph_filter_and_goto_cancel () {
+        var rb = new RepoBuilder ();
+        string repo = rb.new_dir ("p1-p2-graph");
+        rb.git (rb.root_tmp, { "init", repo });
+        rb.git (repo, { "config", "user.name", "Probe Author" });
+        rb.git (repo, { "config", "user.email", "probe@example.com" });
+
+        // Import 25,000 commits: oldest #1 ("needle early") and #2 ("target oid"), newest #24900 ("needle recent").
+        // GraphPanelViewModel pauses around READ_AHEAD=20000, placing #24900 before pause and #1/#2 after pause.
+        var fi = new StringBuilder ();
+        int base_epoch = 1700000000;
+        for (int idx = 1; idx <= 25000; idx++) {
+            string msg;
+            if (idx == 1) {
+                msg = "needle early commit";
+            } else if (idx == 2) {
+                msg = "deep target commit for cancel test";
+            } else if (idx == 24900) {
+                msg = "needle recent commit";
+            } else {
+                msg = "fill commit %d".printf (idx);
+            }
+            fi.append_printf ("commit refs/heads/main\nmark :%d\ncommitter Probe Author <probe@example.com> %d +0000\n",
+                idx, base_epoch + idx);
+            fi.append_printf ("data %d\n%s\n", msg.length, msg);
+            if (idx > 1) {
+                fi.append_printf ("from :%d\n", idx - 1);
+            }
+            fi.append_printf ("M 100644 inline f.txt\ndata 2\nx\n");
+        }
+        try {
+            var launcher = new GLib.SubprocessLauncher (
+                GLib.SubprocessFlags.STDIN_PIPE | GLib.SubprocessFlags.STDERR_PIPE
+            );
+            launcher.set_cwd (repo);
+            var proc = launcher.spawnv ({ "git", "fast-import", "--quiet" });
+            string stderr_buf;
+            proc.communicate_utf8 (fi.str, null, null, out stderr_buf);
+            assert (proc.get_successful ());
+            rb.git (repo, { "checkout", "-f", "main" });
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+
+        string deep_target_hex = rb.git (repo, { "rev-parse", "main~24998" }).strip ();
+        var deep_oid = Oid.parse (deep_target_hex);
+        assert (deep_oid != null);
+
+        var settings = new SettingsService ("/nonexistent-schema-dir");
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? sess = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (File.new_for_path (repo), null, (o, r) => {
+                try { sess = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (sess != null);
+
+        var gvm = new GraphPanelViewModel (sess, settings);
+        try {
+            // Wait until initial stream pauses (~20,200 commits loaded, < 25,000 total).
+            assert (WatchHelpers.wait_until (() => gvm.stream_paused && gvm.commit_count >= 20000, 15000));
+            assert (gvm.commit_count < 25000);
+
+            // 1. Filter matches before pause point without losing tail notification.
+            gvm.filter_text = "needle";
+            assert (gvm.filter_active);
+            assert (gvm.row_count == 1);
+            assert (gvm.stream_paused);
+            assert (!gvm.searching_unloaded);
+            assert (gvm.search_banner_visible);
+            assert (gvm.can_search_all);
+            assert ("1 match in the first" in gvm.search_status_text);
+
+            // Scrolling to the end of filtered matches resumes and finds the older "needle early commit".
+            gvm.set_visible_end (gvm.row_count + 1);
+            assert (WatchHelpers.wait_until (() => gvm.row_count >= 2, 15000));
+            assert (gvm.row_count == 2);
+
+            // Wait/pause check or Search All scans to stream_completed cleanly.
+            if (gvm.stream_paused) {
+                gvm.search_all_filtered ();
+            }
+            assert (WatchHelpers.wait_until (() => gvm.stream_completed && !gvm.searching_unloaded, 15000));
+
+            // 2. Reload to re-enter paused state and verify cancel_search returns CANCELLED (Finding #5).
+            gvm.filter_text = "";
+            gvm.reload ();
+            assert (WatchHelpers.wait_until (() => gvm.stream_paused && !gvm.stream_completed, 15000));
+
+            GoToCommitOutcome? outcome = null;
+            gvm.go_to_commit_async.begin (deep_oid, null, (o, r) => {
+                outcome = gvm.go_to_commit_async.end (r);
+            });
+            assert (WatchHelpers.wait_until (() => gvm.searching_unloaded && gvm.can_cancel_search, 10000));
+            gvm.cancel_search ();
+            assert (WatchHelpers.wait_until (() => outcome != null, 10000));
+            assert (outcome == GoToCommitOutcome.CANCELLED);
+        } finally {
+            gvm.dispose_vm ();
+            services.sessions.release (sess);
+            services.shutdown ();
+            rb.cleanup ();
+        }
+    }
+
+
+    private static void test_reflog_and_recyclable_tips_vm_and_5k_perf () {
+        var rb = new RepoBuilder ();
+        string dir = rb.new_dir ("reflog-tips");
+        try {
+            rb.git (dir, { "init", "-b", "main" });
+            rb.commit_file (dir, "f.txt", "v1\n", "Base commit");
+            string base_oid = rb.git (dir, { "rev-parse", "HEAD" }).strip ();
+            rb.commit_file (dir, "f.txt", "v2\n", "Orphan child 1");
+            rb.commit_file (dir, "f.txt", "v3\n", "Orphan tip");
+            string orphan_tip = rb.git (dir, { "rev-parse", "HEAD" }).strip ();
+            // Hard reset back to base_oid so orphan child 1 + orphan tip become recyclable!
+            rb.git (dir, { "reset", "--hard", base_oid });
+
+            var settings = new SettingsService ("/nonexistent-schema-dir");
+            var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+            RepositorySession? sess = null;
+            TestAsync.run ((done) => {
+                services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                    try { sess = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sess != null);
+
+            var rlm = new ReflogListViewModel (sess);
+            assert (WatchHelpers.wait_until (() => !rlm.loading && rlm.rows.get_n_items () >= 4, 5000));
+            assert (rlm.recyclable_total == 2);
+            assert (rlm.recyclable_tips.get_n_items () == 1);
+            var tip = (RecyclableTip) rlm.recyclable_tips.get_item (0);
+            assert (tip.commit.oid.hex == orphan_tip);
+            assert (tip.commits_below == 1);
+
+            // GraphPanelViewModel reflog mode walks 5,000 reflog entries under 300 ms.
+            string dir5k = rb.new_dir ("reflog-5k");
+            rb.git (dir5k, { "init", "-b", "main" });
+            rb.commit_file (dir5k, "k.txt", "0\n", "Zero");
+            string c0 = rb.git (dir5k, { "rev-parse", "HEAD" }).strip ();
+            rb.commit_file (dir5k, "k.txt", "1\n", "One");
+            string c1 = rb.git (dir5k, { "rev-parse", "HEAD" }).strip ();
+            // Append 5000 synthetic reflog records directly to .git/logs/HEAD cleanly.
+            var rsb = new GLib.StringBuilder ();
+            string zero = "0000000000000000000000000000000000000000";
+            for (int i = 0; i < 5000; i++) {
+                string from_h = (i == 0) ? zero : c0;
+                rsb.append_printf ("%s %s Test <t@e> 170000%04d +0000\tcheckout: step %d\n", from_h, c1, i, i);
+            }
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (dir5k, ".git", "logs", "HEAD"), rsb.str);
+
+            RepositorySession? sess5k = null;
+            TestAsync.run ((done) => {
+                services.open_repository.begin (File.new_for_path (dir5k), null, (o, r) => {
+                    try { sess5k = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (sess5k != null);
+
+            int64 t0 = GLib.get_monotonic_time ();
+            var g5k = new GraphPanelViewModel (sess5k, settings, null, "HEAD");
+            assert (WatchHelpers.wait_until (() => !g5k.loading && g5k.row_count == 5000, 5000));
+            int64 elapsed_ms = (GLib.get_monotonic_time () - t0) / 1000;
+            // 10x sanity guard; tight 300 ms budget runs in tests/test_perf_budgets.vala (/perf/investigate_20k_and_reflog_5k_vm).
+            assert (elapsed_ms < 3000);
+            var first_cm = g5k.commit_at (0);
+            assert (first_cm != null && first_cm.reflog_selector == "HEAD@{0}");
+            assert (first_cm.reflog_message != null);
+
+            rlm.dispose_vm ();
+            g5k.dispose_vm ();
+            services.shutdown ();
+        } catch (GLib.FileError e) {
+            error (e.message);
+        } finally {
+            rb.cleanup ();
+        }
+    }
+
+
+    public static int main (string[] args) {
+        Test.init (ref args);
+
+        Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
+        Test.add_func ("/viewmodels/journal_panel", test_journal_panel);
+        Test.add_func ("/viewmodels/graph_panel", test_graph_panel);
+        Test.add_func ("/viewmodels/graph_working_tree_node", test_graph_working_tree_node);
+        Test.add_func ("/viewmodels/commit_store_and_graph_row_store",
+            test_commit_store_and_graph_row_store);
+        Test.add_func ("/viewmodels/graph_filter_and_goto_cancel",
+            test_graph_filter_and_goto_cancel);
+        Test.add_func ("/viewmodels/reflog_and_recyclable_tips_5k",
+            test_reflog_and_recyclable_tips_vm_and_5k_perf);
+
+        return Test.run ();
+    }
+}

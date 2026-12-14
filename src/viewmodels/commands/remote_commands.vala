@@ -495,14 +495,6 @@ namespace NoGit.ViewModels {
             return yield ops.push (req);
         }
 
-        public static string format_push_summary (
-            PushResult? result,
-            string remote,
-            int commit_count = -1
-        ) {
-            return RemoteSummaries.summarize_push (result, remote, commit_count);
-        }
-
         public static bool has_uncommitted_changes (RepositorySession session) {
             if (session.status == null) {
                 return false;

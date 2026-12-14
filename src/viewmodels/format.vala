@@ -117,12 +117,5 @@ namespace NoGit.ViewModels {
             return path;
         }
 
-        /** "1 change" / "N changes" / "Clean". */
-        public static string change_summary (int changes) {
-            if (changes <= 0) {
-                return _("Clean");
-            }
-            return ngettext ("%d uncommitted change", "%d uncommitted changes", (ulong) changes).printf (changes);
-        }
     }
 }

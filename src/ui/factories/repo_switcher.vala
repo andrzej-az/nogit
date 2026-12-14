@@ -4,7 +4,7 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * The Standard window's repository button (Stage 11.6): a popover with the recent repositories
+     * The Standard window's repository button: a popover with the recent repositories
      * (switch on click, "Open in New Window" on the icon) and "Open Repository…".
      */
     public class RepoSwitcher : GLib.Object {

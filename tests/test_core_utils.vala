@@ -10,25 +10,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void rm_rf (string path) {
-        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-            FileUtils.chmod (path, 0755);
-            try {
-                var dir = Dir.open (path);
-                string? name;
-                while ((name = dir.read_name ()) != null) {
-                    rm_rf (Path.build_filename (path, name));
-                }
-            } catch (GLib.FileError e) {
-                // ignore
-            }
-            DirUtils.remove (path);
-        } else if (FileUtils.test (path, FileTest.EXISTS)) {
-            FileUtils.chmod (path, 0644);
-            FileUtils.unlink (path);
-        }
-    }
-
     private static void test_lru_cache () {
         // Count eviction + get() refreshes recency
         var cache = new LruCache<string, string> (2, 100);
@@ -97,7 +78,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("JsonStore test failed: %s", e.message);
         } finally {
-            rm_rf (dir);
+            TestHelpers.remove_tree (dir);
         }
     }
 

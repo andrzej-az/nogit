@@ -254,10 +254,6 @@ namespace NoGit.Git {
             return info;
         }
 
-        public static Gee.List<string> parse_would_overwrite_paths (string text) {
-            return parse_would_overwrite_details (text).all;
-        }
-
         public static string format_stash_untracked_error (string text) {
             const string SUFFIX = " already exists, no checkout";
             var files = new Gee.ArrayList<string> ();

@@ -222,7 +222,7 @@ namespace NoGit.ViewModels {
         public string filter_text { get; set; default = ""; }
         public Gee.HashSet<string> expanded_keys { get; private set; default = new Gee.HashSet<string> (); }
 
-        /** Show this repository in the current window (Stage 11.6). */
+        /** Show this repository in the current window. */
         public signal void switch_requested (string path);
         /** Open this repository in a new window. */
         public signal void open_in_new_window_requested (string path);
@@ -378,6 +378,7 @@ namespace NoGit.ViewModels {
             return rows_by_key.get (node_key);
         }
 
+        /* Test hook: tests look up a submodule's tree row by path. */
         public RepoTreeRow? find_submodule_row (string sub_path, string? owner_canon = null) {
             string owner = owner_canon ?? current_canon;
             return rows_by_key.get ("sub:%s::%s".printf (owner, sub_path));

@@ -1236,16 +1236,6 @@ namespace NoGit.UI {
             cr.restore ();
         }
 
-        public static void draw_diff_ribbons (
-            Gtk.DrawingArea? da,
-            Cairo.Context cr,
-            int width,
-            int height,
-            Gee.List<RibbonSpec> ribbons
-        ) {
-            render_ribbon_list (cr, width, height, ribbons);
-        }
-
         public static void draw_conflict_ribbons (
             Gtk.DrawingArea? da,
             Cairo.Context cr,

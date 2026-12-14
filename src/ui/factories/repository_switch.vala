@@ -3,7 +3,7 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * The one entry point for "show this repository" (Stage 11.5): the Repositories panel, Select
+     * The one entry point for "show this repository": the Repositories panel, Select
      * Repository and the Standard window's repository button all come here. The window keeps
      * its identity; a job still running on the old repository blocks the switch, and an edited
      * amend message asks first.
@@ -65,7 +65,7 @@ namespace NoGit.UI {
 
         /**
          * Shows the window's repository as another main window type (Standard, Log or Working Tree)
-         * in the same window (Stage 11.8). A running job or an edited amend message is handled as for
+         * in the same window. A running job or an edited amend message is handled as for
          * a repository switch, without the "new window" choice.
          */
         public static async bool request_screen (Gtk.Window window, string screen_id) {

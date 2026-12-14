@@ -3,7 +3,7 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * Blame window: annotated document plus the history of the current line. Stage 4.8: bound
+     * Blame window: annotated document plus the history of the current line, bound
      * to a BlameViewModel for the window's file (at its commit, or the working tree).
      */
     public class BlameView : View {

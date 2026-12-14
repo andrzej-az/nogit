@@ -7,7 +7,7 @@ namespace NoGit.ViewModels {
     /**
      * Compare editor: a commit's file against its first parent, or a working-tree file against
      * HEAD. Supports toggling the right pane into editable mode for regular working-tree files
-     * and saving safely with mtime/etag conflict detection via {@link WorktreeWriter} (Stage 5.5).
+     * and saving safely with mtime/etag conflict detection via {@link WorktreeWriter}.
      */
     public class CompareViewModel : RepositoryViewModel, EditableBufferModel, DirtyClosable {
         public SettingsService settings { get; construct; }
@@ -123,13 +123,6 @@ namespace NoGit.ViewModels {
                 probe_file_type.begin ();
                 changes.show_target (target);
             }
-        }
-
-        public GLib.File? worktree_file () {
-            if (target == null || !target.is_working_tree || session.info.work_tree == null) {
-                return null;
-            }
-            return session.info.work_tree.resolve_relative_path (target.path);
         }
 
         private async void probe_file_type () {

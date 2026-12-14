@@ -3,33 +3,6 @@ using NoGit.Git;
 
 namespace NoGitTests {
 
-    private static string make_temp_dir (string prefix) {
-        try {
-            return GLib.DirUtils.make_tmp (prefix + "-XXXXXX");
-        } catch (GLib.FileError e) {
-            error ("Failed to make temp dir: %s", e.message);
-        }
-    }
-
-    private static void rm_rf (string path) {
-        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-            FileUtils.chmod (path, 0755);
-            try {
-                var dir = Dir.open (path);
-                string? name;
-                while ((name = dir.read_name ()) != null) {
-                    rm_rf (Path.build_filename (path, name));
-                }
-            } catch (GLib.FileError e) {
-                // ignore
-            }
-            DirUtils.remove (path);
-        } else if (FileUtils.test (path, FileTest.EXISTS)) {
-            FileUtils.chmod (path, 0644);
-            FileUtils.unlink (path);
-        }
-    }
-
     private static string run_sync_git (string cwd, string[] args) {
         var launcher = new GLib.SubprocessLauncher (
             GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
@@ -88,7 +61,7 @@ namespace NoGitTests {
     /* Regression: when the sink throws, stream() used to stop reading stdout without stopping
        git, which then blocked on the full pipe forever. */
     private static void test_stream_sink_error_stops_git () {
-        string tmp = make_temp_dir ("nogit-runner-sinkerr");
+        string tmp = TestHelpers.make_temp_dir ("nogit-runner-sinkerr");
         try {
             string script = Path.build_filename (tmp, "fake-git");
             // ~600 KB of output: far more than a pipe buffer.
@@ -115,7 +88,7 @@ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "record-%06d%c", i, 0 }'
         } catch (GLib.Error e) {
             error ("sink error test failed: %s", e.message);
         } finally {
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -165,8 +138,7 @@ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "record-%06d%c", i, 0 }'
         string ow_stderr = "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt\n\tdir/b.txt\nPlease commit your changes or stash them before you switch branches.\nAborting";
         var e_ow = ErrorMapper.map (1, ow_stderr, { "switch", "feat" });
         assert (e_ow is GitError.WOULD_OVERWRITE);
-        var ow_paths = ErrorMapper.parse_would_overwrite_paths (e_ow.message);
-        assert (ow_paths.size == 2 && ow_paths.get (0) == "a.txt" && ow_paths.get (1) == "dir/b.txt");
+        assert ("a.txt" in e_ow.message && "dir/b.txt" in e_ow.message);
 
         var e_stash_c = ErrorMapper.map (1, "CONFLICT (content): Merge conflict in a.txt", { "stash", "apply" });
         assert (e_stash_c is GitError.STASH_CONFLICT);
@@ -242,7 +214,7 @@ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "record-%06d%c", i, 0 }'
         });
 
         // Fake old git script -> UNSUPPORTED_VERSION
-        string tmp = make_temp_dir ("nogit-oldgit");
+        string tmp = TestHelpers.make_temp_dir ("nogit-oldgit");
         try {
             string script = Path.build_filename (tmp, "git");
             FileUtils.set_contents (script, "#!/bin/sh\necho 'git version 2.30.0'\n");
@@ -262,12 +234,12 @@ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "record-%06d%c", i, 0 }'
         } catch (GLib.Error e) {
             error ("Test setup failed: %s", e.message);
         } finally {
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 
     private static void test_env_isolation_and_stdin_and_errors () {
-        string tmp = make_temp_dir ("nogit-runner-env");
+        string tmp = TestHelpers.make_temp_dir ("nogit-runner-env");
         string repo = Path.build_filename (tmp, "repo");
         string other = Path.build_filename (tmp, "other");
         DirUtils.create_with_parents (repo, 0755);
@@ -344,12 +316,12 @@ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "record-%06d%c", i, 0 }'
         } finally {
             Environment.unset_variable ("GIT_DIR");
             Environment.set_variable ("LC_ALL", "C", true);
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 
     private static void test_streaming_50k_and_cancellation () {
-        string tmp = make_temp_dir ("nogit-runner-stream");
+        string tmp = TestHelpers.make_temp_dir ("nogit-runner-stream");
         try {
             // Use a fast helper script acting as git for deterministic 50,000-record streaming
             // and slow-stream cancellation without creating 50,000 commits on disk.
@@ -419,12 +391,12 @@ exit 1
         } catch (GLib.Error e) {
             error ("Streaming test failed: %s", e.message);
         } finally {
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 
     private static void test_batch_reader () {
-        string tmp = make_temp_dir ("nogit-runner-batch");
+        string tmp = TestHelpers.make_temp_dir ("nogit-runner-batch");
         try {
             run_sync_git (tmp, { "init", "-b", "main" });
             FileUtils.set_contents (Path.build_filename (tmp, "a.txt"), "alpha content\n");
@@ -501,7 +473,7 @@ exit 1
         } catch (GLib.Error e) {
             error ("BatchReader test failed: %s", e.message);
         } finally {
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -532,7 +504,7 @@ exit 1
         assert ("NOGIT_ASKPASS_TOKEN=***" in dbg_line);
 
         // 3. stderr_sink splits on \r and \n and extra_env cannot re-introduce GIT_DIR
-        string tmp = make_temp_dir ("nogit-runner-stderr");
+        string tmp = TestHelpers.make_temp_dir ("nogit-runner-stderr");
         try {
             string script = Path.build_filename (tmp, "fake-git.sh");
             FileUtils.set_contents (
@@ -569,7 +541,7 @@ exit 1
         } catch (GLib.Error e) {
             error ("stderr_sink test failed: %s", e.message);
         } finally {
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 

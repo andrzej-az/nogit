@@ -74,6 +74,7 @@ namespace NoGit.ViewModels {
         }
 
         /** Loads immediately (tests; no debounce). */
+        /* Test hook: loads a commit without the debounce, so tests can await it. */
         public async void load_now (Commit commit) {
             pending = commit;
             fill_header (commit);

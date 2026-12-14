@@ -8,7 +8,7 @@ test('core_models', t_core_models, suite: 'unit')
 
 t_core_utils = executable(
   'test-core-utils',
-  ['test_core_utils.vala'],
+  ['support/test_helpers.vala', 'test_core_utils.vala'],
   dependencies: [nogit_core_dep],
   vala_args: nogit_vala_args,
 )
@@ -56,7 +56,7 @@ test('patch_builder', t_patch_builder, suite: 'unit')
 
 t_git_runner = executable(
   'test-git-runner',
-  ['support/test_async.vala', 'test_git_runner.vala'],
+  ['support/test_async.vala', 'support/test_helpers.vala', 'test_git_runner.vala'],
   dependencies: [nogit_git_dep],
   vala_args: nogit_vala_args,
 )
@@ -83,7 +83,7 @@ test('cli_operations', t_cli_operations, suite: 'git', timeout: 60,
 
 t_backend_contract = executable(
   'test-backend-contract',
-  ['support/test_async.vala', 'support/repo_builder.vala', 'support/backend_harness.vala', 'test_backend_contract.vala'],
+  ['support/test_async.vala', 'support/repo_builder.vala', 'support/backend_harness.vala', 'support/test_helpers.vala', 'test_backend_contract.vala'],
   dependencies: [nogit_git_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
@@ -118,7 +118,7 @@ test('watcher', t_watcher, suite: 'git', timeout: 60)
 
 t_registry = executable(
   'test-registry',
-  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_registry.vala'],
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'support/test_helpers.vala', 'test_registry.vala'],
   dependencies: [nogit_services_dep],
   vala_args: nogit_vala_args,
 )
@@ -180,7 +180,7 @@ test('services_operations', t_services_operations, suite: 'unit',
 
 t_operation_outcomes = executable(
   'test-operation-outcomes',
-  ['support/test_async.vala', 'test_operation_outcomes.vala'],
+  ['support/test_async.vala', 'support/test_helpers.vala', 'test_operation_outcomes.vala'],
   dependencies: [nogit_services_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
@@ -217,14 +217,99 @@ t_layering = executable(
   dependencies: [nogit_core_dep],
   vala_args: nogit_vala_args,
 )
-t_viewmodels = executable(
-  'test-viewmodels',
+t_test_vm_history = executable(
+  'test-vm-history',
   ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala',
-   'support/vm_test_kit.vala', 'test_viewmodels.vala'],
+   'support/vm_test_kit.vala', 'test_vm_history.vala'],
   dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
-test('viewmodels', t_viewmodels, suite: 'unit',
+test('vm_history', t_test_vm_history, suite: 'unit',
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
+t_test_vm_working_tree = executable(
+  'test-vm-working-tree',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala',
+   'support/vm_test_kit.vala', 'test_vm_working_tree.vala'],
+  dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('vm_working_tree', t_test_vm_working_tree, suite: 'unit',
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
+t_test_vm_refs_and_remotes = executable(
+  'test-vm-refs-and-remotes',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala',
+   'support/vm_test_kit.vala', 'test_vm_refs_and_remotes.vala'],
+  dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('vm_refs_and_remotes', t_test_vm_refs_and_remotes, suite: 'unit',
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
+t_test_vm_sequencer = executable(
+  'test-vm-sequencer',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala',
+   'support/vm_test_kit.vala', 'test_vm_sequencer.vala'],
+  dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('vm_sequencer', t_test_vm_sequencer, suite: 'unit',
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
+t_test_vm_submodules = executable(
+  'test-vm-submodules',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala',
+   'support/vm_test_kit.vala', 'test_vm_submodules.vala'],
+  dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('vm_submodules', t_test_vm_submodules, suite: 'unit',
+  env: {
+    'GSETTINGS_BACKEND': 'memory',
+    'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_SCHEMA_DIR': nogit_schema_dir,
+    'NOGIT_ASKPASS_BIN': askpass_exe.full_path(),
+  },
+  depends: [compiled_schemas, askpass_exe],
+)
+
+t_test_vm_tools_and_setup = executable(
+  'test-vm-tools-and-setup',
+  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala',
+   'support/vm_test_kit.vala', 'test_vm_tools_and_setup.vala'],
+  dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('vm_tools_and_setup', t_test_vm_tools_and_setup, suite: 'unit',
   env: {
     'GSETTINGS_BACKEND': 'memory',
     'GSETTINGS_SCHEMA_DIR': nogit_schema_dir,
@@ -236,7 +321,7 @@ test('viewmodels', t_viewmodels, suite: 'unit',
 
 t_credentials = executable(
   'test-credentials',
-  ['support/test_async.vala', 'test_credentials.vala'],
+  ['support/test_async.vala', 'support/test_helpers.vala', 'test_credentials.vala'],
   dependencies: [nogit_viewmodels_dep],
   vala_args: nogit_vala_args,
 )
@@ -272,7 +357,12 @@ headless_bins = ':'.join([
   t_services_operations.full_path(),
   t_operation_outcomes.full_path(),
   t_services_agents.full_path(),
-  t_viewmodels.full_path(),
+  t_test_vm_history.full_path(),
+  t_test_vm_working_tree.full_path(),
+  t_test_vm_refs_and_remotes.full_path(),
+  t_test_vm_sequencer.full_path(),
+  t_test_vm_submodules.full_path(),
+  t_test_vm_tools_and_setup.full_path(),
   t_credentials.full_path(),
   askpass_exe.full_path(),
 ])
@@ -297,7 +387,7 @@ test('layering', t_layering, suite: 'unit',
     t_core_models, t_core_utils, t_settings,
     t_git_parsers, t_graph_layout, t_patch_builder, t_git_runner, t_cli_backend, t_cli_operations, t_backend_contract,
     t_jobs, t_session, t_watcher, t_registry, t_cached_backend, t_services_integration, t_services_regressions, t_services_operations, t_operation_outcomes, t_services_agents,
-    t_viewmodels, t_credentials, askpass_exe,
+    t_test_vm_history, t_test_vm_working_tree, t_test_vm_refs_and_remotes, t_test_vm_sequencer, t_test_vm_submodules, t_test_vm_tools_and_setup, t_credentials, askpass_exe,
     nogit_core_lib, nogit_git_lib, nogit_services_lib,
     nogit_fixtures_lib, nogit_viewmodels_lib, nogit_ui_lib,
   ],
@@ -319,21 +409,13 @@ t_renderers = executable(
 )
 test('renderers', t_renderers, suite: 'unit')
 
-t_log_docking = executable(
-  'test-log-docking',
-  ['support/ui_test_kit.vala', 'test_log_docking.vala'],
+t_docking = executable(
+  'test-docking',
+  ['support/ui_test_kit.vala', 'test_docking.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
-test('log_docking', t_log_docking, suite: 'unit')
-
-t_main_windows_docking = executable(
-  'test-main-windows-docking',
-  ['support/ui_test_kit.vala', 'test_main_windows_docking.vala'],
-  dependencies: [nogit_app_dep],
-  vala_args: nogit_vala_args,
-)
-test('main_windows_docking', t_main_windows_docking, suite: 'integration', timeout: 60)
+test('docking', t_docking, suite: 'integration', timeout: 120)
 
 t_repository_switching = executable(
   'test-repository-switching',
@@ -349,19 +431,39 @@ test('repository_switching', t_repository_switching, suite: 'integration', timeo
     'NOGIT_SCHEMA_DIR': nogit_schema_dir,
   })
 
-t_window_instantiation = executable(
-  'test-window-instantiation',
-  ['support/repo_builder.vala', 'support/ui_test_kit.vala', 'test_window_instantiation.vala'],
+t_test_windows_main = executable(
+  'test-windows-main',
+  ['support/repo_builder.vala', 'support/ui_test_kit.vala', 'support/window_test_kit.vala', 'test_windows_main.vala'],
   dependencies: [nogit_app_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
-test('window_instantiation', t_window_instantiation, suite: 'integration', timeout: 180,
+test('windows_main', t_test_windows_main, suite: 'integration', timeout: 180,
+  env: {'NOGIT_CLI': nogit_exe.full_path(), 'NOGIT_ASKPASS_BIN': askpass_exe.full_path()},
+  depends: [nogit_exe, askpass_exe])
+
+t_test_windows_dialogs = executable(
+  'test-windows-dialogs',
+  ['support/repo_builder.vala', 'support/ui_test_kit.vala', 'support/window_test_kit.vala', 'test_windows_dialogs.vala'],
+  dependencies: [nogit_app_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('windows_dialogs', t_test_windows_dialogs, suite: 'integration', timeout: 180,
+  env: {'NOGIT_CLI': nogit_exe.full_path(), 'NOGIT_ASKPASS_BIN': askpass_exe.full_path()},
+  depends: [nogit_exe, askpass_exe])
+
+t_test_windows_tools = executable(
+  'test-windows-tools',
+  ['support/repo_builder.vala', 'support/ui_test_kit.vala', 'support/window_test_kit.vala', 'test_windows_tools.vala'],
+  dependencies: [nogit_app_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('windows_tools', t_test_windows_tools, suite: 'integration', timeout: 180,
   env: {'NOGIT_CLI': nogit_exe.full_path(), 'NOGIT_ASKPASS_BIN': askpass_exe.full_path()},
   depends: [nogit_exe, askpass_exe])
 
 t_local_workflow = executable(
   'test-local-workflow',
-  ['support/repo_builder.vala', 'test_local_workflow.vala'],
+  ['support/ui_test_kit.vala', 'support/perf_kit.vala', 'support/repo_builder.vala', 'support/test_helpers.vala', 'test_local_workflow.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
@@ -377,7 +479,7 @@ test('local_workflow', t_local_workflow, suite: 'integration', timeout: 180,
 
 t_submodule_workflow = executable(
   'test-submodule-workflow',
-  ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_submodule_workflow.vala'],
+  ['support/ui_test_kit.vala', 'support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_submodule_workflow.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
@@ -394,7 +496,7 @@ test('submodule_workflow', t_submodule_workflow, suite: 'integration', timeout: 
 
 t_remote_workflow = executable(
   'test-remote-workflow',
-  ['support/watch_helpers.vala', 'support/repo_builder.vala', 'test_remote_workflow.vala'],
+  ['support/ui_test_kit.vala', 'support/perf_kit.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_remote_workflow.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
@@ -411,7 +513,7 @@ test('remote_workflow', t_remote_workflow, suite: 'integration', timeout: 240,
 
 t_history_workflow = executable(
   'test-history-workflow',
-  ['support/watch_helpers.vala', 'support/repo_builder.vala', 'test_history_workflow.vala'],
+  ['support/ui_test_kit.vala', 'support/perf_kit.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_history_workflow.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
@@ -428,7 +530,7 @@ test('history_workflow', t_history_workflow, suite: 'integration', timeout: 240,
 
 t_advanced_workflow = executable(
   'test-advanced-workflow',
-  ['support/watch_helpers.vala', 'support/repo_builder.vala', 'test_advanced_workflow.vala'],
+  ['support/ui_test_kit.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala', 'test_advanced_workflow.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
@@ -445,7 +547,7 @@ test('advanced_workflow', t_advanced_workflow, suite: 'integration', timeout: 24
 
 t_scale_workflow = executable(
   'test-scale-workflow',
-  ['support/repo_builder.vala', 'support/scale_repo.vala', 'test_scale_workflow.vala'],
+  ['support/repo_builder.vala', 'support/scale_repo.vala', 'support/test_helpers.vala', 'test_scale_workflow.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args + ['--pkg', 'posix'],
 )
@@ -463,7 +565,7 @@ test('scale_workflow', t_scale_workflow, suite: 'scale', timeout: 600,
 
 t_robustness_repo = executable(
   'test-robustness-repo',
-  ['support/repo_builder.vala', 'test_robustness_repo.vala'],
+  ['support/repo_builder.vala', 'support/test_helpers.vala', 'test_robustness_repo.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args + ['--pkg', 'posix'],
 )
@@ -504,7 +606,7 @@ test(
 
 t_accessibility = executable(
   'test-accessibility',
-  ['support/repo_builder.vala', 'test_accessibility.vala'],
+  ['support/repo_builder.vala', 'support/test_helpers.vala', 'test_accessibility.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
@@ -696,7 +798,7 @@ t_perf_budgets = executable(
     'support/repo_builder.vala',
     'support/ui_test_kit.vala',
     'support/perf_kit.vala',
-    'test_perf_budgets.vala',
+    'support/test_helpers.vala', 'test_perf_budgets.vala',
   ],
   dependencies: [nogit_app_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,

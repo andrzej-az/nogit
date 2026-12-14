@@ -65,23 +65,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void rm_rf (string path) {
-        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-            FileUtils.chmod (path, 0755);
-            try {
-                var dir = GLib.Dir.open (path);
-                string? name = null;
-                while ((name = dir.read_name ()) != null) {
-                    rm_rf (GLib.Path.build_filename (path, name));
-                }
-            } catch (GLib.FileError e) {
-            }
-            DirUtils.remove (path);
-        } else {
-            FileUtils.unlink (path);
-        }
-    }
-
     private static RepositorySession open_repo_sync (AppServices services, string repo_path) {
         RepositorySession? session = null;
         services.open_repository.begin (File.new_for_path (repo_path), null, (o, r) => {
@@ -338,7 +321,7 @@ namespace NoGitTests {
         } finally {
             services.shutdown ();
             nav.services = orig_services;
-            rm_rf (cfg);
+            TestHelpers.remove_tree (cfg);
             rb.cleanup ();
         }
     }
@@ -414,7 +397,7 @@ namespace NoGitTests {
         } finally {
             services.shutdown ();
             nav.services = orig_services;
-            rm_rf (cfg);
+            TestHelpers.remove_tree (cfg);
             rb.cleanup ();
         }
     }
@@ -483,7 +466,7 @@ namespace NoGitTests {
         } finally {
             services.shutdown ();
             nav.services = orig_services;
-            rm_rf (cfg);
+            TestHelpers.remove_tree (cfg);
             rb.cleanup ();
         }
     }

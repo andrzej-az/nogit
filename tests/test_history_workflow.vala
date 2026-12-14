@@ -245,218 +245,295 @@ namespace NoGitTests {
      * E2E integration test for all 7 Stage 7 flows with BOTH Log and Working Tree windows open
      * simultaneously on one shared RepositorySession, verifying cross-window live updates.
      */
-    private static void test_history_workflow_two_windows () {
-        var rb = new RepoBuilder ();
-        string cfg_dir = make_hw_tmp ();
-        var settings = new SettingsService (
-            GLib.Environment.get_variable ("NOGIT_SCHEMA_DIR"),
-            GLib.SettingsBackend.memory_settings_backend_new ()
-        );
-        var services = new AppServices (new CliBackend (), settings, cfg_dir, 0, false, false);
-        var nav = Navigator.get_default ();
-        var orig_services = nav.services;
-        nav.services = services;
+    private class HistoryWorkflowFixture : GLib.Object {
+        public int completed_steps = 0;
+        public string base_oid;
+        public string cfg_dir;
+        public string cp1;
+        public string cp2;
+        public Gtk.Window cs;
+        public Gtk.Builder ir_b;
+        public Gtk.Window? ir_dlg;
+        public Gtk.Button? ir_start;
+        public WorkflowDialogView? ir_view;
+        public MainWindowView? log_view;
+        public Gtk.Window? log_win;
+        public Navigator nav;
+        public AppServices? orig_services;
+        public string pre_merge_head;
+        public string pre_rb_head;
+        public RepoBuilder rb;
+        public string rev_target;
+        public AppServices services;
+        public RepositorySession? session;
+        public string tmp;
+        public MainWindowView? wt_view;
+        public Gtk.Window? wt_win;
 
-        Gtk.Window? log_win = null;
-        Gtk.Window? wt_win = null;
+        public HistoryWorkflowFixture () {
+            rb = new RepoBuilder ();
+            cfg_dir = make_hw_tmp ();
+            var settings = new SettingsService (
+                GLib.Environment.get_variable ("NOGIT_SCHEMA_DIR"),
+                GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            services = new AppServices (new CliBackend (), settings, cfg_dir, 0, false, false);
+            nav = Navigator.get_default ();
+            orig_services = nav.services;
+            nav.services = services;
 
+            log_win = null;
+            wt_win = null;
+
+        }
+
+        public void cleanup () {
+            Confirm.set_test_handler (null);
+            if (log_win != null) View.set_open_window_hook (log_win, null);
+            if (wt_win != null) View.set_open_window_hook (wt_win, null);
+            nav.services = orig_services;
+            rb.cleanup ();
+            remove_dir_hw (cfg_dir);
+        }
+    }
+
+    private static HistoryWorkflowFixture? _hw_fx = null;
+
+    private static bool hw_step_ready (int step) {
+        if (step == 1) {
+            if (_hw_fx == null) {
+                _hw_fx = new HistoryWorkflowFixture ();
+            }
+            return true;
+        }
+        if (_hw_fx == null || _hw_fx.completed_steps != step - 1) {
+            Test.skip ("needs the earlier steps of this suite; run the whole executable");
+            return false;
+        }
+        return true;
+    }
+
+    private static void test_hw_two_file_merge_conflict () {
+        if (!hw_step_ready (1)) return;
+        var fx = _hw_fx;
         try {
-            // Setup repo with 2-file conflict, 3-commit rebase conflict, 2-commit cherry-pick, and revert target
-            string tmp = rb.build_empty ();
-            rb.commit_file (tmp, "a.txt", "a-base\n", "Base A");
-            rb.commit_file (tmp, "b.txt", "b-base\n", "Base B");
-            rb.commit_file (tmp, "r.txt", "r-base\n", "Base R");
-            string base_oid = rb.git (tmp, { "rev-parse", "HEAD" }).strip ();
+                // Setup repo with 2-file conflict, 3-commit rebase conflict, 2-commit cherry-pick, and revert target
+                fx.tmp = fx.rb.build_empty ();
+                fx.rb.commit_file (fx.tmp, "a.txt", "a-base\n", "Base A");
+                fx.rb.commit_file (fx.tmp, "b.txt", "b-base\n", "Base B");
+                fx.rb.commit_file (fx.tmp, "r.txt", "r-base\n", "Base R");
+                fx.base_oid = fx.rb.git (fx.tmp, { "rev-parse", "HEAD" }).strip ();
 
-            rb.git (tmp, { "checkout", "-b", "topic-merge" });
-            rb.commit_file (tmp, "a.txt", "a-topic\n", "Topic merges A");
-            rb.commit_file (tmp, "b.txt", "b-topic\n", "Topic merges B");
+                fx.rb.git (fx.tmp, { "checkout", "-b", "topic-merge" });
+                fx.rb.commit_file (fx.tmp, "a.txt", "a-topic\n", "Topic merges A");
+                fx.rb.commit_file (fx.tmp, "b.txt", "b-topic\n", "Topic merges B");
 
-            rb.git (tmp, { "checkout", "-b", "topic-cp", base_oid });
-            rb.commit_file (tmp, "a.txt", "a-cp1\n", "CP 1 conflict");
-            string cp1 = rb.git (tmp, { "rev-parse", "HEAD" }).strip ();
-            rb.commit_file (tmp, "cp2.txt", "cp2\n", "CP 2 clean");
-            string cp2 = rb.git (tmp, { "rev-parse", "HEAD" }).strip ();
+                fx.rb.git (fx.tmp, { "checkout", "-b", "topic-cp", fx.base_oid });
+                fx.rb.commit_file (fx.tmp, "a.txt", "a-cp1\n", "CP 1 conflict");
+                fx.cp1 = fx.rb.git (fx.tmp, { "rev-parse", "HEAD" }).strip ();
+                fx.rb.commit_file (fx.tmp, "cp2.txt", "cp2\n", "CP 2 clean");
+                fx.cp2 = fx.rb.git (fx.tmp, { "rev-parse", "HEAD" }).strip ();
 
-            rb.git (tmp, { "checkout", "-b", "topic-rebase", base_oid });
-            rb.commit_file (tmp, "rb1.txt", "1\n", "RB 1");
-            rb.commit_file (tmp, "a.txt", "a-rb2\n", "RB 2 conflict");
-            rb.commit_file (tmp, "rb3.txt", "3\n", "RB 3");
+                fx.rb.git (fx.tmp, { "checkout", "-b", "topic-rebase", fx.base_oid });
+                fx.rb.commit_file (fx.tmp, "rb1.txt", "1\n", "RB 1");
+                fx.rb.commit_file (fx.tmp, "a.txt", "a-rb2\n", "RB 2 conflict");
+                fx.rb.commit_file (fx.tmp, "rb3.txt", "3\n", "RB 3");
 
-            rb.git (tmp, { "checkout", "-b", "topic-ir", base_oid });
-            rb.commit_file (tmp, "ir1.txt", "1\n", "IR One");
-            rb.commit_file (tmp, "ir2.txt", "2\n", "IR Two drop");
-            rb.commit_file (tmp, "ir3.txt", "3\n", "IR Three");
-            rb.commit_file (tmp, "ir4.txt", "4\n", "IR Four");
-            rb.commit_file (tmp, "ir5.txt", "5\n", "IR Five");
+                fx.rb.git (fx.tmp, { "checkout", "-b", "topic-ir", fx.base_oid });
+                fx.rb.commit_file (fx.tmp, "ir1.txt", "1\n", "IR One");
+                fx.rb.commit_file (fx.tmp, "ir2.txt", "2\n", "IR Two drop");
+                fx.rb.commit_file (fx.tmp, "ir3.txt", "3\n", "IR Three");
+                fx.rb.commit_file (fx.tmp, "ir4.txt", "4\n", "IR Four");
+                fx.rb.commit_file (fx.tmp, "ir5.txt", "5\n", "IR Five");
 
-            rb.git (tmp, { "checkout", "main" });
-            rb.commit_file (tmp, "a.txt", "a-main\n", "Main diverges A");
-            rb.commit_file (tmp, "b.txt", "b-main\n", "Main diverges B");
-            rb.commit_file (tmp, "r.txt", "r-1\n", "Revert target R");
-            string rev_target = rb.git (tmp, { "rev-parse", "HEAD" }).strip ();
-            rb.commit_file (tmp, "r.txt", "r-2\n", "Main later R");
+                fx.rb.git (fx.tmp, { "checkout", "main" });
+                fx.rb.commit_file (fx.tmp, "a.txt", "a-main\n", "Main diverges A");
+                fx.rb.commit_file (fx.tmp, "b.txt", "b-main\n", "Main diverges B");
+                fx.rb.commit_file (fx.tmp, "r.txt", "r-1\n", "Revert target R");
+                fx.rev_target = fx.rb.git (fx.tmp, { "rev-parse", "HEAD" }).strip ();
+                fx.rb.commit_file (fx.tmp, "r.txt", "r-2\n", "Main later R");
 
-            RepositorySession? session = null;
-            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
-                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
-            });
-            wait_hw ("session ready", () => session != null && session.head != null && !session.is_refreshing);
+                fx.session = null;
+                fx.services.open_repository.begin (File.new_for_path (fx.tmp), null, (o, r) => {
+                    try { fx.session = fx.services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+                });
+                wait_hw ("session ready", () => fx.session != null && fx.session.head != null && !fx.session.is_refreshing);
 
-            var ctx = new ViewContext (services, session, false);
-            log_win = nav.build_window_for ("log_window", make_hw_app (), ctx);
-            wt_win = nav.build_window_for ("working_tree_window", make_hw_app (), ctx);
-            log_win.present ();
-            wt_win.present ();
+                var ctx = new ViewContext (fx.services, fx.session, false);
+                fx.log_win = fx.nav.build_window_for ("log_window", make_hw_app (), ctx);
+                fx.wt_win = fx.nav.build_window_for ("working_tree_window", make_hw_app (), ctx);
+                fx.log_win.present ();
+                fx.wt_win.present ();
 
-            var log_view = View.for_window (log_win) as MainWindowView;
-            var wt_view = View.for_window (wt_win) as MainWindowView;
-            assert (log_view != null && wt_view != null);
-            wait_hw ("both windows ready",
-                () => !session.is_refreshing && !log_view.graph_vm.loading && log_view.graph_vm.commit_count > 0);
-            drain_hw (15);
+                fx.log_view = View.for_window (fx.log_win) as MainWindowView;
+                fx.wt_view = View.for_window (fx.wt_win) as MainWindowView;
+                assert (fx.log_view != null && fx.wt_view != null);
+                wait_hw ("both windows ready",
+                    () => !fx.session.is_refreshing && !fx.log_view.graph_vm.loading && fx.log_view.graph_vm.commit_count > 0);
+                drain_hw (15);
 
-            // ---- Flow 1: 2-file conflicting merge -> Conflict Solver -> Commit dialog ----
-            string pre_merge_head = session.head.oid.hex;
-            session.operations.merge.begin (new MergeRequest () { target = "topic-merge" });
-            wait_hw ("both banners show MERGING w/ 2 conflicts", () =>
-                log_view.banner_vm.visible && wt_view.banner_vm.visible
-                && session.operation.kind == RepoState.MERGING
-                && session.operation.conflicted_paths.size == 2
-                && log_view.banner_vm.has_conflicts && wt_view.banner_vm.has_conflicts);
+                // ---- Flow 1: 2-file conflicting merge -> Conflict Solver -> Commit dialog ----
+                fx.pre_merge_head = fx.session.head.oid.hex;
+                fx.session.operations.merge.begin (new MergeRequest () { target = "topic-merge" });
+                wait_hw ("both banners show MERGING w/ 2 conflicts", () =>
+                    fx.log_view.banner_vm.visible && fx.wt_view.banner_vm.visible
+                    && fx.session.operation.kind == RepoState.MERGING
+                    && fx.session.operation.conflicted_paths.size == 2
+                    && fx.log_view.banner_vm.has_conflicts && fx.wt_view.banner_vm.has_conflicts);
 
-            // Conflict marker staging refusal check
-            string? refused_msg = null;
-            ulong ref_sig = wt_view.working_tree_vm.refused.connect ((t, m) => { refused_msg = m; });
-            OpOutcome? stage_out = null;
-            wt_view.working_tree_vm.stage_all.begin ((o, r) => {
-                stage_out = wt_view.working_tree_vm.stage_all.end (r);
-            });
-            wait_hw ("conflict marker stage refused", () => refused_msg != null);
-            assert (stage_out == null && "Conflict Solver" in refused_msg);
-            wt_view.working_tree_vm.disconnect (ref_sig);
+                // Conflict marker staging refusal check
+                string? refused_msg = null;
+                ulong ref_sig = fx.wt_view.working_tree_vm.refused.connect ((t, m) => { refused_msg = m; });
+                OpOutcome? stage_out = null;
+                fx.wt_view.working_tree_vm.stage_all.begin ((o, r) => {
+                    stage_out = fx.wt_view.working_tree_vm.stage_all.end (r);
+                });
+                wait_hw ("conflict marker stage refused", () => refused_msg != null);
+                assert (stage_out == null && "Conflict Solver" in refused_msg);
+                fx.wt_view.working_tree_vm.disconnect (ref_sig);
 
-            // Resolve both files in one reused Conflict Solver window
-            var cs = open_solver_for (wt_win, session, "a.txt");
-            resolve_and_save_path (cs, session, "a.txt", true);
-            resolve_and_save_path (cs, session, "b.txt", false);
-            cs.close ();
-            cs = null;
-            drain_hw (10);
-            wait_hw ("both banners show all conflicts resolved", () =>
-                !log_view.banner_vm.has_conflicts && !wt_view.banner_vm.has_conflicts
-                && log_view.banner_vm.show_commit && wt_view.banner_vm.show_commit);
+                // Resolve both files in one reused Conflict Solver window
+                fx.cs = open_solver_for (fx.wt_win, fx.session, "a.txt");
+                resolve_and_save_path (fx.cs, fx.session, "a.txt", true);
+                resolve_and_save_path (fx.cs, fx.session, "b.txt", false);
+                fx.cs.close ();
+                fx.cs = null;
+                drain_hw (10);
+                wait_hw ("both banners show all conflicts resolved", () =>
+                    !fx.log_view.banner_vm.has_conflicts && !fx.wt_view.banner_vm.has_conflicts
+                    && fx.log_view.banner_vm.show_commit && fx.wt_view.banner_vm.show_commit);
 
-            commit_concluding_via_dialog (log_win, session);
-            wait_hw ("merge concluded cleanly in both windows", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN && !log_view.banner_vm.visible && !wt_view.banner_vm.visible
-                && session.head.oid.hex != pre_merge_head);
-            assert (rb.git (tmp, { "rev-list", "--parents", "-n", "1", "HEAD" }).strip ().split (" ").length == 3);
+                commit_concluding_via_dialog (fx.log_win, fx.session);
+                wait_hw ("merge concluded cleanly in both windows", () =>
+                    !fx.session.operations.busy && !fx.session.is_refreshing
+                    && fx.session.state == RepoState.CLEAN && !fx.log_view.banner_vm.visible && !fx.wt_view.banner_vm.visible
+                    && fx.session.head.oid.hex != fx.pre_merge_head);
+                assert (fx.rb.git (fx.tmp, { "rev-list", "--parents", "-n", "1", "HEAD" }).strip ().split (" ").length == 3);
 
-            // Reset main back to pre-merge HEAD for clean remaining flows
-            rb.git (tmp, { "reset", "--hard", pre_merge_head });
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("reset back to pre-merge", () => session.head.oid.hex == pre_merge_head && !session.is_refreshing);
+                // Reset main back to pre-merge HEAD for clean remaining flows
+                fx.rb.git (fx.tmp, { "reset", "--hard", fx.pre_merge_head });
+                fx.session.refresh_now.begin (RefreshScope.ALL);
+                wait_hw ("reset back to pre-merge", () => fx.session.head.oid.hex == fx.pre_merge_head && !fx.session.is_refreshing);
 
+        } catch (GLib.Error e) {
+            error ("test_history_workflow_two_windows step 1 failed: %s", e.message);
+        }
+        fx_done_hw (fx, 1);
+    }
+
+    private static void test_hw_merge_abort_rebase_and_cherry_pick_abort () {
+        if (!hw_step_ready (2)) return;
+        var fx = _hw_fx;
             // ---- Flow 2: Abort checks on merge, rebase, cherry-pick, and revert ----
             Confirm.set_test_handler ((t, b, pos, opt, ref opt_v) => true);
             // 2a Merge abort
-            session.operations.merge.begin (new MergeRequest () { target = "topic-merge" });
+            fx.session.operations.merge.begin (new MergeRequest () { target = "topic-merge" });
             wait_hw ("merge conflict for abort", () =>
-                !session.operations.busy && !session.is_refreshing && session.operation.kind == RepoState.MERGING);
-            assert (((Gtk.Widget) log_win).activate_action_variant ("repo.abort_operation", null));
+                !fx.session.operations.busy && !fx.session.is_refreshing && fx.session.operation.kind == RepoState.MERGING);
+            assert (((Gtk.Widget) fx.log_win).activate_action_variant ("repo.abort_operation", null));
             wait_hw ("merge aborted", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN && session.head.oid.hex == pre_merge_head);
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.state == RepoState.CLEAN && fx.session.head.oid.hex == fx.pre_merge_head);
             // 2b Rebase abort (topic-rebase onto main)
-            rb.git (tmp, { "checkout", "topic-rebase" });
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("on topic-rebase", () => session.head.branch == "topic-rebase" && !session.is_refreshing);
-            string pre_rb_head = session.head.oid.hex;
+            fx.rb.git (fx.tmp, { "checkout", "topic-rebase" });
+            fx.session.refresh_now.begin (RefreshScope.ALL);
+            wait_hw ("on topic-rebase", () => fx.session.head.branch == "topic-rebase" && !fx.session.is_refreshing);
+            fx.pre_rb_head = fx.session.head.oid.hex;
             OpOutcome? rb_ab_res = null;
-            session.operations.rebase.begin (new RebaseRequest () { upstream = "main" }, (o, r) => {
-                rb_ab_res = session.operations.rebase.end (r);
+            fx.session.operations.rebase.begin (new RebaseRequest () { upstream = "main" }, (o, r) => {
+                rb_ab_res = fx.session.operations.rebase.end (r);
             });
-            wait_hw ("rebase conflict op returned", () => rb_ab_res != null && !session.operations.busy && !session.is_refreshing);
+            wait_hw ("rebase conflict op returned", () => rb_ab_res != null && !fx.session.operations.busy && !fx.session.is_refreshing);
             if (rb_ab_res.status != OpStatus.CONFLICTS) {
                 error ("Unexpected rebase status=%s err=%s state=%s",
                     rb_ab_res.status.to_string (),
                     rb_ab_res.error != null ? rb_ab_res.error.message : "none",
-                    session.operation.kind.to_string ());
+                    fx.session.operation.kind.to_string ());
             }
-            assert (((Gtk.Widget) wt_win).activate_action_variant ("repo.abort_operation", null));
+            assert (((Gtk.Widget) fx.wt_win).activate_action_variant ("repo.abort_operation", null));
             wait_hw ("rebase aborted", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN && session.head.oid.hex == pre_rb_head);
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.state == RepoState.CLEAN && fx.session.head.oid.hex == fx.pre_rb_head);
             // 2c Cherry-pick abort & Revert abort
-            rb.git (tmp, { "checkout", "main" });
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("back on main", () => session.head.branch == "main" && !session.is_refreshing);
+            fx.rb.git (fx.tmp, { "checkout", "main" });
+            fx.session.refresh_now.begin (RefreshScope.ALL);
+            wait_hw ("back on main", () => fx.session.head.branch == "main" && !fx.session.is_refreshing);
             var cp_ab = new CherryPickRequest ();
-            cp_ab.commits.add (Oid (cp1));
-            session.operations.cherry_pick.begin (cp_ab);
+            cp_ab.commits.add (Oid (fx.cp1));
+            fx.session.operations.cherry_pick.begin (cp_ab);
             wait_hw ("cherry-pick conflict for abort", () =>
-                !session.operations.busy && !session.is_refreshing && session.operation.kind == RepoState.CHERRY_PICKING);
-            assert (((Gtk.Widget) log_win).activate_action_variant ("repo.abort_operation", null));
+                !fx.session.operations.busy && !fx.session.is_refreshing && fx.session.operation.kind == RepoState.CHERRY_PICKING);
+            assert (((Gtk.Widget) fx.log_win).activate_action_variant ("repo.abort_operation", null));
             wait_hw ("cherry-pick aborted", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN && session.head.oid.hex == pre_merge_head);
-            session.operations.revert.begin (Oid (rev_target));
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.state == RepoState.CLEAN && fx.session.head.oid.hex == fx.pre_merge_head);
+            fx.session.operations.revert.begin (Oid (fx.rev_target));
             wait_hw ("revert conflict for abort", () =>
-                !session.operations.busy && !session.is_refreshing && session.operation.kind == RepoState.REVERTING);
-            assert (((Gtk.Widget) wt_win).activate_action_variant ("repo.abort_operation", null));
+                !fx.session.operations.busy && !fx.session.is_refreshing && fx.session.operation.kind == RepoState.REVERTING);
+            assert (((Gtk.Widget) fx.wt_win).activate_action_variant ("repo.abort_operation", null));
             wait_hw ("revert aborted", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN && session.head.oid.hex == pre_merge_head);
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.state == RepoState.CLEAN && fx.session.head.oid.hex == fx.pre_merge_head);
             Confirm.set_test_handler (null);
 
+        fx_done_hw (fx, 2);
+    }
+
+    private static void test_hw_rebase_conflict_continue () {
+        if (!hw_step_ready (3)) return;
+        var fx = _hw_fx;
             // ---- Flow 3: 3-commit rebase w/ conflict on #2 -> Conflict Solver -> Continue ----
-            rb.git (tmp, { "checkout", "topic-rebase" });
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("checked out topic-rebase", () => session.head.branch == "topic-rebase" && !session.is_refreshing);
+            fx.rb.git (fx.tmp, { "checkout", "topic-rebase" });
+            fx.session.refresh_now.begin (RefreshScope.ALL);
+            wait_hw ("checked out topic-rebase", () => fx.session.head.branch == "topic-rebase" && !fx.session.is_refreshing);
             OpOutcome? rb3_res = null;
-            session.operations.rebase.begin (new RebaseRequest () { upstream = "main" }, (o, r) => {
-                rb3_res = session.operations.rebase.end (r);
+            fx.session.operations.rebase.begin (new RebaseRequest () { upstream = "main" }, (o, r) => {
+                rb3_res = fx.session.operations.rebase.end (r);
             });
-            wait_hw ("rebase stopped on conflict", () => rb3_res != null && !session.operations.busy && !session.is_refreshing);
+            wait_hw ("rebase stopped on conflict", () => rb3_res != null && !fx.session.operations.busy && !fx.session.is_refreshing);
             if (rb3_res.status != OpStatus.CONFLICTS) {
                 error ("Flow 3 rebase status=%s err=%s state=%s step=%d total=%d",
                     rb3_res.status.to_string (),
                     rb3_res.error != null ? rb3_res.error.message : "none",
-                    session.operation.kind.to_string (),
-                    session.operation.step, session.operation.total);
+                    fx.session.operation.kind.to_string (),
+                    fx.session.operation.step, fx.session.operation.total);
             }
-            assert (log_view.banner_vm.visible && wt_view.banner_vm.visible);
-            assert (session.operation.kind == RepoState.REBASING
-                    || session.operation.kind == RepoState.REBASE_INTERACTIVE);
-            assert (session.operation.step == 2 && session.operation.total == 3);
-            cs = open_solver_for (log_win, session, "a.txt");
-            resolve_and_save_path (cs, session, "a.txt", true);
-            cs.close ();
-            cs = null;
-            assert (((Gtk.Widget) wt_win).activate_action_variant ("repo.continue_operation", null));
+            assert (fx.log_view.banner_vm.visible && fx.wt_view.banner_vm.visible);
+            assert (fx.session.operation.kind == RepoState.REBASING
+                    || fx.session.operation.kind == RepoState.REBASE_INTERACTIVE);
+            assert (fx.session.operation.step == 2 && fx.session.operation.total == 3);
+            fx.cs = open_solver_for (fx.log_win, fx.session, "a.txt");
+            resolve_and_save_path (fx.cs, fx.session, "a.txt", true);
+            fx.cs.close ();
+            fx.cs = null;
+            assert (((Gtk.Widget) fx.wt_win).activate_action_variant ("repo.continue_operation", null));
             wait_hw ("rebase finished cleanly on both windows", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN && !log_view.banner_vm.visible && !wt_view.banner_vm.visible
-                && session.head.oid.hex != pre_rb_head);
-            assert (rb.git (tmp, { "log", "--oneline", "-n", "3" }).contains ("RB 3"));
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.state == RepoState.CLEAN && !fx.log_view.banner_vm.visible && !fx.wt_view.banner_vm.visible
+                && fx.session.head.oid.hex != fx.pre_rb_head);
+            assert (fx.rb.git (fx.tmp, { "log", "--oneline", "-n", "3" }).contains ("RB 3"));
 
+        fx_done_hw (fx, 3);
+    }
+
+    private static void test_hw_cherry_pick_conflict_continue () {
+        if (!hw_step_ready (4)) return;
+        var fx = _hw_fx;
             // ---- Flow 4: 2-commit cherry-pick w/ conflict #1 -> Commit dialog offers Continue -> #2 finishes ----
-            rb.git (tmp, { "checkout", "main" });
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("main ready for cherry-pick", () => session.head.branch == "main" && !session.is_refreshing);
+            fx.rb.git (fx.tmp, { "checkout", "main" });
+            fx.session.refresh_now.begin (RefreshScope.ALL);
+            wait_hw ("main ready for cherry-pick", () => fx.session.head.branch == "main" && !fx.session.is_refreshing);
             var cp_req = new CherryPickRequest ();
-            cp_req.commits.add (Oid (cp1));
-            cp_req.commits.add (Oid (cp2));
-            session.operations.cherry_pick.begin (cp_req);
+            cp_req.commits.add (Oid (fx.cp1));
+            cp_req.commits.add (Oid (fx.cp2));
+            fx.session.operations.cherry_pick.begin (cp_req);
             wait_hw ("cherry-pick stopped on #1 conflict", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.operation.kind == RepoState.CHERRY_PICKING && session.operation.conflicted_paths.size == 1);
-            cs = open_solver_for (wt_win, session, "a.txt");
-            resolve_and_save_path (cs, session, "a.txt", false);
-            cs.close ();
-            cs = null;
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.operation.kind == RepoState.CHERRY_PICKING && fx.session.operation.conflicted_paths.size == 1);
+            fx.cs = open_solver_for (fx.wt_win, fx.session, "a.txt");
+            resolve_and_save_path (fx.cs, fx.session, "a.txt", false);
+            fx.cs.close ();
+            fx.cs = null;
 
             string? cp_prompt_body = null;
             Confirm.set_test_handler ((t, b, pos, opt, ref opt_v) => {
@@ -466,177 +543,194 @@ namespace NoGitTests {
                 }
                 return false;
             });
-            commit_concluding_via_dialog (log_win, session, "CP 1 resolved");
+            commit_concluding_via_dialog (fx.log_win, fx.session, "CP 1 resolved");
             wait_hw ("cherry-pick auto-continued and finished #2", () =>
-                !session.operations.busy && !session.is_refreshing
+                !fx.session.operations.busy && !fx.session.is_refreshing
                 && cp_prompt_body != null && "1 commit left" in cp_prompt_body
-                && session.state == RepoState.CLEAN && !log_view.banner_vm.visible && !wt_view.banner_vm.visible);
+                && fx.session.state == RepoState.CLEAN && !fx.log_view.banner_vm.visible && !fx.wt_view.banner_vm.visible);
             Confirm.set_test_handler (null);
-            assert (rb.git (tmp, { "log", "--oneline", "-n", "2" }).contains ("CP 2 clean"));
+            assert (fx.rb.git (fx.tmp, { "log", "--oneline", "-n", "2" }).contains ("CP 2 clean"));
 
+        fx_done_hw (fx, 4);
+    }
+
+    private static void test_hw_revert_conflict_commit () {
+        if (!hw_step_ready (5)) return;
+        var fx = _hw_fx;
             // ---- Flow 5: Conflicting revert -> Conflict Solver -> Commit dialog concludes ----
-            session.operations.revert.begin (Oid (rev_target));
+            fx.session.operations.revert.begin (Oid (fx.rev_target));
             wait_hw ("revert conflict on r.txt", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.operation.kind == RepoState.REVERTING && "r.txt" in session.operation.conflicted_paths);
-            cs = open_solver_for (log_win, session, "r.txt");
-            resolve_and_save_path (cs, session, "r.txt", false);
-            cs.close ();
-            cs = null;
-            commit_concluding_via_dialog (wt_win, session);
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.operation.kind == RepoState.REVERTING && "r.txt" in fx.session.operation.conflicted_paths);
+            fx.cs = open_solver_for (fx.log_win, fx.session, "r.txt");
+            resolve_and_save_path (fx.cs, fx.session, "r.txt", false);
+            fx.cs.close ();
+            fx.cs = null;
+            commit_concluding_via_dialog (fx.wt_win, fx.session);
             wait_hw ("revert concluded", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN && !log_view.banner_vm.visible);
-            assert ("Revert" in rb.git (tmp, { "log", "-1", "--pretty=%s" }));
-            assert (rb.git (tmp, { "show", "HEAD:r.txt" }) == "r-base\n");
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.state == RepoState.CLEAN && !fx.log_view.banner_vm.visible);
+            assert ("Revert" in fx.rb.git (fx.tmp, { "log", "-1", "--pretty=%s" }));
+            assert (fx.rb.git (fx.tmp, { "show", "HEAD:r.txt" }) == "r-base\n");
 
+        fx_done_hw (fx, 5);
+    }
+
+    private static void test_hw_interactive_rebase_dialog () {
+        if (!hw_step_ready (6)) return;
+        var fx = _hw_fx;
             // ---- Flow 6: Interactive Rebase via dialog (reorder, drop, reword, squash+msg, edit -> Continue) ----
-            rb.git (tmp, { "checkout", "topic-ir" });
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("on topic-ir", () => session.head.branch == "topic-ir" && !session.is_refreshing);
+            fx.rb.git (fx.tmp, { "checkout", "topic-ir" });
+            fx.session.refresh_now.begin (RefreshScope.ALL);
+            wait_hw ("on topic-ir", () => fx.session.head.branch == "topic-ir" && !fx.session.is_refreshing);
 
-            Gtk.Window? ir_dlg = null;
-            View.set_open_window_hook (log_win, (child) => { ir_dlg = child; });
-            assert (((Gtk.Widget) log_win).activate_action_variant (
-                "repo.interactive_rebase_commit", new GLib.Variant.string (base_oid)
+            fx.ir_dlg = null;
+            View.set_open_window_hook (fx.log_win, (child) => { fx.ir_dlg = child; });
+            assert (((Gtk.Widget) fx.log_win).activate_action_variant (
+                "repo.interactive_rebase_commit", new GLib.Variant.string (fx.base_oid)
             ));
-            wait_hw ("interactive rebase dialog opens", () => ir_dlg != null);
-            View.set_open_window_hook (log_win, null);
-            var ir_view = View.for_window (ir_dlg) as WorkflowDialogView;
-            var ir_b = View.builder_of (ir_dlg);
-            assert (ir_view != null && ir_view.rebase_vm != null && ir_b != null);
-            wait_hw ("rebase plan rows loaded (5)", () => ir_view.rebase_vm.rows.size == 5);
+            wait_hw ("interactive rebase dialog opens", () => fx.ir_dlg != null);
+            View.set_open_window_hook (fx.log_win, null);
+            fx.ir_view = View.for_window (fx.ir_dlg) as WorkflowDialogView;
+            fx.ir_b = View.builder_of (fx.ir_dlg);
+            assert (fx.ir_view != null && fx.ir_view.rebase_vm != null && fx.ir_b != null);
+            wait_hw ("rebase plan rows loaded (5)", () => fx.ir_view.rebase_vm.rows.size == 5);
             // Oldest-first: [0=One, 1=Two drop, 2=Three, 3=Four, 4=Five]
-            ir_view.rebase_vm.set_action (0, RebaseAction.REWORD);
-            ir_view.rebase_vm.selected_index = 0;
-            ir_view.rebase_vm.update_selected_message ("IR One Reworded");
-            ir_view.rebase_vm.set_action (1, RebaseAction.DROP);
-            ir_view.rebase_vm.set_action (3, RebaseAction.SQUASH);
-            ir_view.rebase_vm.selected_index = 3;
-            ir_view.rebase_vm.update_selected_message ("IR Three+Four Squashed");
-            ir_view.rebase_vm.move_row (4, 3);
-            ir_view.rebase_vm.move_row (3, 4);
-            ir_view.rebase_vm.set_action (4, RebaseAction.EDIT);
-            var ir_start = ir_b.get_object ("rebase_start_btn") as Gtk.Button;
-            assert (ir_start != null);
-            ir_start.clicked ();
+            fx.ir_view.rebase_vm.set_action (0, RebaseAction.REWORD);
+            fx.ir_view.rebase_vm.selected_index = 0;
+            fx.ir_view.rebase_vm.update_selected_message ("IR One Reworded");
+            fx.ir_view.rebase_vm.set_action (1, RebaseAction.DROP);
+            fx.ir_view.rebase_vm.set_action (3, RebaseAction.SQUASH);
+            fx.ir_view.rebase_vm.selected_index = 3;
+            fx.ir_view.rebase_vm.update_selected_message ("IR Three+Four Squashed");
+            fx.ir_view.rebase_vm.move_row (4, 3);
+            fx.ir_view.rebase_vm.move_row (3, 4);
+            fx.ir_view.rebase_vm.set_action (4, RebaseAction.EDIT);
+            fx.ir_start = fx.ir_b.get_object ("rebase_start_btn") as Gtk.Button;
+            assert (fx.ir_start != null);
+            fx.ir_start.clicked ();
             wait_hw ("interactive rebase paused at EDIT on both banners", () =>
-                !session.operations.busy && !session.is_refreshing
-                && !ir_dlg.get_visible ()
-                && session.operation.kind == RepoState.REBASE_INTERACTIVE
-                && session.operation.stop_reason == OperationStopReason.EDIT
-                && log_view.banner_vm.visible && wt_view.banner_vm.visible);
-            assert (((Gtk.Widget) log_win).activate_action_variant ("repo.continue_operation", null));
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && !fx.ir_dlg.get_visible ()
+                && fx.session.operation.kind == RepoState.REBASE_INTERACTIVE
+                && fx.session.operation.stop_reason == OperationStopReason.EDIT
+                && fx.log_view.banner_vm.visible && fx.wt_view.banner_vm.visible);
+            assert (((Gtk.Widget) fx.log_win).activate_action_variant ("repo.continue_operation", null));
             wait_hw ("interactive rebase finished", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN && !log_view.banner_vm.visible && !wt_view.banner_vm.visible);
-            string ir_log = rb.git (tmp, { "log", "--format=%s", "-n", "4" });
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.state == RepoState.CLEAN && !fx.log_view.banner_vm.visible && !fx.wt_view.banner_vm.visible);
+            string ir_log = fx.rb.git (fx.tmp, { "log", "--format=%s", "-n", "4" });
             assert ("IR Five" in ir_log);
             assert ("IR Three+Four Squashed" in ir_log);
             assert ("IR One Reworded" in ir_log);
             assert (!("IR Two drop" in ir_log));
 
+        fx_done_hw (fx, 6);
+    }
+
+    private static void test_hw_git_flow_conflicting_finish () {
+        if (!hw_step_ready (7)) return;
+        var fx = _hw_fx;
             // ---- Flow 7: Git-Flow end-to-end (init, clean feature finish, conflicting finish + banner resume) ----
-            rb.git (tmp, { "checkout", "main" });
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("back on main for git-flow", () => session.head.branch == "main" && !session.is_refreshing);
+            fx.rb.git (fx.tmp, { "checkout", "main" });
+            fx.session.refresh_now.begin (RefreshScope.ALL);
+            wait_hw ("back on main for git-flow", () => fx.session.head.branch == "main" && !fx.session.is_refreshing);
 
             Gtk.Window? gf_dlg = null;
-            View.set_open_window_hook (log_win, (child) => { gf_dlg = child; });
-            assert (((Gtk.Widget) log_win).activate_action_variant ("repo.git_flow", null));
+            View.set_open_window_hook (fx.log_win, (child) => { gf_dlg = child; });
+            assert (((Gtk.Widget) fx.log_win).activate_action_variant ("repo.git_flow", null));
             wait_hw ("git-flow dialog opens", () => gf_dlg != null);
-            View.set_open_window_hook (log_win, null);
+            View.set_open_window_hook (fx.log_win, null);
             var gf_save = View.builder_of (gf_dlg).get_object ("gf_save_btn") as Gtk.Button;
             gf_save.clicked ();
             wait_hw ("git-flow initialized", () =>
-                !session.operations.busy && !session.is_refreshing
-                && !gf_dlg.get_visible () && GitFlowConfig.load (session).is_initialized);
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && !gf_dlg.get_visible () && GitFlowConfig.load (fx.session).is_initialized);
 
-            var gf_cfg = GitFlowConfig.load (session);
-            GitFlowCommands.start_branch.begin (session, gf_cfg, GitFlowKind.FEATURE, "e2e-clean");
+            var gf_cfg = GitFlowConfig.load (fx.session);
+            GitFlowCommands.start_branch.begin (fx.session, gf_cfg, GitFlowKind.FEATURE, "e2e-clean");
             wait_hw ("feature/e2e-clean active", () =>
-                !session.operations.busy && !session.is_refreshing && session.head.branch == "feature/e2e-clean");
-            rb.commit_file (tmp, "gf_clean.txt", "clean\n", "GF clean commit");
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("gf_clean committed", () => !session.is_refreshing);
+                !fx.session.operations.busy && !fx.session.is_refreshing && fx.session.head.branch == "feature/e2e-clean");
+            fx.rb.commit_file (fx.tmp, "gf_clean.txt", "clean\n", "GF clean commit");
+            fx.session.refresh_now.begin (RefreshScope.ALL);
+            wait_hw ("gf_clean committed", () => !fx.session.is_refreshing);
 
             GitFlowFinishResult? gf_clean_res = null;
-            GitFlowCommands.finish_branch.begin (session, GitFlowCommands.build_finish_state (
+            GitFlowCommands.finish_branch.begin (fx.session, GitFlowCommands.build_finish_state (
                 gf_cfg, GitFlowKind.FEATURE, "feature/e2e-clean", "e2e-clean", "", false, false
             ), (o, r) => {
                 gf_clean_res = GitFlowCommands.finish_branch.end (r);
             });
             wait_hw ("feature/e2e-clean finished", () =>
-                !session.operations.busy && !session.is_refreshing
+                !fx.session.operations.busy && !fx.session.is_refreshing
                 && gf_clean_res != null && gf_clean_res.status == GitFlowFinishStatus.COMPLETED
-                && session.head.branch == "develop");
+                && fx.session.head.branch == "develop");
 
             // Conflicting git-flow finish -> banner note -> conclude merge -> Finish Remaining Steps
-            GitFlowCommands.start_branch.begin (session, gf_cfg, GitFlowKind.FEATURE, "e2e-conf");
+            GitFlowCommands.start_branch.begin (fx.session, gf_cfg, GitFlowKind.FEATURE, "e2e-conf");
             wait_hw ("feature/e2e-conf active", () =>
-                !session.operations.busy && !session.is_refreshing && session.head.branch == "feature/e2e-conf");
-            rb.commit_file (tmp, "gf_conf.txt", "feat-conf\n", "Feat conf");
-            rb.git (tmp, { "checkout", "develop" });
-            rb.commit_file (tmp, "gf_conf.txt", "dev-conf\n", "Dev conf");
-            rb.git (tmp, { "checkout", "feature/e2e-conf" });
-            session.refresh_now.begin (RefreshScope.ALL);
-            wait_hw ("ready for conflicting finish", () => session.head.branch == "feature/e2e-conf" && !session.is_refreshing);
+                !fx.session.operations.busy && !fx.session.is_refreshing && fx.session.head.branch == "feature/e2e-conf");
+            fx.rb.commit_file (fx.tmp, "gf_conf.txt", "feat-conf\n", "Feat conf");
+            fx.rb.git (fx.tmp, { "checkout", "develop" });
+            fx.rb.commit_file (fx.tmp, "gf_conf.txt", "dev-conf\n", "Dev conf");
+            fx.rb.git (fx.tmp, { "checkout", "feature/e2e-conf" });
+            fx.session.refresh_now.begin (RefreshScope.ALL);
+            wait_hw ("ready for conflicting finish", () => fx.session.head.branch == "feature/e2e-conf" && !fx.session.is_refreshing);
 
             GitFlowFinishResult? gf_p_res = null;
-            GitFlowCommands.finish_branch.begin (session, GitFlowCommands.build_finish_state (
+            GitFlowCommands.finish_branch.begin (fx.session, GitFlowCommands.build_finish_state (
                 gf_cfg, GitFlowKind.FEATURE, "feature/e2e-conf", "e2e-conf", "", false, false
             ), (o, r) => {
                 gf_p_res = GitFlowCommands.finish_branch.end (r);
             });
             wait_hw ("conflicting finish paused with banner note", () =>
                 gf_p_res != null && gf_p_res.status == GitFlowFinishStatus.PAUSED_CONFLICTS
-                && log_view.banner_vm.git_flow_note != null && wt_view.banner_vm.git_flow_note != null);
+                && fx.log_view.banner_vm.git_flow_note != null && fx.wt_view.banner_vm.git_flow_note != null);
 
-            cs = open_solver_for (log_win, session, "gf_conf.txt");
-            resolve_and_save_path (cs, session, "gf_conf.txt", true);
-            cs.close ();
-            cs = null;
-            commit_concluding_via_dialog (log_win, session);
+            fx.cs = open_solver_for (fx.log_win, fx.session, "gf_conf.txt");
+            resolve_and_save_path (fx.cs, fx.session, "gf_conf.txt", true);
+            fx.cs.close ();
+            fx.cs = null;
+            commit_concluding_via_dialog (fx.log_win, fx.session);
             wait_hw ("banner stays visible on CLEAN with Finish Remaining Steps", () =>
-                !session.operations.busy && !session.is_refreshing
-                && session.state == RepoState.CLEAN
-                && log_view.banner_vm.visible && log_view.banner_vm.show_git_flow_finish
-                && wt_view.banner_vm.visible && wt_view.banner_vm.show_git_flow_finish);
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && fx.session.state == RepoState.CLEAN
+                && fx.log_view.banner_vm.visible && fx.log_view.banner_vm.show_git_flow_finish
+                && fx.wt_view.banner_vm.visible && fx.wt_view.banner_vm.show_git_flow_finish);
 
             Confirm.set_test_handler ((t, b, pos, opt, ref opt_v) => {
                 error ("Unexpected Confirm dialog in gf_resume_finish: %s / %s", t, b);
             });
-            assert (((Gtk.Widget) log_win).activate_action_variant ("repo.gf_resume_finish", null));
+            assert (((Gtk.Widget) fx.log_win).activate_action_variant ("repo.gf_resume_finish", null));
             wait_hw ("git-flow finish resumed & completed", () =>
-                !session.operations.busy && !session.is_refreshing
-                && !log_view.banner_vm.visible && !wt_view.banner_vm.visible
-                && GitFlowFinishState.load (session) == null);
+                !fx.session.operations.busy && !fx.session.is_refreshing
+                && !fx.log_view.banner_vm.visible && !fx.wt_view.banner_vm.visible
+                && GitFlowFinishState.load (fx.session) == null);
             Confirm.set_test_handler (null);
 
             // Cleanup windows & refs cleanly
-            log_view = null;
-            wt_view = null;
+            fx.log_view = null;
+            fx.wt_view = null;
             gf_dlg = null;
             gf_save = null;
-            ir_dlg = null;
-            ir_view = null;
-            ir_b = null;
-            ir_start = null;
-            log_win.close ();
-            wt_win.close ();
-            log_win = null;
-            wt_win = null;
-            services.shutdown ();
+            fx.ir_dlg = null;
+            fx.ir_view = null;
+            fx.ir_b = null;
+            fx.ir_start = null;
+            fx.log_win.close ();
+            fx.wt_win.close ();
+            fx.log_win = null;
+            fx.wt_win = null;
+            fx.services.shutdown ();
             drain_hw (25);
-        } catch (GLib.Error e) {
-            error ("test_history_workflow_two_windows failed: %s", e.message);
-        } finally {
-            Confirm.set_test_handler (null);
-            if (log_win != null) View.set_open_window_hook (log_win, null);
-            if (wt_win != null) View.set_open_window_hook (wt_win, null);
-            nav.services = orig_services;
-            rb.cleanup ();
-            remove_dir_hw (cfg_dir);
+        fx_done_hw (fx, 7);
+    }
+
+    private static void fx_done_hw (HistoryWorkflowFixture fx, int step) {
+        fx.completed_steps = step;
+        if (step == 7) {
+            fx.cleanup ();
+            _hw_fx = null;
         }
     }
 
@@ -948,8 +1042,13 @@ namespace NoGitTests {
 
         Gtk.init ();
         Test.init (ref args);
-
-        Test.add_func ("/integration/history_workflow_two_windows", test_history_workflow_two_windows);
+        Test.add_func ("/integration/history_workflow/two_file_merge_conflict", test_hw_two_file_merge_conflict);
+        Test.add_func ("/integration/history_workflow/merge_abort_rebase_and_cherry_pick_abort", test_hw_merge_abort_rebase_and_cherry_pick_abort);
+        Test.add_func ("/integration/history_workflow/rebase_conflict_continue", test_hw_rebase_conflict_continue);
+        Test.add_func ("/integration/history_workflow/cherry_pick_conflict_continue", test_hw_cherry_pick_conflict_continue);
+        Test.add_func ("/integration/history_workflow/revert_conflict_commit", test_hw_revert_conflict_commit);
+        Test.add_func ("/integration/history_workflow/interactive_rebase_dialog", test_hw_interactive_rebase_dialog);
+        Test.add_func ("/integration/history_workflow/git_flow_conflicting_finish", test_hw_git_flow_conflicting_finish);
         Test.add_func ("/integration/history_watcher_sync", test_history_watcher_sync);
         Test.add_func ("/integration/large_conflict_solver_and_500_rebase", test_large_conflict_solver_and_500_rebase);
 

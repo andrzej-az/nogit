@@ -546,14 +546,6 @@ namespace NoGitTests {
 
     private const string ORIGIN_URL = "https://github.com/nogit-examples/features-odyssey.git";
 
-    private static Gee.ArrayList<string> str_list (string[] items) {
-        var list = new Gee.ArrayList<string> ();
-        foreach (string s in items) {
-            list.add (s);
-        }
-        return list;
-    }
-
     private static void cancel_when_entered (Harness h, string method_name) {
         ulong sig = 0;
         sig = h.fake.method_entered.connect ((m) => {
@@ -569,7 +561,7 @@ namespace NoGitTests {
         h.fake.write_fake_worktree (h.session.info, path, new GLib.Bytes (content.data));
         OpOutcome? out_st = null;
         TestAsync.run ((done) => {
-            h.ops.stage.begin (str_list ({ path }), (o, r) => {
+            h.ops.stage.begin (TestHelpers.str_list ({ path }), (o, r) => {
                 out_st = h.ops.stage.end (r);
                 done ();
             });
@@ -629,7 +621,7 @@ namespace NoGitTests {
         }, (out o) => {
             OpOutcome? res = null;
             TestAsync.run ((done) => {
-                h.ops.stage.begin (str_list ({ "console/web/templates/propulsion.html" }), (obj, r) => {
+                h.ops.stage.begin (TestHelpers.str_list ({ "console/web/templates/propulsion.html" }), (obj, r) => {
                     res = h.ops.stage.end (r); done ();
                 });
             });
@@ -643,7 +635,7 @@ namespace NoGitTests {
         }, (out o) => {
             OpOutcome? res = null;
             TestAsync.run ((done) => {
-                h.ops.unstage.begin (str_list ({ "console/web/templates/propulsion.html" }), (obj, r) => {
+                h.ops.unstage.begin (TestHelpers.str_list ({ "console/web/templates/propulsion.html" }), (obj, r) => {
                     res = h.ops.unstage.end (r); done ();
                 });
             });
@@ -657,7 +649,7 @@ namespace NoGitTests {
         }, (out o) => {
             OpOutcome? res = null;
             TestAsync.run ((done) => {
-                h.ops.stage.begin (str_list ({ "console/web/templates/propulsion.html", "console/docs/console.md" }), (obj, r) => {
+                h.ops.stage.begin (TestHelpers.str_list ({ "console/web/templates/propulsion.html", "console/docs/console.md" }), (obj, r) => {
                     res = h.ops.stage.end (r); done ();
                 });
             });
@@ -671,7 +663,7 @@ namespace NoGitTests {
         }, (out o) => {
             OpOutcome? res = null;
             TestAsync.run ((done) => {
-                h.ops.unstage.begin (str_list ({ "console/web/templates/propulsion.html", "console/docs/console.md" }), (obj, r) => {
+                h.ops.unstage.begin (TestHelpers.str_list ({ "console/web/templates/propulsion.html", "console/docs/console.md" }), (obj, r) => {
                     res = h.ops.unstage.end (r); done ();
                 });
             });
@@ -710,7 +702,7 @@ namespace NoGitTests {
         }, (out o) => {
             OpOutcome? res = null;
             TestAsync.run ((done) => {
-                h.ops.discard.begin (str_list ({ "console/docs/console.md" }), false, (obj, r) => {
+                h.ops.discard.begin (TestHelpers.str_list ({ "console/docs/console.md" }), false, (obj, r) => {
                     res = h.ops.discard.end (r); done ();
                 });
             });
@@ -719,7 +711,7 @@ namespace NoGitTests {
 
         // Stage untracked file, then discard 2 paths with include_staged=true -> paths_left_untracked populated
         TestAsync.run ((done) => {
-            h.ops.stage.begin (str_list ({ "docs/ground-station-notes.md" }), (obj, r) => { h.ops.stage.end (r); done (); });
+            h.ops.stage.begin (TestHelpers.str_list ({ "docs/ground-station-notes.md" }), (obj, r) => { h.ops.stage.end (r); done (); });
         });
         h.verify_row ({
             "discard 2 files include_staged", "DiscardOp", OpOutcomeKind.OK, OpStatus.OK,
@@ -728,7 +720,7 @@ namespace NoGitTests {
         }, (out o) => {
             OpOutcome? res = null;
             TestAsync.run ((done) => {
-                h.ops.discard.begin (str_list ({ "docs/ground-station-notes.md", "console/web/templates/propulsion.html" }), true, (obj, r) => {
+                h.ops.discard.begin (TestHelpers.str_list ({ "docs/ground-station-notes.md", "console/web/templates/propulsion.html" }), true, (obj, r) => {
                     res = h.ops.discard.end (r); done ();
                 });
             });

@@ -341,7 +341,7 @@ namespace NoGit.UI {
                     return;
                 }
                 // Revisit (Preferences → Run Setup Again…) only closes the wizard. On the first run the
-                // normal start-up path follows: the last repository, or the start window.
+                // normal start-up path follows: the last repository, or an empty main window.
                 if (v == null || !v.revisit) {
                     var app = w.get_application ();
                     if (app != null) {

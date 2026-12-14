@@ -1,6 +1,6 @@
 # Phase 5: a test suite that says what broke
 
-Status: **plan** (2026-12-14). Part of [refactor-plan.md](refactor-plan.md), Phase 5. Starts from `phase-4-backend-contract` (`41c180d`), or from `main` once Phases 2–4 are merged. **Tests only:** no production code changes.
+Status: **implemented** (2026-12-14), steps 5.1–5.7. Remainders are listed in §10. Part of [refactor-plan.md](refactor-plan.md), Phase 5. Starts from `phase-4-backend-contract` (`41c180d`), or from `main` once Phases 2–4 are merged. **Tests only:** no production code changes.
 
 ## 1. Goal
 
@@ -30,7 +30,7 @@ Where the 30 assertions are:
 
 | File | Count | Examples |
 |---|---|---|
-| `test_viewmodels` | 4 | `can_ms < 100`, `blame_ms < 500`, `search_ms < 3000`, `elapsed_ms < 300` |
+| `test_viewmodels` | 4 | `can_ms < 100` (cancel bound, moved to `perf`), `blame_ms < 500`, `search_ms < 3000`, `elapsed_ms < 300` |
 | `test_history_workflow` | 4 | `open_ms < 300`, `doc_ms < 800`, 2 stall checks |
 | `test_scale_workflow` | 4 | `goto_miss_ms < 500`, `br_build_ms <= 50`, `scroll_max_stall_ms <= 50`, 1 stall check (already opt-in) |
 | `test_robustness_repo` | 4 | `vm_ms <= 200`, `build_ms <= 50`, `filter_ms <= 50`, `elapsed_ms < 2000` (lock retry) |
@@ -44,7 +44,7 @@ Where the 30 assertions are:
 | `test_repository_switching` | 1 | switch `< 2 s` |
 | `test_graph_layout` | 1 | `< 300` |
 
-Some are **correctness** checks that happen to use time, not performance budgets: the debouncer's minimum delay, the git-runner timeout, the index-lock retry not spinning. Those stay where they are (§3).
+Some are **correctness** checks that happen to use time, not performance budgets: the debouncer's minimum delay, the git-runner timeout, the index-lock retry not spinning. Those stay where they are (§3). The investigate cancel bound (`can_ms < 100`) is a performance budget, so it moved to `perf` as well: the functional test keeps only a 10× guard.
 
 ### 2.2 Milestone names and grab-bags
 
@@ -236,3 +236,96 @@ Delete the two old files.
 | Removed: duplicated helpers | about 300 |
 | Moved, not changed: `test_window_instantiation` (7 204) and `test_viewmodels` (6 186) into 10 files | about 0 net |
 | Changed: workflow suites split into steps | about 0 net, plus the fixture objects |
+
+## 10. Status and deviations
+
+| Step | State | Notes |
+|---|---|---|
+| 5.1 shared helpers | Done (`4f7a8f2`) | `ui_test_kit.vala`, `vm_test_kit.vala` |
+| 5.2 perf suite | Done (`722eaf3`) | `test_perf_budgets.vala`, median via `perf_kit.vala`, `ci.sh` step, `--no-perf` |
+| 5.3 names and grab-bags | Done (`bc469ae`) | Renames listed below |
+| 5.4 workflow suites | Done, uncommitted | `local_workflow`, `remote_workflow`, `history_workflow`, `advanced_workflow` and `submodule_workflow` each split into named steps on a fixture |
+| 5.5 split large files | Done, uncommitted | see below |
+| 5.6 docking | Done, uncommitted | see below |
+| 5.7 docs | Done, uncommitted | `architecture.md` §6 and `CONTRIBUTING.md` §2 |
+
+### 5.4 as built
+
+- Each long test became a fixture class (`*WorkflowFixture`) that holds the state the steps share, and one function per step. The step functions run in order. A step run on its own is skipped with *"needs the earlier steps of this suite; run the whole executable"*.
+- A step that fails stops the executable, since GLib assertions abort the process. The skip path only matters when a step is run alone.
+- The split is mechanical: the statements are the same and in the same order (checked by diffing the normalised bodies, ignoring `fx.` prefixes and step scaffolding). Only the setup and cleanup moved to the fixture.
+- Still single tests: none of the five suites.
+
+### 5.5 as built
+
+- `test_window_instantiation` (7 204 lines) became three executables, not four: `test_windows_main` (about 3 190 lines), `test_windows_dialogs` (about 2 520) and `test_windows_tools` (about 1 480). The registry and `.ui` specs tests stayed in `test_windows_main`. `test_windows_main` is still over the 2 000-line target.
+- `test_viewmodels` (6 186 lines) became six: `test_vm_history`, `test_vm_working_tree`, `test_vm_refs_and_remotes`, `test_vm_sequencer`, `test_vm_submodules`, `test_vm_tools_and_setup`.
+- Assertion totals match the originals: windows 978 = 978, view models 1 136 = 1 136.
+- `window_test_kit.vala` holds the six helpers used by more than one window executable (`_cli_bin_path`, `count_listbox_rows`, `find_button_by_name`, `git_out`, `menu_contains_label`, `run_git`). The view-model split needed no kit, so there is no `viewmodel_test_kit.vala`.
+- `test_layering` lists the six view-model executables as headless binaries.
+
+### 5.6 as built
+
+- `test_log_docking` and `test_main_windows_docking` merged into `test_docking` (suite `integration`, timeout 120). The two identical helpers (`collect_visible_ids`, `contains_all_sorted`) were kept once. Assertions: 500 = 500.
+- The main-window tests moved from `/main_windows/…` to `/docking/main_windows/…`. The `/docking/model/` and `/docking/workspace/` sub-groups from §5.6 were not introduced: renaming 26 paths was not needed to remove the duplication.
+- The dock-frame geometry test waits until the frame geometry stops changing, instead of reading it after one fixed drain.
+
+### Changed tests
+
+- `/windows/push_dialog_and_commit_push` failed only when it ran after the other dialog tests. It relied on a change an earlier test had left in the shared demo repository. It now writes its own probe file. The assertion count is unchanged.
+- `/docking/main_windows/default_main_window_dock_frames_fit_within_paned_bounds` read the frame geometry once, so it could fail under parallel load. It now waits for the geometry to settle (see 5.6).
+
+### Perf budget change
+
+- `/perf/conflict_solver_10k_and_rebase_500`: the document budget (800 ms) is now measured from after the window's first allocation, so it is parse time only. Before, it included the first allocation. The window is allocated before the wait, because an early frame could snapshot an unallocated `GtkBox`, which `G_DEBUG=fatal-warnings` turns into a crash.
+
+### Shared helpers
+
+- `rm_rf`, `rm_tree` and `remove_dir_recursive` (the tree-deleting copies) became `TestHelpers.remove_tree`. `make_temp_dir`, `import_branch_files` and `str_list` became `TestHelpers` methods too. The file is `tests/support/test_helpers.vala`. The copies differed only in error messages, in whether missing paths were ignored, and in one `rm -rf` shell call in `test_credentials`, which now uses `remove_tree` (same result for cleanup).
+- `ui_test_kit.remove_dir_recursive` is still a public wrapper over `WindowTestSandbox`, and is not a copy.
+
+### CI behaviour
+
+- `ci.sh` runs the perf suite even when the functional tests fail, and still exits with the functional failure. Before, one red functional test skipped the perf step.
+
+### Rename mapping
+
+Paths that changed in this phase. Old paths are the ones at `98dce5b`, the phase start.
+
+| Old path | New path | Step |
+|---|---|---|
+| `/cli/stage8_reads` | `/cli/worktree_line_history_pickaxe_reflog_and_global_config` | 5.3 |
+| `/cli/stage9_submodule_reads` | `/cli/submodule_status_unpushed_and_error_mapping` | 5.3 |
+| `/core/stage8_models` | `/core/worktree_investigate_and_agent_models` | 5.3 |
+| `/parsers/stage7_review_parsers` | `/parsers/repo_info_sequencer_and_squash_state` | 5.3 |
+| `/parsers/stage8_parsers` | `/parsers/worktree_reflog_pickaxe_and_agent_branch` | 5.3 |
+| `/parsers/stage9_submodule_parsers` | `/parsers/submodule_status_and_porcelain_flags` | 5.3 |
+| `/services/stage9_submodule_fake_ops` | `/services/submodule_ops_on_fake` | 5.3 |
+| `/viewmodels/remote_review_findings` | split across `/viewmodels/push_lease_stale_oid_and_upstream_preserve`, `/viewmodels/remote_split_branch_with_slash` | 5.3 |
+| `/viewmodels/stage7_integrations` | split across `/viewmodels/conflict_marker_refusal_and_cherry_pick_commit_offer`, `/viewmodels/revert_many_newest_first_order`, `/viewmodels/rebase_plan_survives_refresh` | 5.3 |
+| `/viewmodels/stage7_review_fixes` | split across `/viewmodels/git_flow_aborted_resume_and_published_finish`, `/viewmodels/conflict_solver_binary_deleted_and_titles`, `/viewmodels/autostash_orphan_banner_and_restart_resume` | 5.3 |
+| `/windows/working_tree_step52_actions_menus_double_click_and_stage_dialog` | `/windows/working_tree_actions_menus_double_click_and_stage_dialog` | 5.3 |
+| `/windows/index_and_compare_editor_step55_round_trip` | `/windows/index_and_compare_editor_round_trip` | 5.3 |
+| `/windows/branches_step56_dialog_menus_switch_rename_delete_and_stash` | `/windows/branches_dialog_and_menu_actions` | 5.3 |
+| `/windows/branches_step56_review_stash_and_errors` | `/windows/branches_stash_and_switch_errors` | 5.3 |
+| `/windows/tags_and_stashes_step57_dialogs_menus_and_show_changes` | `/windows/tags_and_stashes_dialogs_menus_and_show_changes` | 5.3 |
+| `/windows/history_step58_context_menu_reset_revert_abort_undo_and_recyclable` | `/windows/history_context_menu_reset_revert_abort_undo_and_recyclable` | 5.3 |
+| `/windows/repo_settings_and_init_step59` | `/windows/repo_settings_and_init` | 5.3 |
+| `/windows/stage7_review_fixes_window` | split across the window tests for the features it checked | 5.3 |
+| `/integration/advanced_perf_targets` | `/integration/large_investigate_blame_and_recyclable` (budgets in `/perf/advanced_targets_and_agent_stream`) | 5.2 |
+| `/integration/perf_stage7_solver_and_500_rebase` | `/integration/large_conflict_solver_and_500_rebase` (budgets in `/perf/conflict_solver_10k_and_rebase_500`) | 5.2 |
+| `/integration/perf_large_repo_writes` | `/integration/large_repo_staged_writes_progress` (budgets in `/perf/local_6k_ops_and_5k_switch_stall`) | 5.2 |
+| `/integration/perf_20k_clone_and_fetch` | `/integration/large_clone_and_fetch_progress` (budgets in `/perf/remote_20k_clone_and_500_fetch_stall`) | 5.2 |
+| `/integration/local_workflow` | `/local_workflow/edit_and_stage_hunk`, `/local_workflow/stage_single_line`, `/local_workflow/commit_from_working_tree`, `/local_workflow/amend_via_commit_dialog`, `/local_workflow/create_and_switch_branch`, `/local_workflow/stash_switch_and_pop`, `/local_workflow/delete_branch` | 5.4 |
+| `/integration/remote_workflow` | `/integration/remote_workflow/clone_and_open`, `…/commit_and_push`, `…/diverged_push_rejected`, `…/pull_and_push_merges`, `…/feature_branch_push_and_delete`, `…/backup_remote_fetch` | 5.4 |
+| `/integration/history_workflow_two_windows` | `/integration/history_workflow/two_file_merge_conflict`, `…/merge_abort_rebase_and_cherry_pick_abort`, `…/rebase_conflict_continue`, `…/cherry_pick_conflict_continue`, `…/revert_conflict_commit`, `…/interactive_rebase_dialog`, `…/git_flow_conflicting_finish` | 5.4 |
+| `/integration/advanced_e2e_workflows` | `/integration/advanced_workflow/investigate_blame_and_rename_log`, `…/reflog_and_recyclable_commits`, `…/fake_agent_session_lifecycle`, `…/prompt_preset_commit_message_generation`, `…/preferences_cancel_and_ok`, `…/welcome_wizard_confirmation` | 5.4 |
+| `/submodule_workflow/bsp_end_to_end` | `/submodule_workflow/bsp/setup_upstreams_and_open_windows`, `…/tree_labels`, `…/dirty_submodule_clears_on_commit`, `…/initialise_and_update_pointers`, `…/detached_work_guard`, `…/branch_switch_sync_banner`, `…/commit_in_submodule_and_push_warning`, `…/add_and_remove_submodule`, `…/conflict_in_submodule`, `…/recursive_pull` | 5.4 |
+| `/main_windows/<name>` | `/docking/main_windows/<name>` (the docking suites merged) | 5.6 |
+
+The per-suite assertion totals are in the review doc.
+
+### Not done
+
+- The perf suite still has its own fixture helpers (`fast_import_commits`, `import_branch_files`, `make_perf_tmp`, `rm_perf_tree`, `PerfShellProvider`) rather than sharing them with the functional tests.
+- `test_windows_main` is still over 2 000 lines.

@@ -47,7 +47,7 @@ namespace NoGit.UI {
 
         /**
          * Shows `screen_id` (Standard, Log or Working Tree) in `window` itself, for the repository
-         * the window already shows (Stage 11.8). Nothing is reloaded. Throws, leaving the window as
+         * the window already shows. Nothing is reloaded. Throws, leaving the window as
          * it was, when the change can't be made.
          */
         public abstract void switch_screen (Gtk.Window window, string screen_id) throws GLib.Error;
@@ -286,7 +286,7 @@ namespace NoGit.UI {
         }
 
         /**
-         * Carry-over across a repository switch (Stage 11.5): the visible mode page and the
+         * Carry-over across a repository switch: the visible mode page and the
          * repository filter text. Views without them keep the defaults.
          */
         public virtual string? carried_mode_page () {

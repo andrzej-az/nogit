@@ -100,35 +100,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void import_branch_files (string repo, string branch, string prefix, int count, int64 epoch) {
-        var launcher = new GLib.SubprocessLauncher (
-            GLib.SubprocessFlags.STDIN_PIPE | GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
-        );
-        launcher.set_cwd (repo);
-        launcher.setenv ("LC_ALL", "C", true);
-        var stream = new GLib.StringBuilder ();
-        stream.append_printf ("commit refs/heads/%s\n", branch);
-        stream.append_printf ("committer Perf <perf@example.com> %d +0000\n", (int) epoch);
-        string msg = "Import %s\n".printf (branch);
-        stream.append_printf ("data %d\n%s\n", msg.length, msg);
-        for (int i = 0; i < count; i++) {
-            string payload = "%s-%04d\n".printf (prefix, i);
-            stream.append_printf ("M 100644 inline switch/f%04d.txt\n", i);
-            stream.append_printf ("data %d\n%s\n", payload.length, payload);
-        }
-        stream.append ("done\n");
-        try {
-            var proc = launcher.spawnv ({ "git", "fast-import", "--quiet" });
-            string out_s, err_s;
-            proc.communicate_utf8 (stream.str, null, out out_s, out err_s);
-            if (!proc.get_successful ()) {
-                error ("fast-import failed: %s", err_s);
-            }
-        } catch (GLib.Error e) {
-            error ("fast-import spawn failed: %s", e.message);
-        }
-    }
-
     private class PerfShellProvider : GLib.Object, AgentProvider {
         private AgentProviderDescriptor _desc;
         private string[] argv;
@@ -299,10 +270,10 @@ namespace NoGitTests {
                 Gee.ArrayList<InvestigateHit>? big_hits = null;
                 int64 ts = GLib.get_monotonic_time ();
                 TestAsync.run ((done) => {
-                    inv_svc.investigate_range.begin (
-                        "big_20k.vala", null, bdata.lines, 12345, 12345, true, false, 50, null,
+                    inv_svc.investigate_range_with_blame.begin (
+                        "big_20k.vala", null, bdata.lines, 12345, 12345, true, false, 50, null, null,
                         (o, r) => {
-                            try { big_hits = inv_svc.investigate_range.end (r); done (); } catch (GLib.Error e) { done (e); }
+                            try { big_hits = inv_svc.investigate_range_with_blame.end (r); done (); } catch (GLib.Error e) { done (e); }
                         }
                     );
                 });
@@ -587,12 +558,16 @@ namespace NoGitTests {
                 );
                 cs_win.present ();
                 open_samples[iter] = GLib.get_monotonic_time () - t0;
+                // Allocate the window before waiting on it: an early frame can snapshot an
+                // unallocated GtkBox, which G_DEBUG=fatal-warnings turns into a crash.
+                drain_window (cs_win);
+                var doc_t0 = GLib.get_monotonic_time ();
                 var cs_view = View.for_window (cs_win) as ConflictSolverView;
                 wait_perf ("200 regions parsed",
                     () => cs_view != null && !cs_view.view_model.loading && cs_view.view_model.document != null
                        && cs_view.view_model.document.region_count == 200);
-                doc_samples[iter] = GLib.get_monotonic_time () - t0;
-                drain_window (cs_win);
+                // Measured from after the first allocation, so it is parse time only.
+                doc_samples[iter] = GLib.get_monotonic_time () - doc_t0;
                 WatchHelpers.settle (20);
                 drain_pending ();
 
@@ -786,8 +761,8 @@ namespace NoGitTests {
         try {
             string repo = rb.build_empty ();
             rb.commit_file (repo, "init.txt", "init\n", "Initial");
-            import_branch_files (repo, "perf-a", "branch-a", 5000, 1700001000);
-            import_branch_files (repo, "perf-b", "branch-b", 5000, 1700002000);
+            TestHelpers.import_branch_files (repo, "perf-a", "branch-a", 5000, 1700001000);
+            TestHelpers.import_branch_files (repo, "perf-b", "branch-b", 5000, 1700002000);
             rb.git (repo, { "checkout", "-f", "perf-a" });
             string perf_a_tip = rb.git (repo, { "rev-parse", "HEAD" }).strip ();
 

@@ -20,7 +20,7 @@ namespace NoGit.ViewModels {
     }
 
     /**
-     * Decides whether a repository can be switched away from in its window (Stage 11.5). Pure: the
+     * Decides whether a repository can be switched away from in its window. Pure: the
      * caller passes the state of the old session and the view.
      */
     public class RepositorySwitchGuard : GLib.Object {

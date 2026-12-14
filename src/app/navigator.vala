@@ -353,7 +353,7 @@ namespace NoGit.App {
         }
 
         /**
-         * Stage 11.8: shows `screen_id` (Standard, Log or Working Tree) in `window`, for the repository
+         * Shows `screen_id` (Standard, Log or Working Tree) in `window`, for the repository
          * it already shows. The session is not reopened: the new view takes its own reference before
          * the old view releases its one. Carried state: the Standard mode page and the repositories
          * filter, kept on the window while a view that has no such control is shown.

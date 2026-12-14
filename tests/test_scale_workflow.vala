@@ -94,25 +94,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void rm_tree (string path) {
-        if (GLib.FileUtils.test (path, GLib.FileTest.IS_DIR) && !GLib.FileUtils.test (path, GLib.FileTest.IS_SYMLINK)) {
-            GLib.FileUtils.chmod (path, 0755);
-            try {
-                var dir = GLib.Dir.open (path);
-                string? name;
-                while ((name = dir.read_name ()) != null) {
-                    rm_tree (GLib.Path.build_filename (path, name));
-                }
-            } catch (GLib.FileError e) {
-                // ignore
-            }
-            GLib.DirUtils.remove (path);
-        } else if (GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
-            GLib.FileUtils.chmod (path, 0644);
-            GLib.FileUtils.unlink (path);
-        }
-    }
-
     private static Gtk.Application? _scale_app = null;
 
     private static Gtk.Application make_scale_app () {
@@ -356,7 +337,7 @@ namespace NoGitTests {
         services.sessions.release (session);
         services.shutdown ();
         nav.services = orig_services;
-        rm_tree (cfg);
+        TestHelpers.remove_tree (cfg);
     }
 
     private static void test_50k_status () {
@@ -450,7 +431,7 @@ namespace NoGitTests {
         services.sessions.release (session);
         services.shutdown ();
         nav.services = orig_services;
-        rm_tree (cfg);
+        TestHelpers.remove_tree (cfg);
     }
 
     private static int run_startup_child (string repo_path) {
@@ -536,7 +517,7 @@ namespace NoGitTests {
             error ("Failed to run startup child: %s", e.message);
         } finally {
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 

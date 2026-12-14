@@ -861,7 +861,7 @@ namespace NoGit.UI {
         }
 
         /*
-         * Activating another repository switches this window to it (Stage 11.6); Ctrl or "Open in
+         * Activating another repository switches this window to it; Ctrl or "Open in
          * New Window" opens a new window of the same kind. The screen id is the window's own.
          */
         private static void connect_open_repository (RepositoriesPanelViewModel vm, Gtk.Window window, string screen_id) {

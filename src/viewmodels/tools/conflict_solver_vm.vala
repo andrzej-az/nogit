@@ -265,18 +265,6 @@ namespace NoGit.ViewModels {
             yield load_file (path);
         }
 
-        public async void prev_file () {
-            if (current_file_index > 0 && current_file_index - 1 < conflicted_files.size) {
-                yield select_file (conflicted_files.get (current_file_index - 1));
-            }
-        }
-
-        public async void next_file () {
-            if (current_file_index + 1 < conflicted_files.size) {
-                yield select_file (conflicted_files.get (current_file_index + 1));
-            }
-        }
-
         public async void reload () {
             if (current_path != "") {
                 dirty = false;
@@ -659,27 +647,6 @@ namespace NoGit.ViewModels {
             dirty = true;
             update_titles_and_badges ();
             region_edited ();
-        }
-
-        public void mark_line_edited (int line_index, string new_line_text) {
-            if (document == null || file_level_only) {
-                return;
-            }
-            int reg_idx = document.region_at_line (line_index);
-            if (reg_idx < 0) {
-                return;
-            }
-            var reg = document.regions.get (reg_idx);
-            if (reg.choice != ConflictChoice.EDITED) {
-                var sp = document.get_working_spans ().get (reg_idx);
-                var current_text = new Gee.ArrayList<string> ();
-                string buf_txt = (text_provider_box != null) ? (text_provider_box.provider () ?? "") : "";
-                string[] split = buf_txt.split ("\n");
-                for (int i = sp.start_line; i < sp.end_line && i < split.length; i++) {
-                    current_text.add (i == line_index ? new_line_text : split[i]);
-                }
-                mark_region_edited_from_buffer (reg_idx, current_text);
-            }
         }
 
         public async bool save (bool force_overwrite = false) {

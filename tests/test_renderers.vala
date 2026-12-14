@@ -111,16 +111,6 @@ namespace NoGitTests {
         {
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
-            Renderers.draw_diff_ribbons (null, cr, w, h, RenderSamples.default_diff_ribbons ());
-            assert (surf.status () == Cairo.Status.SUCCESS);
-            assert (cr.status () == Cairo.Status.SUCCESS);
-            assert (has_non_zero_bytes (render_to_bytes (surf)));
-            assert (count_unique_sampled_colors (surf, 4) >= 2);
-        }
-
-        {
-            var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
-            var cr = new Cairo.Context (surf);
             Renderers.draw_conflict_ribbons (null, cr, w, h, RenderSamples.conflict_left_ribbons ());
             assert (surf.status () == Cairo.Status.SUCCESS);
             assert (cr.status () == Cairo.Status.SUCCESS);
@@ -173,10 +163,6 @@ namespace NoGitTests {
             Renderers.draw_journal_graph (null, new Cairo.Context (s2), w, h, RenderSamples.journal_commits ());
             assert (has_non_zero_bytes (render_to_bytes (s2)));
 
-            var s3 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
-            Renderers.draw_diff_ribbons (null, new Cairo.Context (s3), w, h, RenderSamples.default_diff_ribbons ());
-            assert (has_non_zero_bytes (render_to_bytes (s3)));
-
             var s4 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             Renderers.draw_conflict_ribbons (null, new Cairo.Context (s4), w, h, RenderSamples.conflict_left_ribbons ());
             assert (has_non_zero_bytes (render_to_bytes (s4)));
@@ -198,10 +184,6 @@ namespace NoGitTests {
         assert (has_non_zero_bytes (render_to_bytes (e2)));
 
         var empty_ribbons = new Gee.ArrayList<RibbonSpec> ();
-        var e3 = new Cairo.ImageSurface (Cairo.Format.ARGB32, 40, 200);
-        Renderers.draw_diff_ribbons (null, new Cairo.Context (e3), 40, 200, empty_ribbons);
-        assert (has_non_zero_bytes (render_to_bytes (e3)));
-
         var e4 = new Cairo.ImageSurface (Cairo.Format.ARGB32, 14, 200);
         Renderers.draw_overview_stripe (null, new Cairo.Context (e4), 14, 200, empty_ribbons);
         assert (has_non_zero_bytes (render_to_bytes (e4)));
@@ -221,7 +203,6 @@ namespace NoGitTests {
 
         var gc = RenderSamples.graph_commits ();
         var jc = RenderSamples.journal_commits ();
-        var dr = RenderSamples.default_diff_ribbons ();
         var cl = RenderSamples.conflict_left_ribbons ();
         var om = RenderSamples.default_overview_markers ();
 
@@ -230,7 +211,6 @@ namespace NoGitTests {
             int bh = bad_dims[i, 1];
             Renderers.draw_commit_graph (null, cr, bw, bh, gc);
             Renderers.draw_journal_graph (null, cr, bw, bh, jc);
-            Renderers.draw_diff_ribbons (null, cr, bw, bh, dr);
             Renderers.draw_conflict_ribbons (null, cr, bw, bh, cl);
             Renderers.draw_overview_stripe (null, cr, bw, bh, om);
             Renderers.draw_lane_swatch (cr, bw, bh, "#D98245", true);

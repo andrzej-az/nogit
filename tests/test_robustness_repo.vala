@@ -15,25 +15,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void rm_tree (string path) {
-        if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-            FileUtils.chmod (path, 0755);
-            try {
-                var dir = GLib.Dir.open (path);
-                string? name;
-                while ((name = dir.read_name ()) != null) {
-                    rm_tree (Path.build_filename (path, name));
-                }
-            } catch (GLib.FileError e) {
-                // ignore
-            }
-            DirUtils.remove (path);
-        } else if (FileUtils.test (path, FileTest.EXISTS)) {
-            FileUtils.chmod (path, 0644);
-            FileUtils.unlink (path);
-        }
-    }
-
     private delegate bool CondFn ();
 
     private static void wait_cond (string what, CondFn fn, int timeout_ms = 15000) {
@@ -239,7 +220,7 @@ namespace NoGitTests {
         } finally {
             services.shutdown ();
             nav.services = orig;
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -278,7 +259,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -322,7 +303,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -373,7 +354,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -434,7 +415,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -472,7 +453,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -528,7 +509,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -572,7 +553,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -626,7 +607,7 @@ namespace NoGitTests {
             FileUtils.chmod (git_dir, 0755);
             services.shutdown ();
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -683,7 +664,7 @@ namespace NoGitTests {
             FileUtils.unlink (lock_path);
             services.shutdown ();
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -744,7 +725,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -803,7 +784,7 @@ namespace NoGitTests {
             // Prunable worktree folder deleted on disk -> prune clears it.
             string wt3 = Path.build_filename (rb.root_tmp, "wt-gone");
             rb.git (main_repo, { "worktree", "add", wt3, "-b", "feat-gone" });
-            rm_tree (wt3);
+            TestHelpers.remove_tree (wt3);
             OpOutcome? pruned = null;
             wt_session.operations.worktree_prune.begin ((o, r) => {
                 pruned = wt_session.operations.worktree_prune.end (r);
@@ -820,7 +801,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -870,7 +851,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -939,7 +920,7 @@ namespace NoGitTests {
             services.shutdown ();
             nav.services = orig;
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 
@@ -1008,7 +989,7 @@ namespace NoGitTests {
             error (e.message);
         } finally {
             rb.cleanup ();
-            rm_tree (cfg);
+            TestHelpers.remove_tree (cfg);
         }
     }
 

@@ -547,7 +547,7 @@ namespace NoGit.Fixtures {
             stage3_files.clear ();
         }
 
-        /** Seeds 4 demo submodules (including 1 nested) for Stage 9 demo mode and tests. */
+        /** Seeds 4 demo submodules (including 1 nested) for demo mode and tests. */
         public void seed_demo_submodules () {
             submodules_list.clear ();
             submodule_states.clear ();
@@ -2330,7 +2330,7 @@ namespace NoGit.Fixtures {
             close_calls++;
         }
 
-        // ---- GitOperations (Stage 5) ------------------------------------------------------------
+        // ---- GitOperations ------------------------------------------------------------------------
 
         public async void refresh_index (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             refresh_index_calls++;
@@ -5778,11 +5778,11 @@ namespace NoGit.Fixtures {
             }
         }
 
-        // ---- Stage 10 maintenance / recovery / submodule operations ---------------------------
+        // ---- Maintenance / recovery / submodule operations ------------------------------------
         // Modelled as recorded calls (in order, with their main argument) so demo mode and tests
         // exercise the real job path instead of the interface's silent no-op defaults.
 
-        /** Calls to the Stage 10 operations below, e.g. "write_commit_graph", "submodule_sync:libB". */
+        /** Calls to the maintenance operations below, e.g. "write_commit_graph", "submodule_sync:libB". */
         public Gee.ArrayList<string> maintenance_calls { get; private set; default = new Gee.ArrayList<string> (); }
         /** What `test_untracked_cache` reports (git's `update-index --test-untracked-cache`). */
         public bool untracked_cache_supported { get; set; default = true; }

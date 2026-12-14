@@ -282,23 +282,6 @@ namespace NoGit.Services {
             }
         }
 
-        public async Gee.ArrayList<InvestigateHit> investigate_range (
-            string path,
-            Oid? commit,
-            string[] file_lines,
-            int start_line,
-            int end_line,
-            bool follow_renames,
-            bool ignore_ws,
-            int max_candidates = 50,
-            GLib.Cancellable? c = null
-        ) throws GLib.Error {
-            return yield investigate_range_with_blame (
-                path, commit, file_lines, start_line, end_line,
-                follow_renames, ignore_ws, max_candidates, null, c
-            );
-        }
-
         public async Gee.ArrayList<InvestigateHit> investigate_range_with_blame (
             string path,
             Oid? commit,

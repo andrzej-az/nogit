@@ -432,6 +432,7 @@ namespace NoGit.ViewModels {
             }
         }
 
+        /* Test hook: loads the whole history at once (used by the scale tests). */
         public async void load_all_async (GLib.Cancellable? c = null) {
             load_all_requested = true;
             resume_stream ();

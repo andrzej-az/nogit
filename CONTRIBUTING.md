@@ -43,6 +43,13 @@ Helpful `./ci.sh` flags:
 - `--scale`: run the slow 1 000 000-commit / 50 000-file scale benchmark suite.
 - `--git238`: run git-layer tests inside a git 2.38 container when Docker is available.
 
+Test naming and placement (Phase 5):
+
+- Name a test after the behaviour it checks, for example `/windows/branches_dialog_and_menu_actions`. Never name it after a stage, step or review (`stage7_*`, `step56_*`, `*review*`).
+- Do not put a timing budget in a functional test. Budgets belong in `tests/test_perf_budgets.vala` (suite `perf`) and are measured as a median. A functional test may keep a generous guard (about 10× the budget) for pathological slowdowns.
+- Use the shared helpers in `tests/support/` (`ui_test_kit.vala`, `vm_test_kit.vala`, `perf_kit.vala`) rather than copying them into a test file.
+- A new window or view-model test goes into the file for its area, not into a new monolith.
+
 ## 3. Architecture & Coding Rules
 
 - Respect strict layer boundaries (`core <- git <- services <- viewmodels <- ui <- app`). `tests/test_layering.vala` fails if `ui` or `gtk4` leaks into lower layers.

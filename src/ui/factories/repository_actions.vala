@@ -4,14 +4,13 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * Repository → Open…, Clone…, Init… and Add Group…: the same entries in the three main windows,
-     * the start window and the app menus (Stage 12). Opening goes through RepositorySwitch: a main
-     * window shows the repository itself; the start window, or no window, opens a main window for it
-     * and the start window closes.
+     * Repository → Open…, Clone…, Init… and Add Group…: the same entries in every main window and in
+     * the app menus. Opening goes through RepositorySwitch: a main window, including an empty one,
+     * shows the repository itself; with no window, a main window opens for it.
      */
     public class RepositoryActions : GLib.Object {
 
-        /* Main screens show a repository; the start window does not. */
+        /* The screens that can show a repository: Standard, Log and Working Tree. */
         public static bool is_main_screen (string? screen_id) {
             return screen_id != null && (screen_id == "log_window" || screen_id == "working_tree_window"
                 || screen_id.has_prefix ("standard_"));

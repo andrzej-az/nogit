@@ -42,14 +42,6 @@ namespace NoGitTests {
         }
     }
 
-    private static void rm_rf (string path) {
-        try {
-            Process.spawn_command_line_sync ("rm -rf " + Shell.quote (path));
-        } catch (GLib.Error e) {
-            // ignore
-        }
-    }
-
     private static void test_prompt_classification () {
         var u = CredentialPrompt.classify ("Username for 'https://github.com/team/repo.git': ");
         assert (u.kind == CredentialPromptKind.USERNAME);
@@ -267,8 +259,8 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Bridge test failed: %s", e.message);
         } finally {
-            rm_rf (rt_dir);
-            rm_rf (helper_dir);
+            TestHelpers.remove_tree (rt_dir);
+            TestHelpers.remove_tree (helper_dir);
         }
     }
 
@@ -325,7 +317,7 @@ namespace NoGitTests {
             } else {
                 Environment.unset_variable ("SSH_ASKPASS");
             }
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -422,7 +414,7 @@ namespace NoGitTests {
             else Environment.unset_variable ("GIT_CONFIG_NOSYSTEM");
             if (prev_dbus != null) Environment.set_variable ("DBUS_SESSION_BUS_ADDRESS", prev_dbus, true);
             else Environment.unset_variable ("DBUS_SESSION_BUS_ADDRESS");
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 
@@ -492,7 +484,7 @@ namespace NoGitTests {
             assert (failed);
             assert (!server.is_running);
         } finally {
-            rm_rf (rt_dir);
+            TestHelpers.remove_tree (rt_dir);
         }
     }
 
@@ -633,8 +625,8 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Isolated keyring test failed: %s", e.message);
         } finally {
-            rm_rf (rt_dir);
-            rm_rf (helper_dir);
+            TestHelpers.remove_tree (rt_dir);
+            TestHelpers.remove_tree (helper_dir);
         }
     }
 
@@ -687,7 +679,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Isolated keyring runner error: %s", e.message);
         } finally {
-            rm_rf (iso_dir);
+            TestHelpers.remove_tree (iso_dir);
         }
     }
 
@@ -737,7 +729,7 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("Sequence editor helper test error: %s", e.message);
         } finally {
-            rm_rf (tmp);
+            TestHelpers.remove_tree (tmp);
         }
     }
 

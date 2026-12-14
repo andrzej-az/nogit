@@ -262,14 +262,6 @@ namespace NoGitTests {
             return list;
         }
 
-        public static Gee.ArrayList<RibbonSpec> default_diff_ribbons () {
-            var list = new Gee.ArrayList<RibbonSpec> ();
-            list.add (new RibbonSpec.diff (0.16, 0.24, 0.16, 0.24, "modified", ">>"));
-            list.add (new RibbonSpec.diff (0.34, 0.48, 0.34, 0.48, "modified", ">>"));
-            list.add (new RibbonSpec.diff (0.68, 0.70, 0.66, 0.87, "added", ">>"));
-            return list;
-        }
-
         public static Gee.ArrayList<RibbonSpec> conflict_left_ribbons () {
             var list = new Gee.ArrayList<RibbonSpec> ();
             list.add (new RibbonSpec.diff (0.20, 0.42, 0.18, 0.66, "conflict", ">>"));

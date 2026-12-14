@@ -468,13 +468,6 @@ namespace NoGit.ViewModels {
             return true;
         }
 
-        public async bool remove_selected_remote () {
-            if (selected_remote == null) {
-                return false;
-            }
-            return yield remove_remote (selected_remote.name);
-        }
-
         private void sync_from_config () {
             var cfg = session.config;
             string local_name = "";
@@ -859,25 +852,6 @@ namespace NoGit.ViewModels {
             }
             yield load_submodules_async ();
             submodule_message = _("Synced submodule URLs.");
-            return true;
-        }
-
-        public async bool submodule_update_async (string? path = null, bool remote = false) {
-            if (ops == null) return false;
-            submodule_message = null;
-            var req = new SubmoduleUpdateRequest () {
-                paths = path != null ? new string[] { path } : null,
-                init = true,
-                recursive = true,
-                mode = remote ? SubmoduleUpdateMode.REMOTE_CHECKOUT : SubmoduleUpdateMode.RECORDED
-            };
-            var outcome = yield ops.submodule_init_update (req);
-            if (!outcome.ok) {
-                submodule_message = outcome.error != null ? outcome.error.message : "Submodule update failed.";
-                return false;
-            }
-            yield load_submodules_async ();
-            submodule_message = remote ? _("Updated submodule from remote branch.") : _("Updated submodule.");
             return true;
         }
 

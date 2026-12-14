@@ -1,6 +1,6 @@
 # Refactor plan: lower the cost of adding features
 
-Status: proposal (2026-12-09). Measured on `main` at `ead5ffc`.
+Status: Phases 0–5 implemented on `phase-5-test-suite` (not yet merged to `main`); Phase 6 not started. Originally measured on `main` at `ead5ffc` (2026-12-09). Review of the whole plan: [refactor-review.md](refactor-review.md).
 
 ## Why
 
@@ -31,6 +31,8 @@ The phases are ordered so each one makes the next one smaller. Every phase can s
 ---
 
 ## Phase 0: dead code and stale material (S, no behaviour change)
+
+> **Status: implemented.** The remaining items were finished on 2026-12-14: unused symbols deleted, test-only methods decided (kept as commented test hooks, or deleted with their tests moved to the production path), "Stage N" comments rewritten, `git-backend.md` moved to `docs/archive/`, README and `meson.build` links fixed. See [refactor-review.md](refactor-review.md).
 
 ### 0.1 Unreferenced symbols (declared, never used in `src/` or `tests/`)
 
@@ -121,6 +123,8 @@ No other screen goes away in any phase. The rest of the plan changes how screens
 ---
 
 ## Phase 1: remove the static sample mode (M)
+
+> **Status: implemented** (2026-12-11).
 
 > **Detailed plan:** [phase-1-sample-mode-removal.md](phase-1-sample-mode-removal.md). The investigation found that the sample branches below are already unreachable. `Navigator.build` attaches the demo session to every repository screen, so current renders come from the live path. The real work is moving the fixture types out of live widgets and replacing `ViewContext.demo`.
 
