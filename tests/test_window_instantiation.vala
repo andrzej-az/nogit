@@ -4,61 +4,6 @@ using NoGit.Fixtures;
 
 namespace NoGitTests {
 
-    private class WindowTestSandbox : GLib.Object {
-        public string tmp_dir { get; private set; }
-        private string? prev_layout_dir;
-        private string? prev_log_path;
-
-        public WindowTestSandbox () {
-            try {
-                tmp_dir = GLib.DirUtils.make_tmp ("sg-win-test-XXXXXX");
-            } catch (GLib.FileError e) {
-                error ("Failed to create temp dir: %s", e.message);
-            }
-            prev_layout_dir = Environment.get_variable ("NOGIT_LAYOUT_DIR");
-            prev_log_path = Environment.get_variable ("NOGIT_LOG_LAYOUT_PATH");
-            Environment.set_variable ("NOGIT_LAYOUT_DIR", tmp_dir, true);
-            Environment.set_variable (
-                "NOGIT_LOG_LAYOUT_PATH",
-                Path.build_filename (tmp_dir, "log_layout.json"),
-                true
-            );
-        }
-
-        private static void remove_recursive (string path) {
-            if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-                FileUtils.chmod (path, 0755);
-                try {
-                    var dir = Dir.open (path);
-                    string? name;
-                    while ((name = dir.read_name ()) != null) {
-                        remove_recursive (Path.build_filename (path, name));
-                    }
-                } catch (GLib.FileError e) {
-                    // ignore
-                }
-                DirUtils.remove (path);
-            } else if (FileUtils.test (path, FileTest.EXISTS)) {
-                FileUtils.chmod (path, 0644);
-                FileUtils.unlink (path);
-            }
-        }
-
-        public void cleanup () {
-            if (prev_layout_dir != null) {
-                Environment.set_variable ("NOGIT_LAYOUT_DIR", prev_layout_dir, true);
-            } else {
-                Environment.unset_variable ("NOGIT_LAYOUT_DIR");
-            }
-            if (prev_log_path != null) {
-                Environment.set_variable ("NOGIT_LOG_LAYOUT_PATH", prev_log_path, true);
-            } else {
-                Environment.unset_variable ("NOGIT_LOG_LAYOUT_PATH");
-            }
-            remove_recursive (tmp_dir);
-        }
-    }
-
     private struct ExpectedWidgetSpec {
         public string id;
         public GLib.Type gtype;
@@ -69,57 +14,7 @@ namespace NoGitTests {
         }
     }
 
-    private class TrackedWeakRef : GLib.Object {
-        public GLib.WeakRef wref;
-
-        public TrackedWeakRef (GLib.Object obj) {
-            wref = GLib.WeakRef (obj);
-        }
-    }
-
-    private class WeakWindowTracker : GLib.Object {
-        public GLib.WeakRef win_ref;
-        public GLib.WeakRef builder_ref;
-        public Gee.ArrayList<TrackedWeakRef> extra_refs;
-
-        public WeakWindowTracker (Gtk.Window win, Gtk.Builder builder) {
-            win_ref = GLib.WeakRef (win);
-            builder_ref = GLib.WeakRef (builder);
-            extra_refs = new Gee.ArrayList<TrackedWeakRef> ();
-        }
-
-        public void track (GLib.Object? obj) {
-            if (obj != null) {
-                extra_refs.add (new TrackedWeakRef (obj));
-            }
-        }
-
-        public void assert_all_finalized () {
-            assert (builder_ref.get () == null);
-            assert (win_ref.get () == null);
-            foreach (var item in extra_refs) {
-                var obj = item.wref.get ();
-                if (obj != null) {
-                    error ("Tracked object not finalized: %s (ref_count=%u)", obj.get_type ().name (), obj.ref_count);
-                }
-            }
-        }
-    }
-
     private static string? _cli_bin_path = null;
-    private static Gtk.Application? _test_app = null;
-
-    private static Gtk.Application make_test_app () {
-        if (_test_app == null) {
-            _test_app = new Gtk.Application ("dev.nogit.NoGit.WindowSuiteTest", ApplicationFlags.NON_UNIQUE);
-            try {
-                _test_app.register (null);
-            } catch (GLib.Error e) {
-                error ("Failed to register test Gtk.Application: %s", e.message);
-            }
-        }
-        return _test_app;
-    }
 
     /* A view whose configure () fails the way a missing panel template does. */
     private class FailingConfigureView : View {
@@ -145,39 +40,6 @@ namespace NoGitTests {
         assert (message == "scripted configure failure");
         assert (app.get_windows ().length () == windows_before);
         sandbox.cleanup ();
-    }
-
-    private static void drain_pending () {
-        var ctx = GLib.MainContext.default ();
-        while (ctx.pending ()) {
-            ctx.iteration (false);
-        }
-    }
-
-    private static void drain_window (Gtk.Window win, int max_ms = 1500, int min_width = 0) {
-        var ctx = GLib.MainContext.default ();
-        win.present ();
-        int default_w;
-        int default_h;
-        win.get_default_size (out default_w, out default_h);
-        int target_w = int.max (min_width, int.max (0, default_w));
-        int64 deadline = GLib.get_monotonic_time () + (int64) max_ms * 1000;
-        while (GLib.get_monotonic_time () < deadline) {
-            while (ctx.pending ()) {
-                ctx.iteration (false);
-            }
-            if (win.get_mapped () && win.get_width () > 0 && win.get_height () > 0 &&
-                (target_w == 0 || win.get_width () >= target_w)) {
-                break;
-            }
-            Thread.usleep (10000);
-        }
-        for (int i = 0; i < 12; i++) {
-            while (ctx.pending ()) {
-                ctx.iteration (false);
-            }
-            Thread.usleep (5000);
-        }
     }
 
     private static void assert_non_blank_png (string path, int min_width = 500, int min_height = 350) {
@@ -1181,11 +1043,6 @@ namespace NoGitTests {
             row = row.get_next_sibling ();
         }
         return count;
-    }
-
-    private static int count_listview_items (Gtk.ListView lv) {
-        var m = lv.get_model ();
-        return m != null ? (int) m.get_n_items () : 0;
     }
 
     private static int selected_listview_index (Gtk.ListView lv) {
@@ -2798,19 +2655,6 @@ namespace NoGitTests {
             }
         }
         return null;
-    }
-
-    private delegate bool WindowCond ();
-
-    private static void wait_window_cond (string label, owned WindowCond cond, int64 timeout_us = 5000000) {
-        var ctx = GLib.MainContext.default ();
-        int64 deadline = GLib.get_monotonic_time () + timeout_us;
-        while (!cond () && GLib.get_monotonic_time () < deadline) {
-            ctx.iteration (true);
-        }
-        if (!cond ()) {
-            error ("Timed out waiting for: %s", label);
-        }
     }
 
     private static void test_commit_ui_box_dialog_hook_retry_and_graph_refresh () {

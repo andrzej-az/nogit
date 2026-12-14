@@ -3,61 +3,6 @@ using NoGit.App;
 
 namespace NoGitTests {
 
-    private class TestSandbox : GLib.Object {
-        public string tmp_dir { get; private set; }
-        private string? prev_layout_dir;
-        private string? prev_log_path;
-
-        public TestSandbox () {
-            try {
-                tmp_dir = GLib.DirUtils.make_tmp ("sg-dock-test-XXXXXX");
-            } catch (GLib.FileError e) {
-                error ("Failed to create temp dir: %s", e.message);
-            }
-            prev_layout_dir = Environment.get_variable ("NOGIT_LAYOUT_DIR");
-            prev_log_path = Environment.get_variable ("NOGIT_LOG_LAYOUT_PATH");
-            Environment.set_variable ("NOGIT_LAYOUT_DIR", tmp_dir, true);
-            Environment.set_variable (
-                "NOGIT_LOG_LAYOUT_PATH",
-                Path.build_filename (tmp_dir, "log_layout.json"),
-                true
-            );
-        }
-
-        private static void remove_recursive (string path) {
-            if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-                FileUtils.chmod (path, 0755);
-                try {
-                    var dir = Dir.open (path);
-                    string? name;
-                    while ((name = dir.read_name ()) != null) {
-                        remove_recursive (Path.build_filename (path, name));
-                    }
-                } catch (GLib.FileError e) {
-                    // ignore
-                }
-                DirUtils.remove (path);
-            } else if (FileUtils.test (path, FileTest.EXISTS)) {
-                FileUtils.chmod (path, 0644);
-                FileUtils.unlink (path);
-            }
-        }
-
-        public void cleanup () {
-            if (prev_layout_dir != null) {
-                Environment.set_variable ("NOGIT_LAYOUT_DIR", prev_layout_dir, true);
-            } else {
-                Environment.unset_variable ("NOGIT_LAYOUT_DIR");
-            }
-            if (prev_log_path != null) {
-                Environment.set_variable ("NOGIT_LOG_LAYOUT_PATH", prev_log_path, true);
-            } else {
-                Environment.unset_variable ("NOGIT_LOG_LAYOUT_PATH");
-            }
-            remove_recursive (tmp_dir);
-        }
-    }
-
     private static Gee.ArrayList<string> collect_visible_ids (DockLayoutState state) {
         var ids = new Gee.ArrayList<string> ();
         foreach (var grp in state.iter_tab_groups ()) {
@@ -114,47 +59,8 @@ namespace NoGitTests {
         return specs;
     }
 
-    private static void drain_window (Gtk.Window win) {
-        var ctx = GLib.MainContext.default ();
-        win.present ();
-        int64 deadline = GLib.get_monotonic_time () + 1500000;
-        while (GLib.get_monotonic_time () < deadline) {
-            while (ctx.pending ()) {
-                ctx.iteration (false);
-            }
-            var child = win.get_child ();
-            bool ready = win.get_mapped () && win.get_width () > 0;
-            var ws = child as DockWorkspace;
-            if (ready && ws != null) {
-                foreach (var frame in ws.frames) {
-                    if (frame.stack.get_width () <= 0) {
-                        ready = false;
-                        break;
-                    }
-                }
-            }
-            if (ready) {
-                break;
-            }
-            Thread.usleep (10000);
-        }
-        for (int i = 0; i < 6; i++) {
-            while (ctx.pending ()) {
-                ctx.iteration (false);
-            }
-            Thread.usleep (5000);
-        }
-    }
-
-    private static void drain_pending () {
-        var ctx = GLib.MainContext.default ();
-        while (ctx.pending ()) {
-            ctx.iteration (false);
-        }
-    }
-
     private static void test_default_layout_and_profiles () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         try {
             var state = Docking.default_layout_state (Docking.LOG_PROFILE);
             assert (state.hidden_ids.size == 0);
@@ -427,7 +333,7 @@ namespace NoGitTests {
     }
 
     private static void test_layout_json_round_trip_and_atomic_save () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         try {
             string nested_dir = Path.build_filename (sandbox.tmp_dir, "nested");
             string target = Path.build_filename (nested_dir, "log_layout.json");
@@ -504,7 +410,7 @@ namespace NoGitTests {
     }
 
     private static void test_load_layout_recovers_from_invalid_json () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         try {
             // Missing file -> default
             var missing = Docking.load_layout (
@@ -607,7 +513,7 @@ namespace NoGitTests {
     }
 
     private static void test_load_and_save_permission_and_directory_fallback () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         try {
             // Directory in place of target file -> load recovers cleanly, save returns null
             string dir_target = Path.build_filename (sandbox.tmp_dir, "as_dir.json");
@@ -642,7 +548,7 @@ namespace NoGitTests {
     }
 
     private static void test_resolve_layout_path_env_override () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         try {
             // With both set in sandbox, resolves to sandbox/log_layout.json
             string resolved = Docking.resolve_layout_path (Docking.LOG_PROFILE);
@@ -669,13 +575,13 @@ namespace NoGitTests {
     }
 
     private static void test_dock_workspace_reparents_and_persists () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         string layout_file = Path.build_filename (sandbox.tmp_dir, "ws_layout.json");
         var ws = new DockWorkspace (make_dummy_panels (), layout_file, Docking.LOG_PROFILE);
         var win = new Gtk.Window ();
         win.set_default_size (1200, 800);
         win.set_child (ws);
-        drain_window (win);
+        drain_window (win, 1500, 0, true);
 
         var files_frame = ws.find_frame_for_panel ("files");
         var comments_frame = ws.find_frame_for_panel ("comments");
@@ -707,22 +613,8 @@ namespace NoGitTests {
         sandbox.cleanup ();
     }
 
-    private static Gtk.Application? _test_app = null;
-
-    private static Gtk.Application make_test_app () {
-        if (_test_app == null) {
-            _test_app = new Gtk.Application ("dev.nogit.NoGit.DockTest", ApplicationFlags.NON_UNIQUE);
-            try {
-                _test_app.register (null);
-            } catch (GLib.Error e) {
-                error ("Failed to register test Gtk.Application: %s", e.message);
-            }
-        }
-        return _test_app;
-    }
-
     private static void test_dock_workspace_actions_tabs_and_paned_ratios () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         string layout_file = Path.build_filename (sandbox.tmp_dir, "actions_layout.json");
         var vis_events = new Gee.ArrayList<string> ();
         var ws = new DockWorkspace (
@@ -734,12 +626,12 @@ namespace NoGitTests {
             }
         );
 
-        var app = make_test_app ();
+        var app = make_test_app ("dev.nogit.NoGit.DockTest");
         var win = new Gtk.ApplicationWindow (app);
         win.set_default_size (1200, 800);
         win.set_child (ws);
         var actions = ws.install_window_actions (win);
-        drain_window (win);
+        drain_window (win, 1500, 0, true);
 
         // Root vertical paned applies initial 0.56 ratio on allocation
         var root_paned = ws.container.get_first_child () as Gtk.Paned;
@@ -826,13 +718,13 @@ namespace NoGitTests {
     }
 
     private static void test_startup_no_spurious_save_and_dnd_behaviors () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         string layout_file = Path.build_filename (sandbox.tmp_dir, "startup_and_dnd.json");
         var ws = new DockWorkspace (make_dummy_panels (), layout_file, Docking.LOG_PROFILE);
         var win = new Gtk.Window ();
         win.set_default_size (1200, 800);
         win.set_child (ws);
-        drain_window (win);
+        drain_window (win, 1500, 0, true);
 
         // Startup paned allocation must not mutate nested ratios or schedule a save
         assert (!ws.is_settling);
@@ -879,7 +771,7 @@ namespace NoGitTests {
         assert (files_frame.node.panel_ids.get (1) == "comments");
 
         // Dragging active tab onto its own multi-tab frame body
-        drain_window (win);
+        drain_window (win, 1500, 0, true);
         files_frame = ws.find_frame_for_panel ("files");
         assert (files_frame != null);
         double stack_w = (double) files_frame.stack.get_width ();
@@ -906,7 +798,7 @@ namespace NoGitTests {
         assert (ws.find_frame_for_panel ("files") != ws.find_frame_for_panel ("comments"));
 
         // Single-panel self-hover suppression
-        drain_window (win);
+        drain_window (win, 1500, 0, true);
         var single_frame = ws.find_frame_for_panel ("files");
         assert (single_frame != null);
         ws.prepare_drag ("files");
@@ -934,13 +826,13 @@ namespace NoGitTests {
     }
 
     private static void test_multi_tab_self_hover_and_spacer_bar_drop () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         string layout_file = Path.build_filename (sandbox.tmp_dir, "spacer_dnd.json");
         var ws = new DockWorkspace (make_dummy_panels (), layout_file, Docking.LOG_PROFILE);
         var win = new Gtk.Window ();
         win.set_default_size (1200, 800);
         win.set_child (ws);
-        drain_window (win);
+        drain_window (win, 1500, 0, true);
 
         var files_frame = ws.find_frame_for_panel ("files");
         assert (files_frame != null);
@@ -983,7 +875,7 @@ namespace NoGitTests {
     }
 
     private static void test_close_without_edits_skips_save_and_pending_edit_flushes () {
-        var sandbox = new TestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-dock-test-");
         string layout_file = Path.build_filename (sandbox.tmp_dir, "log_layout.json");
 
         // Untouched open + close must NOT write layout_file
@@ -991,12 +883,12 @@ namespace NoGitTests {
         assert (ws.layout_path == layout_file);
         assert (!FileUtils.test (layout_file, FileTest.EXISTS));
 
-        var app = make_test_app ();
+        var app = make_test_app ("dev.nogit.NoGit.DockTest");
         var win = new Gtk.ApplicationWindow (app);
         win.set_default_size (1200, 800);
         win.set_child (ws);
         ws.connect_close_flush (win);
-        drain_window (win);
+        drain_window (win, 1500, 0, true);
         assert (!ws.has_pending_save);
         win.close ();
         drain_pending ();
@@ -1008,7 +900,7 @@ namespace NoGitTests {
         win2.set_default_size (1200, 800);
         win2.set_child (ws2);
         ws2.connect_close_flush (win2);
-        drain_window (win2);
+        drain_window (win2, 1500, 0, true);
         assert (ws2.move_panel ("graph", "changes", DropZone.CENTER));
         assert (ws2.has_pending_save);
         win2.close ();

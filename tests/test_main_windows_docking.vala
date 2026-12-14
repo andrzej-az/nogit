@@ -3,108 +3,6 @@ using NoGit.App;
 
 namespace NoGitTests {
 
-    private class MainDockTestSandbox : GLib.Object {
-        public string tmp_dir { get; private set; }
-        private string? prev_layout_dir;
-        private string? prev_log_path;
-
-        public MainDockTestSandbox () {
-            try {
-                tmp_dir = GLib.DirUtils.make_tmp ("sg-main-dock-test-XXXXXX");
-            } catch (GLib.FileError e) {
-                error ("Failed to create temp dir: %s", e.message);
-            }
-            prev_layout_dir = Environment.get_variable ("NOGIT_LAYOUT_DIR");
-            prev_log_path = Environment.get_variable ("NOGIT_LOG_LAYOUT_PATH");
-            Environment.set_variable ("NOGIT_LAYOUT_DIR", tmp_dir, true);
-            Environment.set_variable (
-                "NOGIT_LOG_LAYOUT_PATH",
-                Path.build_filename (tmp_dir, "log_layout.json"),
-                true
-            );
-        }
-
-        private static void remove_recursive (string path) {
-            if (FileUtils.test (path, FileTest.IS_DIR) && !FileUtils.test (path, FileTest.IS_SYMLINK)) {
-                FileUtils.chmod (path, 0755);
-                try {
-                    var dir = Dir.open (path);
-                    string? name;
-                    while ((name = dir.read_name ()) != null) {
-                        remove_recursive (Path.build_filename (path, name));
-                    }
-                } catch (GLib.FileError e) {
-                    // ignore
-                }
-                DirUtils.remove (path);
-            } else if (FileUtils.test (path, FileTest.EXISTS)) {
-                FileUtils.chmod (path, 0644);
-                FileUtils.unlink (path);
-            }
-        }
-
-        public void cleanup () {
-            if (prev_layout_dir != null) {
-                Environment.set_variable ("NOGIT_LAYOUT_DIR", prev_layout_dir, true);
-            } else {
-                Environment.unset_variable ("NOGIT_LAYOUT_DIR");
-            }
-            if (prev_log_path != null) {
-                Environment.set_variable ("NOGIT_LOG_LAYOUT_PATH", prev_log_path, true);
-            } else {
-                Environment.unset_variable ("NOGIT_LOG_LAYOUT_PATH");
-            }
-            remove_recursive (tmp_dir);
-        }
-    }
-
-    private static Gtk.Application? _main_test_app = null;
-
-    private static Gtk.Application make_test_app () {
-        if (_main_test_app == null) {
-            _main_test_app = new Gtk.Application ("dev.nogit.NoGit.MainDockTest", ApplicationFlags.NON_UNIQUE);
-            try {
-                _main_test_app.register (null);
-            } catch (GLib.Error e) {
-                error ("Failed to register test Gtk.Application: %s", e.message);
-            }
-        }
-        return _main_test_app;
-    }
-
-    private static void drain_pending () {
-        var ctx = GLib.MainContext.default ();
-        while (ctx.pending ()) {
-            ctx.iteration (false);
-        }
-    }
-
-    private static void drain_window (Gtk.Window win, int max_ms = 1500) {
-        var ctx = GLib.MainContext.default ();
-        win.present ();
-        int default_w;
-        int default_h;
-        win.get_default_size (out default_w, out default_h);
-        int target_w = int.max (0, default_w);
-        int64 deadline = GLib.get_monotonic_time () + (int64) max_ms * 1000;
-        while (GLib.get_monotonic_time () < deadline) {
-            while (ctx.pending ()) {
-                ctx.iteration (false);
-            }
-            if (win.get_mapped () && win.get_width () > 0 && win.get_height () > 0 &&
-                (target_w == 0 || win.get_width () >= target_w)) {
-                break;
-            }
-            Thread.usleep (10000);
-        }
-        for (int i = 0; i < 12; i++) {
-            while (ctx.pending ()) {
-                ctx.iteration (false);
-            }
-            Thread.usleep (5000);
-        }
-    }
-
     private static Gee.ArrayList<string> collect_visible_ids (DockLayoutState state) {
         var ids = new Gee.ArrayList<string> ();
         foreach (var grp in state.iter_tab_groups ()) {
@@ -138,7 +36,7 @@ namespace NoGitTests {
     }
 
     private static void check_profile_layout (DockProfile profile, string[] expected_panels) {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
             assert (Docking.MAIN_DOCK_PROFILES.get (profile.screen_id) == profile);
             var state = Docking.default_layout_state (profile);
@@ -207,7 +105,7 @@ namespace NoGitTests {
     }
 
     private static void test_dock_workspace_install_and_uninstall_window_actions () {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
             var panels_a = new Gee.ArrayList<PanelSpec> ();
             foreach (string pid in Docking.WORKING_TREE_PROFILE.panel_order) {
@@ -229,7 +127,7 @@ namespace NoGitTests {
                 Docking.STANDARD_AGENTS_PROFILE
             );
 
-            var win = new Gtk.ApplicationWindow (make_test_app ());
+            var win = new Gtk.ApplicationWindow (make_test_app ("dev.nogit.NoGit.MainDockTest"));
             ws_a.install_window_actions (win);
             assert (win.lookup_action ("panel_journal") != null);
             assert (win.lookup_action ("panel_sessions") == null);
@@ -253,9 +151,9 @@ namespace NoGitTests {
     }
 
     private static void test_log_window_docking_actions_persistence_and_snapshot () {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
-            var win = Navigator.build_window ("log_window", make_test_app ());
+            var win = Navigator.build_window ("log_window", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws = View.workspace_of (win);
             assert (ws != null);
             string layout_file = ws.layout_path;
@@ -296,7 +194,7 @@ namespace NoGitTests {
             assert (!ws.has_pending_save);
             assert (FileUtils.test (layout_file, FileTest.IS_REGULAR));
 
-            var win2 = Navigator.build_window ("log_window", make_test_app ());
+            var win2 = Navigator.build_window ("log_window", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws2 = View.workspace_of (win2);
             assert (ws2 != null);
             assert (ws2.find_frame_for_panel ("graph") == ws2.find_frame_for_panel ("changes"));
@@ -321,9 +219,9 @@ namespace NoGitTests {
     }
 
     private static void test_log_window_close_without_edits_skips_save_and_pending_edit_flushes () {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
-            var win = Navigator.build_window ("log_window", make_test_app ());
+            var win = Navigator.build_window ("log_window", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws = View.workspace_of (win);
             assert (ws != null);
             string layout_file = ws.layout_path;
@@ -334,7 +232,7 @@ namespace NoGitTests {
             drain_pending ();
             assert (!FileUtils.test (layout_file, FileTest.EXISTS));
 
-            var win2 = Navigator.build_window ("log_window", make_test_app ());
+            var win2 = Navigator.build_window ("log_window", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws2 = View.workspace_of (win2);
             assert (ws2 != null);
             drain_window (win2);
@@ -352,12 +250,12 @@ namespace NoGitTests {
     }
 
     private static void test_working_tree_window_docking_actions_persistence_and_snapshot () {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
             string layout_file = Path.build_filename (sandbox.tmp_dir, "working_tree_layout.json");
 
             // Untouched open + close must NOT write layout_file
-            var untouched = Navigator.build_window ("working_tree_window", make_test_app ());
+            var untouched = Navigator.build_window ("working_tree_window", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws0 = View.workspace_of (untouched);
             assert (ws0 != null);
             assert (ws0.profile == Docking.WORKING_TREE_PROFILE);
@@ -368,7 +266,7 @@ namespace NoGitTests {
             drain_pending ();
             assert (!FileUtils.test (layout_file, FileTest.EXISTS));
 
-            var win = Navigator.build_window ("working_tree_window", make_test_app ());
+            var win = Navigator.build_window ("working_tree_window", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws = View.workspace_of (win);
             var builder = View.builder_of (win);
             assert (ws != null && builder != null);
@@ -407,7 +305,7 @@ namespace NoGitTests {
             drain_pending ();
             assert (FileUtils.test (layout_file, FileTest.IS_REGULAR));
 
-            var win2 = Navigator.build_window ("working_tree_window", make_test_app ());
+            var win2 = Navigator.build_window ("working_tree_window", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws2 = View.workspace_of (win2);
             assert (ws2 != null);
             assert (ws2.find_frame_for_panel ("files") == ws2.find_frame_for_panel ("journal"));
@@ -434,10 +332,10 @@ namespace NoGitTests {
         string split_panel,
         string hide_panel
     ) {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
             string layout_file = Path.build_filename (sandbox.tmp_dir, profile.layout_filename);
-            var win = Navigator.build_window (screen_id, make_test_app ());
+            var win = Navigator.build_window (screen_id, make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws_map = View.mode_workspaces_of (win);
             assert (ws_map != null);
             assert (ws_map.size == 3);
@@ -479,7 +377,7 @@ namespace NoGitTests {
             drain_pending ();
             assert (FileUtils.test (layout_file, FileTest.IS_REGULAR));
 
-            var win2 = Navigator.build_window (screen_id, make_test_app ());
+            var win2 = Navigator.build_window (screen_id, make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws2 = View.workspace_of (win2);
             assert (ws2 != null);
             assert (ws2.find_frame_for_panel (p_a) == ws2.find_frame_for_panel (p_b));
@@ -530,9 +428,9 @@ namespace NoGitTests {
     }
 
     private static void test_standard_window_mode_switch_swaps_menu_actions_and_flushes_all_modes () {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
-            var win = Navigator.build_window ("standard_history", make_test_app ());
+            var win = Navigator.build_window ("standard_history", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var app_win = win as Gtk.ApplicationWindow;
             assert (app_win != null);
             var b = View.builder_of (win);
@@ -604,7 +502,7 @@ namespace NoGitTests {
     }
 
     private static void test_default_main_window_dock_frames_fit_within_paned_bounds () {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
             string[] screen_ids = {
                 "log_window",
@@ -616,7 +514,7 @@ namespace NoGitTests {
             Graphene.Point origin = Graphene.Point.zero ();
 
             foreach (string screen_id in screen_ids) {
-                var win = Navigator.build_window (screen_id, make_test_app ());
+                var win = Navigator.build_window (screen_id, make_test_app ("dev.nogit.NoGit.MainDockTest"));
                 win.set_default_size (1600, 900);
                 drain_window (win);
 
@@ -656,45 +554,10 @@ namespace NoGitTests {
         }
     }
 
-    private class TrackedWeakRef : GLib.Object {
-        public GLib.WeakRef wref;
-
-        public TrackedWeakRef (GLib.Object obj) {
-            wref = GLib.WeakRef (obj);
-        }
-    }
-
-    private class WeakWindowTracker : GLib.Object {
-        public GLib.WeakRef win_ref;
-        public GLib.WeakRef builder_ref;
-        public Gee.ArrayList<TrackedWeakRef> extra_refs;
-
-        public WeakWindowTracker (Gtk.Window win, Gtk.Builder builder) {
-            win_ref = GLib.WeakRef (win);
-            builder_ref = GLib.WeakRef (builder);
-            extra_refs = new Gee.ArrayList<TrackedWeakRef> ();
-        }
-
-        public void track (GLib.Object obj) {
-            extra_refs.add (new TrackedWeakRef (obj));
-        }
-
-        public void assert_all_finalized () {
-            assert (builder_ref.get () == null);
-            assert (win_ref.get () == null);
-            foreach (var item in extra_refs) {
-                var obj = item.wref.get ();
-                if (obj != null) {
-                    error ("Tracked object not finalized: %s (ref_count=%u)", obj.get_type ().name (), obj.ref_count);
-                }
-            }
-        }
-    }
-
     private static WeakWindowTracker build_present_and_close_for_weak_check (
         string screen_id
     ) throws GLib.Error {
-        var win = Navigator.build_window (screen_id, make_test_app ());
+        var win = Navigator.build_window (screen_id, make_test_app ("dev.nogit.NoGit.MainDockTest"));
         var builder = View.builder_of (win);
         assert (builder != null);
         var tracker = new WeakWindowTracker (win, builder);
@@ -728,7 +591,7 @@ namespace NoGitTests {
     }
 
     private static void test_closed_windows_and_builders_finalize () {
-        var sandbox = new MainDockTestSandbox ();
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
         try {
             var t_prefs = build_present_and_close_for_weak_check ("prefs_window");
             drain_pending ();
@@ -747,7 +610,7 @@ namespace NoGitTests {
             t_std.assert_all_finalized ();
 
             // Verify DockFrame replaced during rebuild() also finalizes promptly
-            var win = Navigator.build_window ("log_window", make_test_app ());
+            var win = Navigator.build_window ("log_window", make_test_app ("dev.nogit.NoGit.MainDockTest"));
             var ws = View.workspace_of (win);
             assert (ws != null);
             var old_graph_frame = ws.find_frame_for_panel ("graph");

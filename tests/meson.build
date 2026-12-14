@@ -220,7 +220,7 @@ t_layering = executable(
 t_viewmodels = executable(
   'test-viewmodels',
   ['support/test_async.vala', 'support/watch_helpers.vala', 'support/repo_builder.vala',
-   'test_viewmodels.vala'],
+   'support/vm_test_kit.vala', 'test_viewmodels.vala'],
   dependencies: [nogit_viewmodels_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
@@ -321,7 +321,7 @@ test('renderers', t_renderers, suite: 'unit')
 
 t_log_docking = executable(
   'test-log-docking',
-  ['test_log_docking.vala'],
+  ['support/ui_test_kit.vala', 'test_log_docking.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
@@ -329,7 +329,7 @@ test('log_docking', t_log_docking, suite: 'unit')
 
 t_main_windows_docking = executable(
   'test-main-windows-docking',
-  ['test_main_windows_docking.vala'],
+  ['support/ui_test_kit.vala', 'test_main_windows_docking.vala'],
   dependencies: [nogit_app_dep],
   vala_args: nogit_vala_args,
 )
@@ -337,7 +337,7 @@ test('main_windows_docking', t_main_windows_docking, suite: 'integration', timeo
 
 t_repository_switching = executable(
   'test-repository-switching',
-  ['test_repository_switching.vala'],
+  ['support/ui_test_kit.vala', 'support/vm_test_kit.vala', 'test_repository_switching.vala'],
   dependencies: [nogit_app_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )
@@ -351,7 +351,7 @@ test('repository_switching', t_repository_switching, suite: 'integration', timeo
 
 t_window_instantiation = executable(
   'test-window-instantiation',
-  ['support/repo_builder.vala', 'test_window_instantiation.vala'],
+  ['support/repo_builder.vala', 'support/ui_test_kit.vala', 'test_window_instantiation.vala'],
   dependencies: [nogit_app_dep, nogit_fixtures_dep],
   vala_args: nogit_vala_args,
 )

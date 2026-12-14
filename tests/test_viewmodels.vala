@@ -41,17 +41,6 @@ namespace NoGitTests {
         vm.dispose_vm ();
     }
 
-    private static AppServices demo_like_services () {
-        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
-        var services = new AppServices (new FakeGitBackend (), settings, null, 0, false, false);
-        var orbital = services.registry.create_group ("Orbital Systems");
-        var e1 = services.registry.add ("/demo/features-odyssey", "features-odyssey", orbital.id);
-        services.registry.set_favorite (e1, true);
-        services.registry.add ("/demo/odyssey", "odyssey", orbital.id);
-        services.registry.add ("/demo/ground-control-ui", "ground-control-ui", null);
-        return services;
-    }
-
     private static void test_format_helpers () {
         var now = new GLib.DateTime.local (2026, 12, 3, 15, 0, 0);
         assert (Format.relative_date (new GLib.DateTime.local (2026, 12, 3, 14, 22, 0), now) == "Today 14:22");
@@ -72,16 +61,6 @@ namespace NoGitTests {
         assert (Format.change_summary (1) == "1 uncommitted change");
         assert (Format.display_path (GLib.Environment.get_home_dir () + "/x") == "~/x");
     }
-
-    private static void pump_until (owned LoopCondition cond, uint timeout_ms = 3000) {
-        int64 deadline = GLib.get_monotonic_time () + (int64) timeout_ms * 1000;
-        var ctx = GLib.MainContext.default ();
-        while (!cond () && GLib.get_monotonic_time () < deadline) {
-            ctx.iteration (true);
-        }
-    }
-
-    public delegate bool LoopCondition ();
 
     private static void test_welcome_wizard_dismiss () {
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
@@ -185,24 +164,6 @@ namespace NoGitTests {
         assert (settings.main_window_style == MainWindowStyle.LOG);
         assert (settings.window_theme == "system");
         assert (MainWindowStyle.LOG.screen_id () == "log_window");
-    }
-
-    private static RepositorySession open_demo_session (AppServices services) {
-        RepositorySession? session = null;
-        bool done = false;
-        services.open_repository.begin (GLib.File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
-            try {
-                session = services.open_repository.end (r);
-            } catch (GLib.Error e) {
-                error (e.message);
-            }
-            done = true;
-        });
-        pump_until (() => done);
-        bool loaded = false;
-        session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); loaded = true; });
-        pump_until (() => loaded);
-        return session;
     }
 
     private static void test_branches_panel () {
@@ -791,25 +752,6 @@ namespace NoGitTests {
             var root = fake.primary_state.info.work_tree;
             return (root != null ? root.get_relative_path (file) : null) ?? (file.get_path () ?? "");
         }
-    }
-
-    private static RepositorySession open_fake_session (AppServices services, string path) {
-        RepositorySession? session = null;
-        services.open_repository.begin (File.new_for_path (path), null, (o, r) => {
-            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
-        });
-        pump_until (() => session != null && session.status != null && !session.is_refreshing);
-        return session;
-    }
-
-    private static WorkingFileRow? find_row (GLib.ListModel store, string path) {
-        for (uint i = 0; i < store.get_n_items (); i++) {
-            var r = (WorkingFileRow) store.get_object (i);
-            if (r.path == path) {
-                return r;
-            }
-        }
-        return null;
     }
 
     /* Phase 2 review R4: a regex filter that does not compile matches as plain text, not "nothing". */
