@@ -2389,6 +2389,249 @@ namespace NoGitTests {
         }
     }
 
+    private static Gee.List<SubmoduleInfo> submodules_of (BackendHarness h, RepoInfo r) throws GLib.Error {
+        Gee.List<SubmoduleInfo>? list = null;
+        TestAsync.run ((done) => {
+            h.backend.submodules.begin (r, null, (o, res) => {
+                try { list = h.backend.submodules.end (res); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (list != null);
+        return list;
+    }
+
+    private static SubmoduleInfo? find_submodule (Gee.List<SubmoduleInfo> list, string path) {
+        foreach (var sm in list) {
+            if (sm.path == path) return sm;
+        }
+        return null;
+    }
+
+    private static void contract_submodules (BackendHarness h) {
+        try {
+            var sub_src = ContractHelpers.create_repo (h, "develop");
+            Oid sub_v1 = ContractHelpers.commit_file (h, sub_src, "s.txt", "s1\n", "Sub v1");
+            var sub_bare = create_bare (h, "sub");
+            string sub_url = h.remote_url (sub_bare);
+            TestAsync.run ((done) => {
+                h.ops.remote_add.begin (sub_src, "origin", sub_url, null, (o, r) => {
+                    try { h.ops.remote_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.push.begin (sub_src, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/develop", dst_ref = "refs/heads/develop"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            var parent = ContractHelpers.create_repo (h, "main");
+            ContractHelpers.commit_file (h, parent, "p.txt", "p1\n", "Parent init");
+            TestAsync.run ((done) => {
+                h.ops.set_config.begin (parent, "protocol.file.allow", "always", null, (o, r) => {
+                    try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 1. Add submodule with branch and commit in parent.
+            TestAsync.run ((done) => {
+                h.ops.submodule_add.begin (parent, sub_url, "libs/mod", "develop", null, true, null, null, null, (o, r) => {
+                    try { h.ops.submodule_add.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.commit.begin (parent, new CommitRequest () { message = "Add libs/mod" }, null, (o, r) => {
+                    try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var sms = submodules_of (h, parent);
+            var sm = find_submodule (sms, "libs/mod");
+            assert (sm != null);
+            assert (sm.recorded_oid != null && Oid.equal ((Oid) sm.recorded_oid, sub_v1));
+            assert (sm.head_oid != null && Oid.equal ((Oid) sm.head_oid, sub_v1));
+            assert (sm.state == SubmoduleState.SYNCED);
+
+            // 2. Push new commit to submodule bare remote -> REMOTE_CHECKOUT updates to it.
+            Oid sub_v2 = ContractHelpers.commit_file (h, sub_src, "s.txt", "s2\n", "Sub v2");
+            TestAsync.run ((done) => {
+                h.ops.push.begin (sub_src, new PushRequest () {
+                    remote = "origin", src_ref = "refs/heads/develop", dst_ref = "refs/heads/develop"
+                }, null, null, null, (o, r) => {
+                    try { h.ops.push.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.submodule_init_update.begin (
+                    parent, { "libs/mod" }, true, true, SubmoduleUpdateMode.REMOTE_CHECKOUT, 2, null, null, null, (o, r) => {
+                        try { h.ops.submodule_init_update.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    }
+                );
+            });
+            RepoInfo? mod_repo = null;
+            var mod_dir = parent.work_tree.get_child ("libs").get_child ("mod");
+            TestAsync.run ((done) => {
+                h.backend.open.begin (mod_dir, null, (o, r) => {
+                    try { mod_repo = h.backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (mod_repo != null);
+            TestAsync.run ((done) => {
+                h.ops.set_config.begin (mod_repo, "user.name", "Contract Test", null, (o, r) => {
+                    try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.set_config.begin (mod_repo, "user.email", "contract@example.com", null, (o, r) => {
+                    try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var mod_head = ContractHelpers.head_of (h, mod_repo);
+            assert (mod_head.oid != null && Oid.equal ((Oid) mod_head.oid, sub_v2));
+
+            // 3. Update back to recorded commit.
+            TestAsync.run ((done) => {
+                h.ops.submodule_init_update.begin (
+                    parent, { "libs/mod" }, false, true, SubmoduleUpdateMode.RECORDED, 2, null, null, null, (o, r) => {
+                        try { h.ops.submodule_init_update.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    }
+                );
+            });
+            mod_head = ContractHelpers.head_of (h, mod_repo);
+            assert (mod_head.oid != null && Oid.equal ((Oid) mod_head.oid, sub_v1));
+
+            // 4. Set branch + default, set URL + sync.
+            TestAsync.run ((done) => {
+                h.ops.submodule_set_branch.begin (parent, "libs/mod", "release", null, (o, r) => {
+                    try { h.ops.submodule_set_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            sm = find_submodule (submodules_of (h, parent), "libs/mod");
+            assert (sm != null && sm.branch == "release");
+
+            TestAsync.run ((done) => {
+                h.ops.submodule_set_branch.begin (parent, "libs/mod", null, null, (o, r) => {
+                    try { h.ops.submodule_set_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            sm = find_submodule (submodules_of (h, parent), "libs/mod");
+            assert (sm != null && (sm.branch == null || sm.branch == ""));
+
+            TestAsync.run ((done) => {
+                h.ops.submodule_set_url.begin (parent, "libs/mod", sub_url, null, (o, r) => {
+                    try { h.ops.submodule_set_url.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.submodule_sync.begin (parent, "libs/mod", true, null, (o, r) => {
+                    try { h.ops.submodule_sync.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.stage.begin (parent, str_list ({ ".gitmodules" }), null, (o, r) => {
+                    try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.commit.begin (parent, new CommitRequest () { message = "Sync config" }, null, (o, r) => {
+                    try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 5. Deinit cleanly -> UNINITIALIZED, then re-init with RECORDED -> SYNCED.
+            TestAsync.run ((done) => {
+                h.ops.submodule_deinit.begin (parent, "libs/mod", false, null, (o, r) => {
+                    try { h.ops.submodule_deinit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            sm = find_submodule (submodules_of (h, parent), "libs/mod");
+            assert (sm != null && sm.state == SubmoduleState.UNINITIALIZED);
+
+            TestAsync.run ((done) => {
+                h.ops.submodule_init_update.begin (
+                    parent, { "libs/mod" }, true, true, SubmoduleUpdateMode.RECORDED, 2, null, null, null, (o, r) => {
+                        try { h.ops.submodule_init_update.end (r); done (); } catch (GLib.Error e) { done (e); }
+                    }
+                );
+            });
+            sm = find_submodule (submodules_of (h, parent), "libs/mod");
+            assert (sm != null && sm.state == SubmoduleState.SYNCED);
+
+            // 6. Create submodule pointer conflict via merge, and resolve_submodule_conflict.
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (parent, "branch-b", "HEAD", true, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            Oid oid_b = ContractHelpers.commit_file (h, mod_repo, "b.txt", "b\n", "Commit B");
+            TestAsync.run ((done) => {
+                h.ops.stage.begin (parent, str_list ({ "libs/mod" }), null, (o, r) => {
+                    try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.commit.begin (parent, new CommitRequest () { message = "Move mod B" }, null, (o, r) => {
+                    try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (parent, new SwitchTarget.local ("main"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (mod_repo, new SwitchTarget.detached (sub_v1), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            ContractHelpers.commit_file (h, mod_repo, "a.txt", "a\n", "Commit A");
+            TestAsync.run ((done) => {
+                h.ops.stage.begin (parent, str_list ({ "libs/mod" }), null, (o, r) => {
+                    try { h.ops.stage.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            TestAsync.run ((done) => {
+                h.ops.commit.begin (parent, new CommitRequest () { message = "Move mod A" }, null, (o, r) => {
+                    try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            SequenceResult? m_res = null;
+            TestAsync.run ((done) => {
+                h.ops.merge.begin (parent, new MergeRequest () { target = "branch-b" }, null, (o, r) => {
+                    try { m_res = h.ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (m_res != null && m_res.status == SequenceStatus.CONFLICTS);
+            assert (conflicts_of (h, parent).entries.size > 0);
+
+            TestAsync.run ((done) => {
+                h.ops.resolve_submodule_conflict.begin (parent, "libs/mod", oid_b, true, null, (o, r) => {
+                    try { h.ops.resolve_submodule_conflict.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (conflicts_of (h, parent).entries.size == 0);
+            mod_head = ContractHelpers.head_of (h, mod_repo);
+            assert (mod_head.oid != null && Oid.equal ((Oid) mod_head.oid, oid_b));
+            TestAsync.run ((done) => {
+                h.ops.commit.begin (parent, new CommitRequest () { message = "Merge branch-b" }, null, (o, r) => {
+                    try { h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // 7. Remove submodule cleanly without trashing .git/modules.
+            TestAsync.run ((done) => {
+                h.ops.submodule_remove.begin (parent, "libs/mod", true, false, null, (o, r) => {
+                    try { h.ops.submodule_remove.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (find_submodule (submodules_of (h, parent), "libs/mod") == null);
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_submodules: %s", e.message);
+        }
+    }
+
     [CCode (has_target = false)]
     private delegate void ContractScenario (BackendHarness h);
 
@@ -2445,6 +2688,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/network_pull_and_clone_opts", () => run_fake (contract_network_pull_and_clone_opts));
         Test.add_func ("/contract/cli/worktrees_and_global_config", () => run_cli (contract_worktrees_and_global_config));
         Test.add_func ("/contract/fake/worktrees_and_global_config", () => run_fake (contract_worktrees_and_global_config));
+        Test.add_func ("/contract/cli/submodules", () => run_cli (contract_submodules));
+        Test.add_func ("/contract/fake/submodules", () => run_fake (contract_submodules));
 
         return Test.run ();
     }

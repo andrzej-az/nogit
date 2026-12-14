@@ -2131,10 +2131,56 @@ namespace NoGit.Fixtures {
             yield async_hop ("refresh_index", c);
         }
 
+        private static void sync_submodule_worktree_oid (FakeRepoState st, string p) {
+            if (st.file_modes.get (p) == "160000" && st.submodule_states.has_key (p)) {
+                var sub_st = st.submodule_states.get (p);
+                if (sub_st.head.oid != null) {
+                    st.worktree_files.set (p, new GLib.Bytes (sub_st.head.oid.hex.data));
+                }
+            }
+        }
+
+        private static void sync_submodule_recorded_oids (FakeRepoState st) {
+            for (int i = 0; i < st.submodules_list.size; i++) {
+                var sm = st.submodules_list.get (i);
+                if (st.file_modes.get (sm.path) != "160000") {
+                    continue;
+                }
+                var data = st.head_files.get (sm.path);
+                if (data == null) {
+                    continue;
+                }
+                string hex = ((string) data.get_data ()).strip ();
+                var rec_oid = Oid.parse (hex);
+                if (rec_oid == null) {
+                    continue;
+                }
+                var next_state = (sm.state == SubmoduleState.UNINITIALIZED)
+                    ? SubmoduleState.UNINITIALIZED
+                    : ((sm.head_oid != null && Oid.equal ((Oid) sm.head_oid, (Oid) rec_oid))
+                        ? SubmoduleState.SYNCED
+                        : SubmoduleState.OUT_OF_DATE);
+                var updated = new SubmoduleInfo (
+                    sm.name, sm.path, sm.url, sm.branch, rec_oid, sm.head_oid,
+                    next_state, sm.has_embedded_git_dir
+                );
+                updated.parent_key = sm.parent_key;
+                updated.active_url = sm.active_url;
+                updated.on_branch = sm.on_branch;
+                updated.head_label = sm.head_label;
+                updated.flags = new SubmoduleFlags (
+                    next_state == SubmoduleState.OUT_OF_DATE, sm.flags.modified, sm.flags.untracked
+                );
+                updated.children.add_all (sm.children);
+                st.submodules_list.set (i, updated);
+            }
+        }
+
         public async void stage (RepoInfo r, Gee.List<string> paths, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("stage", c);
             var st = state_for (r);
             foreach (string p in paths) {
+                sync_submodule_worktree_oid (st, p);
                 if (st.worktree_files.has_key (p)) {
                     st.index_files.set (p, st.worktree_files.get (p));
                 } else {
@@ -2154,6 +2200,7 @@ namespace NoGit.Fixtures {
             foreach (string p in st.index_files.keys) all.add (p);
             foreach (string p in st.worktree_files.keys) all.add (p);
             foreach (string p in all) {
+                sync_submodule_worktree_oid (st, p);
                 if (st.worktree_files.has_key (p)) {
                     st.index_files.set (p, st.worktree_files.get (p));
                 } else {
@@ -2581,6 +2628,7 @@ namespace NoGit.Fixtures {
             foreach (var entry in new_tree.entries) {
                 st.head_files.set (entry.key, entry.value);
             }
+            sync_submodule_recorded_oids (st);
 
             st.head = new HeadInfo (st.head.branch, new_oid, st.head.detached, false);
             if (!st.head.detached && st.head.branch != null) {
@@ -2754,6 +2802,7 @@ namespace NoGit.Fixtures {
                 }
             }
             st.head = new HeadInfo (branch_name, target_oid, detached, false);
+            sync_submodule_recorded_oids (st);
             st.rebuild_status ();
         }
 
@@ -3466,7 +3515,9 @@ namespace NoGit.Fixtures {
                     if (o != null) st.stage2_files.set (p, o);
                     if (t != null) st.stage3_files.set (p, t);
 
-                    if (ck == ConflictKind.BOTH_MODIFIED || ck == ConflictKind.BOTH_ADDED) {
+                    if (st.file_modes.get (p) == "160000") {
+                        st.index_files.unset (p);
+                    } else if (ck == ConflictKind.BOTH_MODIFIED || ck == ConflictKind.BOTH_ADDED) {
                         string b_txt = b != null ? PathUtil.decode_bytes (b.get_data (), out unused_raw) : "";
                         string o_txt = o != null ? PathUtil.decode_bytes (o.get_data (), out unused_raw) : "";
                         string t_txt = t != null ? PathUtil.decode_bytes (t.get_data (), out unused_raw) : "";
@@ -5752,7 +5803,7 @@ namespace NoGit.Fixtures {
                         sm.name, sm.path, url, sm.branch, sm.recorded_oid, sm.head_oid, sm.state, sm.has_embedded_git_dir
                     );
                     updated.parent_key = sm.parent_key;
-                    updated.active_url = url;
+                    updated.active_url = sm.active_url;
                     updated.head_label = sm.head_label;
                     updated.on_branch = sm.on_branch;
                     updated.flags = sm.flags;
@@ -5761,9 +5812,24 @@ namespace NoGit.Fixtures {
                     break;
                 }
             }
+            if (st.worktree_files.has_key (".gitmodules")) {
+                st.worktree_files.set (".gitmodules", build_gitmodules_bytes (st));
+                st.rebuild_status ();
+            }
         }
 
-        private static void apply_fake_submodule_update (
+        private static GLib.Bytes build_gitmodules_bytes (FakeRepoState st) {
+            var sb = new GLib.StringBuilder ();
+            foreach (var sm in st.submodules_list) {
+                sb.append_printf ("[submodule \"%s\"]\n\tpath = %s\n\turl = %s\n", sm.name, sm.path, sm.url);
+                if (sm.branch != null && sm.branch != "") {
+                    sb.append_printf ("\tbranch = %s\n", sm.branch);
+                }
+            }
+            return new GLib.Bytes (sb.str.data);
+        }
+
+        private void apply_fake_submodule_update (
             FakeRepoState st,
             string[]? paths,
             bool init,
@@ -5784,13 +5850,45 @@ namespace NoGit.Fixtures {
                 if (sm.state == SubmoduleState.UNINITIALIZED && !init) {
                     continue;
                 }
+                var remote_st = resolve_state_by_url (sm.url);
                 Oid? next_head = sm.recorded_oid ?? sm.head_oid;
-                if (mode != SubmoduleUpdateMode.RECORDED && mode != SubmoduleUpdateMode.INIT_ONLY) {
+                if (remote_st != null) {
+                    if (mode != SubmoduleUpdateMode.RECORDED && mode != SubmoduleUpdateMode.INIT_ONLY) {
+                        string br = (sm.branch != null && sm.branch != "") ? sm.branch : (remote_st.head.branch ?? "main");
+                        Oid? rtip = resolve_ref_oid (remote_st, "refs/heads/" + br) ?? remote_st.head.oid;
+                        if (rtip != null) {
+                            next_head = rtip;
+                        }
+                    }
+                    var sub_st = st.submodule_states.get (sm.path);
+                    if (sub_st == null && st.info.work_tree != null) {
+                        var sub_dir = st.info.work_tree.get_child (sm.path);
+                        sub_st = new FakeRepoState.empty_initialized (sub_dir, sm.branch ?? "main");
+                        register_state (sub_st);
+                        st.submodule_states.set (sm.path, sub_st);
+                    }
+                    if (sub_st != null) {
+                        merge_commits_from (sub_st, remote_st);
+                        if (next_head != null) {
+                            var tree = tree_for_oid (sub_st, next_head);
+                            sub_st.head_files.clear ();
+                            sub_st.head_files.set_all (tree);
+                            sub_st.index_files.clear ();
+                            sub_st.index_files.set_all (tree);
+                            sub_st.worktree_files.clear ();
+                            sub_st.worktree_files.set_all (tree);
+                            sub_st.head = new HeadInfo (null, next_head, true, false);
+                            sub_st.rebuild_status ();
+                        }
+                    }
+                } else if (mode != SubmoduleUpdateMode.RECORDED && mode != SubmoduleUpdateMode.INIT_ONLY) {
                     next_head = SampleRepository.expand_oid ("rem%s".printf (sm.path));
                 }
-                SubmoduleState next_state = (mode == SubmoduleUpdateMode.RECORDED || mode == SubmoduleUpdateMode.INIT_ONLY)
+                SubmoduleState next_state = (next_head != null && sm.recorded_oid != null && Oid.equal (next_head, sm.recorded_oid))
                     ? SubmoduleState.SYNCED
-                    : SubmoduleState.OUT_OF_DATE;
+                    : ((mode == SubmoduleUpdateMode.RECORDED || mode == SubmoduleUpdateMode.INIT_ONLY)
+                        ? SubmoduleState.SYNCED
+                        : SubmoduleState.OUT_OF_DATE);
                 var updated = new SubmoduleInfo (
                     sm.name, sm.path, sm.url, sm.branch, sm.recorded_oid, next_head, next_state, sm.has_embedded_git_dir
                 );
@@ -5858,13 +5956,56 @@ namespace NoGit.Fixtures {
             }
             maintenance_calls.add ("submodule_add:%s".printf (path));
             var st = state_for (r);
-            Oid oid = SampleRepository.expand_oid ("add%s".printf (path));
+            var remote_st = resolve_state_by_url (url);
+            Oid oid;
+            if (remote_st != null) {
+                string br = (branch != null && branch != "") ? branch : (remote_st.head.branch ?? "main");
+                Oid? tip = resolve_ref_oid (remote_st, "refs/heads/" + br) ?? remote_st.head.oid;
+                if (tip == null) {
+                    throw new GitError.NOT_FOUND ("Submodule remote has no commit for '%s'.", br);
+                }
+                oid = tip;
+                if (st.info.work_tree != null) {
+                    var sub_dir = st.info.work_tree.get_child (path);
+                    var sub_st = new FakeRepoState.empty_initialized (sub_dir, br);
+                    merge_commits_from (sub_st, remote_st);
+                    sub_st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", "remote.origin.url", url));
+                    sub_st.rebuild_config ();
+                    var ctree = tree_for_oid (sub_st, oid);
+                    sub_st.head_files.set_all (ctree);
+                    sub_st.index_files.set_all (ctree);
+                    sub_st.worktree_files.set_all (ctree);
+                    foreach (string k in ctree.keys) {
+                        if (!(k in sub_st.path_order)) sub_st.path_order.add (k);
+                    }
+                    sub_st.head = new HeadInfo (br, oid, false, false);
+                    sub_st.refs.add (new Ref ("refs/heads/" + br, br, RefKind.LOCAL_BRANCH, oid, oid, true));
+                    sub_st.rebuild_status ();
+                    register_state (sub_st);
+                    st.submodule_states.set (path, sub_st);
+                }
+                if (!(path in st.path_order)) st.path_order.add (path);
+                st.file_modes.set (path, "160000");
+                var oid_bytes = new GLib.Bytes (oid.hex.data);
+                st.worktree_files.set (path, oid_bytes);
+                st.index_files.set (path, oid_bytes);
+            } else {
+                oid = SampleRepository.expand_oid ("add%s".printf (path));
+            }
             var sm = new SubmoduleInfo (
                 name ?? path, path, url, branch, oid, oid, SubmoduleState.SYNCED
             );
+            sm.active_url = url;
             sm.on_branch = branch;
             sm.head_label = branch ?? oid.short_hex ();
             st.submodules_list.add (sm);
+            if (remote_st != null) {
+                if (!(".gitmodules" in st.path_order)) st.path_order.add (".gitmodules");
+                var gm_bytes = build_gitmodules_bytes (st);
+                st.worktree_files.set (".gitmodules", gm_bytes);
+                st.index_files.set (".gitmodules", gm_bytes);
+                st.rebuild_status ();
+            }
         }
 
         public async void submodule_deinit (
@@ -5905,6 +6046,13 @@ namespace NoGit.Fixtures {
                     st.submodules_list.remove_at (i);
                 }
             }
+            st.submodule_states.unset (path);
+            st.index_files.unset (path);
+            st.worktree_files.unset (path);
+            if (st.worktree_files.has_key (".gitmodules")) {
+                st.worktree_files.set (".gitmodules", build_gitmodules_bytes (st));
+            }
+            st.rebuild_status ();
         }
 
         public async void submodule_set_branch (
@@ -5933,6 +6081,10 @@ namespace NoGit.Fixtures {
                     break;
                 }
             }
+            if (st.worktree_files.has_key (".gitmodules")) {
+                st.worktree_files.set (".gitmodules", build_gitmodules_bytes (st));
+                st.rebuild_status ();
+            }
         }
 
         public async void resolve_submodule_conflict (
@@ -5946,6 +6098,28 @@ namespace NoGit.Fixtures {
             maintenance_calls.add ("resolve_submodule_conflict:%s".printf (path));
             var st = state_for (r);
             st.conflict_by_path.unset (path);
+            st.stage1_files.unset (path);
+            st.stage2_files.unset (path);
+            st.stage3_files.unset (path);
+            if (st.file_modes.get (path) == "160000") {
+                var oid_bytes = new GLib.Bytes (oid.hex.data);
+                st.index_files.set (path, oid_bytes);
+                if (checkout_in_submodule) {
+                    st.worktree_files.set (path, oid_bytes);
+                    var sub_st = st.submodule_states.get (path);
+                    if (sub_st != null) {
+                        var ctree = tree_for_oid (sub_st, oid);
+                        sub_st.head_files.clear ();
+                        sub_st.head_files.set_all (ctree);
+                        sub_st.index_files.clear ();
+                        sub_st.index_files.set_all (ctree);
+                        sub_st.worktree_files.clear ();
+                        sub_st.worktree_files.set_all (ctree);
+                        sub_st.head = new HeadInfo (null, oid, true, false);
+                        sub_st.rebuild_status ();
+                    }
+                }
+            }
             for (int i = 0; i < st.submodules_list.size; i++) {
                 var sm = st.submodules_list.get (i);
                 if (sm.path == path) {
