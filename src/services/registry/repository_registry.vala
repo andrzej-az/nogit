@@ -214,6 +214,73 @@ namespace NoGit.Services {
             return false;
         }
 
+        private static string? normalize_group_id (string? group_id) {
+            return (group_id != null && group_id != "") ? group_id : null;
+        }
+
+        /**
+         * Returns `true` if `candidate_id` equals `ancestor_id` or has `ancestor_id` as an ancestor.
+         */
+        public bool is_self_or_descendant_group (string ancestor_id, string candidate_id) {
+            var visited = new Gee.HashSet<string> ();
+            string? cur = candidate_id;
+            while (cur != null && cur != "" && visited.add (cur)) {
+                if (cur == ancestor_id) {
+                    return true;
+                }
+                var g = find_group (cur);
+                cur = g != null ? g.parent_id : null;
+            }
+            return false;
+        }
+
+        /**
+         * Moves a repository to `target_group_id` (or Top Level when `null` / empty).
+         * Registers an unregistered repository when moving into a group.
+         */
+        public bool move_repository (string path, string? target_group_id, string? name = null) {
+            string? target = normalize_group_id (target_group_id);
+            if (target != null && find_group (target) == null) {
+                return false;
+            }
+            var entry = find_by_path (path);
+            if (entry == null) {
+                if (target == null) {
+                    return false;
+                }
+                add (path, name, target);
+                return true;
+            }
+            if (normalize_group_id (entry.group_id) == target) {
+                return false;
+            }
+            entry.group_id = target;
+            entries.items_changed (0, 0, 0);
+            schedule_save ();
+            return true;
+        }
+
+        /**
+         * Reparents `group_id` under `target_parent_id` (or Top Level when `null` / empty),
+         * rejecting nonexistent targets and self/descendant cycles.
+         */
+        public bool move_group (string group_id, string? target_parent_id) {
+            string? target = normalize_group_id (target_parent_id);
+            var g = find_group (group_id);
+            if (g == null || normalize_group_id (g.parent_id) == target) {
+                return false;
+            }
+            if (target != null) {
+                if (find_group (target) == null || is_self_or_descendant_group (group_id, target)) {
+                    return false;
+                }
+            }
+            g.parent_id = target;
+            groups.items_changed (0, 0, 0);
+            schedule_save ();
+            return true;
+        }
+
         /**
          * Updates {@link RepositoryEntry.missing} for all stored repositories using a worker thread.
          */

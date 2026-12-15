@@ -112,6 +112,180 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static bool tree_reaches_node (GLib.ListModel model, string node_key) {
+        for (uint i = 0; i < model.get_n_items (); i++) {
+            var row = model.get_item (i) as RepoTreeRow;
+            if (row == null || row.is_placeholder) {
+                continue;
+            }
+            if (row.node_key == node_key) {
+                return true;
+            }
+            if (row.expanded && tree_reaches_node (row.children, node_key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void test_repositories_panel_move_and_drag () {
+        var services = demo_like_services ();
+        ((FakeGitBackend) services.raw_backend).primary_state.seed_demo_submodules ();
+        var session = open_demo_session (services);
+        var vm = new RepositoriesPanelViewModel (services, session);
+        var vm2 = new RepositoriesPanelViewModel (services, session);
+
+        var g_work = services.registry.create_group ("Work");
+        var g_sub = services.registry.create_group ("Frontend", null, g_work.id);
+        var g_other = services.registry.create_group ("Other");
+
+        // Collapse Work and Frontend so we verify move_row expands the full ancestor chain.
+        var r_work = vm.find_row ("grp:%s".printf (g_work.id));
+        var r_sub = vm.find_row ("grp:%s".printf (g_sub.id));
+        assert (r_work != null && r_sub != null);
+        vm.set_row_expanded (r_sub, false);
+        vm.set_row_expanded (r_work, false);
+        assert (!g_work.expanded && !g_sub.expanded);
+
+        // active_drag_row and null-safety.
+        assert (vm.active_drag_row () == null);
+        assert (!vm.can_move_row (null, g_work.id));
+
+        var r_ground = vm.find_row ("repo:/demo/ground-control-ui");
+        var r_odyssey = vm.find_row ("repo:/demo/odyssey");
+        var r_submod = vm.find_submodule_row ("libs/core");
+        var r_placeholder = RepoTreeRow.new_placeholder ("x");
+        assert (r_ground != null && r_odyssey != null && r_submod != null);
+
+        // resolve_drop_group_id for group, grouped repo, top-level repo, empty area, submodule, placeholder.
+        bool valid = false;
+        assert (vm.resolve_drop_group_id (r_work, out valid) == g_work.id && valid);
+        assert (vm.resolve_drop_group_id (r_odyssey, out valid) == r_odyssey.group_id && valid);
+        assert (vm.resolve_drop_group_id (r_ground, out valid) == null && valid);
+        assert (vm.resolve_drop_group_id (null, out valid) == null && valid);
+        assert (vm.resolve_drop_group_id (r_submod, out valid) == null && !valid);
+        assert (vm.resolve_drop_group_id (r_placeholder, out valid) == null && !valid);
+
+        // can_move_row validations & cycle rejection.
+        assert (!vm.can_move_row (r_submod, g_work.id));
+        assert (!vm.can_move_row (r_placeholder, g_work.id));
+        assert (!vm.can_move_row (r_ground, null));
+        assert (vm.can_move_row (r_ground, g_sub.id));
+        assert (!vm.can_move_row (r_work, g_work.id));
+        assert (!vm.can_move_row (r_work, g_sub.id));
+        assert (vm.can_move_row (r_sub, g_other.id));
+
+        // move_row expands collapsed nested destination & its collapsed parent, and syncs second VM.
+        assert (vm.move_row (r_ground, g_sub.id));
+        assert (g_work.expanded && g_sub.expanded);
+        assert (tree_reaches_node (vm.root_items, "repo:/demo/ground-control-ui"));
+        assert (vm2.find_row ("repo:/demo/ground-control-ui").group_id == g_sub.id);
+
+        // Filter text preserved across moves.
+        vm.filter_text = "ground";
+        assert (vm.root_items.get_n_items () == 1);
+        assert (vm.move_row (vm.find_row ("repo:/demo/ground-control-ui"), null));
+        assert (vm.root_items.get_n_items () == 1);
+        assert (((RepoTreeRow) vm.root_items.get_item (0)).node_key == "repo:/demo/ground-control-ui");
+        vm.filter_text = "";
+
+        // Move group under Other and back to Top Level.
+        assert (!vm.move_row (vm.find_row ("grp:%s".printf (g_work.id)), g_sub.id));
+        assert (vm.move_row (vm.find_row ("grp:%s".printf (g_work.id)), g_other.id));
+        assert (services.registry.find_group (g_work.id).parent_id == g_other.id);
+        assert (vm.move_row (vm.find_row ("grp:%s".printf (g_work.id)), null));
+        assert (services.registry.find_group (g_work.id).parent_id == null);
+
+        // set_row_expanded during active drag updates window state only (not grp.expanded / expansion_state_changed).
+        int exp_signals = 0;
+        vm.expansion_state_changed.connect (() => { exp_signals++; });
+        r_work = vm.find_row ("grp:%s".printf (g_work.id));
+        vm.active_drag_node_key = "repo:/demo/ground-control-ui";
+        assert (vm.active_drag_row () != null);
+        vm.set_row_expanded (r_work, false);
+        assert (!r_work.expanded);
+        assert (g_work.expanded);
+        assert (exp_signals == 0);
+        vm.active_drag_node_key = null;
+
+        // A group opened only by hovering during a drag closes again when the drag ends, and nothing is saved.
+        var r_other = vm.find_row ("grp:%s".printf (g_other.id));
+        assert (r_other != null);
+        vm.set_row_expanded (r_other, false);
+        exp_signals = 0;
+        vm.active_drag_node_key = "repo:/demo/ground-control-ui";
+        vm.set_row_expanded (r_other, true);
+        assert (r_other.expanded && vm.expanded_keys.contains ("grp:%s".printf (g_other.id)));
+        assert (!g_other.expanded);
+        assert (exp_signals == 0);
+        vm.active_drag_node_key = null;
+        assert (!r_other.expanded);
+        assert (!vm.expanded_keys.contains ("grp:%s".printf (g_other.id)));
+        assert (exp_signals == 0);
+
+        // move_targets_for returns hierarchical labels in depth-first order and excludes invalid targets.
+        var g_targets = vm.move_targets_for (vm.find_row ("grp:%s".printf (g_work.id)));
+        bool saw_other = false;
+        foreach (var t in g_targets) {
+            assert (t.id != g_work.id && t.id != g_sub.id);
+            if (t.id == g_other.id) {
+                saw_other = true;
+            }
+        }
+        assert (saw_other);
+
+        // Move repo into g_sub and inspect its move_targets_for exclusions and breadcrumb label.
+        assert (vm.move_row (vm.find_row ("repo:/demo/ground-control-ui"), g_sub.id));
+        var r_targets = vm.move_targets_for (vm.find_row ("repo:/demo/ground-control-ui"));
+        bool saw_work = false;
+        foreach (var t in r_targets) {
+            assert (t.id != g_sub.id);
+            if (t.id == g_work.id) {
+                saw_work = true;
+                assert (t.label == "Work");
+            }
+        }
+        assert (saw_work);
+
+        // Ensure nested child group label is "Work / Frontend" when moving Other.
+        var other_targets = vm.move_targets_for (vm.find_row ("grp:%s".printf (g_other.id)));
+        bool saw_nested_label = false;
+        foreach (var t in other_targets) {
+            if (t.id == g_sub.id) {
+                saw_nested_label = (t.label == "Work / Frontend" && t.depth == 1);
+            }
+        }
+        assert (saw_nested_label);
+
+        vm2.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+
+        // Ad-hoc unregistered current repository registers into target group on move_row.
+        var adhoc_services = demo_like_services ();
+        string adhoc_path = "/demo/odyssey-adhoc";
+        adhoc_services.registry.remove (adhoc_path);
+        var adhoc_settings = adhoc_services.settings;
+        assert (adhoc_settings != null);
+        RepositorySession? adhoc_sess = null;
+        bool open_done = false;
+        adhoc_services.open_repository.begin (GLib.File.new_for_path ("/demo/odyssey"), null, (o, r) => {
+            try { adhoc_sess = adhoc_services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            open_done = true;
+        });
+        pump_until (() => open_done);
+        adhoc_services.registry.remove ("/demo/odyssey");
+        var adhoc_vm = new RepositoriesPanelViewModel (adhoc_services, adhoc_sess);
+        var adhoc_cur = adhoc_vm.find_row ("repo:/demo/odyssey");
+        var adhoc_grp = adhoc_services.registry.create_group ("AdhocGroup");
+        assert (adhoc_cur != null && adhoc_cur.group_id == null);
+        assert (adhoc_vm.move_row (adhoc_cur, adhoc_grp.id));
+        assert (adhoc_services.registry.find_by_path ("/demo/odyssey") != null);
+        assert (adhoc_services.registry.find_by_path ("/demo/odyssey").group_id == adhoc_grp.id);
+        adhoc_vm.dispose_vm ();
+        adhoc_services.shutdown ();
+    }
+
 
     private static void test_add_branch_and_input_dialog_view_models () {
         var fake = new NoGit.Fixtures.FakeGitBackend ();
@@ -1660,6 +1834,7 @@ namespace NoGitTests {
 
         Test.add_func ("/viewmodels/branches_panel", test_branches_panel);
         Test.add_func ("/viewmodels/repositories_panel", test_repositories_panel);
+        Test.add_func ("/viewmodels/repositories_panel_move_and_drag", test_repositories_panel_move_and_drag);
         Test.add_func ("/viewmodels/add_branch_and_input_dialog_vm",
             test_add_branch_and_input_dialog_view_models);
         Test.add_func ("/viewmodels/tags_and_stashes_vm",

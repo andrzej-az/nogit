@@ -1094,6 +1094,158 @@ namespace NoGitTests {
         assert (last.name == "Stage 12 group");
     }
 
+    private static GLib.MenuModel? find_move_to_submenu (GLib.MenuModel root) {
+        for (int i = 0; i < root.get_n_items (); i++) {
+            var sec = root.get_item_link (i, GLib.Menu.LINK_SECTION);
+            if (sec != null) {
+                var sub = find_move_to_submenu (sec);
+                if (sub != null) {
+                    return sub;
+                }
+            }
+            string? lbl = null;
+            root.get_item_attribute (i, GLib.Menu.ATTRIBUTE_LABEL, "s", out lbl);
+            if (lbl == "Move to") {
+                return root.get_item_link (i, GLib.Menu.LINK_SUBMENU);
+            }
+        }
+        return null;
+    }
+
+    private static Gee.ArrayList<string> menu_labels (GLib.MenuModel menu) {
+        var labels = new Gee.ArrayList<string> ();
+        for (int i = 0; i < menu.get_n_items (); i++) {
+            string? lbl = null;
+            menu.get_item_attribute (i, GLib.Menu.ATTRIBUTE_LABEL, "s", out lbl);
+            if (lbl != null) {
+                labels.add (lbl);
+            }
+        }
+        return labels;
+    }
+
+    private static void test_repositories_panel_move_to_and_top_drop () {
+        var svc = Navigator.get_default ().current_services ();
+        string canon_a = NoGit.Core.PathUtil.canonical_path (repo_a ());
+        var orig_entry = svc.registry.find_by_path (repo_a ());
+        string? orig_gid = orig_entry != null ? orig_entry.group_id : null;
+
+        var g1 = svc.registry.create_group ("client_x");
+        var g2 = svc.registry.create_group ("DestGroup");
+
+        var win = open_log (repo_a ());
+        var b = builder_or_fail (win);
+        var list = b.get_object ("log_repos_list") as Gtk.ListView;
+        var top_rev = b.get_object ("log_repos_top_drop_revealer") as Gtk.Revealer;
+        var top_drop = b.get_object ("log_repos_top_drop") as Gtk.Box;
+        var main_view = View.for_window (win) as MainWindowView;
+        assert (list != null && top_rev != null && top_drop != null && main_view != null && main_view.repositories_vm != null);
+        var vm = main_view.repositories_vm;
+        var tree = list.get_data<Gtk.TreeListModel> ("nogit-repo-tree-model");
+        assert (tree != null);
+
+        // Ensure repo_a starts at Top Level for deterministic checks.
+        svc.registry.move_repository (repo_a (), null);
+        pump (50);
+        assert (!top_rev.get_reveal_child () && !top_rev.get_can_target ());
+        // The strip sits below the list, not over it, so no row can hide under it.
+        assert (top_rev.get_parent () is Gtk.Box);
+
+        // Top-level row drag keeps revealer hidden; grouped row drag shows revealer & enables targeting.
+        vm.active_drag_node_key = "repo:%s".printf (canon_a);
+        assert (!top_rev.get_reveal_child () && !top_rev.get_can_target ());
+        vm.active_drag_node_key = "grp:%s".printf (g1.id);
+        assert (!top_rev.get_reveal_child () && !top_rev.get_can_target ());
+        vm.active_drag_node_key = null;
+
+        // Context menu "Move to" for top-level repo escapes underscores and omits "Top Level".
+        var menu = new GLib.Menu ();
+        var repo_row = vm.find_row ("repo:%s".printf (canon_a));
+        assert (repo_row != null);
+        PanelRows.populate_repo_context_menu (menu, vm, repo_row);
+        var repo_sub = find_move_to_submenu (menu);
+        assert (repo_sub != null);
+        var repo_labels = menu_labels (repo_sub);
+        assert (!("Top Level" in repo_labels));
+        assert ("client__x" in repo_labels);
+        assert ("DestGroup" in repo_labels);
+
+        // Activate repopanel.move_to to move repo_a into g1 ("client_x").
+        list.activate_action_variant ("repopanel.move_to", new GLib.Variant.tuple ({
+            new GLib.Variant.string ("repo:%s".printf (canon_a)),
+            new GLib.Variant.string (g1.id)
+        }));
+        pump (50);
+        assert (svc.registry.find_by_path (repo_a ()).group_id == g1.id);
+        assert (ui_tree_row (win, repo_a ()) != null);
+
+        // Dragging a grouped repository reveals the Top-Level drop strip.
+        vm.active_drag_node_key = "repo:%s".printf (canon_a);
+        assert (top_rev.get_reveal_child () && top_rev.get_can_target ());
+        vm.active_drag_node_key = null;
+        assert (!top_rev.get_reveal_child () && !top_rev.get_can_target ());
+
+        // Context menu for grouped repo now includes "Top Level" and excludes current parent ("client__x").
+        repo_row = vm.find_row ("repo:%s".printf (canon_a));
+        PanelRows.populate_repo_context_menu (menu, vm, repo_row);
+        repo_sub = find_move_to_submenu (menu);
+        assert (repo_sub != null);
+        repo_labels = menu_labels (repo_sub);
+        assert ("Top Level" in repo_labels);
+        assert (!("client__x" in repo_labels));
+        assert ("DestGroup" in repo_labels);
+
+        // Move group g1 into g2 via repopanel.move_to.
+        list.activate_action_variant ("repopanel.move_to", new GLib.Variant.tuple ({
+            new GLib.Variant.string ("grp:%s".printf (g1.id)),
+            new GLib.Variant.string (g2.id)
+        }));
+        pump (50);
+        assert (g1.parent_id == g2.id);
+
+        // Dragging a nested group reveals the Top-Level drop strip.
+        vm.active_drag_node_key = "grp:%s".printf (g1.id);
+        assert (top_rev.get_reveal_child () && top_rev.get_can_target ());
+        vm.active_drag_node_key = null;
+
+        // Context menu for g2 excludes g2 and its descendant g1; context menu for g1 has "Top Level".
+        var g2_row = vm.find_row ("grp:%s".printf (g2.id));
+        PanelRows.populate_repo_context_menu (menu, vm, g2_row);
+        var g2_sub = find_move_to_submenu (menu);
+        if (g2_sub != null) {
+            var g2_labels = menu_labels (g2_sub);
+            assert (!("DestGroup" in g2_labels));
+            assert (!("client__x" in g2_labels));
+            assert (!("DestGroup / client__x" in g2_labels));
+        }
+
+        var g1_row = vm.find_row ("grp:%s".printf (g1.id));
+        PanelRows.populate_repo_context_menu (menu, vm, g1_row);
+        var g1_sub = find_move_to_submenu (menu);
+        assert (g1_sub != null);
+        assert ("Top Level" in menu_labels (g1_sub));
+
+        // Move g1 and repo_a back to Top Level via repopanel.move_to.
+        list.activate_action_variant ("repopanel.move_to", new GLib.Variant.tuple ({
+            new GLib.Variant.string ("grp:%s".printf (g1.id)),
+            new GLib.Variant.string ("")
+        }));
+        list.activate_action_variant ("repopanel.move_to", new GLib.Variant.tuple ({
+            new GLib.Variant.string ("repo:%s".printf (canon_a)),
+            new GLib.Variant.string ("")
+        }));
+        pump (50);
+        assert (g1.parent_id == null);
+        assert (svc.registry.find_by_path (repo_a ()).group_id == null);
+
+        // Restore registry state.
+        svc.registry.move_repository (repo_a (), orig_gid);
+        svc.registry.remove_group (g1.id);
+        svc.registry.remove_group (g2.id);
+        win.close ();
+        pump (50);
+    }
+
     private static string? count_screen_of_window (Gtk.Window w) {
         var v = View.for_window (w);
         return v != null ? v.screen_id : null;
@@ -1140,6 +1292,7 @@ namespace NoGitTests {
         Test.add_func ("/repository_switching/tool_titles_name_repository", test_tool_titles_name_repository);
         Test.add_func ("/repository_switching/open_from_empty_main_window", test_open_from_empty_main_window);
         Test.add_func ("/repository_switching/add_group", test_add_group_creates_group);
+        Test.add_func ("/repository_switching/repositories_panel_move_to_and_top_drop", test_repositories_panel_move_to_and_top_drop);
         Test.add_func ("/repository_switching/wizard_close_button_completes", test_wizard_close_button_completes);
         Test.add_func ("/repository_switching/startup_decisions", test_startup_decisions);
         Test.add_func ("/repository_switching/rollback_after_scripted_load_failure", test_rollback_after_scripted_load_failure);

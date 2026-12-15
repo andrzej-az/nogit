@@ -1043,3 +1043,29 @@ row:selected .sg-repo-current-row {
     color: @sg_status_ahead;
     font-weight: 700;
 }
+
+.sg-repo-drop-target {
+    background-color: rgba(43, 114, 214, 0.22);
+    outline: 1px solid @sg_accent_border;
+    border-radius: 3px;
+}
+
+.sg-repo-empty-drop-target {
+    box-shadow: inset 0 0 0 2px @sg_accent_border;
+}
+
+.sg-repo-top-drop {
+    margin: 2px 6px 4px 6px;
+    padding: 6px 8px;
+    background-color: @sg_bg_recessed;
+    border: 1px dashed @sg_border_control;
+    border-radius: 3px;
+    color: @sg_text_secondary;
+}
+
+.sg-repo-top-drop.sg-repo-drop-target {
+    background-color: #203758;
+    border: 1px solid @sg_accent_border;
+    outline: none;
+    color: @sg_text_primary;
+}

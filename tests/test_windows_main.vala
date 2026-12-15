@@ -855,6 +855,8 @@ namespace NoGitTests {
             check_panel_specs ("repositories.ui", prefix, {
                 ExpectedWidgetSpec ("%s_panel_repositories".printf (prefix), typeof (Gtk.Box)),
                 ExpectedWidgetSpec ("%s_repos_filter".printf (prefix), typeof (Gtk.SearchEntry)),
+                ExpectedWidgetSpec ("%s_repos_top_drop_revealer".printf (prefix), typeof (Gtk.Revealer)),
+                ExpectedWidgetSpec ("%s_repos_top_drop".printf (prefix), typeof (Gtk.Box)),
                 ExpectedWidgetSpec ("%s_repos_list".printf (prefix), typeof (Gtk.ListView))
             });
             check_panel_specs ("branches.ui", prefix, {

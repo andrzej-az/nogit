@@ -209,6 +209,17 @@ namespace NoGit.ViewModels {
         }
     }
 
+    /** Destination group item for the Repositories panel "Move to" menu. */
+    public class MoveTargetGroup : GLib.Object {
+        public string id { get; construct; }
+        public string label { get; construct; }
+        public int depth { get; construct; }
+
+        public MoveTargetGroup (string id, string label, int depth) {
+            Object (id: id, label: label, depth: depth);
+        }
+    }
+
     /**
      * Repositories panel tree of nested registry groups, all registered repositories, and recursive
      * submodules. Live session data drives the current window's repository; other repositories load
@@ -220,6 +231,32 @@ namespace NoGit.ViewModels {
         public AppServices services { get; construct; }
         public GLib.ListStore root_items { get; private set; }
         public string filter_text { get; set; default = ""; }
+        /*
+         * Row being dragged in this panel, or null. Ending a drag restores the expansion state
+         * from before it began, so groups that were only spring-loaded open while hovering are
+         * not kept (and not saved).
+         */
+        private string? drag_node_key = null;
+        private Gee.HashSet<string>? drag_start_expanded = null;
+        public string? active_drag_node_key {
+            get { return drag_node_key; }
+            set {
+                if (drag_node_key == value) {
+                    return;
+                }
+                bool was_dragging = drag_node_key != null;
+                bool is_dragging = value != null;
+                if (!was_dragging && is_dragging) {
+                    drag_start_expanded = new Gee.HashSet<string> ();
+                    drag_start_expanded.add_all (expanded_keys);
+                }
+                drag_node_key = value;
+                if (was_dragging && !is_dragging) {
+                    restore_expansion_after_drag ();
+                }
+                notify_property ("active-drag-node-key");
+            }
+        }
         public Gee.HashSet<string> expanded_keys { get; private set; default = new Gee.HashSet<string> (); }
 
         /** Show this repository in the current window. */
@@ -358,14 +395,15 @@ namespace NoGit.ViewModels {
                 } else {
                     expanded_keys.remove (row.node_key);
                 }
-                if (row.kind == RepoTreeRowKind.GROUP && row.group_id != null) {
+                if (row.kind == RepoTreeRowKind.GROUP && row.group_id != null &&
+                    (active_drag_node_key == null || active_drag_node_key == "")) {
                     var grp = services.registry.find_group (row.group_id);
                     if (grp != null && grp.expanded != is_expanded) {
                         grp.expanded = is_expanded;
                         services.registry.flush_save ();
                     }
                 }
-                if (!suppress_expand_save) {
+                if (!suppress_expand_save && (active_drag_node_key == null || active_drag_node_key == "")) {
                     expansion_state_changed ();
                 }
             }
@@ -405,6 +443,193 @@ namespace NoGit.ViewModels {
 
         public bool remove_repository (string path) {
             return services.registry.remove (path);
+        }
+
+        /*
+         * Drag ended: drop the expansion changes made by hovering (spring-loading) and go back to
+         * the state from before the drag. Moves that follow expand their own destination chain.
+         */
+        private void restore_expansion_after_drag () {
+            if (drag_start_expanded == null) {
+                return;
+            }
+            expanded_keys.clear ();
+            expanded_keys.add_all (drag_start_expanded);
+            drag_start_expanded = null;
+            if (filter_text.strip () == "") {
+                apply_expanded_to_nodes (all_roots);
+                expansion_sync_needed ();
+            }
+        }
+
+        /** Returns the row currently being dragged in this panel, or `null` when idle. */
+        public RepoTreeRow? active_drag_row () {
+            if (active_drag_node_key == null || active_drag_node_key == "") {
+                return null;
+            }
+            return find_row (active_drag_node_key);
+        }
+
+        /** Returns the ID of the group containing `row`, or `null` if at Top Level / not movable. */
+        public string? parent_group_id_of (RepoTreeRow? row) {
+            if (row == null || row.is_placeholder) {
+                return null;
+            }
+            if (row.kind == RepoTreeRowKind.REPOSITORY) {
+                return (row.group_id != null && row.group_id != "") ? row.group_id : null;
+            }
+            if (row.kind == RepoTreeRowKind.GROUP && row.group_id != null && row.group_id != "") {
+                var g = services.registry.find_group (row.group_id);
+                return (g != null && g.parent_id != null && g.parent_id != "") ? g.parent_id : null;
+            }
+            return null;
+        }
+
+        /** Validates whether `dragged` can be reparented into `target_group_id` (`null` = Top Level). */
+        public bool can_move_row (RepoTreeRow? dragged, string? target_group_id) {
+            if (dragged == null || dragged.is_placeholder || dragged.kind == RepoTreeRowKind.SUBMODULE) {
+                return false;
+            }
+            string? target = (target_group_id != null && target_group_id != "") ? target_group_id : null;
+            if (parent_group_id_of (dragged) == target) {
+                return false;
+            }
+            if (target != null && services.registry.find_group (target) == null) {
+                return false;
+            }
+            if (dragged.kind == RepoTreeRowKind.GROUP) {
+                if (dragged.group_id == null || dragged.group_id == "") {
+                    return false;
+                }
+                if (target != null && services.registry.is_self_or_descendant_group (dragged.group_id, target)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * Resolves the destination group ID when dropping onto `target_row` (or `null` for empty
+         * list area / Top-Level drop strip). Sets `valid = false` for non-targetable rows.
+         */
+        public string? resolve_drop_group_id (RepoTreeRow? target_row, out bool valid) {
+            if (target_row == null) {
+                valid = true;
+                return null;
+            }
+            if (target_row.is_placeholder || target_row.kind == RepoTreeRowKind.SUBMODULE) {
+                valid = false;
+                return null;
+            }
+            if (target_row.kind == RepoTreeRowKind.GROUP) {
+                if (target_row.group_id != null && target_row.group_id != "") {
+                    valid = true;
+                    return target_row.group_id;
+                }
+                valid = false;
+                return null;
+            }
+            valid = true;
+            return (target_row.group_id != null && target_row.group_id != "") ? target_row.group_id : null;
+        }
+
+        /** Moves `dragged` into `target_group_id` (or Top Level when `null` / empty). */
+        public bool move_row (RepoTreeRow? dragged, string? target_group_id) {
+            string? target = (target_group_id != null && target_group_id != "") ? target_group_id : null;
+            if (!can_move_row (dragged, target)) {
+                return false;
+            }
+            if (target != null) {
+                expand_group_and_ancestors (target);
+            }
+            bool moved = false;
+            if (dragged.kind == RepoTreeRowKind.REPOSITORY) {
+                moved = services.registry.move_repository (dragged.path, target, dragged.name);
+            } else if (dragged.kind == RepoTreeRowKind.GROUP && dragged.group_id != null) {
+                moved = services.registry.move_group (dragged.group_id, target);
+            }
+            if (moved && target != null) {
+                expansion_state_changed ();
+            }
+            return moved;
+        }
+
+        /** Returns valid destination groups for `row` in depth-first tree order. */
+        public Gee.ArrayList<MoveTargetGroup> move_targets_for (RepoTreeRow? row) {
+            var res = new Gee.ArrayList<MoveTargetGroup> ();
+            if (row == null || row.is_placeholder || row.kind == RepoTreeRowKind.SUBMODULE) {
+                return res;
+            }
+            var groups_by_id = new Gee.HashMap<string, RepositoryGroup> ();
+            var ordered_groups = new Gee.ArrayList<RepositoryGroup> ();
+            for (uint i = 0; i < services.registry.groups.get_n_items (); i++) {
+                var g = (RepositoryGroup) services.registry.groups.get_item (i);
+                ordered_groups.add (g);
+                groups_by_id.set (g.id, g);
+            }
+            var children_by_parent = new Gee.HashMap<string, Gee.ArrayList<RepositoryGroup>> ();
+            var roots = new Gee.ArrayList<RepositoryGroup> ();
+            foreach (var g in ordered_groups) {
+                if (g.parent_id != null && g.parent_id != "" && groups_by_id.has_key (g.parent_id)) {
+                    var list = children_by_parent.get (g.parent_id);
+                    if (list == null) {
+                        list = new Gee.ArrayList<RepositoryGroup> ();
+                        children_by_parent.set (g.parent_id, list);
+                    }
+                    list.add (g);
+                } else {
+                    roots.add (g);
+                }
+            }
+            string? excluded_parent = parent_group_id_of (row);
+            string? excluded_subtree = (row.kind == RepoTreeRowKind.GROUP) ? row.group_id : null;
+            var visited = new Gee.HashSet<string> ();
+            foreach (var r in roots) {
+                collect_move_targets_recursive (r, "", 0, excluded_parent, excluded_subtree, children_by_parent, visited, res);
+            }
+            return res;
+        }
+
+        private static void collect_move_targets_recursive (
+            RepositoryGroup g,
+            string prefix,
+            int depth,
+            string? excluded_parent,
+            string? excluded_subtree,
+            Gee.HashMap<string, Gee.ArrayList<RepositoryGroup>> children_by_parent,
+            Gee.HashSet<string> visited,
+            Gee.ArrayList<MoveTargetGroup> out_targets
+        ) {
+            if (!visited.add (g.id)) {
+                return;
+            }
+            if (excluded_subtree != null && g.id == excluded_subtree) {
+                return;
+            }
+            string label = (prefix != "") ? "%s / %s".printf (prefix, g.name) : g.name;
+            if (excluded_parent == null || g.id != excluded_parent) {
+                out_targets.add (new MoveTargetGroup (g.id, label, depth));
+            }
+            var children = children_by_parent.get (g.id);
+            if (children != null) {
+                foreach (var ch in children) {
+                    collect_move_targets_recursive (ch, label, depth + 1, excluded_parent, excluded_subtree, children_by_parent, visited, out_targets);
+                }
+            }
+        }
+
+        private void expand_group_and_ancestors (string group_id) {
+            var visited = new Gee.HashSet<string> ();
+            string? cur = group_id;
+            while (cur != null && cur != "" && visited.add (cur)) {
+                expanded_keys.add ("grp:%s".printf (cur));
+                var g = services.registry.find_group (cur);
+                if (g == null) {
+                    break;
+                }
+                g.expanded = true;
+                cur = g.parent_id;
+            }
         }
 
         protected override void on_head_changed () {

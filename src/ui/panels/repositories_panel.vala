@@ -9,13 +9,17 @@ namespace NoGit.UI {
             }
             var list = ctx.builder.get_object ("%s_repos_list".printf (ctx.prefix)) as Gtk.ListView;
             var filter = ctx.builder.get_object ("%s_repos_filter".printf (ctx.prefix)) as Gtk.SearchEntry;
+            var top_drop_revealer = ctx.builder.get_object ("%s_repos_top_drop_revealer".printf (ctx.prefix)) as Gtk.Revealer;
+            var top_drop = ctx.builder.get_object ("%s_repos_top_drop".printf (ctx.prefix)) as Gtk.Widget;
             PanelRows.bind_repositories (
                 list,
                 ctx.repositories_vm,
                 ctx.window,
                 ctx.screen_id,
                 pref.show_repo_branch,
-                filter
+                filter,
+                top_drop_revealer,
+                top_drop
             );
             if (ctx.workspace != null) {
                 PanelRows.bind_repos_workspace (list, ctx.repositories_vm, ctx.workspace);

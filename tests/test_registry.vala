@@ -180,10 +180,88 @@ namespace NoGitTests {
         rb.cleanup ();
     }
 
+    private static void test_registry_move_repository_and_group () {
+        string cfg_dir = TestHelpers.make_temp_dir ("nogit-reg-move-cfg");
+        string repo1_dir = TestHelpers.make_temp_dir ("nogit-reg-move-r1");
+        string repo2_dir = TestHelpers.make_temp_dir ("nogit-reg-move-r2");
+        string adhoc_dir = TestHelpers.make_temp_dir ("nogit-reg-move-adhoc");
+
+        var reg = new RepositoryRegistry (cfg_dir, 40);
+        var g_work = reg.create_group ("Work");
+        var g_web = reg.create_group ("Web", null, g_work.id);
+        var g_personal = reg.create_group ("Personal");
+        var e1 = reg.add (repo1_dir, "RepoOne");
+        var e2 = reg.add (repo2_dir, "RepoTwo", g_work.id);
+        assert (e2.group_id == g_work.id);
+
+        // is_self_or_descendant_group checks self and nested children.
+        assert (reg.is_self_or_descendant_group (g_work.id, g_work.id));
+        assert (reg.is_self_or_descendant_group (g_work.id, g_web.id));
+        assert (!reg.is_self_or_descendant_group (g_web.id, g_work.id));
+        assert (!reg.is_self_or_descendant_group (g_work.id, g_personal.id));
+
+        // move_repository: top level -> group, group -> another group, group -> top level (null / "").
+        assert (!reg.move_repository (repo1_dir, null));
+        assert (!reg.move_repository (repo1_dir, ""));
+        assert (!reg.move_repository (repo1_dir, "nonexistent-group"));
+        assert (reg.move_repository (repo1_dir, g_work.id));
+        assert (e1.group_id == g_work.id);
+        assert (!reg.move_repository (repo1_dir, g_work.id));
+        assert (reg.move_repository (repo1_dir, g_personal.id));
+        assert (e1.group_id == g_personal.id);
+        assert (reg.move_repository (repo1_dir, ""));
+        assert (e1.group_id == null);
+
+        // Unregistered repository: moving to top level is no-op; moving into group auto-registers it.
+        assert (!reg.move_repository (adhoc_dir, null, "AdhocRepo"));
+        assert (reg.find_by_path (adhoc_dir) == null);
+        assert (reg.move_repository (adhoc_dir, g_web.id, "AdhocRepo"));
+        var e_adhoc = reg.find_by_path (adhoc_dir);
+        assert (e_adhoc != null && e_adhoc.name == "AdhocRepo" && e_adhoc.group_id == g_web.id);
+
+        // move_group: nest, reject self & descendant cycles, move to top level.
+        assert (!reg.move_group (g_work.id, g_work.id));
+        assert (!reg.move_group (g_work.id, g_web.id));
+        assert (!reg.move_group (g_work.id, "nonexistent-group"));
+        assert (!reg.move_group (g_work.id, null));
+        assert (reg.move_group (g_work.id, g_personal.id));
+        assert (g_work.parent_id == g_personal.id);
+        assert (reg.is_self_or_descendant_group (g_personal.id, g_web.id));
+        assert (!reg.move_group (g_personal.id, g_web.id));
+        assert (reg.move_group (g_web.id, ""));
+        assert (g_web.parent_id == null);
+
+        // Persistence round-trip.
+        reg.flush_save ();
+        var reg2 = new RepositoryRegistry (cfg_dir, 40);
+        assert (reg2.find_by_path (repo1_dir).group_id == null);
+        assert (reg2.find_by_path (repo2_dir).group_id == g_work.id);
+        assert (reg2.find_by_path (adhoc_dir).group_id == g_web.id);
+        assert (reg2.find_group (g_work.id).parent_id == g_personal.id);
+        assert (reg2.find_group (g_web.id).parent_id == null);
+
+        // Malformed cyclic JSON must terminate in is_self_or_descendant_group.
+        string cyclic_json = """{"version":1,"groups":[{"id":"g1","name":"A","parent_id":"g2","expanded":true},{"id":"g2","name":"B","parent_id":"g1","expanded":true}],"repositories":[]}""";
+        try {
+            GLib.FileUtils.set_contents (reg2.file_path, cyclic_json);
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+        var reg_cyc = new RepositoryRegistry (cfg_dir, 40);
+        assert (!reg_cyc.is_self_or_descendant_group ("other", "g1"));
+        assert (reg_cyc.is_self_or_descendant_group ("g2", "g1"));
+
+        TestHelpers.remove_tree (cfg_dir);
+        TestHelpers.remove_tree (repo1_dir);
+        TestHelpers.remove_tree (repo2_dir);
+        TestHelpers.remove_tree (adhoc_dir);
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/registry/persistence_dedup_and_corrupt_backup", test_registry_persistence_dedup_and_corrupt_backup);
         Test.add_func ("/services/registry/discovery", test_discovery_finds_repos_worktrees_submodules_skips_ignored);
+        Test.add_func ("/services/registry/move_repository_and_group", test_registry_move_repository_and_group);
         return Test.run ();
     }
 }

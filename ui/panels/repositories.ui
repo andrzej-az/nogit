@@ -24,5 +24,27 @@
         </property>
       </object>
     </child>
+    <child>
+      <!-- Below the list, so it takes no space while hidden and only shortens the list's bottom edge when shown. -->
+      <object class="GtkRevealer" id="@P@_repos_top_drop_revealer">
+        <property name="reveal-child">false</property>
+        <property name="can-target">false</property>
+        <property name="transition-type">slide-up</property>
+        <property name="child">
+          <object class="GtkBox" id="@P@_repos_top_drop">
+            <style>
+              <class name="sg-repo-top-drop"/>
+            </style>
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Drop here to move to Top Level</property>
+                <property name="hexpand">true</property>
+                <property name="halign">center</property>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </child>
   </object>
 </interface>
