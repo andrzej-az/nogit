@@ -684,7 +684,8 @@ namespace NoGitTests {
             "push_dialog",
             "pull_dialog",
             "git_flow",
-            "add_submodule_dialog"
+            "add_submodule_dialog",
+            "configure_toolbar"
         };
 
         var reg = ScreenRegistry.SPECS;
@@ -812,7 +813,27 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("standard_mode_local_files_btn", typeof (Gtk.ToggleButton)),
             ExpectedWidgetSpec ("standard_mode_history_btn", typeof (Gtk.ToggleButton)),
             ExpectedWidgetSpec ("standard_mode_agents_btn", typeof (Gtk.ToggleButton)),
+            ExpectedWidgetSpec ("std_history_toolbar_box", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_history_pull_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("std_history_push_btn", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("std_btn_add_branch", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_history_btn_tag", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_btn_merge", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_btn_rebase", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_btn_cherry_pick", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_history_revert_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_history_btn_discover", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_toolbar_box", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("std_local_pull_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("std_local_push_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_btn_start", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_btn_stage", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_btn_index_editor", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_btn_unstage", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_btn_discard", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_btn_delete", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_btn_stash", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("std_local_btn_discover", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("main_mode_stack", typeof (Gtk.Stack)),
             ExpectedWidgetSpec ("page_history", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("std_history_workspace_paned", typeof (Gtk.Paned)),
@@ -825,8 +846,23 @@ namespace NoGitTests {
         check_ui_specs ("main_chrome_classic.ui", {
             ExpectedWidgetSpec ("main_window", typeof (Gtk.ApplicationWindow)),
             ExpectedWidgetSpec ("chrome_menubar", typeof (Gtk.PopoverMenuBar)),
+            ExpectedWidgetSpec ("chrome_toolbar_box", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("chrome_pull_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_sync_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_push_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_btn_stage", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_btn_index_editor", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_btn_unstage", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_btn_discard", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_stash_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_apply_btn", typeof (Gtk.MenuButton)),
             ExpectedWidgetSpec ("chrome_log_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_btn_blame", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_btn_investigate", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_gitflow_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_btn_merge", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_btn_rebase", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_btn_discover", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("chrome_workspace_paned", typeof (Gtk.Paned)),
             ExpectedWidgetSpec ("chrome_status_activity_label", typeof (Gtk.Label)),
             ExpectedWidgetSpec ("chrome_status_counts_label", typeof (Gtk.Label)),
@@ -3139,6 +3175,170 @@ namespace NoGitTests {
     }
 
 
+    private static Gee.ArrayList<Gtk.Widget> toolbar_children (Gtk.Box box) {
+        var list = new Gee.ArrayList<Gtk.Widget> ();
+        for (var ch = box.get_first_child (); ch != null; ch = ch.get_next_sibling ()) {
+            list.add (ch);
+        }
+        return list;
+    }
+
+    private static Gtk.Label? find_toolbar_text_label (Gtk.Widget w) {
+        var lbl = w as Gtk.Label;
+        if (lbl != null && !lbl.has_css_class ("sg-badge-ahead")) {
+            return lbl;
+        }
+        for (var ch = w.get_first_child (); ch != null; ch = ch.get_next_sibling ()) {
+            var found = find_toolbar_text_label (ch);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static void assert_toolbar_matches_default (
+        Gtk.Builder b,
+        Gtk.Box box,
+        string[] expected_layout,
+        Gee.HashMap<string, string> slots
+    ) {
+        var children = toolbar_children (box);
+        assert (children.size == expected_layout.length);
+        for (int i = 0; i < expected_layout.length; i++) {
+            string id = expected_layout[i];
+            var w = children.get (i);
+            if (NoGit.ViewModels.ToolbarLayout.is_separator_id (id)) {
+                assert (w is Gtk.Separator);
+            } else if (NoGit.ViewModels.ToolbarLayout.is_spacer_id (id)) {
+                assert (w is Gtk.Box && w.get_hexpand ());
+            } else {
+                var item = NoGit.ViewModels.ToolbarCatalog.find (id);
+                assert (item != null);
+                if (slots.has_key (id)) {
+                    assert (w == b.get_object (slots.get (id)));
+                } else if (item.kind == NoGit.ViewModels.ToolbarItemKind.MENU) {
+                    assert (w is Gtk.MenuButton);
+                } else {
+                    assert (w is Gtk.Button);
+                }
+            }
+        }
+    }
+
+    private static void test_configurable_toolbar_behavior () {
+        var sandbox = new WindowTestSandbox ("sg-tb-test-");
+        var app = make_test_app ();
+        var demo = Navigator.get_default ().demo_services ();
+        var settings = demo.settings;
+        string[] orig_classic = settings.get_toolbar_layout ("classic");
+        string[] orig_hist = settings.get_toolbar_layout ("standard-history");
+        string[] orig_local = settings.get_toolbar_layout ("standard-local-files");
+        bool orig_show_text = settings.toolbar_show_text;
+
+        try {
+            // Step 0: Defaults equal the current toolbars item for item.
+            settings.set_toolbar_layout ("classic", {});
+            settings.set_toolbar_layout ("standard-history", {});
+            settings.set_toolbar_layout ("standard-local-files", {});
+            settings.toolbar_show_text = true;
+
+            var log_win = Navigator.build_window ("log_window", app);
+            drain_window (log_win);
+            var log_b = View.builder_of (log_win);
+            var classic_box = log_b.get_object ("chrome_toolbar_box") as Gtk.Box;
+            assert (classic_box != null);
+            assert_toolbar_matches_default (
+                log_b, classic_box, NoGit.ViewModels.ToolbarDefaults.CLASSIC, ToolbarBuilder.classic_slots ()
+            );
+
+            // Step 6 (classic): win.configure_toolbar exists and menu model has "Configure Toolbar…".
+            assert (((GLib.ActionMap) log_win).lookup_action ("configure_toolbar") != null);
+            var classic_menu = classic_box.get_data<GLib.Menu> ("nogit-toolbar-menu");
+            assert (classic_menu != null && menu_contains_label (classic_menu, "Configure Toolbar…"));
+
+            // Step 1 & 3: Saved layout with separator and flexible spacer.
+            settings.set_toolbar_layout ("classic", { "pull", "sep:x", "stage", "gap:x", "commit" });
+            drain_pending ();
+            var kids = toolbar_children (classic_box);
+            assert (kids.size == 5);
+            assert (kids.get (0) == log_b.get_object ("chrome_pull_btn"));
+            assert (kids.get (1) is Gtk.Separator);
+            assert (kids.get (2) == log_b.get_object ("chrome_btn_stage"));
+            assert (kids.get (3) is Gtk.Box && kids.get (3).get_hexpand ());
+            assert (kids.get (4) is Gtk.Button);
+
+            // Step 2: Missing / disabled actions stay in layout and button is insensitive in bare/log mode.
+            // In log_window (no working tree), repo.stage is disabled; stage stays in layout and settings.
+            assert (!kids.get (2).get_sensitive ());
+            assert (settings.get_toolbar_layout ("classic").length == 5);
+            assert (settings.get_toolbar_layout ("classic")[2] == "stage");
+
+            // Step 4: Show-text toggle hides labels and keeps tooltips.
+            settings.toolbar_show_text = false;
+            drain_pending ();
+            var pull_lbl = find_toolbar_text_label (kids.get (0));
+            assert (pull_lbl != null && !pull_lbl.get_visible ());
+            assert (kids.get (0).get_tooltip_text () == "Pull");
+            var commit_lbl = find_toolbar_text_label (kids.get (4));
+            assert (commit_lbl != null && !commit_lbl.get_visible ());
+            assert (kids.get (4).get_tooltip_text () == "Commit");
+
+            // Intentionally emptied custom layout stays empty (does not reset to defaults).
+            settings.set_toolbar_layout ("classic", NoGit.ViewModels.ToolbarLayout.encode_saved ({}));
+            drain_pending ();
+            assert (toolbar_children (classic_box).size == 0);
+
+            log_win.close ();
+            drain_pending ();
+
+            // Step 0 & 5 & 6 (standard): defaults match, then separate layouts for history vs local-files.
+            settings.toolbar_show_text = true;
+            var std_win = Navigator.build_window ("standard_history", app);
+            drain_window (std_win);
+            var std_b = View.builder_of (std_win);
+            var hist_box = std_b.get_object ("std_history_toolbar_box") as Gtk.Box;
+            var local_box = std_b.get_object ("std_local_toolbar_box") as Gtk.Box;
+            assert (hist_box != null && local_box != null);
+            assert_toolbar_matches_default (
+                std_b, hist_box, NoGit.ViewModels.ToolbarDefaults.STANDARD_HISTORY, ToolbarBuilder.history_slots ()
+            );
+            assert_toolbar_matches_default (
+                std_b, local_box, NoGit.ViewModels.ToolbarDefaults.STANDARD_LOCAL_FILES, ToolbarBuilder.local_slots ()
+            );
+            assert (((GLib.ActionMap) std_win).lookup_action ("configure_toolbar") != null);
+            var hist_menu = hist_box.get_data<GLib.Menu> ("nogit-toolbar-menu");
+            var local_menu = local_box.get_data<GLib.Menu> ("nogit-toolbar-menu");
+            assert (hist_menu != null && menu_contains_label (hist_menu, "Configure Toolbar…"));
+            assert (local_menu != null && menu_contains_label (local_menu, "Configure Toolbar…"));
+
+            settings.set_toolbar_layout ("standard-history", { "pull", "branch" });
+            settings.set_toolbar_layout ("standard-local-files", { "stage", "sep:l", "discard" });
+            drain_pending ();
+            var h_kids = toolbar_children (hist_box);
+            var l_kids = toolbar_children (local_box);
+            assert (h_kids.size == 2);
+            assert (h_kids.get (0) == std_b.get_object ("std_history_pull_btn"));
+            assert (h_kids.get (1) == std_b.get_object ("std_btn_add_branch"));
+            assert (l_kids.size == 3);
+            assert (l_kids.get (0) == std_b.get_object ("std_local_btn_stage"));
+            assert (l_kids.get (1) is Gtk.Separator);
+            assert (l_kids.get (2) == std_b.get_object ("std_local_btn_discard"));
+
+            std_win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in configurable toolbar test: %s", e.message);
+        } finally {
+            settings.set_toolbar_layout ("classic", orig_classic);
+            settings.set_toolbar_layout ("standard-history", orig_hist);
+            settings.set_toolbar_layout ("standard-local-files", orig_local);
+            settings.toolbar_show_text = orig_show_text;
+            sandbox.cleanup ();
+        }
+    }
+
+
     public static int main (string[] args) {
         Gtk.init ();
         Test.init (ref args);
@@ -3182,6 +3382,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/unified_main_menu_parity", test_unified_main_menu_parity);
         Test.add_func ("/windows/empty_main_window", test_empty_main_window);
         Test.add_func ("/windows/configure_error_propagates", test_configure_error_propagates);
+        Test.add_func ("/windows/configurable_toolbar_behavior", test_configurable_toolbar_behavior);
 
         return Test.run ();
     }

@@ -12,40 +12,30 @@ namespace NoGit.UI {
     public class HistoryActions : GLib.Object {
 
         public static void install (
-            Gtk.Window window,
+            ActionContext act_ctx,
             GLib.SimpleActionGroup repo_group,
-            GLib.SimpleActionGroup? view_group,
-            RepositorySession session,
-            SettingsService? settings,
-            RepositoryStatusViewModel? status_vm,
-            GraphPanelViewModel? graph = null,
-            Gtk.Stack? mode_stack = null,
-            CommitBoxViewModel? commit_box = null
+            GLib.SimpleActionGroup? view_group = null
         ) {
-            var win_ref = new WeakWindowRef (window);
-            var sess_ref = new WeakObjectRef (session);
-            var set_ref = (settings != null) ? new WeakObjectRef (settings) : null;
+            var status_vm = act_ctx.status_vm;
+            var graph = act_ctx.graph;
+            var win_ref = new WeakWindowRef (act_ctx.window);
+            var sess_ref = new WeakObjectRef (act_ctx.session);
+            var set_ref = (act_ctx.settings != null) ? new WeakObjectRef (act_ctx.settings) : null;
             var st_ref = (status_vm != null) ? new WeakObjectRef (status_vm) : null;
             var g_ref = (graph != null) ? new WeakObjectRef (graph) : null;
-            var stack_ref = (mode_stack != null) ? new WeakObjectRef (mode_stack) : null;
-            var cb_ref = (commit_box != null) ? new WeakObjectRef (commit_box) : null;
-            var ops = session.operations;
+            var stack_ref = (act_ctx.mode_stack != null) ? new WeakObjectRef (act_ctx.mode_stack) : null;
+            var cb_ref = (act_ctx.commit_box != null) ? new WeakObjectRef (act_ctx.commit_box) : null;
+            var ops = act_ctx.session.operations;
 
-            if (repo_group.lookup_action ("commit") == null) {
-                var act = new GLib.SimpleAction ("commit", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        View.open_from (w, "commit_dialog", true);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "commit", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    View.open_from (w, "commit_dialog", true);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("reset_commit") == null) {
-                var act = new GLib.SimpleAction ("reset_commit", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
+            if (status_vm != null) {
+                ActionRegistry.add_bound (repo_group, "reset_commit", GLib.VariantType.STRING, (param) => {
                     var w = win_ref.get_window ();
                     var s = sess_ref.get_obj () as RepositorySession;
                     var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
@@ -55,34 +45,34 @@ namespace NoGit.UI {
                     if (w != null && s != null && parse_reset_target (param, out mode, out target)) {
                         run_reset.begin (w, s, g, rvm, target, mode);
                     }
-                });
-                repo_group.add_action (act);
-                if (status_vm != null) {
-                    ActionState.bind_enabled (act, status_vm, "can-reset", ops);
-                } else {
-                    ActionState.bind_not_busy (act, ops);
-                }
-            }
-
-            if (repo_group.lookup_action ("revert_commit") == null) {
-                var act = new GLib.SimpleAction ("revert_commit", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
+                }, status_vm, "can-reset", ops);
+            } else {
+                ActionRegistry.add (repo_group, "reset_commit", GLib.VariantType.STRING, (param) => {
+                    var w = win_ref.get_window ();
                     var s = sess_ref.get_obj () as RepositorySession;
-                    if (s == null || s.operations == null || param == null) {
-                        return;
+                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                    var rvm = (st_ref != null) ? (st_ref.get_obj () as RepositoryStatusViewModel) : null;
+                    ResetMode mode = ResetMode.MIXED;
+                    Oid? target = null;
+                    if (w != null && s != null && parse_reset_target (param, out mode, out target)) {
+                        run_reset.begin (w, s, g, rvm, target, mode);
                     }
-                    Oid? oid = Oid.parse (param.get_string ());
-                    if (oid != null) {
-                        s.operations.revert.begin (oid);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
+                }, ops);
             }
 
-            if (repo_group.lookup_action ("revert") == null) {
-                var act = new GLib.SimpleAction ("revert", null);
-                act.activate.connect (() => {
+            ActionRegistry.add (repo_group, "revert_commit", GLib.VariantType.STRING, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s == null || s.operations == null || param == null) {
+                    return;
+                }
+                Oid? oid = Oid.parse (param.get_string ());
+                if (oid != null) {
+                    s.operations.revert.begin (oid);
+                }
+            }, ops);
+
+            if (graph != null) {
+                ActionRegistry.add_bound (repo_group, "revert", null, (param) => {
                     var w = win_ref.get_window ();
                     var s = sess_ref.get_obj () as RepositorySession;
                     var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
@@ -92,18 +82,13 @@ namespace NoGit.UI {
                             run_revert_flow.begin (w, s, commits);
                         }
                     }
-                });
-                repo_group.add_action (act);
-                if (graph != null) {
-                    ActionState.bind_enabled (act, graph, "can-revert-selection", ops);
-                } else {
-                    act.set_enabled (false);
-                }
+                }, graph, "can-revert-selection", ops);
+            } else {
+                ActionRegistry.add_disabled (repo_group, "revert", null);
             }
 
-            if (repo_group.lookup_action ("undo_commit") == null) {
-                var act = new GLib.SimpleAction ("undo_commit", null);
-                act.activate.connect (() => {
+            if (status_vm != null) {
+                ActionRegistry.add_bound (repo_group, "undo_commit", null, (param) => {
                     var w = win_ref.get_window ();
                     var s = sess_ref.get_obj () as RepositorySession;
                     var st = (set_ref != null) ? (set_ref.get_obj () as SettingsService) : null;
@@ -112,152 +97,119 @@ namespace NoGit.UI {
                     if (w != null && s != null && (rvm == null || rvm.can_undo_commit)) {
                         run_undo_commit.begin (w, s, st, cb);
                     }
-                });
-                repo_group.add_action (act);
-                if (status_vm != null) {
-                    ActionState.bind_enabled (act, status_vm, "can-undo-commit", ops);
-                } else {
-                    act.set_enabled (false);
-                }
+                }, status_vm, "can-undo-commit", ops);
+            } else {
+                ActionRegistry.add_disabled (repo_group, "undo_commit", null);
             }
 
-            if (repo_group.lookup_action ("abort_operation") == null) {
-                var act = new GLib.SimpleAction ("abort_operation", null);
-                act.activate.connect (() => {
+            if (status_vm != null) {
+                ActionRegistry.add_bound (repo_group, "abort_operation", null, (param) => {
                     var w = win_ref.get_window ();
                     var s = sess_ref.get_obj () as RepositorySession;
                     var rvm = (st_ref != null) ? (st_ref.get_obj () as RepositoryStatusViewModel) : null;
                     if (w != null && s != null && (rvm == null || rvm.in_abortable_state)) {
                         run_abort_operation.begin (w, s, rvm);
                     }
-                });
-                repo_group.add_action (act);
-                if (status_vm != null) {
-                    ActionState.bind_enabled (act, status_vm, "in-abortable-state", ops);
-                } else {
-                    act.set_enabled (false);
+                }, status_vm, "in-abortable-state", ops);
+            } else {
+                ActionRegistry.add_disabled (repo_group, "abort_operation", null);
+            }
+
+            var act_cont = ActionRegistry.add_get (repo_group, "continue_operation", null, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null && s.operation.can_continue && s.operations != null) {
+                    s.operations.continue_operation.begin ();
                 }
+            });
+            if (act_cont != null) {
+                sync_op_action (new WeakObjectRef (act_cont), sess_ref, ops, (s) => s.operation.can_continue);
             }
 
-            if (repo_group.lookup_action ("continue_operation") == null) {
-                var act = new GLib.SimpleAction ("continue_operation", null);
-                var act_ref = new WeakObjectRef (act);
-                act.activate.connect (() => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null && s.operation.can_continue && s.operations != null) {
-                        s.operations.continue_operation.begin ();
-                    }
-                });
-                repo_group.add_action (act);
-                sync_op_action (act_ref, sess_ref, ops, (s) => s.operation.can_continue);
+            var act_skip = ActionRegistry.add_get (repo_group, "skip_operation", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && s.operation.can_skip) {
+                    run_skip_operation.begin (w, s);
+                }
+            });
+            if (act_skip != null) {
+                sync_op_action (new WeakObjectRef (act_skip), sess_ref, ops, (s) => s.operation.can_skip);
             }
 
-            if (repo_group.lookup_action ("skip_operation") == null) {
-                var act = new GLib.SimpleAction ("skip_operation", null);
-                var act_ref = new WeakObjectRef (act);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && s.operation.can_skip) {
-                        run_skip_operation.begin (w, s);
-                    }
-                });
-                repo_group.add_action (act);
-                sync_op_action (act_ref, sess_ref, ops, (s) => s.operation.can_skip);
+            var act_cs = ActionRegistry.add_get (repo_group, "conflict_solver", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null) {
+                    FileTarget? tgt = s.operation.conflicted_paths.size > 0
+                        ? new FileTarget (s.operation.conflicted_paths.get (0))
+                        : null;
+                    ToolActions.open (w, "conflict_solver", tgt);
+                }
+            });
+            if (act_cs != null) {
+                sync_op_action (new WeakObjectRef (act_cs), sess_ref, ops, (s) => s.operation.conflict_count > 0);
             }
 
-            if (repo_group.lookup_action ("conflict_solver") == null) {
-                var act = new GLib.SimpleAction ("conflict_solver", null);
-                var act_ref = new WeakObjectRef (act);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null) {
-                        FileTarget? tgt = s.operation.conflicted_paths.size > 0
-                            ? new FileTarget (s.operation.conflicted_paths.get (0))
-                            : null;
-                        ToolActions.open (w, "conflict_solver", tgt);
-                    }
-                });
-                repo_group.add_action (act);
-                sync_op_action (act_ref, sess_ref, ops, (s) => s.operation.conflict_count > 0);
-            }
-
-            if (repo_group.lookup_action ("resolve_conflict") == null) {
-                var act = new GLib.SimpleAction ("resolve_conflict", new GLib.VariantType ("(ss)"));
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s == null || param == null) {
-                        return;
-                    }
-                    string path;
-                    string mode;
-                    param.get ("(ss)", out path, out mode);
-                    if (mode == "restore") {
-                        if (w != null) {
-                            run_restore_conflict.begin (w, s, path);
-                        }
-                        return;
-                    }
+            ActionRegistry.add (repo_group, "resolve_conflict", new GLib.VariantType ("(ss)"), (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s == null || param == null) {
+                    return;
+                }
+                string path;
+                string mode;
+                param.get ("(ss)", out path, out mode);
+                if (mode == "restore") {
                     if (w != null) {
-                        run_resolve_conflict_confirmed.begin (w, s, path, mode);
+                        run_restore_conflict.begin (w, s, path);
                     }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+                    return;
+                }
+                if (w != null) {
+                    run_resolve_conflict_confirmed.begin (w, s, path, mode);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("copy_commit_message") == null) {
-                var act = new GLib.SimpleAction ("copy_commit_message", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    if (w == null || s == null || param == null) {
-                        return;
-                    }
-                    Oid? oid = Oid.parse (param.get_string ());
-                    if (oid != null) {
-                        run_copy_message.begin (w, s, g, oid);
-                    }
-                });
-                repo_group.add_action (act);
-            }
+            ActionRegistry.add (repo_group, "copy_commit_message", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                if (w == null || s == null || param == null) {
+                    return;
+                }
+                Oid? oid = Oid.parse (param.get_string ());
+                if (oid != null) {
+                    run_copy_message.begin (w, s, g, oid);
+                }
+            });
 
-            if (repo_group.lookup_action ("cherry_pick_commit") == null) {
-                var act = new GLib.SimpleAction ("cherry_pick_commit", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    if (w == null || s == null || param == null) {
-                        return;
+            ActionRegistry.add (repo_group, "cherry_pick_commit", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                if (w == null || s == null || param == null) {
+                    return;
+                }
+                Oid? oid = Oid.parse (param.get_string ());
+                if (oid == null) {
+                    return;
+                }
+                var list = new Gee.ArrayList<Commit> ();
+                if (g != null) {
+                    int row = g.row_of_oid (oid.hex);
+                    if (row >= 0 && g.commit_at (row) != null) {
+                        list.add (g.commit_at (row));
                     }
-                    Oid? oid = Oid.parse (param.get_string ());
-                    if (oid == null) {
-                        return;
-                    }
-                    var list = new Gee.ArrayList<Commit> ();
-                    if (g != null) {
-                        int row = g.row_of_oid (oid.hex);
-                        if (row >= 0 && g.commit_at (row) != null) {
-                            list.add (g.commit_at (row));
-                        }
-                    }
-                    if (list.size == 0) {
-                        run_cherry_pick_by_oid.begin (w, s, oid);
-                    } else {
-                        run_cherry_pick_flow.begin (w, s, list);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+                }
+                if (list.size == 0) {
+                    run_cherry_pick_by_oid.begin (w, s, oid);
+                } else {
+                    run_cherry_pick_flow.begin (w, s, list);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("cherry_pick_selection") == null) {
-                var act = new GLib.SimpleAction ("cherry_pick_selection", null);
-                act.activate.connect (() => {
+            if (graph != null) {
+                ActionRegistry.add_bound (repo_group, "cherry_pick_selection", null, (param) => {
                     var w = win_ref.get_window ();
                     var s = sess_ref.get_obj () as RepositorySession;
                     var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
@@ -267,254 +219,171 @@ namespace NoGit.UI {
                             run_cherry_pick_flow.begin (w, s, commits);
                         }
                     }
-                });
-                repo_group.add_action (act);
-                if (graph != null) {
-                    ActionState.bind_enabled (act, graph, "can-cherry-pick-selection", ops);
-                } else {
-                    act.set_enabled (false);
+                }, graph, "can-cherry-pick-selection", ops);
+            } else {
+                ActionRegistry.add_disabled (repo_group, "cherry_pick_selection", null);
+            }
+
+            ActionRegistry.add (repo_group, "merge", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    var v = View.for_window (w);
+                    ViewContext? ctx = (v != null && v.context != null)
+                        ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_MERGE)
+                        : null;
+                    View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
                 }
-            }
+            }, ops);
 
-            if (repo_group.lookup_action ("merge") == null) {
-                var act = new GLib.SimpleAction ("merge", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        var v = View.for_window (w);
-                        ViewContext? ctx = (v != null && v.context != null)
-                            ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_MERGE)
-                            : null;
-                        View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "rebase", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    var v = View.for_window (w);
+                    ViewContext? ctx = (v != null && v.context != null)
+                        ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_REBASE)
+                        : null;
+                    View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("rebase") == null) {
-                var act = new GLib.SimpleAction ("rebase", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        var v = View.for_window (w);
-                        ViewContext? ctx = (v != null && v.context != null)
-                            ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_REBASE)
-                            : null;
-                        View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "cherry_pick", null, (param) => {
+                var w = win_ref.get_window ();
+                var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                if (w != null) {
+                    var v = View.for_window (w);
+                    var commits = (g != null) ? g.selected_commits_oldest_first () : null;
+                    ViewContext? ctx = (v != null && v.context != null)
+                        ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_CHERRYPICK, commits)
+                        : null;
+                    View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("cherry_pick") == null) {
-                var act = new GLib.SimpleAction ("cherry_pick", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    if (w != null) {
-                        var v = View.for_window (w);
-                        var commits = (g != null) ? g.selected_commits_oldest_first () : null;
-                        ViewContext? ctx = (v != null && v.context != null)
-                            ? v.context.for_mrc (MergeRebaseCherryPickViewModel.MODE_CHERRYPICK, commits)
-                            : null;
-                        View.open_from_context (w, "merge_rebase_cherrypick", true, true, ctx);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "merge_branch", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    run_direct_merge_branch.begin (w, s, param.get_string ());
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("merge_branch") == null) {
-                var act = new GLib.SimpleAction ("merge_branch", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && param != null) {
-                        run_direct_merge_branch.begin (w, s, param.get_string ());
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "rebase_onto", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    run_direct_rebase_onto.begin (w, s, param.get_string ());
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("rebase_onto") == null) {
-                var act = new GLib.SimpleAction ("rebase_onto", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && param != null) {
-                        run_direct_rebase_onto.begin (w, s, param.get_string ());
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "interactive_rebase", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    var v = View.for_window (w);
+                    ViewContext? ctx = (v != null && v.context != null)
+                        ? v.context.for_interactive_rebase (null)
+                        : null;
+                    View.open_from_context (w, "interactive_rebase", true, true, ctx);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("interactive_rebase") == null) {
-                var act = new GLib.SimpleAction ("interactive_rebase", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        var v = View.for_window (w);
-                        ViewContext? ctx = (v != null && v.context != null)
-                            ? v.context.for_interactive_rebase (null)
-                            : null;
-                        View.open_from_context (w, "interactive_rebase", true, true, ctx);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "interactive_rebase_commit", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null && param != null) {
+                    var v = View.for_window (w);
+                    ViewContext? ctx = (v != null && v.context != null)
+                        ? v.context.for_interactive_rebase (param.get_string ())
+                        : null;
+                    View.open_from_context (w, "interactive_rebase", true, true, ctx);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("interactive_rebase_commit") == null) {
-                var act = new GLib.SimpleAction ("interactive_rebase_commit", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    if (w != null && param != null) {
-                        var v = View.for_window (w);
-                        ViewContext? ctx = (v != null && v.context != null)
-                            ? v.context.for_interactive_rebase (param.get_string ())
-                            : null;
-                        View.open_from_context (w, "interactive_rebase", true, true, ctx);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "interactive_rebase_branch", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null && param != null) {
+                    var v = View.for_window (w);
+                    ViewContext? ctx = (v != null && v.context != null)
+                        ? v.context.for_interactive_rebase (param.get_string ())
+                        : null;
+                    View.open_from_context (w, "interactive_rebase", true, true, ctx);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("interactive_rebase_branch") == null) {
-                var act = new GLib.SimpleAction ("interactive_rebase_branch", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    if (w != null && param != null) {
-                        var v = View.for_window (w);
-                        ViewContext? ctx = (v != null && v.context != null)
-                            ? v.context.for_interactive_rebase (param.get_string ())
-                            : null;
-                        View.open_from_context (w, "interactive_rebase", true, true, ctx);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (repo_group, "repo_settings", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    View.open_from (w, "repo_settings", true);
+                }
+            });
 
-            if (repo_group.lookup_action ("repo_settings") == null) {
-                var act = new GLib.SimpleAction ("repo_settings", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        View.open_from (w, "repo_settings", true);
-                    }
-                });
-                repo_group.add_action (act);
-            }
+            ActionRegistry.add (repo_group, "git_flow", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    View.open_from (w, "git_flow", true);
+                }
+            }, ops);
 
-            if (repo_group.lookup_action ("git_flow") == null) {
-                var act = new GLib.SimpleAction ("git_flow", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        View.open_from (w, "git_flow", true);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
-            if (repo_group.lookup_action ("gf_feature") == null) {
-                var act = new GLib.SimpleAction ("gf_feature", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null) {
-                        run_gf_start.begin (w, s, GitFlowKind.FEATURE);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
-            if (repo_group.lookup_action ("gf_release") == null) {
-                var act = new GLib.SimpleAction ("gf_release", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null) {
-                        run_gf_start.begin (w, s, GitFlowKind.RELEASE);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
-            if (repo_group.lookup_action ("gf_hotfix") == null) {
-                var act = new GLib.SimpleAction ("gf_hotfix", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null) {
-                        run_gf_start.begin (w, s, GitFlowKind.HOTFIX);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
-            if (repo_group.lookup_action ("gf_finish") == null) {
-                var act = new GLib.SimpleAction ("gf_finish", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null) {
-                        run_gf_finish.begin (w, s);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
-            if (repo_group.lookup_action ("gf_resume_finish") == null) {
-                var act = new GLib.SimpleAction ("gf_resume_finish", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null) {
-                        run_gf_resume_finish.begin (w, s);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
-            if (repo_group.lookup_action ("gf_cancel_finish") == null) {
-                var act = new GLib.SimpleAction ("gf_cancel_finish", null);
-                act.activate.connect (() => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null) {
-                        GitFlowCommands.cancel_finish.begin (s);
-                    }
-                });
-                repo_group.add_action (act);
-            }
-            if (repo_group.lookup_action ("restore_nogit_autostash") == null) {
-                var act = new GLib.SimpleAction ("restore_nogit_autostash", null);
-                act.activate.connect (() => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null) {
-                        HistoryCommands.execute_restore_autostash.begin (s);
-                    }
-                });
-                repo_group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
-            if (repo_group.lookup_action ("dismiss_nogit_autostash") == null) {
-                var act = new GLib.SimpleAction ("dismiss_nogit_autostash", null);
-                act.activate.connect (() => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null) {
-                        HistoryCommands.execute_dismiss_autostash.begin (s);
-                    }
-                });
-                repo_group.add_action (act);
-            }
+            ActionRegistry.add (repo_group, "gf_feature", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null) {
+                    run_gf_start.begin (w, s, GitFlowKind.FEATURE);
+                }
+            }, ops);
 
-            if (view_group != null && graph != null && view_group.lookup_action ("show_recyclable") == null) {
+            ActionRegistry.add (repo_group, "gf_release", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null) {
+                    run_gf_start.begin (w, s, GitFlowKind.RELEASE);
+                }
+            }, ops);
+
+            ActionRegistry.add (repo_group, "gf_hotfix", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null) {
+                    run_gf_start.begin (w, s, GitFlowKind.HOTFIX);
+                }
+            }, ops);
+
+            ActionRegistry.add (repo_group, "gf_finish", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null) {
+                    run_gf_finish.begin (w, s);
+                }
+            }, ops);
+
+            ActionRegistry.add (repo_group, "gf_resume_finish", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null) {
+                    run_gf_resume_finish.begin (w, s);
+                }
+            }, ops);
+
+            ActionRegistry.add (repo_group, "gf_cancel_finish", null, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null) {
+                    GitFlowCommands.cancel_finish.begin (s);
+                }
+            });
+
+            ActionRegistry.add (repo_group, "restore_nogit_autostash", null, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null) {
+                    HistoryCommands.execute_restore_autostash.begin (s);
+                }
+            }, ops);
+
+            ActionRegistry.add (repo_group, "dismiss_nogit_autostash", null, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null) {
+                    HistoryCommands.execute_dismiss_autostash.begin (s);
+                }
+            });
+
+            if (view_group != null && graph != null && !ActionRegistry.has (view_group, "show_recyclable")) {
                 var act = new GLib.SimpleAction.stateful (
                     "show_recyclable", null, new GLib.Variant.boolean (graph.show_recyclable)
                 );
@@ -535,55 +404,43 @@ namespace NoGit.UI {
                 view_group.add_action (act);
             }
 
-            if (repo_group.lookup_action ("show_reflog") == null) {
-                var act = new GLib.SimpleAction ("show_reflog", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    if (w != null && param != null) {
-                        string rname = param.get_string ().strip ();
-                        if (rname == "") rname = "HEAD";
-                        ToolActions.open (w, "reflog", new FileTarget (rname, null, null, false, false, 0, 0, rname));
-                    }
-                });
-                repo_group.add_action (act);
-            }
+            ActionRegistry.add (repo_group, "show_reflog", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null && param != null) {
+                    string rname = param.get_string ().strip ();
+                    if (rname == "") rname = "HEAD";
+                    ToolActions.open (w, "reflog", new FileTarget (rname, null, null, false, false, 0, 0, rname));
+                }
+            });
 
-            if (repo_group.lookup_action ("show_commit") == null) {
-                var act = new GLib.SimpleAction ("show_commit", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    var stk = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
-                    var w = win_ref.get_window ();
-                    if (param == null) {
-                        return;
+            ActionRegistry.add (repo_group, "show_commit", GLib.VariantType.STRING, (param) => {
+                var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                var stk = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
+                var w = win_ref.get_window ();
+                if (param == null) {
+                    return;
+                }
+                Oid? oid = Oid.parse (param.get_string ().strip ());
+                if (oid == null) {
+                    return;
+                }
+                if (stk != null) {
+                    stk.set_visible_child_name ("history");
+                }
+                if (g != null) {
+                    if (!g.select_oid (oid)) {
+                        go_to_commit_flow.begin (w, g, oid, true);
                     }
-                    Oid? oid = Oid.parse (param.get_string ().strip ());
-                    if (oid == null) {
-                        return;
-                    }
-                    if (stk != null) {
-                        stk.set_visible_child_name ("history");
-                    }
-                    if (g != null) {
-                        if (!g.select_oid (oid)) {
-                            go_to_commit_flow.begin (w, g, oid, true);
-                        }
-                    }
-                });
-                repo_group.add_action (act);
-            }
+                }
+            });
 
-            if (repo_group.lookup_action ("goto_commit") == null) {
-                var act = new GLib.SimpleAction ("goto_commit", null);
-                act.activate.connect (() => {
-                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    var w = win_ref.get_window ();
-                    if (g != null && w != null) {
-                        prompt_goto_commit.begin (w, g, stack_ref);
-                    }
-                });
-                repo_group.add_action (act);
-            }
+            ActionRegistry.add (repo_group, "goto_commit", null, (param) => {
+                var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                var w = win_ref.get_window ();
+                if (g != null && w != null) {
+                    prompt_goto_commit.begin (w, g, stack_ref);
+                }
+            });
         }
 
         private static async void prompt_goto_commit (

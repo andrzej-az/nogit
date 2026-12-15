@@ -12,199 +12,141 @@ namespace NoGit.UI {
     public class BranchActions : GLib.Object {
 
         public static void install (
-            Gtk.Window window,
-            GLib.SimpleActionGroup group,
-            RepositorySession session,
-            BranchesPanelViewModel branches,
-            GraphPanelViewModel? graph = null,
-            Gtk.Stack? mode_stack = null
+            ActionContext ctx,
+            GLib.SimpleActionGroup group
         ) {
-            var win_ref = new WeakWindowRef (window);
-            var sess_ref = new WeakObjectRef (session);
+            var branches = ctx.branches;
+            if (branches == null) {
+                return;
+            }
+            var win_ref = new WeakWindowRef (ctx.window);
+            var sess_ref = new WeakObjectRef (ctx.session);
             var br_ref = new WeakObjectRef (branches);
-            var g_ref = (graph != null) ? new WeakObjectRef (graph) : null;
-            var stack_ref = (mode_stack != null) ? new WeakObjectRef (mode_stack) : null;
-            var ops = session.operations;
+            var g_ref = (ctx.graph != null) ? new WeakObjectRef (ctx.graph) : null;
+            var stack_ref = (ctx.mode_stack != null) ? new WeakObjectRef (ctx.mode_stack) : null;
+            var ops = ctx.session.operations;
 
-            if (group.lookup_action ("add_branch") == null) {
-                var act_add = new GLib.SimpleAction ("add_branch", null);
-                act_add.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    var st = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
-                    if (w == null) {
-                        return;
-                    }
-                    bool use_graph = (g != null && g.selected_commit != null
-                        && (st == null || (st.get_visible_child_name () ?? "") == "page_history"));
-                    if (use_graph) {
-                        open_add_branch_at (w, g.selected_commit.oid, g.selected_commit.oid.short_hex ());
-                    } else {
-                        View.open_from (w, "add_branch_dialog", true);
-                    }
-                });
-                group.add_action (act_add);
-                ActionState.bind_not_busy (act_add, ops);
-            }
+            ActionRegistry.add (group, "add_branch", null, (param) => {
+                var w = win_ref.get_window ();
+                var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                var st = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
+                if (w == null) {
+                    return;
+                }
+                bool use_graph = (g != null && g.selected_commit != null
+                    && (st == null || (st.get_visible_child_name () ?? "") == "page_history"));
+                if (use_graph) {
+                    open_add_branch_at (w, g.selected_commit.oid, g.selected_commit.oid.short_hex ());
+                } else {
+                    View.open_from (w, "add_branch_dialog", true);
+                }
+            }, ops);
 
-            if (group.lookup_action ("create_branch_at") == null) {
-                var act_at = new GLib.SimpleAction ("create_branch_at", GLib.VariantType.STRING);
-                act_at.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    if (w == null || param == null) {
-                        return;
-                    }
-                    string spec = param.get_string ();
-                    int sep = spec.index_of_char ('|');
-                    string hex = (sep >= 0) ? spec.substring (0, sep) : spec;
-                    string? label = (sep >= 0) ? spec.substring (sep + 1) : null;
-                    Oid? oid = Oid.parse (hex);
-                    if (oid != null) {
-                        open_add_branch_at (w, oid, label);
-                    }
-                });
-                group.add_action (act_at);
-                ActionState.bind_not_busy (act_at, ops);
-            }
+            ActionRegistry.add (group, "create_branch_at", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                if (w == null || param == null) {
+                    return;
+                }
+                string spec = param.get_string ();
+                int sep = spec.index_of_char ('|');
+                string hex = (sep >= 0) ? spec.substring (0, sep) : spec;
+                string? label = (sep >= 0) ? spec.substring (sep + 1) : null;
+                Oid? oid = Oid.parse (hex);
+                if (oid != null) {
+                    open_add_branch_at (w, oid, label);
+                }
+            }, ops);
 
-            if (group.lookup_action ("switch_branch") == null) {
-                var act_sw = new GLib.SimpleAction ("switch_branch", GLib.VariantType.STRING);
-                act_sw.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && param != null) {
-                        run_switch_local.begin (w, s, param.get_string ());
-                    }
-                });
-                group.add_action (act_sw);
-                ActionState.bind_not_busy (act_sw, ops);
-            }
+            ActionRegistry.add (group, "switch_branch", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    run_switch_local.begin (w, s, param.get_string ());
+                }
+            }, ops);
 
-            if (group.lookup_action ("switch_remote") == null) {
-                var act_rm = new GLib.SimpleAction ("switch_remote", GLib.VariantType.STRING);
-                act_rm.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var b = br_ref.get_obj () as BranchesPanelViewModel;
-                    if (w != null && s != null && b != null && param != null) {
-                        run_switch_remote.begin (w, s, b, param.get_string ());
-                    }
-                });
-                group.add_action (act_rm);
-                ActionState.bind_not_busy (act_rm, ops);
-            }
+            ActionRegistry.add (group, "switch_remote", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                var b = br_ref.get_obj () as BranchesPanelViewModel;
+                if (w != null && s != null && b != null && param != null) {
+                    run_switch_remote.begin (w, s, b, param.get_string ());
+                }
+            }, ops);
 
-            if (group.lookup_action ("checkout_commit") == null) {
-                var act_det = new GLib.SimpleAction ("checkout_commit", GLib.VariantType.STRING);
-                act_det.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w == null || s == null || param == null) {
-                        return;
-                    }
-                    Oid? oid = Oid.parse (param.get_string ());
-                    if (oid != null) {
-                        run_checkout_detached.begin (w, s, oid);
-                    }
-                });
-                group.add_action (act_det);
-                ActionState.bind_not_busy (act_det, ops);
-            }
+            ActionRegistry.add (group, "checkout_commit", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w == null || s == null || param == null) {
+                    return;
+                }
+                Oid? oid = Oid.parse (param.get_string ());
+                if (oid != null) {
+                    run_checkout_detached.begin (w, s, oid);
+                }
+            }, ops);
 
-            if (group.lookup_action ("rename_branch") == null) {
-                var act_ren = new GLib.SimpleAction ("rename_branch", GLib.VariantType.STRING);
-                act_ren.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && param != null) {
-                        run_rename_branch.begin (w, s, param.get_string ());
-                    }
-                });
-                group.add_action (act_ren);
-                ActionState.bind_not_busy (act_ren, ops);
-            }
+            ActionRegistry.add (group, "rename_branch", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    run_rename_branch.begin (w, s, param.get_string ());
+                }
+            }, ops);
 
-            if (group.lookup_action ("delete_branch") == null) {
-                var act_del = new GLib.SimpleAction ("delete_branch", GLib.VariantType.STRING);
-                act_del.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && param != null) {
-                        run_delete_branch.begin (w, s, param.get_string ());
-                    }
-                });
-                group.add_action (act_del);
-                ActionState.bind_not_busy (act_del, ops);
-            }
+            ActionRegistry.add (group, "delete_branch", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    run_delete_branch.begin (w, s, param.get_string ());
+                }
+            }, ops);
 
-            if (group.lookup_action ("copy_ref_name") == null) {
-                var act_copy = new GLib.SimpleAction ("copy_ref_name", GLib.VariantType.STRING);
-                act_copy.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    if (w != null && param != null) {
-                        w.get_clipboard ().set_text (param.get_string ());
-                    }
-                });
-                group.add_action (act_copy);
-            }
+            ActionRegistry.add (group, "copy_ref_name", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null && param != null) {
+                    w.get_clipboard ().set_text (param.get_string ());
+                }
+            });
 
             // Current-HEAD disabled actions so context menus show insensitive items cleanly.
             foreach (unowned string disabled_act in new string[] {
                 "switch_current_branch", "delete_current_branch"
             }) {
-                if (group.lookup_action (disabled_act) == null) {
-                    var act = new GLib.SimpleAction (disabled_act, GLib.VariantType.STRING);
-                    act.set_enabled (false);
-                    group.add_action (act);
-                }
+                ActionRegistry.add_disabled (group, disabled_act, GLib.VariantType.STRING);
             }
 
-            if (group.lookup_action ("open_worktree") == null) {
-                var act_owt = new GLib.SimpleAction ("open_worktree", GLib.VariantType.STRING);
-                act_owt.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    if (w != null && param != null) {
-                        run_open_worktree.begin (w, param.get_string ());
-                    }
-                });
-                group.add_action (act_owt);
-            }
-            if (group.lookup_action ("reveal_worktree") == null) {
-                var act_rwt = new GLib.SimpleAction ("reveal_worktree", GLib.VariantType.STRING);
-                act_rwt.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    if (w != null && param != null) {
-                        var launcher = new Gtk.FileLauncher (GLib.File.new_for_path (param.get_string ()));
-                        launcher.open_containing_folder.begin (w, null);
-                    }
-                });
-                group.add_action (act_rwt);
-            }
-            if (group.lookup_action ("remove_worktree") == null) {
-                var act_rmwt = new GLib.SimpleAction ("remove_worktree", GLib.VariantType.STRING);
-                act_rmwt.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var b = br_ref.get_obj () as BranchesPanelViewModel;
-                    if (w != null && s != null && param != null) {
-                        run_remove_worktree.begin (w, s, b, param.get_string ());
-                    }
-                });
-                group.add_action (act_rmwt);
-                ActionState.bind_not_busy (act_rmwt, ops);
-            }
-            if (group.lookup_action ("prune_worktrees") == null) {
-                var act_pwt = new GLib.SimpleAction ("prune_worktrees", null);
-                act_pwt.activate.connect (() => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var b = br_ref.get_obj () as BranchesPanelViewModel;
-                    if (s != null) {
-                        run_prune_worktrees.begin (s, b);
-                    }
-                });
-                group.add_action (act_pwt);
-                ActionState.bind_not_busy (act_pwt, ops);
-            }
+            ActionRegistry.add (group, "open_worktree", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null && param != null) {
+                    run_open_worktree.begin (w, param.get_string ());
+                }
+            });
+
+            ActionRegistry.add (group, "reveal_worktree", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null && param != null) {
+                    var launcher = new Gtk.FileLauncher (GLib.File.new_for_path (param.get_string ()));
+                    launcher.open_containing_folder.begin (w, null);
+                }
+            });
+
+            ActionRegistry.add (group, "remove_worktree", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                var b = br_ref.get_obj () as BranchesPanelViewModel;
+                if (w != null && s != null && param != null) {
+                    run_remove_worktree.begin (w, s, b, param.get_string ());
+                }
+            }, ops);
+
+            ActionRegistry.add (group, "prune_worktrees", null, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                var b = br_ref.get_obj () as BranchesPanelViewModel;
+                if (s != null) {
+                    run_prune_worktrees.begin (s, b);
+                }
+            }, ops);
         }
 
         private static async void run_open_worktree (Gtk.Window from, string path) {

@@ -35,7 +35,8 @@ namespace NoGit.App {
             "push_dialog",
             "pull_dialog",
             "git_flow",
-            "add_submodule_dialog"
+            "add_submodule_dialog",
+            "configure_toolbar"
         };
 
         private static Gee.Map<string, ScreenSpec>? _specs = null;
@@ -187,6 +188,11 @@ namespace NoGit.App {
                         "dialog_add_submodule",
                         N_ ("Add Submodule")
                     ));
+                    reg.set ("configure_toolbar", new ScreenSpec (
+                        "dialogs_configure_toolbar.ui",
+                        "dialog_configure_toolbar",
+                        N_ ("Configure Toolbar")
+                    ));
                     _specs = reg;
                 }
                 return _specs;
@@ -196,7 +202,8 @@ namespace NoGit.App {
         /* Screens that show one repository and need a session (the rest are app-level). */
         private const string[] APP_LEVEL_SCREENS = {
             "prefs_window", "welcome_wizard",
-            "welcome_wizard_revisit", "clone_wizard", "credential_helper"
+            "welcome_wizard_revisit", "clone_wizard", "credential_helper",
+            "configure_toolbar"
         };
 
         /** Tool windows that open for one file (they take a FileTarget). */
@@ -270,6 +277,8 @@ namespace NoGit.App {
                     return new CloneDialogView ();
                 case "add_submodule_dialog":
                     return new AddSubmoduleDialogView ();
+                case "configure_toolbar":
+                    return new ConfigureToolbarView ();
                 default:
                     // interactive_rebase, merge_rebase_cherrypick
                     return new WorkflowDialogView ();

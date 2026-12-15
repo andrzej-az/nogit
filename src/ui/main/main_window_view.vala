@@ -13,6 +13,9 @@ namespace NoGit.UI {
 
         private MainWindowModels? models = null;
         public MainLayout? layout { get; private set; }
+        private Gee.ArrayList<ToolbarBuilder> toolbar_builders = new Gee.ArrayList<ToolbarBuilder> ();
+        private WeakObjectRef? toolbar_settings_ref = null;
+        private ulong toolbar_settings_handler_id = 0;
 
         public StandardWindowViewModel? window_vm { get { return models != null ? models.window_vm : null; } }
         public RepositoriesPanelViewModel? repositories_vm { get { return models != null ? models.repositories_vm : null; } }
@@ -64,6 +67,7 @@ namespace NoGit.UI {
                 }
                 install_window_services ();
                 MainMenus.install (builder, layout.menubar_id, layout.window_kind);
+                configure_toolbars (context.services.settings);
                 if (layout.chrome == MainChromeKind.CLASSIC) {
                     var profile = (layout.window_kind == "log")
                         ? Docking.LOG_PROFILE
@@ -176,11 +180,102 @@ namespace NoGit.UI {
         }
 
         protected override void cleanup () {
+            if (toolbar_settings_handler_id != 0 && toolbar_settings_ref != null) {
+                var s = toolbar_settings_ref.get_obj () as NoGit.Services.SettingsService;
+                if (s != null) {
+                    s.disconnect (toolbar_settings_handler_id);
+                }
+                toolbar_settings_handler_id = 0;
+                toolbar_settings_ref = null;
+            }
+            toolbar_builders.clear ();
             if (models != null) {
                 models.dispose_all ();
                 models = null;
             }
             layout = null;
+        }
+
+        private void configure_toolbars (NoGit.Services.SettingsService settings) {
+            var boxes = new Gee.HashMap<string, Gtk.Box> ();
+            var tracked = new Gee.HashMap<string, ToolbarBuilder> ();
+
+            if (layout.chrome == MainChromeKind.CLASSIC) {
+                var box = builder.get_object ("chrome_toolbar_box") as Gtk.Box;
+                if (box != null) {
+                    var tb = new ToolbarBuilder (builder, box, ToolbarBuilder.classic_slots ());
+                    tb.apply (
+                        ToolbarLayout.normalize (settings.get_toolbar_layout ("classic"), ToolbarDefaults.CLASSIC),
+                        settings.toolbar_show_text
+                    );
+                    toolbar_builders.add (tb);
+                    boxes.set ("classic", box);
+                    tracked.set ("classic", tb);
+                }
+            } else {
+                var hist_box = builder.get_object ("std_history_toolbar_box") as Gtk.Box;
+                if (hist_box != null) {
+                    var tb = new ToolbarBuilder (builder, hist_box, ToolbarBuilder.history_slots ());
+                    tb.apply (
+                        ToolbarLayout.normalize (
+                            settings.get_toolbar_layout ("standard-history"),
+                            ToolbarDefaults.STANDARD_HISTORY
+                        ),
+                        settings.toolbar_show_text
+                    );
+                    toolbar_builders.add (tb);
+                    boxes.set ("standard-history", hist_box);
+                    tracked.set ("standard-history", tb);
+                }
+                var local_box = builder.get_object ("std_local_toolbar_box") as Gtk.Box;
+                if (local_box != null) {
+                    var tb = new ToolbarBuilder (builder, local_box, ToolbarBuilder.local_slots ());
+                    tb.apply (
+                        ToolbarLayout.normalize (
+                            settings.get_toolbar_layout ("standard-local-files"),
+                            ToolbarDefaults.STANDARD_LOCAL_FILES
+                        ),
+                        settings.toolbar_show_text
+                    );
+                    toolbar_builders.add (tb);
+                    boxes.set ("standard-local-files", local_box);
+                    tracked.set ("standard-local-files", tb);
+                }
+            }
+
+            if (boxes.size == 0) {
+                return;
+            }
+
+            ToolbarActions.install (window, boxes, settings);
+
+            var tb_refs = new Gee.HashMap<string, WeakObjectRef> ();
+            foreach (var entry in tracked.entries) {
+                tb_refs.set (entry.key, new WeakObjectRef (entry.value));
+            }
+            var s_ref = new WeakObjectRef (settings);
+            toolbar_settings_ref = s_ref;
+            toolbar_settings_handler_id = settings.changed.connect ((key) => {
+                var s = s_ref.get_obj () as NoGit.Services.SettingsService;
+                if (s == null) {
+                    return;
+                }
+                foreach (var entry in tb_refs.entries) {
+                    string tb_key = entry.key;
+                    if (key == "toolbar-items-" + tb_key || key == "toolbar-show-text") {
+                        var tb = entry.value.get_obj () as ToolbarBuilder;
+                        if (tb != null) {
+                            tb.apply (
+                                ToolbarLayout.normalize (
+                                    s.get_toolbar_layout (tb_key),
+                                    ToolbarDefaults.for_key (tb_key)
+                                ),
+                                s.toolbar_show_text
+                            );
+                        }
+                    }
+                }
+            });
         }
 
         // ---- Classic: Log ------------------------------------------------------------------------
@@ -485,22 +580,31 @@ namespace NoGit.UI {
                 : null;
             string? wt_page = (layout.chrome == MainChromeKind.STANDARD) ? "page_local_files" : null;
 
+            var act_ctx = new ActionContext () {
+                window = window,
+                session = session,
+                services = context.services,
+                settings = settings,
+                status_vm = status_vm,
+                graph = graph_vm,
+                branches = branches_vm,
+                working_tree = working_tree_vm,
+                commit_box = commit_box_vm,
+                mode_stack = mode_stack,
+                required_page = wt_page
+            };
             install_refresh_action (repo_actions, session);
             install_file_tools (window, repo_actions, mode_stack, files_vm, working_tree_vm);
             if (working_tree_vm != null) {
-                WorkingTreeActions.install (
-                    window, repo_actions, working_tree_vm, session.operations, mode_stack, wt_page
-                );
+                WorkingTreeActions.install (act_ctx, repo_actions);
             } else {
                 install_disabled_index_actions (repo_actions);
             }
-            BranchActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
-            TagAndStashActions.install (window, repo_actions, session, branches_vm, graph_vm, mode_stack);
-            HistoryActions.install (
-                window, repo_actions, view_actions, session, settings, status_vm, graph_vm, mode_stack, commit_box_vm
-            );
-            RemoteActions.install (window, repo_actions, session, settings);
-            SubmoduleActions.install (window, repo_actions, context.services, session);
+            BranchActions.install (act_ctx, repo_actions);
+            TagAndStashActions.install (act_ctx, repo_actions);
+            HistoryActions.install (act_ctx, repo_actions, view_actions);
+            RemoteActions.install (act_ctx, repo_actions);
+            SubmoduleActions.install (act_ctx, repo_actions);
 
             var banner_anchor = (layout.chrome == MainChromeKind.STANDARD)
                 ? (Gtk.Widget?) mode_stack

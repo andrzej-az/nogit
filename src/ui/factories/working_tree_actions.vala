@@ -13,17 +13,18 @@ namespace NoGit.UI {
     public class WorkingTreeActions : GLib.Object {
 
         public static void install (
-            Gtk.Window window,
-            GLib.SimpleActionGroup group,
-            WorkingTreeViewModel vm,
-            RepositoryOperations? ops,
-            Gtk.Stack? mode_stack = null,
-            string? required_page = null
+            ActionContext ctx,
+            GLib.SimpleActionGroup group
         ) {
-            var win_ref = new WeakWindowRef (window);
+            var vm = ctx.working_tree;
+            if (vm == null) {
+                return;
+            }
+            var ops = ctx.session.operations;
+            var win_ref = new WeakWindowRef (ctx.window);
             var vm_ref = new WeakObjectRef (vm);
-            var ops_ref = (ops != null) ? new WeakObjectRef (ops) : null;
-            var stack_ref = (mode_stack != null) ? new WeakObjectRef (mode_stack) : null;
+            var stack_ref = (ctx.mode_stack != null) ? new WeakObjectRef (ctx.mode_stack) : null;
+            string? required_page = ctx.required_page;
 
             var act_stage = new GLib.SimpleAction ("stage", null);
             act_stage.activate.connect (() => {
@@ -112,19 +113,12 @@ namespace NoGit.UI {
             group.add_action (act_copy);
             bind_gated_flag (act_copy, vm, "can-discard", null, stack_ref, required_page);
 
-            if (group.lookup_action ("stage_view") == null) {
-                var act_stage_view = new GLib.SimpleAction ("stage_view", null);
-                act_stage_view.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        View.open_from (w, "stage_view", true);
-                    }
-                });
-                group.add_action (act_stage_view);
-                if (ops_ref != null) {
-                    ActionState.bind_not_busy (act_stage_view, ops);
+            ActionRegistry.add (group, "stage_view", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    View.open_from (w, "stage_view", true);
                 }
-            }
+            }, ops);
         }
 
         private static void bind_gated_flag (

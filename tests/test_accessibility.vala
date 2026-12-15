@@ -471,6 +471,41 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_toolbar_tooltips_when_icon_only () {
+        ensure_theme ();
+        var app = make_a11y_app ();
+        var nav = Navigator.get_default ();
+        var demo = nav.demo_services ();
+        var settings = demo.settings;
+        string[] orig_classic = settings.get_toolbar_layout ("classic");
+        bool orig_show_text = settings.toolbar_show_text;
+
+        try {
+            settings.set_toolbar_layout ("classic", { "pull", "commit", "submodules" });
+            settings.toolbar_show_text = false;
+
+            var win = Navigator.build_window ("log_window", app);
+            drain_a11y (15);
+            var b = View.builder_of (win);
+            var box = b.get_object ("chrome_toolbar_box") as Gtk.Box;
+            assert (box != null);
+            for (var ch = box.get_first_child (); ch != null; ch = ch.get_next_sibling ()) {
+                if (ch is Gtk.Button || ch is Gtk.MenuButton) {
+                    string? tip = ch.get_tooltip_text ();
+                    assert (tip != null && tip.strip () != "");
+                }
+            }
+            assert (ShortcutRegistry.find_conflicts ().size == 0);
+            win.close ();
+            drain_a11y (5);
+        } catch (GLib.Error e) {
+            error ("Unexpected error in toolbar tooltip test: %s", e.message);
+        } finally {
+            settings.set_toolbar_layout ("classic", orig_classic);
+            settings.toolbar_show_text = orig_show_text;
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Gtk.init ();
@@ -480,6 +515,7 @@ namespace NoGitTests {
         Test.add_func ("/accessibility/keyboard_log_workflow", test_keyboard_log_workflow);
         Test.add_func ("/accessibility/keyboard_working_tree_workflow", test_keyboard_working_tree_workflow);
         Test.add_func ("/accessibility/keyboard_conflict_solver_workflow", test_keyboard_conflict_solver_workflow);
+        Test.add_func ("/accessibility/toolbar_tooltips_when_icon_only", test_toolbar_tooltips_when_icon_only);
         return Test.run ();
     }
 }

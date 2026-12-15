@@ -191,5 +191,21 @@
       <default>false</default>
       <summary>Ignore whitespace differences during Investigate similarity search</summary>
     </key>
+    <key name="toolbar-items-classic" type="as">
+      <default>[]</default>
+      <summary>Items on the classic top toolbar, in order (empty means the built-in default)</summary>
+    </key>
+    <key name="toolbar-items-standard-history" type="as">
+      <default>[]</default>
+      <summary>Items on the standard History toolbar, in order (empty means the built-in default)</summary>
+    </key>
+    <key name="toolbar-items-standard-local-files" type="as">
+      <default>[]</default>
+      <summary>Items on the standard Local Files toolbar, in order (empty means the built-in default)</summary>
+    </key>
+    <key name="toolbar-show-text" type="b">
+      <default>true</default>
+      <summary>Show a text label below each toolbar icon</summary>
+    </key>
   </schema>
 </schemalist>

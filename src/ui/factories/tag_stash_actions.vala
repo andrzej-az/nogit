@@ -12,165 +12,121 @@ namespace NoGit.UI {
     public class TagAndStashActions : GLib.Object {
 
         public static void install (
-            Gtk.Window window,
-            GLib.SimpleActionGroup group,
-            RepositorySession session,
-            BranchesPanelViewModel branches,
-            GraphPanelViewModel? graph = null,
-            Gtk.Stack? mode_stack = null
+            ActionContext ctx,
+            GLib.SimpleActionGroup group
         ) {
-            var win_ref = new WeakWindowRef (window);
-            var sess_ref = new WeakObjectRef (session);
+            var branches = ctx.branches;
+            if (branches == null) {
+                return;
+            }
+            var win_ref = new WeakWindowRef (ctx.window);
+            var sess_ref = new WeakObjectRef (ctx.session);
             var br_ref = new WeakObjectRef (branches);
-            var g_ref = (graph != null) ? new WeakObjectRef (graph) : null;
-            var stack_ref = (mode_stack != null) ? new WeakObjectRef (mode_stack) : null;
-            var ops = session.operations;
+            var g_ref = (ctx.graph != null) ? new WeakObjectRef (ctx.graph) : null;
+            var stack_ref = (ctx.mode_stack != null) ? new WeakObjectRef (ctx.mode_stack) : null;
+            var ops = ctx.session.operations;
 
-            if (group.lookup_action ("add_tag") == null) {
-                var act = new GLib.SimpleAction ("add_tag", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
-                    var st = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
-                    if (w == null || s == null) {
-                        return;
-                    }
-                    bool use_graph = (g != null && g.selected_commit != null
-                        && (st == null || (st.get_visible_child_name () ?? "") == "page_history"));
-                    Oid? target = use_graph
-                        ? g.selected_commit.oid
-                        : ((s.head != null && !s.head.unborn) ? s.head.oid : null);
-                    string? label = use_graph ? g.selected_commit.oid.short_hex () : null;
-                    run_add_tag.begin (w, s, target, label);
-                });
-                group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (group, "add_tag", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                var st = (stack_ref != null) ? (stack_ref.get_obj () as Gtk.Stack) : null;
+                if (w == null || s == null) {
+                    return;
+                }
+                bool use_graph = (g != null && g.selected_commit != null
+                    && (st == null || (st.get_visible_child_name () ?? "") == "page_history"));
+                Oid? target = use_graph
+                    ? g.selected_commit.oid
+                    : ((s.head != null && !s.head.unborn) ? s.head.oid : null);
+                string? label = use_graph ? g.selected_commit.oid.short_hex () : null;
+                run_add_tag.begin (w, s, target, label);
+            }, ops);
 
-            if (group.lookup_action ("create_tag_at") == null) {
-                var act = new GLib.SimpleAction ("create_tag_at", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w == null || s == null || param == null) {
-                        return;
-                    }
-                    Oid? oid = Oid.parse (param.get_string ());
-                    if (oid != null) {
-                        run_add_tag.begin (w, s, oid, oid.short_hex ());
-                    }
-                });
-                group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (group, "create_tag_at", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w == null || s == null || param == null) {
+                    return;
+                }
+                Oid? oid = Oid.parse (param.get_string ());
+                if (oid != null) {
+                    run_add_tag.begin (w, s, oid, oid.short_hex ());
+                }
+            }, ops);
 
-            if (group.lookup_action ("delete_tag") == null) {
-                var act = new GLib.SimpleAction ("delete_tag", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && param != null) {
-                        run_delete_tag.begin (w, s, param.get_string ());
-                    }
-                });
-                group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (group, "delete_tag", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    run_delete_tag.begin (w, s, param.get_string ());
+                }
+            }, ops);
 
-            if (group.lookup_action ("save_stash") == null) {
-                var act = new GLib.SimpleAction ("save_stash", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null) {
-                        run_save_stash.begin (w, s);
-                    }
-                });
-                group.add_action (act);
-                ActionState.bind_enabled (act, branches, "has-local-changes", ops);
-            }
+            ActionRegistry.add_bound (group, "save_stash", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null) {
+                    run_save_stash.begin (w, s);
+                }
+            }, branches, "has-local-changes", ops);
 
-            if (group.lookup_action ("apply_stash") == null) {
-                var act = new GLib.SimpleAction ("apply_stash", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var b = br_ref.get_obj () as BranchesPanelViewModel;
-                    if (w != null && s != null && b != null) {
-                        run_apply_latest_stash.begin (w, s, b);
-                    }
-                });
-                group.add_action (act);
-                ActionState.bind_enabled (act, branches, "has-stashes", ops);
-            }
+            ActionRegistry.add_bound (group, "apply_stash", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                var b = br_ref.get_obj () as BranchesPanelViewModel;
+                if (w != null && s != null && b != null) {
+                    run_apply_latest_stash.begin (w, s, b);
+                }
+            }, branches, "has-stashes", ops);
 
-            if (group.lookup_action ("apply_stash_index") == null) {
-                var act = new GLib.SimpleAction ("apply_stash_index", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    int idx = -1;
-                    Oid? expected_oid = null;
-                    if (s != null && s.operations != null && parse_stash_target (param, out idx, out expected_oid)) {
-                        s.operations.stash_apply.begin (idx, false, expected_oid);
-                    }
-                });
-                group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (group, "apply_stash_index", GLib.VariantType.STRING, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                int idx = -1;
+                Oid? expected_oid = null;
+                if (s != null && s.operations != null && parse_stash_target (param, out idx, out expected_oid)) {
+                    s.operations.stash_apply.begin (idx, false, expected_oid);
+                }
+            }, ops);
 
-            if (group.lookup_action ("pop_stash_index") == null) {
-                var act = new GLib.SimpleAction ("pop_stash_index", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    int idx = -1;
-                    Oid? expected_oid = null;
-                    if (s != null && s.operations != null && parse_stash_target (param, out idx, out expected_oid)) {
-                        s.operations.stash_apply.begin (idx, true, expected_oid);
-                    }
-                });
-                group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (group, "pop_stash_index", GLib.VariantType.STRING, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                int idx = -1;
+                Oid? expected_oid = null;
+                if (s != null && s.operations != null && parse_stash_target (param, out idx, out expected_oid)) {
+                    s.operations.stash_apply.begin (idx, true, expected_oid);
+                }
+            }, ops);
 
-            if (group.lookup_action ("drop_stash_index") == null) {
-                var act = new GLib.SimpleAction ("drop_stash_index", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var b = br_ref.get_obj () as BranchesPanelViewModel;
-                    int idx = -1;
-                    Oid? expected_oid = null;
-                    if (w != null && s != null && b != null && parse_stash_target (param, out idx, out expected_oid)) {
-                        run_drop_stash.begin (w, s, b, idx, expected_oid);
-                    }
-                });
-                group.add_action (act);
-                ActionState.bind_not_busy (act, ops);
-            }
+            ActionRegistry.add (group, "drop_stash_index", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                var b = br_ref.get_obj () as BranchesPanelViewModel;
+                int idx = -1;
+                Oid? expected_oid = null;
+                if (w != null && s != null && b != null && parse_stash_target (param, out idx, out expected_oid)) {
+                    run_drop_stash.begin (w, s, b, idx, expected_oid);
+                }
+            }, ops);
 
-            if (group.lookup_action ("show_stash_changes") == null) {
-                var act = new GLib.SimpleAction ("show_stash_changes", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    var b = br_ref.get_obj () as BranchesPanelViewModel;
-                    int idx = -1;
-                    Oid? expected_oid = null;
-                    if (w == null || s == null || b == null || !parse_stash_target (param, out idx, out expected_oid)) {
-                        return;
-                    }
-                    var entry = b.stash_at (idx);
-                    Oid? target_oid = expected_oid;
-                    if (target_oid == null && entry != null) {
-                        target_oid = entry.oid;
-                    }
-                    if (target_oid != null) {
-                        run_show_stash_changes.begin (w, s, target_oid);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "show_stash_changes", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                var b = br_ref.get_obj () as BranchesPanelViewModel;
+                int idx = -1;
+                Oid? expected_oid = null;
+                if (w == null || s == null || b == null || !parse_stash_target (param, out idx, out expected_oid)) {
+                    return;
+                }
+                var entry = b.stash_at (idx);
+                Oid? target_oid = expected_oid;
+                if (target_oid == null && entry != null) {
+                    target_oid = entry.oid;
+                }
+                if (target_oid != null) {
+                    run_show_stash_changes.begin (w, s, target_oid);
+                }
+            });
         }
 
         private static async void run_add_tag (

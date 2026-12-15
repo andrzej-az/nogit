@@ -100,6 +100,10 @@ namespace NoGitTests {
         assert (settings.get_strv_setting ("ai-confirmed-presets").length == 0);
         assert (settings.investigate_follow_renames == true);
         assert (settings.investigate_ignore_ws == false);
+        assert (settings.toolbar_show_text == true);
+        assert (settings.get_toolbar_layout ("classic").length == 0);
+        assert (settings.get_toolbar_layout ("standard-history").length == 0);
+        assert (settings.get_toolbar_layout ("standard-local-files").length == 0);
 
         settings.date_format = "relative";
         settings.time_format = "12h";
@@ -117,6 +121,21 @@ namespace NoGitTests {
         assert (settings.is_preset_confirmed ("commit"));
         settings.investigate_follow_renames = false;
         settings.investigate_ignore_ws = true;
+        settings.toolbar_show_text = false;
+        settings.set_toolbar_layout ("standard-history", { "pull", "sep:a" });
+        assert ("toolbar-show-text" in changed_keys);
+        assert ("toolbar-items-standard-history" in changed_keys);
+
+        var hist_readback = settings2.get_toolbar_layout ("standard-history");
+        assert (hist_readback.length == 2);
+        assert (hist_readback[0] == "pull");
+        assert (hist_readback[1] == "sep:a");
+        assert (settings2.toolbar_show_text == false);
+
+        // Empty custom layout sentinel round-trips without reverting to []
+        settings.set_toolbar_layout ("classic", { "__empty__" });
+        var classic_readback = settings2.get_toolbar_layout ("classic");
+        assert (classic_readback.length == 1 && classic_readback[0] == "__empty__");
 
         assert (settings2.date_format == "relative");
         assert (settings2.tab_width == 2);

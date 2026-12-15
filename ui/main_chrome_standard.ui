@@ -210,7 +210,7 @@
                     <property name="vexpand">true</property>
 
                     <child>
-                      <object class="GtkBox">
+                      <object class="GtkBox" id="std_history_toolbar_box">
                         <property name="orientation">horizontal</property>
                         <property name="spacing">4</property>
                         <style>
@@ -229,7 +229,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_history_push_btn">
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -262,7 +262,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_history_btn_tag">
                             <property name="action-name">repo.add_tag</property>
                             <property name="child">
                               <object class="GtkBox">
@@ -329,7 +329,7 @@
                         </child>
                         <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_history_btn_discover">
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -366,7 +366,7 @@
                     <property name="vexpand">true</property>
 
                     <child>
-                      <object class="GtkBox">
+                      <object class="GtkBox" id="std_local_toolbar_box">
                         <property name="orientation">horizontal</property>
                         <property name="spacing">4</property>
                         <style><class name="sg-toolbar"/></style>
@@ -383,7 +383,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_push_btn">
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -403,7 +403,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_btn_start">
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -416,7 +416,7 @@
                         </child>
                         <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_btn_stage">
                             <property name="action-name">repo.stage</property>
                             <property name="child">
                               <object class="GtkBox">
@@ -429,7 +429,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_btn_index_editor">
                             <property name="action-name">repo.index_editor</property>
                             <property name="child">
                               <object class="GtkBox">
@@ -442,7 +442,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_btn_unstage">
                             <property name="action-name">repo.unstage</property>
                             <property name="child">
                               <object class="GtkBox">
@@ -455,7 +455,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_btn_discard">
                             <property name="action-name">repo.discard</property>
                             <property name="child">
                               <object class="GtkBox">
@@ -468,7 +468,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_btn_delete">
                             <property name="action-name">repo.delete_files</property>
                             <property name="child">
                               <object class="GtkBox">
@@ -481,7 +481,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_btn_stash">
                             <property name="action-name">repo.save_stash</property>
                             <property name="child">
                               <object class="GtkBox">
@@ -495,7 +495,7 @@
                         </child>
                         <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="GtkButton" id="std_local_btn_discover">
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>

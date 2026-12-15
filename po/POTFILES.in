@@ -23,12 +23,14 @@ src/ui/factories/repo_switcher.vala
 src/ui/factories/remote_actions.vala
 src/ui/factories/submodule_actions.vala
 src/ui/factories/tag_stash_actions.vala
+src/ui/factories/toolbar_actions.vala
 src/ui/factories/working_tree_actions.vala
 src/ui/shortcut_registry.vala
 src/ui/views/dialogs/add_branch_dialog_view.vala
 src/ui/views/dialogs/add_submodule_dialog_view.vala
 src/ui/views/dialogs/clone_dialog_view.vala
 src/ui/views/dialogs/commit_dialog_view.vala
+src/ui/views/dialogs/configure_toolbar_view.vala
 src/ui/views/dialogs/input_dialog_view.vala
 src/ui/views/dialogs/push_dialog_view.vala
 src/ui/views/dialogs/repo_settings_view.vala
@@ -39,6 +41,7 @@ src/ui/main/main_layout.vala
 src/ui/main/main_menus.vala
 src/ui/main/main_window_models.vala
 src/ui/main/main_window_view.vala
+src/ui/main/toolbar_builder.vala
 src/ui/views/setup/prefs_view.vala
 src/ui/views/setup/welcome_wizard_view.vala
 src/ui/views/tools/agent_window_view.vala
@@ -99,6 +102,8 @@ src/viewmodels/tools/conflict_solver_vm.vala
 src/viewmodels/tools/index_editor_vm.vala
 src/viewmodels/tools/investigate_vm.vala
 src/viewmodels/tools/prompt_presets.vala
+src/viewmodels/toolbar/toolbar_layout.vala
+ui/dialogs_configure_toolbar.ui
 ui/dialogs_workflow.ui
 ui/main_chrome_classic.ui
 ui/main_chrome_standard.ui

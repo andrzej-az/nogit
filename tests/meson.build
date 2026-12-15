@@ -319,6 +319,22 @@ test('vm_tools_and_setup', t_test_vm_tools_and_setup, suite: 'unit',
   depends: [compiled_schemas, askpass_exe],
 )
 
+t_toolbar_layout = executable(
+  'test-toolbar-layout',
+  ['test_toolbar_layout.vala'],
+  dependencies: [nogit_viewmodels_dep],
+  vala_args: nogit_vala_args,
+)
+test('toolbar_layout', t_toolbar_layout, suite: 'unit')
+
+t_vm_toolbar = executable(
+  'test-vm-toolbar',
+  ['test_vm_toolbar.vala'],
+  dependencies: [nogit_viewmodels_dep],
+  vala_args: nogit_vala_args,
+)
+test('vm_toolbar', t_vm_toolbar, suite: 'unit')
+
 t_credentials = executable(
   'test-credentials',
   ['support/test_async.vala', 'support/test_helpers.vala', 'test_credentials.vala'],
@@ -440,6 +456,14 @@ t_test_windows_main = executable(
 test('windows_main', t_test_windows_main, suite: 'integration', timeout: 180,
   env: {'NOGIT_CLI': nogit_exe.full_path(), 'NOGIT_ASKPASS_BIN': askpass_exe.full_path()},
   depends: [nogit_exe, askpass_exe])
+
+t_action_consistency = executable(
+  'test-action-consistency',
+  ['support/ui_test_kit.vala', 'test_action_consistency.vala'],
+  dependencies: [nogit_app_dep, nogit_fixtures_dep],
+  vala_args: nogit_vala_args,
+)
+test('action_consistency', t_action_consistency, suite: 'ui', timeout: 60)
 
 t_test_windows_dialogs = executable(
   'test-windows-dialogs',

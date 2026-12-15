@@ -1,5 +1,6 @@
 using NoGit.UI;
 using NoGit.App;
+using NoGit.ViewModels;
 
 int main (string[] args) {
     Gtk.init ();
@@ -30,6 +31,13 @@ int main (string[] args) {
             assert (icon_theme.has_icon (name));
             var paintable = icon_theme.lookup_icon (
                 name, null, 16, 1, Gtk.TextDirection.LTR, 0
+            );
+            assert (paintable != null);
+        }
+        foreach (var item in ToolbarCatalog.all ()) {
+            assert (icon_theme.has_icon (item.icon_name));
+            var paintable = icon_theme.lookup_icon (
+                item.icon_name, null, 16, 1, Gtk.TextDirection.LTR, 0
             );
             assert (paintable != null);
         }

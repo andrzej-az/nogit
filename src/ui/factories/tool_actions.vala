@@ -18,18 +18,13 @@ namespace NoGit.UI {
             var win_ref = new WeakWindowRef (window);
             var func_box = new FuncBox ((owned) current);
             foreach (unowned string name in ACTIONS) {
-                if (group.lookup_action (name) != null) {
-                    continue;
-                }
-                var act = new GLib.SimpleAction (name, null);
                 string action_name = name;
-                act.activate.connect (() => {
+                ActionRegistry.add (group, action_name, null, (param) => {
                     var w = win_ref.get_window ();
                     if (w != null) {
                         open (w, action_name, func_box.func ());
                     }
                 });
-                group.add_action (act);
             }
         }
 

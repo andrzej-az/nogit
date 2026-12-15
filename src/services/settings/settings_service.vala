@@ -64,11 +64,15 @@ namespace NoGit.Services {
         public string ai_worktree_root { get; set; default = ""; }
         public bool investigate_follow_renames { get; set; default = true; }
         public bool investigate_ignore_ws { get; set; default = false; }
+        public bool toolbar_show_text { get; set; default = true; }
 
         private string[] _suppressed_confirmations_fb = {};
         private string[] _ai_providers_enabled_fb = {};
         private string[] _ai_confirmed_presets_fb = {};
         private Gee.HashMap<string, string> _ai_default_model_fb = new Gee.HashMap<string, string> ();
+        private string[] _toolbar_classic_fb = {};
+        private string[] _toolbar_std_history_fb = {};
+        private string[] _toolbar_std_local_fb = {};
 
         private Gee.ArrayList<string> _recent_commit_messages = new Gee.ArrayList<string> ();
         public Gee.List<string> recent_commit_messages {
@@ -226,6 +230,7 @@ namespace NoGit.Services {
             gsettings.bind ("ai-worktree-root", this, "ai-worktree-root", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("investigate-follow-renames", this, "investigate-follow-renames", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("investigate-ignore-ws", this, "investigate-ignore-ws", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("toolbar-show-text", this, "toolbar-show-text", GLib.SettingsBindFlags.DEFAULT);
         }
 
         private void connect_fallback_notifications () {
@@ -319,13 +324,25 @@ namespace NoGit.Services {
             gsettings.set_value ("commit-drafts", builder.end ());
         }
 
+        /** Layout keys: "classic", "standard-history", "standard-local-files". */
+        public string[] get_toolbar_layout (string toolbar_key) {
+            return get_strv_setting ("toolbar-items-" + toolbar_key);
+        }
+
+        public void set_toolbar_layout (string toolbar_key, string[] layout) {
+            set_strv_setting ("toolbar-items-" + toolbar_key, layout);
+        }
+
         public string[] get_strv_setting (string key) {
             if (gsettings == null) {
                 switch (key) {
-                    case "suppressed-confirmations": return _suppressed_confirmations_fb;
-                    case "ai-providers-enabled":     return _ai_providers_enabled_fb;
-                    case "ai-confirmed-presets":     return _ai_confirmed_presets_fb;
-                    default:                         return {};
+                    case "suppressed-confirmations":           return _suppressed_confirmations_fb;
+                    case "ai-providers-enabled":               return _ai_providers_enabled_fb;
+                    case "ai-confirmed-presets":               return _ai_confirmed_presets_fb;
+                    case "toolbar-items-classic":              return _toolbar_classic_fb;
+                    case "toolbar-items-standard-history":     return _toolbar_std_history_fb;
+                    case "toolbar-items-standard-local-files": return _toolbar_std_local_fb;
+                    default:                                   return {};
                 }
             }
             return gsettings.get_strv (key);
@@ -334,9 +351,12 @@ namespace NoGit.Services {
         public void set_strv_setting (string key, string[] values) {
             if (gsettings == null) {
                 switch (key) {
-                    case "suppressed-confirmations": _suppressed_confirmations_fb = values; break;
-                    case "ai-providers-enabled":     _ai_providers_enabled_fb = values; break;
-                    case "ai-confirmed-presets":     _ai_confirmed_presets_fb = values; break;
+                    case "suppressed-confirmations":           _suppressed_confirmations_fb = values; break;
+                    case "ai-providers-enabled":               _ai_providers_enabled_fb = values; break;
+                    case "ai-confirmed-presets":               _ai_confirmed_presets_fb = values; break;
+                    case "toolbar-items-classic":              _toolbar_classic_fb = values; break;
+                    case "toolbar-items-standard-history":     _toolbar_std_history_fb = values; break;
+                    case "toolbar-items-standard-local-files": _toolbar_std_local_fb = values; break;
                     default: break;
                 }
                 changed (key);

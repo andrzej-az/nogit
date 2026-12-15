@@ -13,35 +13,28 @@ namespace NoGit.UI {
     public class SubmoduleActions : GLib.Object {
 
         public static void install (
-            Gtk.Window window,
-            GLib.SimpleActionGroup group,
-            AppServices? services,
-            RepositorySession session
+            ActionContext ctx,
+            GLib.SimpleActionGroup group
         ) {
-            var win_ref = new WeakWindowRef (window);
-            var srv_ref = services != null ? new WeakObjectRef (services) : null;
-            var sess_ref = new WeakObjectRef (session);
+            var win_ref = new WeakWindowRef (ctx.window);
+            var srv_ref = ctx.services != null ? new WeakObjectRef (ctx.services) : null;
+            var sess_ref = new WeakObjectRef (ctx.session);
 
-            var add_act = new GLib.SimpleAction ("submodule_add", null);
-            add_act.activate.connect (() => {
+            ActionRegistry.add (group, "submodule_add", null, (param) => {
                 var w = win_ref.get_window ();
                 if (w != null) {
                     View.open_from (w, "add_submodule_dialog", true);
                 }
             });
-            group.add_action (add_act);
 
-            var init_act = new GLib.SimpleAction ("submodule_init_all", null);
-            init_act.activate.connect (() => {
+            ActionRegistry.add (group, "submodule_init_all", null, (param) => {
                 var s = sess_ref.get_obj () as RepositorySession;
                 if (s != null) {
                     SubmoduleCommands.run_init_update.begin (s, null, true, true, SubmoduleUpdateMode.RECORDED);
                 }
             });
-            group.add_action (init_act);
 
-            var upd_act = new GLib.SimpleAction ("submodule_update_all", null);
-            upd_act.activate.connect (() => {
+            ActionRegistry.add (group, "submodule_update_all", null, (param) => {
                 var w = win_ref.get_window ();
                 var sv = srv_ref != null ? (srv_ref.get_obj () as AppServices) : null;
                 var s = sess_ref.get_obj () as RepositorySession;
@@ -54,10 +47,8 @@ namespace NoGit.UI {
                     update_with_guard.begin (w, sv, s, req);
                 }
             });
-            group.add_action (upd_act);
 
-            var rem_upd_act = new GLib.SimpleAction ("submodule_update_remote", null);
-            rem_upd_act.activate.connect (() => {
+            ActionRegistry.add (group, "submodule_update_remote", null, (param) => {
                 var w = win_ref.get_window ();
                 var sv = srv_ref != null ? (srv_ref.get_obj () as AppServices) : null;
                 var s = sess_ref.get_obj () as RepositorySession;
@@ -70,19 +61,15 @@ namespace NoGit.UI {
                     update_with_guard.begin (w, sv, s, req);
                 }
             });
-            group.add_action (rem_upd_act);
 
-            var sync_act = new GLib.SimpleAction ("submodule_sync", null);
-            sync_act.activate.connect (() => {
+            ActionRegistry.add (group, "submodule_sync", null, (param) => {
                 var s = sess_ref.get_obj () as RepositorySession;
                 if (s != null && s.operations != null) {
                     s.operations.submodule_sync.begin (null, false);
                 }
             });
-            group.add_action (sync_act);
 
-            var manage_act = new GLib.SimpleAction ("manage_submodules", null);
-            manage_act.activate.connect (() => {
+            ActionRegistry.add (group, "manage_submodules", null, (param) => {
                 var w = win_ref.get_window ();
                 if (w != null) {
                     var settings_win = View.open_from (w, "repo_settings", true);
@@ -92,7 +79,6 @@ namespace NoGit.UI {
                     }
                 }
             });
-            group.add_action (manage_act);
         }
 
         /**

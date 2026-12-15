@@ -730,6 +730,18 @@ namespace NoGit.UI {
         public const double GRAPH_ROW_HEIGHT = 26.0;
 
         /**
+         * Left edge of a row's ref pills and subject: one lane step past the rightmost lane the row
+         * touches (its node or any edge crossing it), so the text hugs the graph like SmartGit does.
+         */
+        private static double row_text_x (GraphRow g, double left_pad, double lane_step) {
+            int max_lane = g.lane;
+            foreach (var e in g.edges) {
+                max_lane = int.max (max_lane, int.max (e.from_lane, e.to_lane));
+            }
+            return left_pad + (max_lane + 1) * lane_step + 6.0;
+        }
+
+        /**
          * Virtualised commit graph: paints only the rows visible at `scroll_y` (pixels from the
          * top of the full list), using each row's own GraphRow edges, so the cost does not depend
          * on the length of the history. Same look as draw_commit_graph (bands, lanes, nodes, ref
@@ -846,8 +858,11 @@ namespace NoGit.UI {
                     if (vm.is_working_tree_at (i)) {
                         string[] no_labels = {};
                         string[] no_kinds = {};
+                        double wt_text_x = show_lanes
+                            ? row_text_x (vm.graph_at (i), left_pad, lane_step)
+                            : graph_col_w + 6.0;
                         draw_row_pills_and_subject (
-                            cr, graph_col_w + 6.0, cy, w - 12.0,
+                            cr, wt_text_x, cy, w - 12.0,
                             no_labels, no_kinds,
                             vm.working_tree_label,
                             true,
@@ -859,6 +874,7 @@ namespace NoGit.UI {
                         if (c == null) {
                             continue;
                         }
+                        // Metadata keeps the shared column so date/initials do not flicker in and out per row.
                         double cursor_x = graph_col_w + 6.0;
                         double right_reserve = draw_right_metadata (
                             cr, w, cy, cursor_x,
@@ -866,10 +882,12 @@ namespace NoGit.UI {
                             Format.initials (c.author.name),
                             null, true, false
                         );
+                        // The subject follows this row's own graph width.
+                        double text_x = show_lanes ? row_text_x (vm.graph_at (i), left_pad, lane_step) : cursor_x;
                         string[] labels;
                         string[] kinds;
                         vm.pills_at (i, out labels, out kinds);
-                        draw_row_pills_and_subject (cr, cursor_x, cy, w - right_reserve, labels, kinds,
+                        draw_row_pills_and_subject (cr, text_x, cy, w - right_reserve, labels, kinds,
                                                     vm.row_display_subject (i), i == head_row, row_sel, vm.is_recyclable_at (i));
                     }
                 }

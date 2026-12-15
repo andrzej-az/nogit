@@ -13,163 +13,110 @@ namespace NoGit.UI {
     public class RemoteActions : GLib.Object {
 
         public static void install (
-            Gtk.Window window,
-            GLib.SimpleActionGroup group,
-            RepositorySession session,
-            SettingsService? settings = null
+            ActionContext ctx,
+            GLib.SimpleActionGroup group
         ) {
-            var win_ref = new WeakWindowRef (window);
-            var sess_ref = new WeakObjectRef (session);
+            var win_ref = new WeakWindowRef (ctx.window);
+            var sess_ref = new WeakObjectRef (ctx.session);
+            var settings = ctx.settings;
 
-            if (group.lookup_action ("fetch") == null) {
-                var act = new GLib.SimpleAction ("fetch", null);
-                act.activate.connect (() => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null) {
-                        RemoteCommands.fetch.begin (s);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "fetch", null, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null) {
+                    RemoteCommands.fetch.begin (s);
+                }
+            });
 
-            if (group.lookup_action ("fetch_all") == null) {
-                var act = new GLib.SimpleAction ("fetch_all", null);
-                act.activate.connect (() => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null && s.operations != null) {
-                        s.operations.fetch.begin (new FetchRequest () {
-                            prune = true,
-                            recurse_submodules = RemoteCommands.should_recurse_submodules (s, false)
-                        });
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "fetch_all", null, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null && s.operations != null) {
+                    s.operations.fetch.begin (new FetchRequest () {
+                        prune = true,
+                        recurse_submodules = RemoteCommands.should_recurse_submodules (s, false)
+                    });
+                }
+            });
 
-            if (group.lookup_action ("fetch_remote") == null) {
-                var act = new GLib.SimpleAction ("fetch_remote", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null && param != null) {
-                        RemoteCommands.fetch.begin (s, param.get_string (), false);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "fetch_remote", GLib.VariantType.STRING, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null && param != null) {
+                    RemoteCommands.fetch.begin (s, param.get_string (), false);
+                }
+            });
 
-            if (group.lookup_action ("fetch_remote_prune") == null) {
-                var act = new GLib.SimpleAction ("fetch_remote_prune", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null && param != null) {
-                        RemoteCommands.fetch.begin (s, param.get_string (), true);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "fetch_remote_prune", GLib.VariantType.STRING, (param) => {
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null && param != null) {
+                    RemoteCommands.fetch.begin (s, param.get_string (), true);
+                }
+            });
 
-            if (group.lookup_action ("push") == null) {
-                var act = new GLib.SimpleAction ("push", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null) {
-                        run_push_default.begin (w, s, null);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "push", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null) {
+                    run_push_default.begin (w, s, null);
+                }
+            });
 
-            if (group.lookup_action ("push_to") == null) {
-                var act = new GLib.SimpleAction ("push_to", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        View.open_from (w, "push_dialog", true);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "push_to", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    View.open_from (w, "push_dialog", true);
+                }
+            });
 
-            if (group.lookup_action ("push_tag") == null) {
-                var act = new GLib.SimpleAction ("push_tag", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null && param != null) {
-                        run_push_tag.begin (w, s, param.get_string ());
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "push_tag", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null && param != null) {
+                    run_push_tag.begin (w, s, param.get_string ());
+                }
+            });
 
-            if (group.lookup_action ("delete_remote_tag") == null) {
-                var act = new GLib.SimpleAction ("delete_remote_tag", GLib.VariantType.STRING);
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && param != null) {
-                        run_delete_remote_tag.begin (w, s, param.get_string ());
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "delete_remote_tag", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    run_delete_remote_tag.begin (w, s, param.get_string ());
+                }
+            });
 
-            if (group.lookup_action ("delete_remote_branch") == null) {
-                var act = new GLib.SimpleAction ("delete_remote_branch", new GLib.VariantType ("(ss)"));
-                act.activate.connect ((param) => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (w != null && s != null && param != null) {
-                        string rem;
-                        string br;
-                        param.get ("(ss)", out rem, out br);
-                        run_delete_remote_branch.begin (w, s, rem, br);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "delete_remote_branch", new GLib.VariantType ("(ss)"), (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    string rem;
+                    string br;
+                    param.get ("(ss)", out rem, out br);
+                    run_delete_remote_branch.begin (w, s, rem, br);
+                }
+            });
 
-            if (group.lookup_action ("delete_remote_head_branch") == null) {
-                var act = new GLib.SimpleAction ("delete_remote_head_branch", GLib.VariantType.STRING);
-                act.set_enabled (false);
-                group.add_action (act);
-            }
+            ActionRegistry.add_disabled (group, "delete_remote_head_branch", GLib.VariantType.STRING);
 
-            if (group.lookup_action ("pull") == null) {
-                var act = new GLib.SimpleAction ("pull", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null) {
-                        run_pull_default.begin (w, s, settings);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "pull", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null) {
+                    run_pull_default.begin (w, s, settings);
+                }
+            });
 
-            if (group.lookup_action ("pull_dialog") == null) {
-                var act = new GLib.SimpleAction ("pull_dialog", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    if (w != null) {
-                        View.open_from (w, "pull_dialog", true);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "pull_dialog", null, (param) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    View.open_from (w, "pull_dialog", true);
+                }
+            });
 
-            if (group.lookup_action ("sync") == null) {
-                var act = new GLib.SimpleAction ("sync", null);
-                act.activate.connect (() => {
-                    var w = win_ref.get_window ();
-                    var s = sess_ref.get_obj () as RepositorySession;
-                    if (s != null) {
-                        run_sync.begin (w, s, settings);
-                    }
-                });
-                group.add_action (act);
-            }
+            ActionRegistry.add (group, "sync", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null) {
+                    run_sync.begin (w, s, settings);
+                }
+            });
         }
 
         public static async bool execute_pull_flow (

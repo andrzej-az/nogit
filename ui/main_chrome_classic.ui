@@ -35,7 +35,7 @@
 
         <!-- Classic Power-User Toolbar -->
         <child>
-          <object class="GtkBox">
+          <object class="GtkBox" id="chrome_toolbar_box">
             <property name="orientation">horizontal</property>
             <property name="spacing">2</property>
             <style><class name="sg-toolbar"/></style>
@@ -74,7 +74,7 @@
             </child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="chrome_btn_stage">
                 <property name="action-name">repo.stage</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -86,7 +86,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="chrome_btn_index_editor">
                 <property name="action-name">repo.index_editor</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -98,7 +98,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="chrome_btn_unstage">
                 <property name="action-name">repo.unstage</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -110,7 +110,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="chrome_btn_discard">
                 <property name="action-name">repo.discard</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -158,7 +158,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="chrome_btn_blame">
                 <property name="action-name">repo.blame</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -170,7 +170,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="chrome_btn_investigate">
                 <property name="action-name">repo.investigate</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -219,7 +219,7 @@
             </child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="chrome_btn_discover">
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property><property name="spacing">2</property>
