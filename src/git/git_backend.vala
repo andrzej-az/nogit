@@ -196,6 +196,11 @@ namespace NoGit.Git {
         public abstract async void worktree_prune (RepoInfo r, GLib.File? only_under_prefix = null, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void set_global_config (string key, string? value, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void write_commit_graph (RepoInfo r, ProgressSink? progress = null, GLib.Cancellable? c = null) throws GLib.Error;
+        /**
+         * Writes one mailbox patch per commit into `out_dir` (`git format-patch`), numbered in
+         * the given order from 0001; merge commits are skipped. Returns the written paths.
+         */
+        public abstract async Gee.List<string> format_patch (RepoInfo r, Gee.List<Oid?> commits, GLib.File out_dir, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void start_maintenance (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async bool test_untracked_cache (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void rebuild_index (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;

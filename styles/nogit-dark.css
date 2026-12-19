@@ -202,6 +202,20 @@ checkbutton check:checked {
     color: #ffffff;
 }
 
+/* The "show in graph" boxes of the branch tree: half size, so they don't outweigh the names. */
+.sg-branch-tree checkbutton {
+    padding: 0;
+}
+
+.sg-branch-tree checkbutton check {
+    min-width: 8px;
+    min-height: 8px;
+    padding: 0;
+    margin: 0;
+    -gtk-icon-size: 8px;
+    border-radius: 2px;
+}
+
 checkbutton radio {
     background-color: @sg_bg_recessed;
     border: 1px solid @sg_border_control;
@@ -602,6 +616,25 @@ textview.sg-code-view text {
 .sg-diff-conflict {
     background-color: @sg_diff_conflict_bg;
     color: #ffffff;
+}
+
+.sg-diff-fold-bar {
+    background-color: @sg_bg_toolbar;
+    border-top: 1px solid @sg_border_subtle;
+    border-bottom: 1px solid @sg_border_subtle;
+    padding: 0 8px;
+    font-size: 11px;
+}
+
+.sg-diff-fold-btn {
+    min-height: 18px;
+    padding: 0 6px;
+    font-size: 11px;
+    color: @sg_accent_primary;
+}
+
+.sg-diff-fold-btn:hover {
+    text-decoration: underline;
 }
 
 /* Ref Pills & Status Badges */
@@ -1019,10 +1052,21 @@ button.sg-dock-tab-close:hover {
     font-weight: 800;
 }
 
-/* Repositories tree: GTK reserves 12 px for a missing expander arrow, but the arrow takes 20 px.
- * Widen each indent by the difference, so rows with and without children line up at every depth. */
-.sg-repo-tree treeexpander > indent {
-    margin-right: 8px;
+/* Repositories tree: a row without children gets an indent where others have the expander arrow,
+ * and each depth level adds one more indent. GTK themes size the two differently (GTK's Default
+ * theme uses 8 px indents and 16 px arrows; libadwaita-style themes leave indents at 16 px), so
+ * pin both to the same box here. Rows with and without children then line up at every depth,
+ * whatever the user's theme. */
+.sg-repo-tree treeexpander > indent,
+.sg-repo-tree treeexpander > expander,
+.sg-branch-tree treeexpander > indent,
+.sg-branch-tree treeexpander > expander {
+    -gtk-icon-size: 16px;
+    min-width: 16px;
+    min-height: 16px;
+    margin: 0;
+    padding: 0;
+    border: none;
 }
 
 .sg-repo-current-row {

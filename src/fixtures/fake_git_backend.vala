@@ -3539,6 +3539,10 @@ namespace NoGit.Fixtures {
             }
 
             var target_tree = st.commit_trees.get (target.hex);
+            if (mode == ResetMode.KEEP || mode == ResetMode.MERGE) {
+                yield reset_keeping_changes (st, target, target_tree, mode);
+                return;
+            }
             if (target_tree != null) {
                 st.head_files.clear ();
                 foreach (var entry in target_tree.entries) {
@@ -3576,6 +3580,72 @@ namespace NoGit.Fixtures {
                 st.worktree_files.set_all (next_wt);
             }
             st.conflict_by_path.clear ();
+            st.git_files.unset ("MERGE_MSG");
+            st.state = RepoState.CLEAN;
+            set_head_and_branch_target (st, target);
+            var sig = new Signature ("Fake User", "fake@example.com", new GLib.DateTime.now_local ());
+            record_head_move (st, old_head, target, "reset: moving to " + target.short_hex (), sig);
+            st.rebuild_status ();
+        }
+
+        /*
+         * `reset --keep` / `--merge`: move HEAD to `target`, update the files that differ
+         * between HEAD and the target, and keep local changes elsewhere. Refuses (changing
+         * nothing) when a file with local changes differs between HEAD and the target.
+         * `--merge` also resets the index of every other file to the target.
+         */
+        private async void reset_keeping_changes (
+            FakeRepoState st,
+            Oid target,
+            Gee.Map<string, GLib.Bytes>? target_tree,
+            ResetMode mode
+        ) throws GLib.Error {
+            var tgt = new Gee.HashMap<string, GLib.Bytes> ();
+            if (target_tree != null) {
+                tgt.set_all (target_tree);
+            }
+            var paths = new Gee.TreeSet<string> ();
+            paths.add_all (st.head_files.keys);
+            paths.add_all (tgt.keys);
+            var differing = new Gee.ArrayList<string> ();
+            foreach (string p in paths) {
+                if (!same_bytes (st.head_files.get (p), tgt.get (p))) {
+                    differing.add (p);
+                }
+            }
+            if (st.conflict_by_path.size > 0) {
+                throw new GitError.FAILED ("error: you need to resolve your current index first");
+            }
+            foreach (string p in differing) {
+                GLib.Bytes? head_v = st.head_files.get (p);
+                if (!same_bytes (st.index_files.get (p), head_v) || !same_bytes (st.worktree_files.get (p), head_v)) {
+                    throw new GitError.FAILED ("error: Entry '%s' not uptodate. Cannot merge.", p);
+                }
+            }
+            Oid? old_head = st.head.oid;
+            foreach (string p in differing) {
+                GLib.Bytes? v = tgt.get (p);
+                if (v == null) {
+                    st.head_files.unset (p);
+                    st.index_files.unset (p);
+                    st.worktree_files.unset (p);
+                } else {
+                    if (!(p in st.path_order)) {
+                        st.path_order.add (p);
+                    }
+                    st.head_files.set (p, v);
+                    st.index_files.set (p, v);
+                    st.worktree_files.set (p, v);
+                }
+                st.dirty_diff_paths.add (p);
+            }
+            if (mode == ResetMode.MERGE) {
+                st.index_files.clear ();
+                foreach (var entry in st.head_files.entries) {
+                    st.index_files.set (entry.key, entry.value);
+                    st.dirty_diff_paths.add (entry.key);
+                }
+            }
             st.git_files.unset ("MERGE_MSG");
             st.state = RepoState.CLEAN;
             set_head_and_branch_target (st, target);
@@ -5786,6 +5856,52 @@ namespace NoGit.Fixtures {
         public Gee.ArrayList<string> maintenance_calls { get; private set; default = new Gee.ArrayList<string> (); }
         /** What `test_untracked_cache` reports (git's `update-index --test-untracked-cache`). */
         public bool untracked_cache_supported { get; set; default = true; }
+
+        /* git's file-name slug for a subject: runs of other characters become one '-'. */
+        private static string patch_slug (string subject) {
+            var sb = new GLib.StringBuilder ();
+            bool dash = false;
+            for (int i = 0; i < subject.length && sb.len < 52; i++) {
+                char ch = subject[i];
+                if (ch.isalnum () || ch == '_' || ch == '.') {
+                    if (dash && sb.len > 0) {
+                        sb.append_c ('-');
+                    }
+                    sb.append_c (ch);
+                    dash = false;
+                } else {
+                    dash = true;
+                }
+            }
+            string s = sb.str;
+            while (s.has_suffix (".")) {
+                s = s.substring (0, s.length - 1);
+            }
+            return s;
+        }
+
+        public async Gee.List<string> format_patch (RepoInfo r, Gee.List<Oid?> commits, GLib.File out_dir, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("format_patch", c);
+            var st = state_for (r);
+            var written = new Gee.ArrayList<string> ();
+            foreach (var oid in commits) {
+                Commit? cm = find_commit (st, oid.hex);
+                if (cm == null) {
+                    throw new GitError.NOT_FOUND ("fatal: bad revision '%s'", oid.hex);
+                }
+                if (cm.parents.size > 1) {
+                    continue;
+                }
+                string name = "%04d-%s.patch".printf (written.size + 1, patch_slug (cm.subject));
+                var f = out_dir.get_child (name);
+                string body = "From %s Mon Sep 17 00:00:00 2001\nFrom: %s <%s>\nSubject: [PATCH] %s\n\n---\n".printf (
+                    cm.oid.hex, cm.author.name, cm.author.email, cm.subject
+                );
+                f.replace_contents (body.data, null, false, GLib.FileCreateFlags.REPLACE_DESTINATION, null, c);
+                written.add (f.get_path ());
+            }
+            return written;
+        }
 
         public async void write_commit_graph (RepoInfo r, ProgressSink? progress = null, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("write_commit_graph", c);

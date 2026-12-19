@@ -28,6 +28,10 @@ namespace NoGit.UI {
             files_vm = new FilesPanelViewModel ();
             files_vm.preferred_path = scope;
             changes_vm = new ChangesPanelViewModel (session, settings);
+            settings.bind_property (
+                "diff-compact", changes_vm, "compact",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+            );
             var act_ctx = new ActionContext () {
                 window = window,
                 session = session,
@@ -38,6 +42,7 @@ namespace NoGit.UI {
             BranchActions.install (act_ctx, repo_actions);
             TagAndStashActions.install (act_ctx, repo_actions);
             HistoryActions.install (act_ctx, repo_actions, view_actions);
+            CommitActions.install (act_ctx, repo_actions);
             install_tools (window, repo_actions, graph_vm, scope);
             if (session.operations != null) {
                 OperationFeedback.attach (window, session.operations);

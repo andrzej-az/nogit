@@ -41,6 +41,159 @@ namespace NoGitTests {
     }
 
 
+    private static BranchRow make_branch_row (string name, uint i, bool head = false) {
+        var oid = Oid ("0123456789abcdef0123456789abcdef01234567");
+        return new BranchRow (new Ref ("refs/heads/" + name, name, RefKind.LOCAL_BRANCH, oid, oid, head), i, (int) i);
+    }
+
+    private static string tree_outline (GLib.ListModel items, string indent = "") {
+        var sb = new GLib.StringBuilder ();
+        for (uint i = 0; i < items.get_n_items (); i++) {
+            var item = items.get_item (i);
+            var folder = item as BranchFolderRow;
+            if (folder != null) {
+                sb.append_printf ("%s%s/ (%d)\n", indent, folder.label, folder.branch_count);
+                sb.append (tree_outline (folder.children, indent + "  "));
+            } else if (item is BranchRow) {
+                sb.append_printf ("%s%s\n", indent, ((BranchRow) item).tree_display_name);
+            } else if (item is BranchGroupRow) {
+                var grp = (BranchGroupRow) item;
+                sb.append_printf ("%s[%s]\n", indent, grp.label);
+                sb.append (tree_outline (grp.children, indent + "  "));
+            } else if (item is WorktreeRow) {
+                sb.append_printf ("%s%s\n", indent, ((WorktreeRow) item).display_name);
+            }
+        }
+        return sb.str;
+    }
+
+    /* Slash-separated names become folders: folders first (by name, case-insensitive), then branches in the given order. */
+    private static void test_branch_tree_folders () {
+        var rows = new Gee.ArrayList<BranchRow> ();
+        string[] names = { "main", "bugfix/login", "Task/OPL-1", "bugfix/ui/crash", "task/OPL-2", "bugfix/alpha", "develop" };
+        for (int i = 0; i < names.length; i++) {
+            rows.add (make_branch_row (names[i], i, names[i] == "bugfix/login"));
+        }
+        int matched;
+        var store = new GLib.ListStore (typeof (GLib.Object));
+        store.splice (0, 0, BranchTreeViewModel.build_tree (rows, "local:", "", "", out matched));
+        assert (matched == 7);
+        assert_cmpstr (tree_outline (store), GLib.CompareOperator.EQ,
+            "bugfix/ (3)\n" +
+            "  ui/ (1)\n" +
+            "    crash\n" +
+            "  ▶ login\n" +
+            "  alpha\n" +
+            "Task/ (1)\n" +
+            "  OPL-1\n" +
+            "task/ (1)\n" +
+            "  OPL-2\n" +
+            "main\n" +
+            "develop\n");
+        var bugfix = (BranchFolderRow) store.get_item (0);
+        assert (bugfix.key == "local:bugfix");
+        assert (((BranchFolderRow) bugfix.children.get_item (0)).key == "local:bugfix/ui");
+        var all = new Gee.ArrayList<BranchRow> ();
+        bugfix.collect_branches (all);
+        assert (all.size == 3);
+
+        // A filter keeps matching branches and the folders on their way, matched case-insensitively.
+        store.remove_all ();
+        store.splice (0, 0, BranchTreeViewModel.build_tree (rows, "local:", "", "opl", out matched));
+        assert (matched == 2);
+        assert_cmpstr (tree_outline (store), GLib.CompareOperator.EQ, "Task/ (1)\n  OPL-1\ntask/ (1)\n  OPL-2\n");
+        // The folder name matches too: "bugfix/" finds everything inside it.
+        store.remove_all ();
+        store.splice (0, 0, BranchTreeViewModel.build_tree (rows, "local:", "", "bugfix/u", out matched));
+        assert_cmpstr (tree_outline (store), GLib.CompareOperator.EQ, "bugfix/ (1)\n  ui/ (1)\n    crash\n");
+
+        // Remote branches drop the remote's own prefix before splitting.
+        var oid = Oid ("0123456789abcdef0123456789abcdef01234567");
+        var remote_rows = new Gee.ArrayList<BranchRow> ();
+        remote_rows.add (new BranchRow (new Ref ("refs/remotes/origin/bugfix/x", "origin/bugfix/x",
+                                                 RefKind.REMOTE_BRANCH, oid, oid, false), 0, 0));
+        remote_rows.add (new BranchRow (new Ref ("refs/remotes/origin/main", "origin/main",
+                                                 RefKind.REMOTE_BRANCH, oid, oid, false), 1, 1));
+        store.remove_all ();
+        store.splice (0, 0, BranchTreeViewModel.build_tree (remote_rows, "remote:origin:", "origin/", "", out matched));
+        assert_cmpstr (tree_outline (store), GLib.CompareOperator.EQ, "bugfix/ (1)\n  x\nmain\n");
+        assert (((BranchFolderRow) store.get_item (0)).key == "remote:origin:bugfix");
+    }
+
+    /* A list's tree over the demo branches: head folder opened, groups kept, filter, expansion memory, folder graph toggles. */
+    private static void test_branch_tree_view_model () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var vm = new BranchesPanelViewModel (session);
+        var tree = new BranchTreeViewModel (vm, true);
+        var plain = new BranchTreeViewModel (vm, false);
+        // Locals: feature/2284-… (head), develop, docs/thermal-readiness, release/4.2.0; then origin and tags.
+        assert (tree.root.get_n_items () == 6 && plain.root.get_n_items () == 4);
+        assert (tree.has_expandable_roots && tree.match_count == 14);
+        var feature = (BranchFolderRow) tree.root.get_item (1);
+        assert (((BranchFolderRow) tree.root.get_item (0)).label == "docs" && feature.label == "feature");
+        assert (((BranchRow) tree.root.get_item (3)).name == "develop");
+        // The checked-out branch's folder starts open; groups start closed.
+        assert (tree.is_expanded ("local:feature") && !tree.is_expanded ("local:docs"));
+        var origin = (BranchGroupRow) tree.root.get_item (4);
+        assert (origin.label == "origin (5)" && !tree.is_expanded (origin.key));
+        assert (((BranchGroupRow) tree.root.get_item (5)).label == "Tags (5)");
+        // A remote's branches are folders too, without the "origin/" prefix.
+        bool remote_has_folder = false;
+        for (uint i = 0; i < origin.children.get_n_items (); i++) {
+            var f = origin.children.get_item (i) as BranchFolderRow;
+            if (f != null) {
+                assert (f.key.has_prefix ("remote:origin:") && !f.label.has_prefix ("origin"));
+                remote_has_folder = true;
+            }
+        }
+        assert (remote_has_folder);
+
+        // The user's expansion survives a rebuild of the rows.
+        tree.set_expanded ("local:docs", true);
+        tree.set_expanded ("local:feature", false);
+        tree.set_expanded (origin.key, true);
+        vm.lists_rebuilt ();
+        assert (tree.is_expanded ("local:docs") && !tree.is_expanded ("local:feature") && tree.is_expanded ("group:origin"));
+
+        // Filtering: only matches, every folder open; one list's filter leaves the other list alone.
+        int rebuilds = 0;
+        tree.rebuilt.connect (() => { rebuilds++; });
+        tree.filter_text = "  THERMAL ";
+        assert (rebuilds == 1 && tree.filter_active && tree.match_count == 2);
+        assert (plain.root.get_n_items () == 4);
+        assert_cmpstr (tree_outline (tree.root), GLib.CompareOperator.EQ,
+            "docs/ (1)\n  thermal-readiness\n[origin (1)]\n  docs/ (1)\n    thermal-readiness\n");
+        assert (tree.is_expanded ("local:feature"));
+        // Closing a folder while filtering lasts until the filter changes, and does not touch the saved state.
+        tree.set_expanded ("local:docs", false);
+        assert (!tree.is_expanded ("local:docs"));
+        tree.filter_text = "thermal-";
+        assert (tree.is_expanded ("local:docs"));
+        tree.filter_text = "no-such-branch";
+        assert (tree.root.get_n_items () == 0 && tree.match_count == 0);
+        tree.filter_text = "";
+        assert (tree.root.get_n_items () == 6);
+        assert (tree.is_expanded ("local:docs") && !tree.is_expanded ("local:feature"));
+
+        // A folder's box shows or hides all its branches, with one graph redraw.
+        var plain_docs = (BranchFolderRow) plain.root.get_item (0);
+        assert (plain_docs.all_visible && !plain_docs.mixed_visible);
+        int redraws = 0;
+        vm.graph_visibility_changed.connect (() => { redraws++; });
+        plain.set_folder_visible_in_graph (plain_docs, false);
+        assert (redraws == 1 && !plain_docs.all_visible && !plain_docs.mixed_visible);
+        assert (vm.hidden_branches ().contains ("refs/heads/docs/thermal-readiness"));
+        plain.set_folder_visible_in_graph (plain_docs, false);
+        assert (redraws == 1);
+        plain.set_folder_visible_in_graph (plain_docs, true);
+        assert (redraws == 2 && plain_docs.all_visible && vm.hidden_branches ().size == 0);
+        tree = null;
+        plain = null;
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
     private static void test_repositories_panel () {
         var services = demo_like_services ();
         ((FakeGitBackend) services.raw_backend).primary_state.seed_demo_submodules ();
@@ -1833,6 +1986,8 @@ namespace NoGitTests {
         Test.init (ref args);
 
         Test.add_func ("/viewmodels/branches_panel", test_branches_panel);
+        Test.add_func ("/viewmodels/branch_tree_folders", test_branch_tree_folders);
+        Test.add_func ("/viewmodels/branch_tree_view_model", test_branch_tree_view_model);
         Test.add_func ("/viewmodels/repositories_panel", test_repositories_panel);
         Test.add_func ("/viewmodels/repositories_panel_move_and_drag", test_repositories_panel_move_and_drag);
         Test.add_func ("/viewmodels/add_branch_and_input_dialog_vm",

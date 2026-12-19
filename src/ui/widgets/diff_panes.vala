@@ -31,6 +31,25 @@ namespace NoGit.UI {
         private Gee.List<WeakObjectRef> stripe_refs = new Gee.ArrayList<WeakObjectRef> ();
         private bool syncing_scroll = false;
 
+        private class FoldOverlayRec : GLib.Object {
+            public DiffFoldBar bar;
+            public GLib.WeakRef view_ref;
+            public int gap_line;
+            public bool below;
+
+            public FoldOverlayRec (DiffFoldBar bar, Gtk.TextView view, int gap_line, bool below) {
+                this.bar = bar;
+                this.view_ref = GLib.WeakRef (view);
+                this.gap_line = gap_line;
+                this.below = below;
+            }
+        }
+
+        private Gee.List<FoldOverlayRec> fold_bars = new Gee.ArrayList<FoldOverlayRec> ();
+        private Gee.List<DiffFoldBar> left_bar_pool = new Gee.ArrayList<DiffFoldBar> ();
+        private Gee.List<DiffFoldBar> right_bar_pool = new Gee.ArrayList<DiffFoldBar> ();
+        private uint reposition_idle_id = 0;
+
         private bool _right_editing = false;
         public bool right_editing {
             get { return _right_editing; }
@@ -39,7 +58,9 @@ namespace NoGit.UI {
                     return;
                 }
                 _right_editing = value;
-                if (!value) {
+                if (value) {
+                    clear_all_folds ();
+                } else {
                     on_diff_changed ();
                 }
                 redraw_decorations ();
@@ -94,7 +115,53 @@ namespace NoGit.UI {
                         d.on_scrolled ();
                     }
                 });
+                left_vadj.changed.connect (() => {
+                    var d = dp_weak.get_obj () as DiffPanes;
+                    if (d != null && d.fold_bars.size > 0) {
+                        d.schedule_reposition_folds ();
+                    }
+                });
+                var left_hadj = left_sw.get_hadjustment ();
+                var right_hadj = right_sw.get_hadjustment ();
+                left_hadj.value_changed.connect (() => {
+                    var d = dp_weak.get_obj () as DiffPanes;
+                    if (d != null && d.fold_bars.size > 0) {
+                        d.reposition_fold_bars ();
+                    }
+                });
+                left_hadj.changed.connect (() => {
+                    var d = dp_weak.get_obj () as DiffPanes;
+                    if (d != null && d.fold_bars.size > 0) {
+                        d.schedule_reposition_folds ();
+                    }
+                });
+                right_hadj.value_changed.connect (() => {
+                    var d = dp_weak.get_obj () as DiffPanes;
+                    if (d != null && d.fold_bars.size > 0) {
+                        d.reposition_fold_bars ();
+                    }
+                });
+                right_hadj.changed.connect (() => {
+                    var d = dp_weak.get_obj () as DiffPanes;
+                    if (d != null && d.fold_bars.size > 0) {
+                        d.schedule_reposition_folds ();
+                    }
+                });
             }
+            left.notify["wrap-mode"].connect (() => {
+                var d = dp_weak.get_obj () as DiffPanes;
+                if (d != null && d.fold_bars.size > 0) {
+                    d.schedule_reposition_folds ();
+                }
+            });
+            right.notify["wrap-mode"].connect (() => {
+                var d = dp_weak.get_obj () as DiffPanes;
+                if (d != null && d.fold_bars.size > 0) {
+                    d.schedule_reposition_folds ();
+                }
+            });
+            left.copy_clipboard.connect (on_copy_clipboard);
+            right.copy_clipboard.connect (on_copy_clipboard);
             if (ribbon != null) {
                 AccessibilityHelper.mark_presentation (ribbon, "Diff connector ribbon");
                 var dp_ref = new WeakObjectRef (dp);
@@ -118,6 +185,10 @@ namespace NoGit.UI {
             vm.diff_changed.connect (() => {
                 var d = dp_sig_ref.get_obj () as DiffPanes;
                 if (d != null) d.on_diff_changed ();
+            });
+            vm.folds_changed.connect (() => {
+                var d = dp_sig_ref.get_obj () as DiffPanes;
+                if (d != null) d.reapply_current_folds ();
             });
             vm.notify["unified"].connect (() => {
                 var d = dp_sig_ref.get_obj () as DiffPanes;
@@ -454,9 +525,31 @@ namespace NoGit.UI {
                 double t1 = 1.0;
                 if (v != null && v.rows.size > 0) {
                     double n = v.rows.size;
+                    // Laid out: place markers by the lines' real positions, which follows
+                    // collapsed and revealed folds, wrapping and the unified layout alike.
+                    double total_h = (tv != null && tv.get_mapped ()) ? content_height (tv) : 0.0;
                     foreach (var b in v.blocks) {
                         string kind = b.kind == DiffRowKind.ADDED ? "added" : (b.kind == DiffRowKind.REMOVED ? "removed" : "modified");
-                        markers.add (new RibbonSpec.marker (b.first_row / n, (b.last_row - b.first_row + 1) / n, kind));
+                        int first_line = b.first_row;
+                        int last_line = b.last_row;
+                        bool have_lines = true;
+                        if (v.unified) {
+                            have_lines = v.unified_line_range_for_rows (b.first_row, b.last_row,
+                                                                        out first_line, out last_line);
+                        }
+                        double top = 0.0;
+                        double bottom = 0.0;
+                        if (total_h > 0.0 && have_lines && buffer_line_span (tv, first_line, last_line, out top, out bottom)) {
+                            double span = double.max (1.0 / n, (bottom - top) / total_h);
+                            markers.add (new RibbonSpec.marker (top / total_h, span, kind));
+                        } else if (!v.unified && v.visible_folds.size > 0) {
+                            double y0 = v.visible_fraction (b.first_row);
+                            double y1 = v.visible_fraction (b.last_row + 1);
+                            double span = double.max (1.0 / n, y1 - y0);
+                            markers.add (new RibbonSpec.marker (y0, span, kind));
+                        } else {
+                            markers.add (new RibbonSpec.marker (b.first_row / n, (b.last_row - b.first_row + 1) / n, kind));
+                        }
                     }
                 }
                 var sw = tv != null ? tv.get_ancestor (typeof (Gtk.ScrolledWindow)) as Gtk.ScrolledWindow : null;
@@ -536,8 +629,267 @@ namespace NoGit.UI {
                     validate_text_view (right);
                 }
             }
-            redraw_ribbons ();
+            refresh_folds (vm, left, right);
+            // Stripes too: a Unified / Side-by-side switch re-renders without diff_changed.
+            redraw_decorations ();
             sync_rich_bar (vm);
+        }
+
+        /* Assumes plain-text diff buffers without child anchors or embedded images. */
+        private static void on_copy_clipboard (Gtk.TextView tv) {
+            var buf = tv.get_buffer ();
+            Gtk.TextIter start, end;
+            if (!buf.get_selection_bounds (out start, out end)) {
+                return;
+            }
+            string text = buf.get_slice (start, end, true);
+            tv.get_clipboard ().set_text (text);
+            GLib.Signal.stop_emission_by_name (tv, "copy-clipboard");
+        }
+
+        private void clear_all_folds () {
+            clear_fold_bars ();
+            var left = left_ref.get () as Gtk.TextView;
+            var right = right_ref.get () as Gtk.TextView;
+            if (left != null) {
+                clear_fold_tags (left.get_buffer ());
+            }
+            if (right != null) {
+                clear_fold_tags (right.get_buffer ());
+            }
+        }
+
+        private void clear_fold_bars () {
+            if (reposition_idle_id != 0) {
+                GLib.Source.remove (reposition_idle_id);
+                reposition_idle_id = 0;
+            }
+            var left = left_ref.get () as Gtk.TextView;
+            foreach (var rec in fold_bars) {
+                rec.bar.set_visible (false);
+                var view = rec.view_ref.get () as Gtk.TextView;
+                if (view != null && view == left) {
+                    left_bar_pool.add (rec.bar);
+                } else if (view != null) {
+                    right_bar_pool.add (rec.bar);
+                }
+            }
+            fold_bars.clear ();
+        }
+
+        private static void clear_fold_tags (Gtk.TextBuffer buf) {
+            var table = buf.get_tag_table ();
+            Gtk.TextIter s, e;
+            buf.get_bounds (out s, out e);
+            var hidden = table.lookup ("fold-hidden");
+            if (hidden != null) {
+                buf.remove_tag (hidden, s, e);
+            }
+            var above = table.lookup ("fold-gap-above");
+            if (above != null) {
+                buf.remove_tag (above, s, e);
+            }
+            var below = table.lookup ("fold-gap-below");
+            if (below != null) {
+                buf.remove_tag (below, s, e);
+            }
+        }
+
+        private void refresh_folds (ChangesPanelViewModel vm, Gtk.TextView left, Gtk.TextView right) {
+            clear_fold_bars ();
+            clear_fold_tags (left.get_buffer ());
+            if (!right_editing) {
+                clear_fold_tags (right.get_buffer ());
+            }
+            if (right_editing || vm.notice != null || !vm.compact) {
+                return;
+            }
+            // The view model keeps which lines the user revealed (by line number, shared by both
+            // modes); these are the runs still collapsed.
+            var active_folds = vm.unified ? vm.visible_unified_folds : vm.visible_folds;
+            if (active_folds.size == 0) {
+                return;
+            }
+            apply_folds_to_view (left, active_folds);
+            if (!vm.unified) {
+                apply_folds_to_view (right, active_folds);
+            }
+            schedule_reposition_folds ();
+        }
+
+        private void reapply_current_folds () {
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            var left = left_ref.get () as Gtk.TextView;
+            var right = right_ref.get () as Gtk.TextView;
+            if (vm == null || left == null || right == null) {
+                return;
+            }
+            refresh_folds (vm, left, right);
+            redraw_decorations ();
+        }
+
+        private void on_fold_bar_reveal (DiffFoldBar bar, FoldReveal how) {
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            if (vm != null) {
+                // Emits folds_changed, which re-applies the folds.
+                vm.reveal_fold (vm.unified, bar.fold_index, how);
+            }
+        }
+
+        private void apply_folds_to_view (Gtk.TextView view, Gee.List<DiffFold> folds) {
+            var buf = view.get_buffer ();
+            Widgets.ensure_fold_tags (buf);
+            var table = buf.get_tag_table ();
+            var hidden_tag = table.lookup ("fold-hidden");
+            var gap_above = table.lookup ("fold-gap-above");
+            var gap_below = table.lookup ("fold-gap-below");
+            int line_count = buf.get_line_count ();
+            var dp_weak = new WeakObjectRef (this);
+
+            for (int fi = 0; fi < folds.size; fi++) {
+                var f = folds.get (fi);
+                int eff_first = f.first_row;
+                int eff_last = f.last_row;
+                if (eff_first > eff_last || eff_first >= line_count) {
+                    continue;
+                }
+                eff_last = int.min (eff_last, line_count - 1);
+                int hidden_count = eff_last - eff_first + 1;
+
+                Gtk.TextIter s_iter, e_iter;
+                buf.get_iter_at_line (out s_iter, eff_first);
+                if (eff_last + 1 < line_count) {
+                    buf.get_iter_at_line (out e_iter, eff_last + 1);
+                } else {
+                    buf.get_end_iter (out e_iter);
+                }
+                buf.apply_tag (hidden_tag, s_iter, e_iter);
+
+                int gap_line = -1;
+                bool below = false;
+                if (eff_last + 1 < line_count) {
+                    gap_line = eff_last + 1;
+                    Gtk.TextIter g_start, g_end;
+                    buf.get_iter_at_line (out g_start, gap_line);
+                    g_end = g_start;
+                    g_end.forward_to_line_end ();
+                    buf.apply_tag (gap_above, g_start, g_end);
+                } else if (eff_first > 0) {
+                    gap_line = eff_first - 1;
+                    below = true;
+                    Gtk.TextIter g_start, g_end;
+                    buf.get_iter_at_line (out g_start, gap_line);
+                    g_end = g_start;
+                    g_end.forward_to_line_end ();
+                    buf.apply_tag (gap_below, g_start, g_end);
+                }
+                if (gap_line < 0) {
+                    continue;
+                }
+
+                var left_view = left_ref.get () as Gtk.TextView;
+                var pool = (view == left_view) ? left_bar_pool : right_bar_pool;
+                DiffFoldBar bar;
+                bool from_pool = pool.size > 0;
+                if (from_pool) {
+                    bar = pool.remove_at (pool.size - 1);
+                    bar.update_count (hidden_count);
+                    bar.fold_index = fi;
+                    bar.set_visible (true);
+                } else {
+                    bar = new DiffFoldBar (hidden_count);
+                    bar.fold_index = fi;
+                    var bar_weak = new WeakObjectRef (bar);
+                    bar.reveal_above.connect (() => {
+                        var d = dp_weak.get_obj () as DiffPanes;
+                        var b = bar_weak.get_obj () as DiffFoldBar;
+                        if (d != null && b != null) {
+                            d.on_fold_bar_reveal (b, FoldReveal.TOP);
+                        }
+                    });
+                    bar.reveal_below.connect (() => {
+                        var d = dp_weak.get_obj () as DiffPanes;
+                        var b = bar_weak.get_obj () as DiffFoldBar;
+                        if (d != null && b != null) {
+                            d.on_fold_bar_reveal (b, FoldReveal.BOTTOM);
+                        }
+                    });
+                    bar.expand_all.connect (() => {
+                        var d = dp_weak.get_obj () as DiffPanes;
+                        var b = bar_weak.get_obj () as DiffFoldBar;
+                        if (d != null && b != null) {
+                            d.on_fold_bar_reveal (b, FoldReveal.ALL);
+                        }
+                    });
+                }
+
+                Gtk.TextIter g_iter;
+                buf.get_iter_at_line (out g_iter, gap_line);
+                int y, h;
+                view.get_line_yrange (g_iter, out y, out h);
+                int bar_y = below ? (y + h - DiffFoldBar.HEIGHT) : y;
+                int bar_x, bar_w;
+                viewport_x_and_width (view, out bar_x, out bar_w);
+                if (bar_w > 0) {
+                    bar.set_size_request (bar_w, DiffFoldBar.HEIGHT);
+                }
+                if (from_pool) {
+                    view.move_overlay (bar, bar_x, bar_y);
+                } else {
+                    view.add_overlay (bar, bar_x, bar_y);
+                }
+                fold_bars.add (new FoldOverlayRec (bar, view, gap_line, below));
+            }
+        }
+
+        private static void viewport_x_and_width (Gtk.TextView view, out int x, out int width) {
+            x = 0;
+            width = view.get_width ();
+            var sw = view.get_ancestor (typeof (Gtk.ScrolledWindow)) as Gtk.ScrolledWindow;
+            if (sw != null) {
+                var hadj = sw.get_hadjustment ();
+                x = (int) hadj.get_value ();
+                int page = (int) hadj.get_page_size ();
+                if (page > 0) {
+                    width = page;
+                }
+            }
+        }
+
+        private void schedule_reposition_folds () {
+            if (reposition_idle_id != 0) {
+                return;
+            }
+            var dp_weak = new WeakObjectRef (this);
+            reposition_idle_id = GLib.Idle.add (() => {
+                var d = dp_weak.get_obj () as DiffPanes;
+                if (d != null) {
+                    d.reposition_idle_id = 0;
+                    d.reposition_fold_bars ();
+                }
+                return false;
+            });
+        }
+
+        private void reposition_fold_bars () {
+            foreach (var rec in fold_bars) {
+                var view = rec.view_ref.get () as Gtk.TextView;
+                if (view == null || !rec.bar.is_ancestor (view)) {
+                    continue;
+                }
+                Gtk.TextIter g_iter;
+                view.get_buffer ().get_iter_at_line (out g_iter, rec.gap_line);
+                int y, h;
+                view.get_line_yrange (g_iter, out y, out h);
+                int bar_y = rec.below ? (y + h - DiffFoldBar.HEIGHT) : y;
+                int bar_x, bar_w;
+                viewport_x_and_width (view, out bar_x, out bar_w);
+                if (bar_w > 0) {
+                    rec.bar.set_size_request (bar_w, DiffFoldBar.HEIGHT);
+                }
+                view.move_overlay (rec.bar, bar_x, bar_y);
+            }
+            redraw_decorations ();
         }
 
         private static void attach_rich_bar (DiffPanes dp, Gtk.TextView left, ChangesPanelViewModel vm) {
@@ -1254,6 +1606,48 @@ namespace NoGit.UI {
             Renderers.draw_ribbon_spans (cr, w, h, lt, lb, rt, rb, kinds);
         }
 
+        /* Height of the whole buffer of `view` in buffer coordinates (0 when empty). */
+        private static double content_height (Gtk.TextView view) {
+            Gtk.TextIter end_it;
+            view.get_buffer ().get_end_iter (out end_it);
+            int y, h;
+            view.get_line_yrange (end_it, out y, out h);
+            return double.max (0.0, (double) (y + h));
+        }
+
+        /*
+         * Buffer-coordinate span of lines first..last of `view`, without the fold-bar gaps that
+         * sit above the first or below the last line. False when the lines are out of range.
+         */
+        private static bool buffer_line_span (Gtk.TextView view, int first, int last,
+                                              out double top, out double bottom) {
+            top = 0;
+            bottom = 0;
+            var buf = view.get_buffer ();
+            int count = buf.get_line_count ();
+            if (first < 0 || last < first || last >= count) {
+                return false;
+            }
+            Gtk.TextIter a, b;
+            buf.get_iter_at_line (out a, first);
+            buf.get_iter_at_line (out b, last);
+            int ya, ha, yb, hb;
+            view.get_line_yrange (a, out ya, out ha);
+            view.get_line_yrange (b, out yb, out hb);
+            var table = buf.get_tag_table ();
+            var gap_above = table.lookup ("fold-gap-above");
+            if (gap_above != null && a.has_tag (gap_above)) {
+                ya += DiffFoldBar.HEIGHT;
+            }
+            var gap_below = table.lookup ("fold-gap-below");
+            if (gap_below != null && b.has_tag (gap_below)) {
+                hb = int.max (0, hb - DiffFoldBar.HEIGHT);
+            }
+            top = ya;
+            bottom = double.max (top, yb + hb);
+            return true;
+        }
+
         /* Vertical span of rows first..last of `view`, in `target` coordinates. */
         internal static void line_span (Gtk.TextView? view, Gtk.Widget? target, int first, int last,
                                        out double top, out double bottom) {
@@ -1265,11 +1659,21 @@ namespace NoGit.UI {
             }
             Gtk.TextIter a;
             Gtk.TextIter b;
-            view.get_buffer ().get_iter_at_line (out a, first);
-            view.get_buffer ().get_iter_at_line (out b, last);
+            var buf = view.get_buffer ();
+            buf.get_iter_at_line (out a, first);
+            buf.get_iter_at_line (out b, last);
             int ya, ha, yb, hb;
             view.get_line_yrange (a, out ya, out ha);
             view.get_line_yrange (b, out yb, out hb);
+            var table = buf.get_tag_table ();
+            var gap_above = table.lookup ("fold-gap-above");
+            if (gap_above != null && a.has_tag (gap_above)) {
+                ya += DiffFoldBar.HEIGHT;
+            }
+            var gap_below = table.lookup ("fold-gap-below");
+            if (gap_below != null && b.has_tag (gap_below)) {
+                hb = int.max (0, hb - DiffFoldBar.HEIGHT);
+            }
             int wx, wy_top, wy_bot;
             view.buffer_to_window_coords (Gtk.TextWindowType.WIDGET, 0, ya, out wx, out wy_top);
             view.buffer_to_window_coords (Gtk.TextWindowType.WIDGET, 0, yb + hb, out wx, out wy_bot);

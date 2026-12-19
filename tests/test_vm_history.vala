@@ -126,6 +126,114 @@ namespace NoGitTests {
     }
 
 
+    private static bool menu_enabled (Gee.List<Gee.List<CommitMenuEntry>> sections, string id) {
+        var e = CommitMenuModel.find (sections, id);
+        assert (e != null);
+        return e.enabled;
+    }
+
+    private static void test_commit_menu_rules () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var vm = new GraphPanelViewModel (session, services.settings);
+        pump_until (() => !vm.loading && vm.row_count > 0);
+        int head = vm.head_row ();
+        var head_cm = vm.commit_at (head);
+        assert (head_cm != null && head_cm.parents.size == 1);
+
+        // Working Tree row keeps its own short menu.
+        var wt = CommitMenuModel.build (vm, 0);
+        assert (CommitMenuModel.find (wt, "commit") != null && CommitMenuModel.find (wt, "checkout") == null);
+
+        // HEAD: nothing to merge, rebase onto or fast-forward to; rewriting and reverting apply.
+        var hs = CommitMenuModel.build (vm, head);
+        assert (vm.selected_index == head);
+        assert (!menu_enabled (hs, "merge") && !menu_enabled (hs, "rebase_head_to") && !menu_enabled (hs, "ff_merge"));
+        assert (!menu_enabled (hs, "cherry_pick"));
+        assert (menu_enabled (hs, "revert") && menu_enabled (hs, "edit_message") && menu_enabled (hs, "edit_author"));
+        assert (menu_enabled (hs, "modify_commit") && menu_enabled (hs, "rebase_interactive"));
+        assert (!menu_enabled (hs, "squash") && !menu_enabled (hs, "reorder"));
+        Oid head_p0 = head_cm.parents.get (0);
+        assert (CommitMenuModel.find (hs, "rebase_interactive").target == head_p0.hex);
+        // The checked-out branch is ahead of its upstream, so HEAD can be pushed.
+        var hb = vm.head_branch_ref ();
+        assert (hb != null && hb.upstream != null && hb.upstream.ahead > 0);
+        assert (vm.reachable_from_ref (head, hb.upstream.upstream_ref) != Ancestry.YES);
+        assert (menu_enabled (hs, "push_up_to"));
+
+        // HEAD's parent: an ancestor, so cherry-pick and merge are off and ancestry agrees.
+        int parent = vm.row_of_oid (head_p0.hex);
+        assert (parent > head);
+        assert (vm.is_ancestor_of_head (parent) == Ancestry.YES);
+        assert (vm.head_is_ancestor_of (parent) == Ancestry.NO);
+        assert (vm.head_is_ancestor_of (head) == Ancestry.YES);
+        var ps = CommitMenuModel.build (vm, parent);
+        assert (!menu_enabled (ps, "merge") && !menu_enabled (ps, "cherry_pick"));
+        assert (menu_enabled (ps, "reset") && menu_enabled (ps, "copy_id"));
+
+        // A commit off HEAD's history: merge and cherry-pick apply, rewriting does not.
+        int other = -1;
+        for (int r = 1; r < vm.row_count && other < 0; r++) {
+            if (vm.is_ancestor_of_head (r) == Ancestry.NO) {
+                other = r;
+            }
+        }
+        assert (other > 0);
+        var os = CommitMenuModel.build (vm, other);
+        assert (menu_enabled (os, "merge") && menu_enabled (os, "cherry_pick"));
+        assert (!menu_enabled (os, "edit_message") && !menu_enabled (os, "revert") && !menu_enabled (os, "modify_commit"));
+        assert (CommitMenuModel.find (os, "merge").target == vm.commit_at (other).oid.hex);
+
+        // A child/parent pair of non-merge commits in HEAD's history: a linear chain, so Squash
+        // and Reorder apply with ids oldest first.
+        int child = -1, chain_parent = -1;
+        string child_hex = "", parent_hex = "";
+        for (int r = head; r < vm.row_count && child < 0; r++) {
+            var c = vm.commit_at (r);
+            if (c == null || c.parents.size != 1 || vm.is_ancestor_of_head (r) != Ancestry.YES) {
+                continue;
+            }
+            Oid p0 = c.parents.get (0);
+            int pr = vm.row_of_oid (p0.hex);
+            if (pr > 0 && vm.commit_at (pr).parents.size == 1) {
+                child = r;
+                chain_parent = pr;
+                child_hex = c.oid.hex;
+                parent_hex = p0.hex;
+            }
+        }
+        assert (child > 0);
+        vm.select_single (child);
+        vm.toggle_select (chain_parent);
+        assert (vm.selection_is_linear_chain ());
+        var ms = CommitMenuModel.build (vm, child);
+        assert (vm.selected_row_count () == 2);
+        assert (menu_enabled (ms, "squash") && menu_enabled (ms, "reorder"));
+        assert (!menu_enabled (ms, "checkout") && !menu_enabled (ms, "edit_message"));
+        assert (CommitMenuModel.find (ms, "squash").target == parent_hex + " " + child_hex);
+        assert (CommitMenuModel.find (ms, "copy_id").target == parent_hex + "\n" + child_hex);
+        assert (CommitMenuModel.find (ms, "cherry_pick").label == "Cherry-Pick 2 Commits…");
+
+        // HEAD + its merge parent: a merge breaks the chain.
+        vm.select_single (head);
+        vm.toggle_select (parent);
+        assert (!vm.selection_is_linear_chain ());
+        assert (!menu_enabled (CommitMenuModel.build (vm, head), "squash"));
+
+        // HEAD + a commit that is not its parent: not a chain.
+        vm.select_single (head);
+        vm.toggle_select (other);
+        assert (!vm.selection_is_linear_chain ());
+        var ns = CommitMenuModel.build (vm, head);
+        assert (!menu_enabled (ns, "squash") && !menu_enabled (ns, "reorder"));
+
+        // Right-click outside the multi-selection drops it.
+        CommitMenuModel.build (vm, parent);
+        assert (vm.selected_row_count () == 1 && vm.selected_index == parent);
+        services.shutdown ();
+    }
+
+
     private static void test_graph_panel () {
         var services = demo_like_services ();
         var session = open_demo_session (services);
@@ -152,6 +260,36 @@ namespace NoGitTests {
             if (l == "review/keyboard-ready") saw_other = true;
         }
         assert (saw_other);
+
+        // Pill double-click actions: the checked-out branch and review refs do nothing; local
+        // branches switch, remote branches switch/create tracking, tags check out their commit.
+        string act, tgt;
+        for (int pi = 0; pi < labels.length; pi++) {
+            bool ok = vm.pill_switch_action (vm.head_row (), pi, out act, out tgt);
+            assert ((kinds[pi] == "head" || labels[pi] == "review/keyboard-ready") ? !ok : ok);
+        }
+        assert (!vm.pill_switch_action (vm.head_row (), labels.length, out act, out tgt));
+        assert (!vm.pill_switch_action (0, 0, out act, out tgt));   // Working Tree row
+        bool saw_local = false, saw_remote = false, saw_tag = false;
+        for (int r = 1; r < vm.row_count; r++) {
+            string[] rl;
+            string[] rk;
+            vm.pills_at (r, out rl, out rk);
+            for (int pi = 0; pi < rl.length; pi++) {
+                bool ok = vm.pill_switch_action (r, pi, out act, out tgt);
+                if (rk[pi] == "local") {
+                    assert (ok && act == "repo.switch_branch" && rl[pi].has_suffix (tgt) && !tgt.has_prefix ("origin"));
+                    saw_local = true;
+                } else if (rk[pi] == "tag") {
+                    assert (ok && act == "repo.checkout_commit" && tgt == vm.commit_at (r).oid.hex);
+                    saw_tag = true;
+                } else if (rk[pi] == "remote" && rl[pi].has_prefix ("origin/")) {
+                    assert (ok && act == "repo.switch_remote" && tgt == rl[pi]);
+                    saw_remote = true;
+                }
+            }
+        }
+        assert (saw_local && saw_remote && saw_tag);
 
         // Text filter: subset, selection kept when it matches, lanes hidden.
         vm.selected_index = 2;
@@ -632,6 +770,7 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
         Test.add_func ("/viewmodels/journal_panel", test_journal_panel);
         Test.add_func ("/viewmodels/graph_panel", test_graph_panel);
+        Test.add_func ("/viewmodels/commit_menu_rules", test_commit_menu_rules);
         Test.add_func ("/viewmodels/graph_working_tree_node", test_graph_working_tree_node);
         Test.add_func ("/viewmodels/commit_store_and_graph_row_store",
             test_commit_store_and_graph_row_store);

@@ -5,6 +5,19 @@ using NoGit.ViewModels;
 
 namespace NoGit.UI {
 
+    internal delegate Gee.List<RibbonSpec> RibbonCompute (int height);
+
+    /** A conflict ribbon's last computed geometry; see ConflictSolverView.attach_ribbon. */
+    internal class RibbonCache : GLib.Object {
+        public Gee.List<RibbonSpec> specs = new Gee.ArrayList<RibbonSpec> ();
+        public uint tick_id = 0;
+        public RibbonCompute compute;
+
+        public RibbonCache (owned RibbonCompute compute) {
+            this.compute = (owned) compute;
+        }
+    }
+
     /**
      * Conflict Solver (`tool_conflict_solver.ui`):
      * live 3-way conflict resolution (Current | Merged | Incoming) with ribbons, overview stripe,
@@ -561,48 +574,45 @@ namespace NoGit.UI {
                 }
                 var sw = tv.get_ancestor (typeof (Gtk.ScrolledWindow)) as Gtk.ScrolledWindow;
                 if (sw != null) {
+                    sw.get_vadjustment ().changed.connect (() => {
+                        refresh_ribbon (rib_l_ref.get_obj () as Gtk.DrawingArea);
+                        refresh_ribbon (rib_r_ref.get_obj () as Gtk.DrawingArea);
+                    });
                     sw.get_vadjustment ().value_changed.connect (() => {
                         var rl = rib_l_ref.get_obj () as Gtk.DrawingArea;
                         var rr = rib_r_ref.get_obj () as Gtk.DrawingArea;
                         var st = stripe_ref.get_obj () as Gtk.DrawingArea;
-                        if (rl != null) rl.queue_draw ();
-                        if (rr != null) rr.queue_draw ();
+                        refresh_ribbon (rl);
+                        refresh_ribbon (rr);
                         if (st != null) st.queue_draw ();
                     });
                 }
             }
 
-            // Custom live draw funcs for ribbons and overview stripe
+            // Ribbons: the geometry comes from the text views' line layout, so it is computed in
+            // a tick (before layout) and the draw funcs only paint it; see attach_ribbon.
             if (rib_l != null) {
-                rib_l.set_draw_func ((da, cr, w, h) => {
+                attach_ribbon (rib_l, (h) => {
                     var v = vm_ref.get_obj () as ConflictSolverViewModel;
                     var o = ours_ref.get_obj () as Gtk.TextView;
                     var wt = working_ref.get_obj () as Gtk.TextView;
-                    if (v != null && o != null && wt != null && v.document != null) {
-                        var wspans = live_working_spans (wt.get_buffer (), v.document, working_fill);
-                        var specs = compute_visible_ribbons (
-                            o, v.ours_spans, wt, wspans, v.document, true, h
-                        );
-                        Renderers.draw_conflict_ribbons (da, cr, w, h, specs);
-                    } else {
-                        Renderers.draw_conflict_ribbons (da, cr, w, h, new Gee.ArrayList<RibbonSpec> ());
+                    if (v == null || o == null || wt == null || v.document == null) {
+                        return new Gee.ArrayList<RibbonSpec> ();
                     }
+                    var wspans = live_working_spans (wt.get_buffer (), v.document, working_fill);
+                    return compute_visible_ribbons (o, v.ours_spans, wt, wspans, v.document, true, h);
                 });
             }
             if (rib_r != null) {
-                rib_r.set_draw_func ((da, cr, w, h) => {
+                attach_ribbon (rib_r, (h) => {
                     var v = vm_ref.get_obj () as ConflictSolverViewModel;
                     var wt = working_ref.get_obj () as Gtk.TextView;
                     var th = theirs_ref.get_obj () as Gtk.TextView;
-                    if (v != null && wt != null && th != null && v.document != null) {
-                        var wspans = live_working_spans (wt.get_buffer (), v.document, working_fill);
-                        var specs = compute_visible_ribbons (
-                            wt, wspans, th, v.theirs_spans, v.document, false, h
-                        );
-                        Renderers.draw_conflict_ribbons (da, cr, w, h, specs);
-                    } else {
-                        Renderers.draw_conflict_ribbons (da, cr, w, h, new Gee.ArrayList<RibbonSpec> ());
+                    if (v == null || wt == null || th == null || v.document == null) {
+                        return new Gee.ArrayList<RibbonSpec> ();
                     }
+                    var wspans = live_working_spans (wt.get_buffer (), v.document, working_fill);
+                    return compute_visible_ribbons (wt, wspans, th, v.theirs_spans, v.document, false, h);
                 });
             }
             if (stripe != null) {
@@ -679,8 +689,8 @@ namespace NoGit.UI {
                 var rl = rib_l_ref.get_obj () as Gtk.DrawingArea;
                 var rr = rib_r_ref.get_obj () as Gtk.DrawingArea;
                 var st = stripe_ref.get_obj () as Gtk.DrawingArea;
-                if (rl != null) rl.queue_draw ();
-                if (rr != null) rr.queue_draw ();
+                refresh_ribbon (rl);
+                refresh_ribbon (rr);
                 if (st != null) st.queue_draw ();
             });
 
@@ -691,8 +701,8 @@ namespace NoGit.UI {
                     var rl = rib_l_ref.get_obj () as Gtk.DrawingArea;
                     var rr = rib_r_ref.get_obj () as Gtk.DrawingArea;
                     var st = stripe_ref.get_obj () as Gtk.DrawingArea;
-                    if (rl != null) rl.queue_draw ();
-                    if (rr != null) rr.queue_draw ();
+                    refresh_ribbon (rl);
+                    refresh_ribbon (rr);
                     if (st != null) st.queue_draw ();
                 }
             });
@@ -701,8 +711,8 @@ namespace NoGit.UI {
                 var rl = rib_l_ref.get_obj () as Gtk.DrawingArea;
                 var rr = rib_r_ref.get_obj () as Gtk.DrawingArea;
                 var st = stripe_ref.get_obj () as Gtk.DrawingArea;
-                if (rl != null) rl.queue_draw ();
-                if (rr != null) rr.queue_draw ();
+                refresh_ribbon (rl);
+                refresh_ribbon (rr);
                 if (st != null) st.queue_draw ();
             });
 
@@ -715,8 +725,8 @@ namespace NoGit.UI {
                     var rl = rib_l_ref.get_obj () as Gtk.DrawingArea;
                     var rr = rib_r_ref.get_obj () as Gtk.DrawingArea;
                     var st = stripe_ref.get_obj () as Gtk.DrawingArea;
-                    if (rl != null) rl.queue_draw ();
-                    if (rr != null) rr.queue_draw ();
+                    refresh_ribbon (rl);
+                    refresh_ribbon (rr);
                     if (st != null) st.queue_draw ();
                 }
             });
@@ -2090,6 +2100,42 @@ namespace NoGit.UI {
                     buf.apply_tag_by_name ("conflict_base", iter_s, iter_e);
                 }
             }
+        }
+
+        private const string RIBBON_CACHE_KEY = "nogit-ribbon-cache";
+
+        /**
+         * Paints `da` from cached ribbon geometry that `compute` produces. Computing it reads the
+         * text views' line positions, which can validate lines and resize the text views; done
+         * from a draw func (mid-paint) that left the neighbouring column unallocated ("Trying to
+         * snapshot … without a current allocation"), so refresh_ribbon runs it in a tick, before
+         * the frame's layout.
+         */
+        private static void attach_ribbon (Gtk.DrawingArea da, owned RibbonCompute compute) {
+            da.set_data<RibbonCache> (RIBBON_CACHE_KEY, new RibbonCache ((owned) compute));
+            da.set_draw_func ((d, cr, w, h) => {
+                var c = d.get_data<RibbonCache> (RIBBON_CACHE_KEY);
+                Renderers.draw_conflict_ribbons (d, cr, w, h, c != null ? c.specs : new Gee.ArrayList<RibbonSpec> ());
+            });
+            da.resize.connect ((d, w, h) => { refresh_ribbon ((Gtk.DrawingArea) d); });
+            refresh_ribbon (da);
+        }
+
+        /** Recomputes a ribbon's geometry at the start of the next frame and redraws it. */
+        private static void refresh_ribbon (Gtk.DrawingArea? da) {
+            var c = (da != null) ? da.get_data<RibbonCache> (RIBBON_CACHE_KEY) : null;
+            if (c == null || c.tick_id != 0) {
+                return;
+            }
+            c.tick_id = da.add_tick_callback ((w, clock) => {
+                var cc = w.get_data<RibbonCache> (RIBBON_CACHE_KEY);
+                if (cc != null) {
+                    cc.tick_id = 0;
+                    cc.specs = cc.compute (w.get_height ());
+                    w.queue_draw ();
+                }
+                return GLib.Source.REMOVE;
+            });
         }
 
         private static Gee.List<RibbonSpec> compute_visible_ribbons (

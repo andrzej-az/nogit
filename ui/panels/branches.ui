@@ -6,6 +6,15 @@
       <class name="sg-pane-recessed"/>
     </style>
     <child>
+      <object class="GtkSearchEntry" id="@P@_branches_filter">
+        <property name="placeholder-text" translatable="yes">Filter branches…</property>
+        <property name="margin-start">6</property>
+        <property name="margin-end">6</property>
+        <property name="margin-top">4</property>
+        <property name="margin-bottom">4</property>
+      </object>
+    </child>
+    <child>
       <object class="GtkScrolledWindow">
         <property name="vexpand">true</property>
         <property name="child">

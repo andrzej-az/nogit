@@ -398,12 +398,12 @@ namespace NoGitTests {
         assert (menu_contains_label (menu, "Save Stash…"));
         assert (menu_contains_label (menu, "Working Tree Window"));
         assert (!menu_contains_label (menu, "Check Out…"));
-        assert (!menu_contains_label (menu, "Reset Current Branch Here"));
+        assert (!menu_contains_label (menu, "Reset…"));
 
         var head_menu = new GLib.Menu ();
         assert (GraphCanvas.populate_menu_for_row (log_view.graph_vm, head_menu, log_view.graph_vm.head_row ()));
         assert (menu_contains_label (head_menu, "Check Out…"));
-        assert (menu_contains_label (head_menu, "Reset Current Branch Here"));
+        assert (menu_contains_label (head_menu, "Reset…"));
 
         Gtk.Window? dlg_win = null;
         View.set_open_window_hook (log_win, (child) => { dlg_win = child; });
@@ -924,6 +924,7 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_hunk_discard_btn".printf (prefix), typeof (Gtk.Button)),
                 ExpectedWidgetSpec ("%s_diff_mode_unified".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_diff_mode_side".printf (prefix), typeof (Gtk.ToggleButton)),
+                ExpectedWidgetSpec ("%s_diff_compact".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_diff_ignore_ws".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_diff_word_wrap".printf (prefix), typeof (Gtk.ToggleButton)),
                 ExpectedWidgetSpec ("%s_diff_prev_btn".printf (prefix), typeof (Gtk.Button)),
@@ -1543,6 +1544,18 @@ namespace NoGitTests {
             assert (log_diff_right.get_wrap_mode () == Gtk.WrapMode.WORD_CHAR);
             log_wrap.set_active (false);
             drain_pending ();
+            var settings = Navigator.get_default ().current_services ().settings;
+            var log_compact = log_b.get_object ("log_diff_compact") as Gtk.ToggleButton;
+            assert (log_compact != null && log_compact.get_active ());
+            assert (settings.diff_compact == true);
+            log_compact.set_active (false);
+            drain_pending ();
+            assert (settings.diff_compact == false);
+            assert (!view.history_changes_vm.compact);
+            log_compact.set_active (true);
+            drain_pending ();
+            assert (settings.diff_compact == true);
+            assert (view.history_changes_vm.compact);
             var canvas = log_b.get_object ("log_graph_canvas") as Gtk.DrawingArea;
             var gc = GraphCanvas.of (canvas);
             assert (gc != null);
@@ -1571,6 +1584,63 @@ namespace NoGitTests {
 
 
     /* Stage 4.6: Working Tree window bound to its view models (demo data). */
+    /* The Branches panel: slash-separated names as folders, the filter field, and open folders kept across a refresh. */
+    private static void test_branches_panel_tree_and_filter () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("working_tree_window", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            assert (view != null && view.branches_vm != null);
+            var b = View.builder_of (win);
+            var list = b.get_object ("wt_branches_list") as Gtk.ListView;
+            var filter = b.get_object ("wt_branches_filter") as Gtk.SearchEntry;
+            assert (list != null && filter != null);
+            var tree = PanelRows.branch_tree_of (list);
+            assert (tree != null);
+            var model = list.get_model ();
+            var sel = (Gtk.SingleSelection) model;
+            // docs/, feature/ (open), ▶ 2284-…, develop, release/, origin (5), Tags (5); the checked-out branch selected.
+            assert (model.get_n_items () == 7);
+            var docs_row = (Gtk.TreeListRow) model.get_item (0);
+            assert (((NoGit.ViewModels.BranchFolderRow) docs_row.get_item ()).label == "docs" && !docs_row.get_expanded ());
+            var head_row = (Gtk.TreeListRow) model.get_item (2);
+            var head = (NoGit.ViewModels.BranchRow) head_row.get_item ();
+            assert (head.is_head && head.tree_display_name == "▶ 2284-keyboard-command-shortcuts");
+            assert (head_row.get_depth () == 1 && sel.get_selected () == 2);
+
+            // Opening a folder is remembered when the rows are rebuilt (a refresh with changed refs).
+            docs_row.set_expanded (true);
+            drain_pending ();
+            assert (tree.is_expanded ("local:docs") && model.get_n_items () == 8);
+            view.branches_vm.lists_rebuilt ();
+            drain_pending ();
+            assert (model.get_n_items () == 8);
+            assert (((Gtk.TreeListRow) model.get_item (0)).get_expanded ());
+            assert (((Gtk.TreeListRow) model.get_item (2)).get_expanded ());
+
+            // The filter: matches only, their folders open, the first match selected.
+            filter.set_text ("release");
+            wait_window_cond ("branches filtered", () => tree.filter_active);
+            drain_pending ();
+            // release/ → 4.2.0, origin (1) → release/ → 4.2.0
+            assert (model.get_n_items () == 5);
+            var sel_item = ((Gtk.TreeListRow) model.get_item (sel.get_selected ())).get_item ();
+            assert (((NoGit.ViewModels.BranchRow) sel_item).name == "release/4.2.0");
+            // Escape clears it and the tree is back as it was.
+            filter.stop_search ();
+            wait_window_cond ("filter cleared", () => !tree.filter_active);
+            drain_pending ();
+            assert (model.get_n_items () == 8 && sel.get_selected () == 3);
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("branches panel tree test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
     private static void test_working_tree_bindings () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -1589,8 +1659,9 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("wt_journal_tracking_label")).get_label () == "+5 ahead · 1 incoming");
             assert (((Gtk.Label) b.get_object ("wt_changes_title_label")).get_label ()
                     == "Index vs. Working Tree — console/web/templates/propulsion.html");
-            // Branches: 4 local branches, then "origin (5)" and "Tags (5)".
-            assert (count_listview_items (b.get_object ("wt_branches_list") as Gtk.ListView) == 6);
+            // Branches as a tree: docs/, feature/ (open: it holds the checked-out branch) with its
+            // branch, develop, release/, then "origin (5)" and "Tags (5)".
+            assert (count_listview_items (b.get_object ("wt_branches_list") as Gtk.ListView) == 7);
 
             // Selecting a staged file moves the single selection and the diff.
             Widgets.select_listview_item (staged, 0);
@@ -1628,7 +1699,8 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("standard_status_right_label")).get_label ()
                     .has_suffix ("HEAD 4e1167f1 · 5 ahead, 1 behind"));
             // History: branches, all refs (4 local + 5 remote + 5 tags), stashes, reflog, graph, files.
-            assert (count_listview_items (b.get_object ("std_history_branches_list") as Gtk.ListView) == 4);
+            // (the branches tree: docs/, feature/ open on the checked-out branch, develop, release/)
+            assert (count_listview_items (b.get_object ("std_history_branches_list") as Gtk.ListView) == 5);
             assert (count_listview_items (b.get_object ("std_history_all_refs_list") as Gtk.ListView) == 14);
             assert (count_listview_items (b.get_object ("std_history_stashes_list") as Gtk.ListView) == 2);
             assert (count_listview_items (b.get_object ("std_history_reflog_list") as Gtk.ListView) == 3);
@@ -3338,6 +3410,149 @@ namespace NoGitTests {
         }
     }
 
+    private static void collect_fold_bars (Gtk.Widget w, Gee.List<DiffFoldBar> out_bars) {
+        if (w is DiffFoldBar) {
+            if (w.get_visible ()) {
+                out_bars.add ((DiffFoldBar) w);
+            }
+            return;
+        }
+        for (var child = w.get_first_child (); child != null; child = child.get_next_sibling ()) {
+            collect_fold_bars (child, out_bars);
+        }
+    }
+
+    private static int count_fold_bars (Gtk.TextView tv) {
+        var list = new Gee.ArrayList<DiffFoldBar> ();
+        collect_fold_bars (tv, list);
+        return list.size;
+    }
+
+    private static DiffFoldBar? first_fold_bar (Gtk.TextView tv) {
+        var list = new Gee.ArrayList<DiffFoldBar> ();
+        collect_fold_bars (tv, list);
+        return list.size > 0 ? list.get (0) : null;
+    }
+
+    private static bool has_fold_hidden_tag (Gtk.TextView tv) {
+        var buf = tv.get_buffer ();
+        var tag = buf.get_tag_table ().lookup ("fold-hidden");
+        if (tag == null) {
+            return false;
+        }
+        Gtk.TextIter s, e;
+        buf.get_bounds (out s, out e);
+        if (s.has_tag (tag)) {
+            return true;
+        }
+        return s.forward_to_tag_toggle (tag);
+    }
+
+    private static void test_diff_fold_rendering_and_show_button () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-folds-XXXXXX");
+            int st;
+            string out_s, err_s;
+            Process.spawn_command_line_sync ("git -C %s init -q -b main".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s config user.name 'Win Test'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s config user.email 'win@example.com'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+
+            var sb1 = new GLib.StringBuilder ();
+            var sb2 = new GLib.StringBuilder ();
+            for (int i = 0; i < 60; i++) {
+                sb1.append ("line %d\n".printf (i));
+                if (i == 1 || i == 58) {
+                    sb2.append ("changed %d\n".printf (i));
+                } else {
+                    sb2.append ("line %d\n".printf (i));
+                }
+            }
+            FileUtils.set_contents (Path.build_filename (tmp, "long.txt"), sb1.str);
+            Process.spawn_command_line_sync ("git -C %s add long.txt".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s commit -q -m 'base'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            FileUtils.set_contents (Path.build_filename (tmp, "long.txt"), sb2.str);
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            assert (settings.diff_compact == true);
+            var services = new NoGit.Services.AppServices (new NoGit.Git.CliBackend (), settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("session ready", () => session != null && session.status != null && !session.is_refreshing);
+
+            var ctx = new ViewContext (services, session, false);
+            var win = Navigator.get_default ().build_window_for ("working_tree_window", null, ctx);
+            win.present ();
+            var view = View.for_window (win) as MainWindowView;
+            assert (view != null && view.local_changes_vm != null);
+            var b = View.builder_of (win);
+            var wt_compact = b.get_object ("wt_diff_compact") as Gtk.ToggleButton;
+            var left = b.get_object ("wt_diff_left") as Gtk.TextView;
+            var right = b.get_object ("wt_diff_right") as Gtk.TextView;
+            assert (wt_compact != null && wt_compact.get_active ());
+            assert (left != null && right != null);
+
+            wait_window_cond ("unstaged selected", () => view.working_tree_vm != null && view.working_tree_vm.unstaged.get_n_items () > 0);
+            var row0 = view.working_tree_vm.unstaged.get_item (0) as NoGit.ViewModels.WorkingFileRow;
+            assert (row0 != null);
+            view.local_changes_vm.show_working_file (row0);
+            wait_window_cond ("folds computed", () => view.local_changes_vm.folds.size == 1);
+            wait_window_cond ("folds rendered", () => count_fold_bars (left) == 1);
+            drain_window (win);
+
+            assert (count_fold_bars (left) == 1);
+            assert (count_fold_bars (right) == 1);
+            assert (has_fold_hidden_tag (left));
+            assert (has_fold_hidden_tag (right));
+
+            // Click "show" button inside the fold bar -> clears fold in both panes
+            var bar = first_fold_bar (left);
+            assert (bar != null);
+            Gtk.Button? show_btn = null;
+            for (var ch = bar.get_first_child (); ch != null; ch = ch.get_next_sibling ()) {
+                var btn = ch as Gtk.Button;
+                if (btn != null && btn.get_label () == _("show")) {
+                    show_btn = btn;
+                    break;
+                }
+            }
+            assert (show_btn != null);
+            show_btn.clicked ();
+            drain_window (win);
+
+            assert (count_fold_bars (left) == 0);
+            assert (count_fold_bars (right) == 0);
+            assert (!has_fold_hidden_tag (left));
+            assert (!has_fold_hidden_tag (right));
+
+            // Toggle wt_diff_compact off and back on -> updates settings and re-renders folds
+            wt_compact.set_active (false);
+            drain_pending ();
+            assert (!settings.diff_compact);
+            wt_compact.set_active (true);
+            drain_pending ();
+            assert (settings.diff_compact);
+
+            win.close ();
+            drain_pending ();
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (tmp != null) {
+                try {
+                    string o, e;
+                    int s;
+                    Process.spawn_command_line_sync ("rm -rf %s".printf (Shell.quote (tmp)), out o, out e, out s);
+                } catch (GLib.Error e) {
+                }
+            }
+        }
+    }
+
 
     public static int main (string[] args) {
         Gtk.init ();
@@ -3357,6 +3572,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/startup_flow_screens", test_startup_flow_screens);
         Test.add_func ("/windows/log_graph_canvas", test_log_graph_canvas);
         Test.add_func ("/windows/working_tree_bindings", test_working_tree_bindings);
+        Test.add_func ("/windows/branches_panel_tree_and_filter", test_branches_panel_tree_and_filter);
         Test.add_func ("/windows/standard_window_bindings", test_standard_window_bindings);
         Test.add_func ("/windows/tool_windows_open_for_selection", test_tool_windows_open_for_selection);
         Test.add_func ("/windows/operation_feedback_confirm_and_action_state",
@@ -3383,6 +3599,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/empty_main_window", test_empty_main_window);
         Test.add_func ("/windows/configure_error_propagates", test_configure_error_propagates);
         Test.add_func ("/windows/configurable_toolbar_behavior", test_configurable_toolbar_behavior);
+        Test.add_func ("/windows/diff_fold_rendering_and_show_button", test_diff_fold_rendering_and_show_button);
 
         return Test.run ();
     }

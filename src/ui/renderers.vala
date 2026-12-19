@@ -3,6 +3,18 @@ using NoGit.Git;
 
 namespace NoGit.UI {
 
+    /** Where draw_graph_rows painted one ref pill: graph row, pill index, and its x span. */
+    public class GraphPillHit : GLib.Object {
+        public int row { get; construct; }
+        public int index { get; construct; }
+        public double x0 { get; construct; }
+        public double x1 { get; construct; }
+
+        public GraphPillHit (int row, int index, double x0, double x1) {
+            Object (row: row, index: index, x0: x0, x1: x1);
+        }
+    }
+
     public class Renderers : GLib.Object {
 
         public const string[] GRAPH_LANE_COLORS = {
@@ -468,7 +480,9 @@ namespace NoGit.UI {
             string subject,
             bool is_head,
             bool is_selected,
-            bool dimmed = false
+            bool dimmed = false,
+            Gee.List<GraphPillHit>? hits = null,
+            int row = -1
         ) {
             double cur_x = cursor_x;
             double pill_cap = (max_right - cur_x > 420.0) ? 265.0 : 170.0;
@@ -490,7 +504,11 @@ namespace NoGit.UI {
                 if (short_label.length == 0) {
                     break;
                 }
-                cur_x += draw_pill (cr, cur_x, cy - 8.0, short_label, bg, border, fg, 10.0, is_bold) + 5.0;
+                double pill_w = draw_pill (cr, cur_x, cy - 8.0, short_label, bg, border, fg, 10.0, is_bold);
+                if (hits != null) {
+                    hits.add (new GraphPillHit (row, pi, cur_x, cur_x + pill_w));
+                }
+                cur_x += pill_w + 5.0;
             }
 
             double avail_subject = max_right - cur_x;
@@ -746,13 +764,15 @@ namespace NoGit.UI {
          * top of the full list), using each row's own GraphRow edges, so the cost does not depend
          * on the length of the history. Same look as draw_commit_graph (bands, lanes, nodes, ref
          * pills, subject, initials, date). While a text filter is active the lanes are hidden.
+         * When `hits` is given it receives where each ref pill was painted.
          */
         public static void draw_graph_rows (
             Cairo.Context cr,
             int width,
             int height,
             GraphPanelViewModel vm,
-            double scroll_y
+            double scroll_y,
+            Gee.List<GraphPillHit>? hits = null
         ) {
             if (!prepare_context (cr, width, height)) {
                 return;
@@ -888,7 +908,8 @@ namespace NoGit.UI {
                         string[] kinds;
                         vm.pills_at (i, out labels, out kinds);
                         draw_row_pills_and_subject (cr, text_x, cy, w - right_reserve, labels, kinds,
-                                                    vm.row_display_subject (i), i == head_row, row_sel, vm.is_recyclable_at (i));
+                                                    vm.row_display_subject (i), i == head_row, row_sel, vm.is_recyclable_at (i),
+                                                    hits, i);
                     }
                 }
             }

@@ -10,6 +10,13 @@ namespace NoGit.ViewModels {
         CANCELLED
     }
 
+    /** Answer of a graph ancestry question; UNKNOWN when the needed history is not loaded. */
+    public enum Ancestry {
+        YES,
+        NO,
+        UNKNOWN
+    }
+
     /**
      * Commit graph of one repository. Streams `git log` (topological order) through GraphLayout
      * into compact {@link CommitStore} and {@link GraphRowStore} column arrays with natural pipe
@@ -711,6 +718,221 @@ namespace NoGit.ViewModels {
                 labels = ref_labels;
                 kinds = ref_kinds;
             }
+        }
+
+        /**
+         * The repository action a double-click on pill `pill` of `row` runs, with its string
+         * target, matching what activating the ref in the Branches panel does: a local branch
+         * switches to it, a remote branch switches to / creates its tracking branch, a tag checks
+         * out its commit. The checked-out branch, review refs and reflog selectors give false.
+         */
+        public bool pill_switch_action (int row, int pill, out string action, out string target) {
+            action = "";
+            target = "";
+            if (is_working_tree_at (row)) {
+                return false;
+            }
+            int idx = model_index (row) - wt_offset ();
+            if (idx < 0 || idx >= store.count) {
+                return false;
+            }
+            string[] labels;
+            string[] kinds;
+            string[] targets;
+            ref_pills.pills_with_targets_for (store.oid_at (idx), out labels, out kinds, out targets);
+            string? sel = store.reflog_selector_at (idx);
+            if (reflog_ref != null && reflog_ref != "" && sel != null && sel != "") {
+                pill--;   // pills_at puts the reflog selector first
+            }
+            if (pill < 0 || pill >= kinds.length || targets[pill] == "") {
+                return false;
+            }
+            switch (kinds[pill]) {
+                case "local":
+                    action = "repo.switch_branch";
+                    break;
+                case "remote":
+                    action = "repo.switch_remote";
+                    break;
+                case "tag":
+                    action = "repo.checkout_commit";
+                    break;
+                default:
+                    return false;
+            }
+            target = targets[pill];
+            return true;
+        }
+
+        // ---- ancestry (commit menu) --------------------------------------------------------------
+
+        /** Store index of the commit at `row`, or -1 for the Working Tree row / out of range. */
+        private int store_index_of_row (int row) {
+            if (row < 0 || row >= row_count || is_working_tree_at (row)) {
+                return -1;
+            }
+            int idx = model_index (row) - wt_offset ();
+            return (idx >= 0 && idx < store.count) ? idx : -1;
+        }
+
+        /**
+         * Whether commit `target` is reachable from any of `sources` (store indices) through the
+         * loaded parent links, the commit itself included. The store keeps parents after their
+         * children, so a walk never needs to go past `target`'s index. UNKNOWN when a walk
+         * reached a parent that is not loaded before finding `target`.
+         */
+        private Ancestry reaches (int[] sources, int target) {
+            if (target < 0) {
+                return Ancestry.UNKNOWN;
+            }
+            var seen = new Gee.HashSet<int> ();
+            var stack = new Gee.ArrayList<int> ();
+            foreach (int s in sources) {
+                if (s == target) {
+                    return Ancestry.YES;
+                }
+                if (s >= 0 && s < target && seen.add (s)) {
+                    stack.add (s);
+                }
+            }
+            bool incomplete = false;
+            while (stack.size > 0) {
+                int i = stack.remove_at (stack.size - 1);
+                int n = store.parent_count_at (i);
+                for (int p = 0; p < n; p++) {
+                    int pi = store.parent_index_at (i, p);
+                    if (pi < 0) {
+                        incomplete = true;
+                    } else if (pi == target) {
+                        return Ancestry.YES;
+                    } else if (pi < target && seen.add (pi)) {
+                        stack.add (pi);
+                    }
+                }
+            }
+            return incomplete ? Ancestry.UNKNOWN : Ancestry.NO;
+        }
+
+        private int head_store_index () {
+            if (session.head == null || session.head.oid == null) {
+                return -1;
+            }
+            return store.index_of_hex (session.head.oid.hex);
+        }
+
+        /** Whether the commit at `row` is HEAD or an ancestor of HEAD. */
+        public Ancestry is_ancestor_of_head (int row) {
+            int idx = store_index_of_row (row);
+            int head = head_store_index ();
+            if (idx < 0 || head < 0) {
+                return Ancestry.UNKNOWN;
+            }
+            return reaches ({ head }, idx);
+        }
+
+        /** Whether HEAD is the commit at `row` or one of its ancestors (a fast-forward is possible). */
+        public Ancestry head_is_ancestor_of (int row) {
+            int idx = store_index_of_row (row);
+            int head = head_store_index ();
+            if (idx < 0 || head < 0) {
+                return Ancestry.UNKNOWN;
+            }
+            return reaches ({ idx }, head);
+        }
+
+        /** Whether the commit at `row` is reachable from the tip of ref `full_name`. */
+        public Ancestry reachable_from_ref (int row, string full_name) {
+            int idx = store_index_of_row (row);
+            if (idx < 0 || session.refs == null) {
+                return Ancestry.UNKNOWN;
+            }
+            foreach (var r in session.refs) {
+                if (r.full_name == full_name) {
+                    int tip = store.index_of_hex (r.peeled.hex);
+                    return tip < 0 ? Ancestry.UNKNOWN : reaches ({ tip }, idx);
+                }
+            }
+            return Ancestry.UNKNOWN;
+        }
+
+        /** Whether the commit at `row` is on any remote-tracking branch (rewriting it needs a force push). */
+        public bool is_published (int row) {
+            int idx = store_index_of_row (row);
+            if (idx < 0 || session.refs == null) {
+                return false;
+            }
+            var tips = new Gee.ArrayList<int> ();
+            foreach (var r in session.refs) {
+                if (r.kind == RefKind.REMOTE_BRANCH && r.symref_target == null) {
+                    int tip = store.index_of_hex (r.peeled.hex);
+                    if (tip >= 0) {
+                        tips.add (tip);
+                    }
+                }
+            }
+            return tips.size > 0 && reaches (tips.to_array (), idx) == Ancestry.YES;
+        }
+
+        /** The checked-out local branch, or null when HEAD is detached or unborn. */
+        public Ref? head_branch_ref () {
+            if (session.head == null || session.head.detached || session.head.branch == null || session.refs == null) {
+                return null;
+            }
+            foreach (var r in session.refs) {
+                if (r.kind == RefKind.LOCAL_BRANCH && (r.is_head || r.short_name == session.head.branch)) {
+                    return r;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * True when the selected commits (two or more) form one first-parent chain with no merge
+         * commits: each one's first parent is the next older selected commit.
+         */
+        public bool selection_is_linear_chain () {
+            var commits = selected_commits_oldest_first ();
+            if (commits.size < 2) {
+                return false;
+            }
+            for (int i = 0; i < commits.size; i++) {
+                var c = commits.get (i);
+                if (c.parents.size > 1) {
+                    return false;
+                }
+                if (i > 0 && (c.parents.size == 0 || !Oid.equal (c.parents.get (0), commits.get (i - 1).oid))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * The friendliest name for the commit at `row` as a merge/rebase target: a local branch,
+         * else a remote branch, else a tag, else the full commit id.
+         */
+        public string best_ref_name_at (int row) {
+            var cm = commit_at (row);
+            if (cm == null) {
+                return "";
+            }
+            string? remote = null;
+            string? tag = null;
+            if (session.refs != null) {
+                foreach (var r in session.refs) {
+                    if (!Oid.equal (r.peeled, cm.oid)) {
+                        continue;
+                    }
+                    if (r.kind == RefKind.LOCAL_BRANCH) {
+                        return r.short_name;
+                    } else if (r.kind == RefKind.REMOTE_BRANCH && r.symref_target == null && remote == null) {
+                        remote = r.short_name;
+                    } else if (r.kind == RefKind.TAG && tag == null) {
+                        tag = r.short_name;
+                    }
+                }
+            }
+            return remote ?? tag ?? cm.oid.hex;
         }
 
         public string row_display_subject (int row) {

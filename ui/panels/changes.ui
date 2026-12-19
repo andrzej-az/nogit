@@ -70,6 +70,13 @@
           </object>
         </child>
         <child>
+          <object class="GtkToggleButton" id="@P@_diff_compact">
+            <property name="label" translatable="yes">Compact</property>
+            <property name="tooltip-text" translatable="yes">Hide unchanged lines</property>
+            <style><class name="flat"/></style>
+          </object>
+        </child>
+        <child>
           <object class="GtkToggleButton" id="@P@_diff_word_wrap">
             <property name="label" translatable="yes">Word-Wrap</property>
             <style><class name="flat"/></style>

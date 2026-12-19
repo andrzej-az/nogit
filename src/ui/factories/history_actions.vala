@@ -60,6 +60,21 @@ namespace NoGit.UI {
                 }, ops);
             }
 
+            // Reset… / Reset Advanced… from the commit menu: choose the mode, then run as reset_commit.
+            foreach (unowned string reset_act in new string[] { "reset_dialog", "reset_advanced" }) {
+                bool advanced = (reset_act == "reset_advanced");
+                ActionRegistry.add (repo_group, reset_act, GLib.VariantType.STRING, (param) => {
+                    var w = win_ref.get_window ();
+                    var s = sess_ref.get_obj () as RepositorySession;
+                    var g = (g_ref != null) ? (g_ref.get_obj () as GraphPanelViewModel) : null;
+                    var rvm = (st_ref != null) ? (st_ref.get_obj () as RepositoryStatusViewModel) : null;
+                    Oid? target = (param != null) ? Oid.parse (param.get_string ()) : null;
+                    if (w != null && s != null && target != null) {
+                        run_reset_choice.begin (w, s, g, rvm, target, advanced);
+                    }
+                }, ops);
+            }
+
             ActionRegistry.add (repo_group, "revert_commit", GLib.VariantType.STRING, (param) => {
                 var s = sess_ref.get_obj () as RepositorySession;
                 if (s == null || s.operations == null || param == null) {
@@ -549,6 +564,55 @@ namespace NoGit.UI {
             }
         }
 
+        /** Asks for the reset mode (Soft/Mixed/Hard, or Keep/Merge when `advanced`), then resets. */
+        private static async void run_reset_choice (
+            Gtk.Window win,
+            RepositorySession session,
+            GraphPanelViewModel? graph,
+            RepositoryStatusViewModel? status_vm,
+            Oid target,
+            bool advanced
+        ) {
+            string what = (session.head != null && !session.head.detached && session.head.branch != null)
+                ? "'%s'".printf (session.head.branch)
+                : "HEAD";
+            /* TRANSLATORS: first %s is a quoted branch name or "HEAD", second a short commit id. */
+            string title = _("Reset %s to %s?").printf (what, target.short_hex ());
+            ResetMode mode;
+            if (advanced) {
+                int choice = yield Confirm.choose (
+                    win, title,
+                    _("Keep: like Hard, but stops if a file you changed differs between HEAD and %s. Your other changes stay.
+
+Merge: resets the index. Unstaged changes stay; stops if one would be lost.").printf (
+                        target.short_hex ()
+                    ),
+                    { _("Cancel"), _("Keep"), _("Merge") },
+                    1, 0
+                );
+                if (choice == 0) {
+                    return;
+                }
+                mode = (choice == 1) ? ResetMode.KEEP : ResetMode.MERGE;
+            } else {
+                int choice = yield Confirm.choose (
+                    win, title,
+                    _("Soft: keep all changes, staged.
+
+Mixed: keep all changes in the working tree, unstaged.
+
+Hard: discard all uncommitted changes."),
+                    { _("Cancel"), _("Soft"), _("Mixed"), _("Hard…") },
+                    2, 0
+                );
+                if (choice == 0) {
+                    return;
+                }
+                mode = (choice == 1) ? ResetMode.SOFT : (choice == 2 ? ResetMode.MIXED : ResetMode.HARD);
+            }
+            yield run_reset (win, session, graph, status_vm, target, mode);
+        }
+
         private static async void run_undo_commit (
             Gtk.Window win,
             RepositorySession session,
@@ -859,7 +923,7 @@ namespace NoGit.UI {
             }
         }
 
-        private static async void run_copy_message (
+        internal static async void run_copy_message (
             Gtk.Window win,
             RepositorySession session,
             GraphPanelViewModel? graph,
@@ -892,7 +956,7 @@ namespace NoGit.UI {
             }
         }
 
-        private static async void run_direct_merge_branch (Gtk.Window win, RepositorySession session, string source) {
+        internal static async void run_direct_merge_branch (Gtk.Window win, RepositorySession session, string source) {
             var win_ref = new WeakWindowRef (win);
             var plan = HistoryCommands.plan_merge (session, source);
             var w = win_ref.get_window ();
@@ -922,7 +986,7 @@ namespace NoGit.UI {
             yield run_merge_flow (w, session, req);
         }
 
-        private static async void run_direct_rebase_onto (Gtk.Window win, RepositorySession session, string source) {
+        internal static async void run_direct_rebase_onto (Gtk.Window win, RepositorySession session, string source) {
             var win_ref = new WeakWindowRef (win);
             var plan = HistoryCommands.plan_rebase (session, source);
             var w = win_ref.get_window ();

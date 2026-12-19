@@ -14,6 +14,7 @@ src/ui/factories/commit_box_binder.vala
 src/ui/factories/commit_panels.vala
 src/ui/factories/editor_helpers.vala
 src/ui/factories/error_presenter.vala
+src/ui/factories/commit_actions.vala
 src/ui/factories/history_actions.vala
 src/ui/factories/operation_feedback.vala
 src/ui/factories/panel_rows.vala
@@ -53,6 +54,7 @@ src/ui/views/tools/investigate_view.vala
 src/ui/views/tools/scoped_log_view.vala
 src/ui/widgets.vala
 src/ui/widgets/confirm.vala
+src/ui/widgets/diff_fold_bar.vala
 src/ui/widgets/diff_panes.vala
 src/ui/widgets/graph_canvas.vala
 src/ui/widgets/journal_canvas.vala
@@ -60,6 +62,7 @@ src/ui/widgets/operation_banner.vala
 src/ui/widgets/submodule_sync_banner.vala
 src/viewmodels/commands/branch_commands.vala
 src/viewmodels/commands/git_flow_commands.vala
+src/viewmodels/commands/commit_commands.vala
 src/viewmodels/commands/history_commands.vala
 src/viewmodels/commands/remote_commands.vala
 src/viewmodels/commands/submodule_commands.vala
@@ -89,6 +92,7 @@ src/viewmodels/panels/branches_panel_vm.vala
 src/viewmodels/panels/changes_panel_vm.vala
 src/viewmodels/panels/commit_details_vm.vala
 src/viewmodels/panels/files_panel_vm.vala
+src/viewmodels/panels/commit_menu.vala
 src/viewmodels/panels/graph_panel_vm.vala
 src/viewmodels/panels/journal_panel_vm.vala
 src/viewmodels/panels/repositories_panel_vm.vala
@@ -114,6 +118,7 @@ ui/prefs_window.ui
 ui/panels/agent_composer.ui
 ui/panels/agent_conversation.ui
 ui/panels/agent_sessions.ui
+ui/panels/branches.ui
 ui/panels/changes.ui
 ui/panels/commit_box.ui
 ui/panels/commit_files.ui

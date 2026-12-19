@@ -660,9 +660,20 @@ namespace NoGit.Git {
                 case ResetMode.HARD:
                     flag = "--hard";
                     break;
+                case ResetMode.KEEP:
+                    flag = "--keep";
+                    break;
+                case ResetMode.MERGE:
+                    flag = "--merge";
+                    break;
                 default:
                     flag = "--mixed";
                     break;
+            }
+            if (mode == ResetMode.KEEP || mode == ResetMode.MERGE) {
+                // Both modes compare the work tree through the index's stat data; refresh it so
+                // files rewritten with unchanged content do not count as local changes.
+                yield refresh_index (r, c);
             }
             yield run_write (r, { "reset", flag, "--end-of-options", target.hex }, null, null, c);
         }
@@ -2464,6 +2475,38 @@ namespace NoGit.Git {
                 return;
             }
             yield f.replace_contents_bytes_async (bytes, null, false, GLib.FileCreateFlags.PRIVATE, c, null);
+        }
+
+        public async Gee.List<string> format_patch (
+            RepoInfo r,
+            Gee.List<Oid?> commits,
+            GLib.File out_dir,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string? dir = out_dir.get_path ();
+            if (dir == null) {
+                throw new GitError.FAILED ("The patch folder is not a local path.");
+            }
+            var written = new Gee.ArrayList<string> ();
+            foreach (var oid in commits) {
+                string[] args = {
+                    "format-patch", "-o", dir,
+                    "--start-number=%d".printf (written.size + 1),
+                    "-1", "--end-of-options", oid.hex
+                };
+                // Prints the written path; nothing for a merge commit.
+                var res = yield run_write (r, args, null, null, c);
+                if (res.exit_status != 0) {
+                    throw ErrorMapper.map (res.exit_status, res.stderr_text, args);
+                }
+                foreach (string line in res.stdout_text.split ("\n")) {
+                    string path = line.strip ();
+                    if (path != "") {
+                        written.add (GLib.Path.is_absolute (path) ? path : GLib.Path.build_filename (dir, GLib.Path.get_basename (path)));
+                    }
+                }
+            }
+            return written;
         }
 
         public async void write_commit_graph (

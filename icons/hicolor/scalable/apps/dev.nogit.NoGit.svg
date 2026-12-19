@@ -1,22 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1b2230"/>
+      <stop offset="0%" stop-color="#1f2736"/>
       <stop offset="100%" stop-color="#0d1117"/>
     </linearGradient>
-    <linearGradient id="accentBlue" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="topRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="35%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="railLeft" gradientUnits="userSpaceOnUse" x1="20" y1="19" x2="20" y2="47">
       <stop offset="0%" stop-color="#6cb6ff"/>
-      <stop offset="100%" stop-color="#3182ce"/>
+      <stop offset="100%" stop-color="#2b72d6"/>
+    </linearGradient>
+    <linearGradient id="railBranch" gradientUnits="userSpaceOnUse" x1="20" y1="32" x2="44" y2="47">
+      <stop offset="0%" stop-color="#3fb950"/>
+      <stop offset="45%" stop-color="#e3b341"/>
+      <stop offset="100%" stop-color="#e07b39"/>
     </linearGradient>
   </defs>
-  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)" stroke="#303c4d" stroke-width="2.5"/>
-  <!-- Commit graph rails -->
-  <path d="M 42 30 L 42 98" fill="none" stroke="url(#accentBlue)" stroke-width="7" stroke-linecap="round"/>
-  <path d="M 42 84 C 42 64, 86 68, 86 44" fill="none" stroke="#e3b341" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- App badge -->
+  <rect x="4" y="4" width="56" height="56" rx="13" fill="url(#bg)" stroke="#303c4d" stroke-width="1.25"/>
+  <rect x="4.625" y="4.625" width="54.75" height="54.75" rx="12.375" fill="none" stroke="url(#topRim)" stroke-width="1"/>
+
+  <!-- Commit tree forming natural lowercase "n" -->
+  <path d="M 20 19 L 20 47" fill="none" stroke="url(#railLeft)" stroke-width="3.25" stroke-linecap="round"/>
+  <path d="M 20 32 C 23 19, 44 19, 44 33 L 44 47" fill="none" stroke="url(#railBranch)" stroke-width="3.25" stroke-linecap="round"/>
+
   <!-- Commit nodes -->
-  <circle cx="42" cy="34" r="11" fill="#0d1117" stroke="#58a6ff" stroke-width="5.5"/>
-  <circle cx="42" cy="64" r="9.5" fill="#0d1117" stroke="#3fb950" stroke-width="5"/>
-  <circle cx="42" cy="94" r="11" fill="#0d1117" stroke="#58a6ff" stroke-width="5.5"/>
-  <circle cx="86" cy="44" r="11" fill="#0d1117" stroke="#e3b341" stroke-width="5.5"/>
+  <circle cx="20" cy="19" r="3.8" fill="#0d1117" stroke="#6cb6ff" stroke-width="2.25"/>
+  <circle cx="20" cy="32" r="3.8" fill="#0d1117" stroke="#3fb950" stroke-width="2.25"/>
+  <circle cx="20" cy="47" r="3.8" fill="#0d1117" stroke="#58a6ff" stroke-width="2.25"/>
+  <circle cx="44" cy="33" r="3.6" fill="#0d1117" stroke="#f0c451" stroke-width="2.2"/>
+  <circle cx="44" cy="47" r="3.8" fill="#0d1117" stroke="#e07b39" stroke-width="2.25"/>
 </svg>

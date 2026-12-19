@@ -11,7 +11,11 @@ namespace NoGit.Git {
     public enum ResetMode {
         SOFT,
         MIXED,
-        HARD
+        HARD,
+        /** `--keep`: like HARD, but refuses when a locally changed file differs between HEAD and the target. */
+        KEEP,
+        /** `--merge`: resets the index; keeps unstaged changes, refusing where they would be lost. */
+        MERGE
     }
 
     public enum ApplyTarget {

@@ -144,7 +144,7 @@ namespace NoGitTests {
 
         var cp_menu = new GLib.Menu ();
         assert (GraphCanvas.populate_menu_for_row (log_view.graph_vm, cp_menu, row1));
-        assert (menu_contains_label (cp_menu, "Cherry-Pick 2 Commits"));
+        assert (menu_contains_label (cp_menu, "Cherry-Pick 2 Commits…"));
         assert (((Gtk.Widget) log_win).activate_action_variant ("repo.cherry_pick_selection", null));
         var log_banner = log_win.get_data<OperationBanner> ("nogit-op-banner");
         wait_window_cond ("multi cherry-pick conflicts and shows banner",
@@ -1442,6 +1442,149 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_files_list_activate_opens_compare_full_mode () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-cmp-open-XXXXXX");
+            int st;
+            string out_s, err_s;
+            Process.spawn_command_line_sync ("git -C %s init -q -b main".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s config user.name 'Win Test'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s config user.email 'win@example.com'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            FileUtils.set_contents (Path.build_filename (tmp, "a.txt"), "line1\nline2\n");
+            Process.spawn_command_line_sync ("git -C %s add a.txt".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s commit -q -m 'initial'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            FileUtils.set_contents (Path.build_filename (tmp, "a.txt"), "line1\nchanged\n");
+            Process.spawn_command_line_sync ("git -C %s add a.txt".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+            Process.spawn_command_line_sync ("git -C %s commit -q -m 'second'".printf (Shell.quote (tmp)), out out_s, out err_s, out st);
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            assert (settings.diff_compact == true);
+            var services = new NoGit.Services.AppServices (new NoGit.Git.CliBackend (), settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("session ready", () => session != null && session.head != null && !session.is_refreshing);
+
+            var ctx = new ViewContext (services, session, false);
+            var win = Navigator.get_default ().build_window_for ("log_window", null, ctx);
+            win.present ();
+            var b = View.builder_of (win);
+            var files_list = b.get_object ("log_files_list") as Gtk.ListView;
+            assert (files_list != null);
+            wait_window_cond ("files loaded", () => {
+                var m = files_list.get_model ();
+                return m != null && m.get_n_items () > 0;
+            });
+
+            // Activate row 0 in commit Files list -> opens Compare in full (unfolded) mode
+            files_list.activate (0);
+            CompareEditorView? cmp_view = null;
+            Gtk.Window? cmp_win = null;
+            wait_window_cond ("compare opened", () => {
+                var toplevels = Gtk.Window.get_toplevels ();
+                for (uint i = 0; i < toplevels.get_n_items (); i++) {
+                    var w = toplevels.get_item (i) as Gtk.Window;
+                    if (w != null && w != win) {
+                        var v = View.for_window (w) as CompareEditorView;
+                        if (v != null) {
+                            cmp_win = w;
+                            cmp_view = v;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+            assert (cmp_view != null && cmp_view.view_model != null);
+            assert (!cmp_view.view_model.changes.compact);
+            assert (settings.diff_compact == true);
+
+            cmp_win.close ();
+            win.close ();
+            drain_pending ();
+
+            // 2. Working tree window: double-click on empty area does NOT open Compare;
+            //    double-click on a row opens Compare for that file with compact == false.
+            var wt_ctx = new ViewContext (services, session, false);
+            var wt_win = Navigator.get_default ().build_window_for ("working_tree_window", null, wt_ctx);
+            wt_win.present ();
+            var wt_b = View.builder_of (wt_win);
+            var unstaged_list = wt_b.get_object ("wt_files_list") as Gtk.ListView;
+            assert (unstaged_list != null);
+            FileUtils.set_contents (Path.build_filename (tmp, "a.txt"), "line1\nchanged-wt\n");
+            session.request_refresh (NoGit.Services.RefreshScope.STATUS);
+            wait_window_cond ("unstaged loaded", () => {
+                var m = unstaged_list.get_model ();
+                return m != null && m.get_n_items () > 0;
+            });
+            drain_window (wt_win);
+
+            // Find the CAPTURE GestureClick attached by StatusLists
+            Gtk.GestureClick? dbl_gesture = null;
+            var ctrls = unstaged_list.observe_controllers ();
+            for (uint i = 0; i < ctrls.get_n_items (); i++) {
+                var gc = ctrls.get_item (i) as Gtk.GestureClick;
+                if (gc != null && gc.get_propagation_phase () == Gtk.PropagationPhase.CAPTURE) {
+                    dbl_gesture = gc;
+                    break;
+                }
+            }
+            assert (dbl_gesture != null);
+
+            // Empty area below rows -> no Compare window
+            dbl_gesture.pressed (2, 20.0, 500.0);
+            drain_pending ();
+            for (uint i = 0; i < Gtk.Window.get_toplevels ().get_n_items (); i++) {
+                var w = Gtk.Window.get_toplevels ().get_item (i) as Gtk.Window;
+                if (w != null && w != wt_win) {
+                    assert (!(View.for_window (w) is CompareEditorView));
+                }
+            }
+
+            // Double-click on row 0 -> opens Compare for a.txt in full mode
+            dbl_gesture.pressed (2, 20.0, 12.0);
+            CompareEditorView? wt_cmp_view = null;
+            Gtk.Window? wt_cmp_win = null;
+            wait_window_cond ("wt compare opened", () => {
+                var toplevels = Gtk.Window.get_toplevels ();
+                for (uint i = 0; i < toplevels.get_n_items (); i++) {
+                    var w = toplevels.get_item (i) as Gtk.Window;
+                    if (w != null && w != wt_win) {
+                        var v = View.for_window (w) as CompareEditorView;
+                        if (v != null) {
+                            wt_cmp_win = w;
+                            wt_cmp_view = v;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+            assert (wt_cmp_view != null && wt_cmp_view.view_model != null);
+            assert (!wt_cmp_view.view_model.changes.compact);
+            assert (wt_cmp_view.view_model.path_text == "a.txt");
+
+            wt_cmp_win.close ();
+            wt_win.close ();
+            drain_pending ();
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error (e.message);
+        } finally {
+            if (tmp != null) {
+                try {
+                    string o, e;
+                    int s;
+                    Process.spawn_command_line_sync ("rm -rf %s".printf (Shell.quote (tmp)), out o, out e, out s);
+                } catch (GLib.Error e) {
+                }
+            }
+        }
+    }
+
 
     public static int main (string[] args) {
         Gtk.init ();
@@ -1468,6 +1611,8 @@ namespace NoGitTests {
             test_investigate_window_triggers_and_perspectives);
         Test.add_func ("/windows/reflog_restore_and_scoped_window",
             test_reflog_restore_and_scoped_window);
+        Test.add_func ("/windows/files_list_activate_opens_compare_full_mode",
+            test_files_list_activate_opens_compare_full_mode);
         Test.add_func ("/windows/agent_window_and_commit_generate",
             test_agent_window_and_commit_generate);
 

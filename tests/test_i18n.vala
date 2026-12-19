@@ -210,8 +210,9 @@ namespace NoGitTests {
             return true;
         }
         // Composed labels such as "Codex · agent/codex-2284 · gpt-6.1-sol", "origin (5)",
-        // "(11df8768: poky)", "21d0c4a7 — Add shortcut overlay tooltips": every part must itself be data.
-        foreach (string part in GLib.Regex.split_simple (":\\s+|\\s+[·—]\\s+|[()]|^#+\\s+", s)) {
+        // "(11df8768: poky)", "21d0c4a7 — Add shortcut overlay tooltips", "▶ 2284-keyboard" (the
+        // checked-out branch's marker): every part must itself be data.
+        foreach (string part in GLib.Regex.split_simple (":\\s+|\\s+[·—]\\s+|[()]|^#+\\s+|^▶\\s+", s)) {
             if (!is_data_token (part.strip ())) {
                 return false;
             }

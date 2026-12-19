@@ -54,6 +54,7 @@ namespace NoGit.ViewModels {
             right_note = _("Read-Only");
             writer = session.worktree_writer ?? new GioWorktreeWriter ();
             changes = new ChangesPanelViewModel (session, settings);
+            // Compare always opens in full (unfolded) mode regardless of settings.diff_compact.
             changes.diff_changed.connect (on_diff_changed);
             text_sig = notify["editable-text"].connect (on_editable_text_changed);
             update_titles ();

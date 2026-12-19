@@ -41,6 +41,7 @@ namespace NoGit.Services {
         public int diff_context_lines { get; set; default = 3; }
         public DiffWhitespace diff_whitespace { get; set; default = DiffWhitespace.NONE; }
         public bool diff_word_wrap { get; set; default = false; }
+        public bool diff_compact { get; set; default = true; }
         public int tab_width { get; set; default = 4; }
         public int max_diff_bytes { get; set; default = 16777216; }
         public LogOrder log_order { get; set; default = LogOrder.TOPO; }
@@ -207,6 +208,7 @@ namespace NoGit.Services {
             gsettings.bind ("diff-context-lines", this, "diff-context-lines", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("diff-whitespace", this, "diff-whitespace", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("diff-word-wrap", this, "diff-word-wrap", GLib.SettingsBindFlags.DEFAULT);
+            gsettings.bind ("diff-compact", this, "diff-compact", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("tab-width", this, "tab-width", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("max-diff-bytes", this, "max-diff-bytes", GLib.SettingsBindFlags.DEFAULT);
             gsettings.bind ("log-order", this, "log-order", GLib.SettingsBindFlags.DEFAULT);

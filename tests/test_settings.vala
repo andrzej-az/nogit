@@ -20,6 +20,7 @@ namespace NoGitTests {
         assert (settings.diff_context_lines == 3);
         assert (settings.diff_whitespace == DiffWhitespace.NONE);
         assert (settings.diff_word_wrap == false);
+        assert (settings.diff_compact == true);
         assert (settings.tab_width == 4);
         assert (settings.max_diff_bytes == 16777216);
         assert (settings.log_order == LogOrder.TOPO);
@@ -50,6 +51,7 @@ namespace NoGitTests {
         assert (target.context_lines == 8);
         settings.diff_whitespace = DiffWhitespace.IGNORE_ALL;
         settings.diff_word_wrap = true;
+        settings.diff_compact = false;
         settings.tab_width = 2;
         settings.max_diff_bytes = 32768;
         settings.log_order = LogOrder.DATE;
@@ -76,6 +78,7 @@ namespace NoGitTests {
         assert (settings2.git_path == "/usr/local/bin/git");
         assert (settings2.diff_context_lines == 8);
         assert (settings2.diff_whitespace == DiffWhitespace.IGNORE_ALL);
+        assert (settings2.diff_compact == false);
         assert (settings2.log_order == LogOrder.DATE);
         assert (settings2.pull_strategy == PullStrategy.REBASE);
         assert (settings2.recent_commit_messages.size == 2);

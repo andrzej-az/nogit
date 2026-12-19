@@ -15,6 +15,16 @@ namespace NoGit.ViewModels {
         public bool is_head { get { return git_ref.is_head; } }
         /** Name shown in the list: "▶ name" for the checked-out branch. */
         public string display_name { owned get { return is_head ? "▶ " + git_ref.short_name : git_ref.short_name; } }
+        /** Last segment of the name ("bugfix/login" → "login"), the label of the row in a branch tree. */
+        public string leaf_name {
+            owned get {
+                string n = git_ref.short_name;
+                int slash = n.last_index_of_char ('/');
+                return slash >= 0 ? n.substring (slash + 1) : n;
+            }
+        }
+        /** Name shown in a branch tree: "▶ leaf" for the checked-out branch. */
+        public string tree_display_name { owned get { return is_head ? "▶ " + leaf_name : leaf_name; } }
         /** "+3-1" when ahead of / behind the upstream, else "". */
         public string ahead_behind { get; construct; }
         /** "= origin" when in sync with its upstream, "gone" when the upstream was deleted, else "". */
@@ -57,8 +67,344 @@ namespace NoGit.ViewModels {
         public string? remote_name { get; construct; }
         public GLib.ListModel? children { get; construct; default = null; }
 
+        /** Stable across rebuilds, so a branch tree can keep the group expanded: "group:origin", "group:__tags__". */
+        public string key { owned get { return "group:" + (remote_name ?? "__tags__"); } }
+
         public BranchGroupRow (string label, string? remote_name = null, GLib.ListModel? children = null) {
             Object (label: label, remote_name: remote_name, children: children);
+        }
+    }
+
+    /**
+     * A folder of a branch tree: the "bugfix" of "bugfix/login" and "bugfix/crash". Holds
+     * sub-folders first, then branches.
+     */
+    public class BranchFolderRow : GLib.Object {
+        public string label { get; construct; }
+        /** Stable across rebuilds: "local:bugfix/ui", "remote:origin:bugfix". */
+        public string key { get; construct; }
+        /** BranchFolderRow and BranchRow items. */
+        public GLib.ListStore children { get; construct; }
+        /** Branches anywhere below this folder. */
+        public int branch_count { get; construct; }
+        /** Every branch below is shown in the graph. */
+        public bool all_visible { get; set; default = true; }
+        /** Some, but not all, branches below are shown in the graph. */
+        public bool mixed_visible { get; set; default = false; }
+
+        public BranchFolderRow (string label, string key, GLib.ListStore children, int branch_count) {
+            Object (label: label, key: key, children: children, branch_count: branch_count);
+        }
+
+        /** Every branch below this folder, depth first. */
+        public void collect_branches (Gee.List<BranchRow> into) {
+            for (uint i = 0; i < children.get_n_items (); i++) {
+                var item = children.get_item (i);
+                if (item is BranchFolderRow) {
+                    ((BranchFolderRow) item).collect_branches (into);
+                } else if (item is BranchRow) {
+                    into.add ((BranchRow) item);
+                }
+            }
+        }
+
+        /** Recomputes all_visible / mixed_visible from the branches below. */
+        public void refresh_visibility (out int visible, out int total) {
+            visible = 0;
+            total = 0;
+            for (uint i = 0; i < children.get_n_items (); i++) {
+                var item = children.get_item (i);
+                if (item is BranchFolderRow) {
+                    int v, t;
+                    ((BranchFolderRow) item).refresh_visibility (out v, out t);
+                    visible += v;
+                    total += t;
+                } else if (item is BranchRow) {
+                    total++;
+                    if (((BranchRow) item).visible_in_graph) {
+                        visible++;
+                    }
+                }
+            }
+            bool all = (visible == total);
+            bool mixed = (visible > 0 && visible < total);
+            if (all_visible != all) {
+                all_visible = all;
+            }
+            if (mixed_visible != mixed) {
+                mixed_visible = mixed;
+            }
+        }
+    }
+
+    private class BranchTreeNode : GLib.Object {
+        public string label;
+        public string path;
+        public Gee.TreeMap<string, BranchTreeNode> folders;
+        public Gee.ArrayList<BranchRow> leaves = new Gee.ArrayList<BranchRow> ();
+        public int count = 0;
+
+        public BranchTreeNode (string label, string path) {
+            this.label = label;
+            this.path = path;
+            // Case-insensitive, so "Task" and "task" sit next to each other.
+            folders = new Gee.TreeMap<string, BranchTreeNode> ((a, b) => {
+                int c = strcmp (a.casefold (), b.casefold ());
+                return c != 0 ? c : strcmp (a, b);
+            });
+        }
+    }
+
+    /**
+     * One list's view of the branches as a tree: "bugfix/login" goes into a "bugfix" folder.
+     * Each list gets its own, so filtering one list leaves the others alone. Keeps which folders
+     * and groups are expanded across rebuilds; while a filter is set, every folder is expanded.
+     */
+    public class BranchTreeViewModel : GLib.Object {
+        public BranchesPanelViewModel source { get; construct; }
+        /** Add the remote, tag and worktree groups after the local branches. */
+        public bool include_groups { get; construct; }
+        /** BranchFolderRow, BranchRow and (with include_groups) BranchGroupRow items. */
+        public GLib.ListStore root { get; private set; }
+        /** Case-insensitive part of a branch name; "" shows every branch. */
+        public string filter_text { get; set; default = ""; }
+        public bool filter_active { get { return filter_text.strip () != ""; } }
+        /** The root holds a folder or group, so leaves at the root need an indent to line up. */
+        public bool has_expandable_roots { get; private set; default = false; }
+        /** Branches shown (all of them without a filter). */
+        public int match_count { get; private set; default = 0; }
+
+        /** The root and its folders were replaced: expansion has to be applied again. */
+        public signal void rebuilt ();
+
+        private Gee.HashSet<string> expanded_keys = new Gee.HashSet<string> ();
+        /* Folders closed while the current filter is set (all others are open then). */
+        private Gee.HashSet<string> filter_collapsed_keys = new Gee.HashSet<string> ();
+        private string? last_head = null;
+        /* Replacing the root makes GTK report the old rows as collapsed: that is no user choice. */
+        private bool replacing_rows = false;
+
+        public BranchTreeViewModel (BranchesPanelViewModel source, bool include_groups) {
+            Object (source: source, include_groups: include_groups);
+        }
+
+        construct {
+            root = new GLib.ListStore (typeof (GLib.Object));
+            source.lists_rebuilt.connect (on_source_rebuilt);
+            source.graph_visibility_changed.connect (refresh_visibility);
+            notify["filter-text"].connect (on_filter_changed);
+            rebuild ();
+        }
+
+        /** Should the folder or group with this key be expanded? */
+        public bool is_expanded (string key) {
+            return filter_active ? !filter_collapsed_keys.contains (key) : expanded_keys.contains (key);
+        }
+
+        /** Remembers a folder or group the user expanded or collapsed; while filtering, only until the filter changes. */
+        public void set_expanded (string key, bool expanded) {
+            if (replacing_rows) {
+                return;
+            }
+            if (filter_active) {
+                if (expanded) {
+                    filter_collapsed_keys.remove (key);
+                } else {
+                    filter_collapsed_keys.add (key);
+                }
+                return;
+            }
+            if (expanded) {
+                expanded_keys.add (key);
+            } else {
+                expanded_keys.remove (key);
+            }
+        }
+
+        /** The expansion key of a folder or group row, null for a branch or worktree. */
+        public static string? key_of (GLib.Object? item) {
+            if (item is BranchFolderRow) {
+                return ((BranchFolderRow) item).key;
+            }
+            if (item is BranchGroupRow) {
+                return ((BranchGroupRow) item).key;
+            }
+            return null;
+        }
+
+        /** Shows or hides every branch of a folder in the graph. */
+        public void set_folder_visible_in_graph (BranchFolderRow folder, bool visible) {
+            var rows = new Gee.ArrayList<BranchRow> ();
+            folder.collect_branches (rows);
+            source.set_visible_in_graph (rows, visible);
+        }
+
+        /**
+         * Builds tree items from `rows`: names split at '/', after dropping `strip_prefix`
+         * ("origin/"). Folders come first, by name; branches keep the order of `rows`.
+         */
+        public static GLib.Object[] build_tree (Gee.List<BranchRow> rows, string key_prefix, string strip_prefix,
+                                                string needle, out int matched) {
+            var top = new BranchTreeNode ("", "");
+            matched = 0;
+            foreach (var row in rows) {
+                string name = row.name;
+                if (needle != "" && !name.casefold ().contains (needle)) {
+                    continue;
+                }
+                matched++;
+                string rel = (strip_prefix != "" && name.has_prefix (strip_prefix))
+                    ? name.substring (strip_prefix.length) : name;
+                string[] parts = rel.split ("/");
+                var node = top;
+                node.count++;
+                for (int i = 0; i < parts.length - 1; i++) {
+                    if (parts[i] == "") {
+                        continue;
+                    }
+                    var child = node.folders.get (parts[i]);
+                    if (child == null) {
+                        child = new BranchTreeNode (parts[i], node.path == "" ? parts[i] : node.path + "/" + parts[i]);
+                        node.folders.set (parts[i], child);
+                    }
+                    node = child;
+                    node.count++;
+                }
+                node.leaves.add (row);
+            }
+            return items_of (top, key_prefix);
+        }
+
+        private static GLib.Object[] items_of (BranchTreeNode node, string key_prefix) {
+            var items = new Gee.ArrayList<GLib.Object> ();
+            foreach (var child in node.folders.values) {
+                var store = new GLib.ListStore (typeof (GLib.Object));
+                store.splice (0, 0, items_of (child, key_prefix));
+                items.add (new BranchFolderRow (child.label, key_prefix + child.path, store, child.count));
+            }
+            foreach (var leaf in node.leaves) {
+                items.add (leaf);
+            }
+            return items.to_array ();
+        }
+
+        private void on_source_rebuilt () {
+            rebuild ();
+        }
+
+        private void on_filter_changed () {
+            filter_collapsed_keys.clear ();
+            rebuild ();
+        }
+
+        private void rebuild () {
+            string needle = filter_text.strip ().casefold ();
+            var locals = new Gee.ArrayList<BranchRow> ();
+            string? head = null;
+            for (uint i = 0; i < source.local_branches.get_n_items (); i++) {
+                var br = (BranchRow) source.local_branches.get_item (i);
+                locals.add (br);
+                if (br.is_head) {
+                    head = br.name;
+                }
+            }
+            // A newly checked-out branch opens its folders once; the user may close them again.
+            if (head != null && head != last_head) {
+                string[] parts = head.split ("/");
+                string path = "";
+                for (int i = 0; i < parts.length - 1; i++) {
+                    path = (path == "") ? parts[i] : path + "/" + parts[i];
+                    expanded_keys.add ("local:" + path);
+                }
+            }
+            last_head = head;
+
+            int matched;
+            var items = new Gee.ArrayList<GLib.Object> ();
+            items.add_all_array (build_tree (locals, "local:", "", needle, out matched));
+            int total_matched = matched;
+            if (include_groups) {
+                for (uint i = 0; i < source.group_summaries.get_n_items (); i++) {
+                    int n;
+                    var grp = group_for (
+                        (BranchGroupRow) source.group_summaries.get_item (i), needle, out n
+                    );
+                    if (grp != null) {
+                        items.add (grp);
+                        total_matched += n;
+                    }
+                }
+            }
+            bool expandable = false;
+            foreach (var it in items) {
+                if (key_of (it) != null) {
+                    expandable = true;
+                    break;
+                }
+            }
+            replacing_rows = true;
+            root.splice (0, root.get_n_items (), items.to_array ());
+            replacing_rows = false;
+            has_expandable_roots = expandable;
+            match_count = total_matched;
+            refresh_visibility ();
+            rebuilt ();
+        }
+
+        /* The group as this tree shows it: remotes as folders, tags and worktrees flat; null when the filter leaves it empty. */
+        private BranchGroupRow? group_for (BranchGroupRow grp, string needle, out int matched) {
+            matched = 0;
+            var children = grp.children;
+            if (children == null) {
+                return grp;
+            }
+            var store = new GLib.ListStore (typeof (GLib.Object));
+            string label;
+            if (grp.remote_name == "__worktrees__") {
+                for (uint i = 0; i < children.get_n_items (); i++) {
+                    var wt = children.get_item (i) as WorktreeRow;
+                    if (wt != null && (needle == "" || wt.display_name.casefold ().contains (needle))) {
+                        store.append (wt);
+                        matched++;
+                    }
+                }
+                label = _("Worktrees (%u)").printf ((uint) matched);
+            } else {
+                var rows = new Gee.ArrayList<BranchRow> ();
+                for (uint i = 0; i < children.get_n_items (); i++) {
+                    var br = children.get_item (i) as BranchRow;
+                    if (br != null) {
+                        rows.add (br);
+                    }
+                }
+                if (grp.remote_name != null) {
+                    store.splice (0, 0, build_tree (rows, "remote:%s:".printf (grp.remote_name),
+                                                    grp.remote_name + "/", needle, out matched));
+                    label = "%s (%d)".printf (grp.remote_name, matched);
+                } else {
+                    foreach (var br in rows) {
+                        if (needle == "" || br.name.casefold ().contains (needle)) {
+                            store.append (br);
+                            matched++;
+                        }
+                    }
+                    label = _("Tags (%d)").printf (matched);
+                }
+            }
+            if (needle != "" && matched == 0) {
+                return null;
+            }
+            return new BranchGroupRow (label, grp.remote_name, store);
+        }
+
+        private void refresh_visibility () {
+            for (uint i = 0; i < root.get_n_items (); i++) {
+                var f = root.get_item (i) as BranchFolderRow;
+                if (f != null) {
+                    int v, t;
+                    f.refresh_visibility (out v, out t);
+                }
+            }
         }
     }
 
@@ -136,8 +482,11 @@ namespace NoGit.ViewModels {
 
         /** A local branch was shown or hidden in the graph. */
         public signal void graph_visibility_changed ();
+        /** local_branches or group_summaries were replaced. */
+        public signal void lists_rebuilt ();
 
         private Gee.HashSet<string> hidden_in_graph = new Gee.HashSet<string> ();
+        private bool batching_visibility = false;
         private string last_signature = "";
         private uint wt_idle_id = 0;
         private GLib.Cancellable? wt_cancel = null;
@@ -281,6 +630,7 @@ namespace NoGit.ViewModels {
             if (tag_refs.size > 0 || tag_groups.get_n_items () > 0 || grouped_tag_rows.get_n_items () > 0) {
                 rebuild_tag_groups ();
             }
+            lists_rebuilt ();
             schedule_worktrees_refresh ();
         }
 
@@ -319,6 +669,7 @@ namespace NoGit.ViewModels {
                 }
                 worktrees.splice (0, worktrees.get_n_items (), wt_rows.to_array ());
                 rebuild_group_summaries ();
+                lists_rebuilt ();
             } catch (GLib.IOError.CANCELLED e) {
                 // superseded
             } catch (GLib.Error e) {
@@ -445,7 +796,25 @@ namespace NoGit.ViewModels {
             } else {
                 hidden_in_graph.add (row.full_name);
             }
-            graph_visibility_changed ();
+            if (!batching_visibility) {
+                graph_visibility_changed ();
+            }
+        }
+
+        /** Shows or hides several local branches in the graph, redrawing it once. */
+        public void set_visible_in_graph (Gee.List<BranchRow> rows, bool visible) {
+            bool changed = false;
+            batching_visibility = true;
+            foreach (var row in rows) {
+                if (row.visible_in_graph != visible) {
+                    row.visible_in_graph = visible;
+                    changed = true;
+                }
+            }
+            batching_visibility = false;
+            if (changed) {
+                graph_visibility_changed ();
+            }
         }
 
         public bool has_local_branch (string short_name) {

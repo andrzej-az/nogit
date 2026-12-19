@@ -200,6 +200,39 @@ namespace NoGit.UI {
                 sync.syncing = was_syncing;
             });
 
+            var list_ref = new WeakObjectRef (list);
+            var dbl_click = new Gtk.GestureClick ();
+            dbl_click.set_button (Gdk.BUTTON_PRIMARY);
+            dbl_click.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+            var gesture_ref = new WeakObjectRef (dbl_click);
+            dbl_click.pressed.connect ((n_press, x, y) => {
+                if (n_press != 2) {
+                    return;
+                }
+                var m = m_ref.get_obj () as GLib.ListModel;
+                var lv = list_ref.get_obj () as Gtk.ListView;
+                if (m == null || lv == null) {
+                    return;
+                }
+                uint pos = ContextMenu.listview_position_at (lv, x, y);
+                if (pos == Gtk.INVALID_LIST_POSITION || pos >= m.get_n_items ()) {
+                    return;
+                }
+                var g = gesture_ref.get_obj () as Gtk.GestureClick;
+                if (g != null) {
+                    g.set_state (Gtk.EventSequenceState.CLAIMED);
+                }
+                var row = m.get_item (pos) as WorkingFileRow;
+                if (row == null || row.is_submodule) {
+                    return;
+                }
+                var win = lv.get_root () as Gtk.Window;
+                if (win != null) {
+                    ToolActions.open (win, "compare", new FileTarget.from_working_row (row));
+                }
+            });
+            list.add_controller (dbl_click);
+
             list.activate.connect ((pos) => {
                 var v = vm_ref.get_obj () as WorkingTreeViewModel;
                 var m = m_ref.get_obj () as GLib.ListModel;

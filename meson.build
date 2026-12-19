@@ -99,3 +99,23 @@ foreach ui_rel : ui_files
 endforeach
 
 subdir('tests')
+
+makepkg_prog = find_program('makepkg', required: false)
+if makepkg_prog.found()
+  manjaro_pkgbuild = configure_file(
+    input: 'build-aux/manjaro/PKGBUILD.in',
+    output: 'PKGBUILD',
+    configuration: {
+      'VERSION': meson.project_version(),
+      'SRC_ROOT': meson.project_source_root(),
+    },
+  )
+  run_target(
+    'manjaro-pkg',
+    command: [
+      find_program('build-aux/manjaro/build_pkg.sh'),
+      meson.project_build_root(),
+      manjaro_pkgbuild,
+    ],
+  )
+endif

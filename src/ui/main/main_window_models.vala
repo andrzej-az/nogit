@@ -74,6 +74,10 @@ namespace NoGit.UI {
             _details_vm = new CommitDetailsViewModel (s);
             _files_vm = new FilesPanelViewModel ();
             _history_changes_vm = new ChangesPanelViewModel (s, _context.services.settings);
+            _context.services.settings.bind_property (
+                "diff-compact", _history_changes_vm, "compact",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+            );
             _status_vm = new RepositoryStatusViewModel (s);
             _banner_vm = new OperationBannerViewModel (s);
             _sync_banner_vm = new SubmoduleSyncBannerViewModel (s, _context.services.settings);
@@ -90,6 +94,10 @@ namespace NoGit.UI {
             _branches_vm = new BranchesPanelViewModel (s);
             _working_tree_vm = new WorkingTreeViewModel (s);
             _local_changes_vm = new ChangesPanelViewModel (s, _context.services.settings);
+            _context.services.settings.bind_property (
+                "diff-compact", _local_changes_vm, "compact",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+            );
             _commit_box_vm = new CommitBoxViewModel (s, _context.services.settings);
             _journal_vm = new JournalPanelViewModel (s);
             _status_vm = new RepositoryStatusViewModel (s);
@@ -110,8 +118,16 @@ namespace NoGit.UI {
             _details_vm = new CommitDetailsViewModel (s);
             _files_vm = new FilesPanelViewModel ();
             _history_changes_vm = new ChangesPanelViewModel (s, _context.services.settings);
+            _context.services.settings.bind_property (
+                "diff-compact", _history_changes_vm, "compact",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+            );
             _working_tree_vm = new WorkingTreeViewModel (s);
             _local_changes_vm = new ChangesPanelViewModel (s, _context.services.settings);
+            _context.services.settings.bind_property (
+                "diff-compact", _local_changes_vm, "compact",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+            );
             _commit_box_vm = new CommitBoxViewModel (s, _context.services.settings);
             _journal_vm = new JournalPanelViewModel (s);
             _banner_vm = new OperationBannerViewModel (s);

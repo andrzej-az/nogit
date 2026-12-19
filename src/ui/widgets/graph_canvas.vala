@@ -5,8 +5,9 @@ namespace NoGit.UI {
     /**
      * Turns a window's graph DrawingArea into a virtualised list over a GraphPanelViewModel:
      * the canvas stays the size of the visible area and paints only visible rows; a vertical
-     * scrollbar drives the scroll offset. Mouse: wheel scrolls, click selects. Keyboard (canvas
-     * focused): Up/Down, Page Up/Down, Home/End.
+     * scrollbar drives the scroll offset. Mouse: wheel scrolls, click selects, double-click on a
+     * branch or tag pill switches to it (as activating it in the Branches panel does). Keyboard
+     * (canvas focused): Up/Down, Page Up/Down, Home/End.
      *
      * The controller is owned by the canvas (object data) and holds the canvas and view model
      * weakly, so closing the window frees everything.
@@ -17,6 +18,9 @@ namespace NoGit.UI {
         public Gtk.Adjustment adjustment { get; private set; }
         private GLib.WeakRef canvas_ref;
         private GLib.WeakRef vm_ref;
+        /* Where the last paint put the ref pills; stale once the rows, scroll or size change. */
+        private Gee.ArrayList<GraphPillHit> pill_hits = new Gee.ArrayList<GraphPillHit> ();
+        private bool pill_hits_valid = false;
 
         private GraphCanvas (Gtk.DrawingArea canvas, GraphPanelViewModel vm) {
             canvas_ref = GLib.WeakRef (canvas);
@@ -50,10 +54,16 @@ namespace NoGit.UI {
             canvas.set_draw_func ((da, cr, w, h) => {
                 var v = gc.vm_ref.get () as GraphPanelViewModel;
                 if (v != null) {
-                    Renderers.draw_graph_rows (cr, w, h, v, gc.adjustment.get_value ());
+                    var hits = new Gee.ArrayList<GraphPillHit> ();
+                    Renderers.draw_graph_rows (cr, w, h, v, gc.adjustment.get_value (), hits);
+                    gc.pill_hits = hits;
+                    gc.pill_hits_valid = true;
                 }
             });
-            canvas.resize.connect ((w, h) => { gc.update_range (); });
+            canvas.resize.connect ((w, h) => {
+                gc.pill_hits_valid = false;
+                gc.update_range ();
+            });
             // Method handler: a lambda here would capture gc from its own adjustment (a cycle).
             gc.adjustment.value_changed.connect (gc.on_value_changed);
 
@@ -89,10 +99,23 @@ namespace NoGit.UI {
                         v.select_range (row_idx);
                     } else {
                         v.select_single (row_idx);
+                        if (n == 2) {
+                            gc.activate_pill_at (x, y);
+                        }
                     }
                 }
             });
             canvas.add_controller (click);
+
+            var motion = new Gtk.EventControllerMotion ();
+            motion.motion.connect ((x, y) => { gc.update_cursor (x, y); });
+            motion.leave.connect (() => {
+                var c = gc.canvas_ref.get () as Gtk.DrawingArea;
+                if (c != null) {
+                    c.set_cursor (null);
+                }
+            });
+            canvas.add_controller (motion);
 
             var keys = new Gtk.EventControllerKey ();
             keys.key_pressed.connect ((keyval, code, state) => gc.on_key (keyval, state));
@@ -197,6 +220,7 @@ namespace NoGit.UI {
         // ---- internals ---------------------------------------------------------------------------
 
         private void on_value_changed () {
+            pill_hits_valid = false;
             notify_visible_end ();
             update_accessible_state ();
             redraw ();
@@ -216,6 +240,7 @@ namespace NoGit.UI {
         }
 
         private void on_rows_changed () {
+            pill_hits_valid = false;
             update_range ();
             update_accessible_state ();
         }
@@ -335,115 +360,97 @@ namespace NoGit.UI {
         }
 
         /** Populates `m` for `row_idx` (selecting the row first unless already in a multi-selection), returning false when out of range. */
+        /** Fills `m` with the commit menu of `row_idx` (see {@link CommitMenuModel}); false if it is empty. */
         public static bool populate_menu_for_row (GraphPanelViewModel v, GLib.Menu m, int row_idx) {
             m.remove_all ();
-            if (row_idx < 0 || row_idx >= v.row_count) {
-                return false;
-            }
-            bool multi = (!v.is_working_tree_at (row_idx) && v.selected_row_count () > 1 && v.is_row_selected (row_idx));
-            if (!multi) {
-                v.select_single (row_idx);
-            }
-            if (multi) {
-                int count = v.selected_oids.size;
+            var sections = CommitMenuModel.build (v, row_idx);
+            foreach (var entries in sections) {
                 var sec = new GLib.Menu ();
-                sec.append ("Cherry-Pick %d Commits".printf (count), "repo.cherry_pick_selection");
-                sec.append_item (v.can_revert_selection
-                    ? new GLib.MenuItem ("Revert %d Commits".printf (count), "repo.revert")
-                    : new GLib.MenuItem ("Revert %d Commits".printf (count), null));
+                foreach (var e in entries) {
+                    var item = new GLib.MenuItem (e.label, null);
+                    if (e.enabled) {
+                        // An item with no action is drawn insensitive.
+                        if (e.target != null) {
+                            item.set_action_and_target_value (e.action, new GLib.Variant.string (e.target));
+                        } else {
+                            item.set_detailed_action (e.action);
+                        }
+                    }
+                    sec.append_item (item);
+                }
                 m.append_section (null, sec);
-                return true;
             }
-            if (v.is_working_tree_at (row_idx)) {
-                var sec1 = new GLib.Menu ();
-                sec1.append_item (new GLib.MenuItem ("Commit…", "repo.commit"));
-                sec1.append_item (new GLib.MenuItem ("Save Stash…", "repo.save_stash"));
-                var sec2 = new GLib.Menu ();
-                sec2.append_item (new GLib.MenuItem (_("Working Tree Window"), "app.open_wt"));
-                m.append_section (null, sec1);
-                m.append_section (null, sec2);
-                return true;
-            }
-            var cm = v.selected_commit;
-            if (cm == null) {
-                return false;
-            }
-            bool is_head = (row_idx == v.head_row ());
-            bool is_merge = (cm.parents.size > 1);
-            bool is_recyclable = v.is_recyclable_at (row_idx);
-            bool is_reflog = (v.reflog_ref != null && v.reflog_ref != "");
-
-            var sec1 = new GLib.Menu ();
-            var checkout_item = make_menu_item (
-                is_reflog || is_recyclable ? "Check Out Detached" : "Check Out…",
-                "repo.checkout_commit",
-                cm.oid.hex
-            );
-            var create_branch_item = make_menu_item (
-                is_reflog || is_recyclable ? "Restore as Branch…" : "Create Branch Here…",
-                "repo.create_branch_at",
-                "%s|%s".printf (cm.oid.hex, cm.reflog_selector ?? cm.oid.short_hex ())
-            );
-            var create_tag_item = make_menu_item ("Create Tag Here…", "repo.create_tag_at", cm.oid.hex);
-            if (is_reflog) {
-                sec1.append_item (create_branch_item);
-                sec1.append_item (checkout_item);
-                sec1.append_item (make_menu_item ("Cherry-Pick", "repo.cherry_pick_commit", cm.oid.hex));
-                var sec3 = new GLib.Menu ();
-                sec3.append_item (make_menu_item ("Copy Commit ID", "repo.copy_ref_name", cm.oid.hex));
-                sec3.append_item (make_menu_item ("Copy Message", "repo.copy_commit_message", cm.oid.hex));
-                m.append_section (null, sec1);
-                m.append_section (null, sec3);
-                return true;
-            }
-            if (is_recyclable) {
-                sec1.append_item (create_branch_item);
-                sec1.append_item (checkout_item);
-                sec1.append_item (create_tag_item);
-            } else {
-                sec1.append_item (checkout_item);
-                sec1.append_item (create_branch_item);
-                sec1.append_item (create_tag_item);
-            }
-
-            var sec2 = new GLib.Menu ();
-            var reset_sub = new GLib.Menu ();
-            reset_sub.append_item (is_head
-                ? new GLib.MenuItem ("Soft", null)
-                : make_menu_item ("Soft", "repo.reset_commit", "soft|" + cm.oid.hex));
-            reset_sub.append_item (is_head
-                ? new GLib.MenuItem ("Mixed", null)
-                : make_menu_item ("Mixed", "repo.reset_commit", "mixed|" + cm.oid.hex));
-            reset_sub.append_item (make_menu_item ("Hard…", "repo.reset_commit", "hard|" + cm.oid.hex));
-            sec2.append_submenu ("Reset Current Branch Here", reset_sub);
-            sec2.append_item (is_merge
-                ? new GLib.MenuItem ("Revert Commit", null)
-                : make_menu_item ("Revert Commit", "repo.revert_commit", cm.oid.hex));
-            sec2.append_item (make_menu_item ("Cherry-Pick", "repo.cherry_pick_commit", cm.oid.hex));
-            if (cm.parents.size == 1) {
-                sec2.append_item (make_menu_item (
-                    "Interactive Rebase from Here…",
-                    "repo.interactive_rebase_commit",
-                    cm.parents.get (0).hex
-                ));
-            } else {
-                sec2.append_item (new GLib.MenuItem ("Interactive Rebase from Here…", null));
-            }
-
-            var sec3 = new GLib.Menu ();
-            sec3.append_item (make_menu_item ("Copy Commit ID", "repo.copy_ref_name", cm.oid.hex));
-            sec3.append_item (make_menu_item ("Copy Message", "repo.copy_commit_message", cm.oid.hex));
-
-            m.append_section (null, sec1);
-            m.append_section (null, sec2);
-            m.append_section (null, sec3);
-            return true;
+            return sections.size > 0;
         }
 
-        private static GLib.MenuItem make_menu_item (string label, string action, string target) {
-            var item = new GLib.MenuItem (label, null);
-            item.set_action_and_target_value (action, new GLib.Variant.string (target));
-            return item;
+        /**
+         * The ref pill under canvas point (x, y), as graph row and pill index. Uses the pill
+         * positions of the last paint, or lays the rows out off-screen when they are stale.
+         */
+        public bool pill_at (double x, double y, out int row, out int index) {
+            row = -1;
+            index = -1;
+            ensure_pill_hits ();
+            double content_y = y + adjustment.get_value ();
+            int r = (int) (content_y / Renderers.GRAPH_ROW_HEIGHT);
+            // Pills are 16 px tall, centred in the row.
+            double off = content_y - r * Renderers.GRAPH_ROW_HEIGHT - Renderers.GRAPH_ROW_HEIGHT * 0.5;
+            if (off < -9.0 || off > 9.0) {
+                return false;
+            }
+            foreach (var hit in pill_hits) {
+                if (hit.row == r && x >= hit.x0 && x <= hit.x1) {
+                    row = hit.row;
+                    index = hit.index;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Switches to the branch or tag under (x, y); false if there is none or it is current. */
+        public bool activate_pill_at (double x, double y) {
+            var v = vm_ref.get () as GraphPanelViewModel;
+            var c = canvas_ref.get () as Gtk.DrawingArea;
+            int row = -1, index = -1;
+            string action = "", target = "";
+            if (v == null || c == null || !pill_at (x, y, out row, out index)
+                || !v.pill_switch_action (row, index, out action, out target)) {
+                return false;
+            }
+            return c.activate_action_variant (action, new GLib.Variant.string (target));
+        }
+
+        private void update_cursor (double x, double y) {
+            var v = vm_ref.get () as GraphPanelViewModel;
+            var c = canvas_ref.get () as Gtk.DrawingArea;
+            if (v == null || c == null) {
+                return;
+            }
+            int row = -1, index = -1;
+            string action = "", target = "";
+            bool over = pill_at (x, y, out row, out index) && v.pill_switch_action (row, index, out action, out target);
+            c.set_cursor_from_name (over ? "pointer" : null);
+        }
+
+        private void ensure_pill_hits () {
+            if (pill_hits_valid) {
+                return;
+            }
+            pill_hits = new Gee.ArrayList<GraphPillHit> ();
+            var v = vm_ref.get () as GraphPanelViewModel;
+            var c = canvas_ref.get () as Gtk.DrawingArea;
+            if (v == null || c == null) {
+                return;
+            }
+            int w = c.get_width ();
+            int h = c.get_height ();
+            if (w > 0 && h > 0) {
+                var surface = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
+                var cr = new Cairo.Context (surface);
+                Renderers.draw_graph_rows (cr, w, h, v, adjustment.get_value (), pill_hits);
+            }
+            pill_hits_valid = true;
         }
 
         private void redraw () {

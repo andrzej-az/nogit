@@ -423,6 +423,34 @@ namespace NoGit.UI {
         }
 
         private static async void run_checkout_detached (Gtk.Window win, RepositorySession session, Oid commit) {
+            // A local branch at this commit (other than the checked-out one) is the usual intent.
+            string? branch = null;
+            if (session.refs != null) {
+                foreach (var r in session.refs) {
+                    if (r.kind == RefKind.LOCAL_BRANCH && !r.is_head && Oid.equal (r.peeled, commit)) {
+                        branch = r.short_name;
+                        break;
+                    }
+                }
+            }
+            if (branch != null) {
+                int choice = yield Confirm.choose (
+                    win,
+                    _("Check Out Commit"),
+                    _("Branch '%s' points at %s. Switch to the branch, or check out the commit as a detached HEAD?").printf (
+                        branch, commit.short_hex ()
+                    ),
+                    { _("Cancel"), _("Check Out Detached"), _("Switch to '%s'").printf (branch) },
+                    2,
+                    0
+                );
+                if (choice == 2) {
+                    yield run_switch_local (win, session, branch);
+                } else if (choice == 1) {
+                    yield run_switch_target (win, session, new SwitchTarget.detached (commit));
+                }
+                return;
+            }
             bool ok = yield Confirm.ask (
                 win,
                 _("Check Out Detached HEAD?"),

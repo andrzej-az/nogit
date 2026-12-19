@@ -280,6 +280,28 @@ namespace NoGit.UI {
                     sel.set_selected (pos);
                 }
             }
+            list.set_single_click_activate (false);
+            var list_ref = new WeakObjectRef (list);
+            list.activate.connect ((pos) => {
+                var f = f_ref.get_obj () as FilesPanelViewModel;
+                var lv = list_ref.get_obj () as Gtk.ListView;
+                if (f == null || lv == null || pos >= f.files.get_n_items ()) {
+                    return;
+                }
+                var row = f.files.get_item (pos) as FileRow;
+                if (row == null || row.is_submodule) {
+                    return;
+                }
+                var win = lv.get_root () as Gtk.Window;
+                if (win == null) {
+                    return;
+                }
+                if (row.working_row != null) {
+                    ToolActions.open (win, "compare", new FileTarget.from_working_row (row.working_row));
+                } else if (f.commit_oid != null) {
+                    ToolActions.open (win, "compare", new FileTarget.from_file_row (f.commit_oid, row));
+                }
+            });
         }
 
         private static bool files_count_text (GLib.Binding b, GLib.Value src, ref GLib.Value dst) {

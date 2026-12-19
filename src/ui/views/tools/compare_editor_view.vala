@@ -46,16 +46,21 @@ namespace NoGit.UI {
             }
             var unified_btn = builder.get_object ("compare_mode_unified") as Gtk.ToggleButton;
             var side_btn = builder.get_object ("compare_mode_side") as Gtk.ToggleButton;
+            var compact_btn = builder.get_object ("compare_compact_btn") as Gtk.ToggleButton;
             var ignore_ws_btn = builder.get_object ("compare_ignore_ws_btn") as Gtk.ToggleButton;
             var prev_btn = builder.get_object ("compare_prev_change_btn") as Gtk.Button;
             var next_btn = builder.get_object ("compare_next_change_btn") as Gtk.Button;
+            if (compact_btn != null) {
+                changes.bind_property ("compact", compact_btn, "active",
+                                       GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
             DiffPanes.bind_toolbar (changes, null,
                                     unified_btn,
                                     side_btn,
                                     ignore_ws_btn,
                                     prev_btn,
                                     next_btn);
-            foreach (var w in new Gtk.Widget?[] { unified_btn, side_btn, ignore_ws_btn, prev_btn, next_btn }) {
+            foreach (var w in new Gtk.Widget?[] { unified_btn, side_btn, compact_btn, ignore_ws_btn, prev_btn, next_btn }) {
                 if (w != null) {
                     vm.bind_property ("editing", w, "sensitive",
                                       GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);

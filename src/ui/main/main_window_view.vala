@@ -603,6 +603,7 @@ namespace NoGit.UI {
             BranchActions.install (act_ctx, repo_actions);
             TagAndStashActions.install (act_ctx, repo_actions);
             HistoryActions.install (act_ctx, repo_actions, view_actions);
+            CommitActions.install (act_ctx, repo_actions);
             RemoteActions.install (act_ctx, repo_actions);
             SubmoduleActions.install (act_ctx, repo_actions);
 

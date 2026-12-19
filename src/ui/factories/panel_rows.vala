@@ -1013,8 +1013,8 @@ namespace NoGit.UI {
                 icon.set_visible (true);
                 name_lbl.remove_css_class ("sg-repo-sublabel");
                 // Every row reserves the expander's space, so a repository without submodules keeps the
-                // icon column of one with them. The `.sg-repo-tree` CSS widens GTK's indent to the
-                // expander's width (they differ by default), which keeps this true at every depth.
+                // icon column of one with them. The `.sg-repo-tree` CSS gives GTK's indent and the
+                // expander the same size (themes differ), which keeps this true at every depth.
                 exp.set_indent_for_icon (true);
                 exp.set_hide_expander (row.children.get_n_items () == 0);
 
@@ -1217,6 +1217,7 @@ namespace NoGit.UI {
         private class BranchRowSlot : GLib.Object {
             public Gtk.Box box { get; private set; }
             public Gtk.CheckButton? chk { get; private set; default = null; }
+            public Gtk.Image folder_icon { get; private set; }
             public Gtk.DrawingArea swatch { get; private set; }
             public Gtk.Label name_lbl { get; private set; }
             public Gtk.Box badge_wrap { get; private set; }
@@ -1224,6 +1225,9 @@ namespace NoGit.UI {
             public string swatch_color { get; set; default = "#888888"; }
             public bool swatch_head { get; set; default = false; }
             public GLib.Binding? vis_binding { get; set; default = null; }
+            private GLib.Binding? mixed_binding = null;
+            private BranchFolderRow? folder = null;
+            private WeakObjectRef? tree_ref = null;
             private string? badge_css = null;
 
             public BranchRowSlot (bool with_checkbox) {
@@ -1231,7 +1235,22 @@ namespace NoGit.UI {
                 if (with_checkbox) {
                     chk = new Gtk.CheckButton ();
                     box.append (chk);
+                    // A click on a folder's box shows or hides all of its branches. The binding sets
+                    // `active` to the folder's state too, and then it already matches: nothing to do.
+                    chk.toggled.connect (() => {
+                        var f = folder;
+                        var t = tree_ref != null ? (tree_ref.get_obj () as BranchTreeViewModel) : null;
+                        if (f != null && t != null && chk.active != f.all_visible) {
+                            t.set_folder_visible_in_graph (f, chk.active);
+                        }
+                    });
                 }
+                folder_icon = new Gtk.Image.from_icon_name ("folder-symbolic");
+                folder_icon.set_pixel_size (14);
+                folder_icon.set_valign (Gtk.Align.CENTER);
+                folder_icon.add_css_class ("sg-muted");
+                AccessibilityHelper.mark_presentation (folder_icon);
+                box.append (folder_icon);
                 swatch = new Gtk.DrawingArea ();
                 AccessibilityHelper.mark_presentation (swatch);
                 swatch.set_content_width (12);
@@ -1255,15 +1274,18 @@ namespace NoGit.UI {
                 box.append (badge_wrap);
             }
 
-            public void bind_branch (BranchRow br) {
+            public void bind_branch (BranchRow br, bool in_tree = false) {
                 unbind ();
+                folder_icon.set_visible (false);
                 swatch.set_visible (true);
                 swatch_color = Renderers.GRAPH_LANE_COLORS[br.color_index % Renderers.GRAPH_LANE_COLORS.length];
                 swatch_head = br.is_head;
                 swatch.queue_draw ();
                 name_lbl.remove_css_class ("sg-muted");
-                name_lbl.set_label (br.display_name);
+                name_lbl.set_label (in_tree ? br.tree_display_name : br.display_name);
+                box.set_tooltip_text (in_tree && br.leaf_name != br.name ? br.name : null);
                 if (chk != null) {
+                    chk.set_inconsistent (false);
                     vis_binding = br.bind_property (
                         "visible-in-graph", chk, "active",
                         GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
@@ -1278,8 +1300,25 @@ namespace NoGit.UI {
                 }
             }
 
+            public void bind_folder (BranchFolderRow f, WeakObjectRef tree) {
+                unbind ();
+                folder = f;
+                tree_ref = tree;
+                folder_icon.set_visible (true);
+                swatch.set_visible (false);
+                name_lbl.remove_css_class ("sg-muted");
+                name_lbl.set_label (f.label);
+                box.set_tooltip_text (null);
+                set_badge (f.branch_count.to_string (), "sg-muted");
+                if (chk != null) {
+                    vis_binding = f.bind_property ("all-visible", chk, "active", GLib.BindingFlags.SYNC_CREATE);
+                    mixed_binding = f.bind_property ("mixed-visible", chk, "inconsistent", GLib.BindingFlags.SYNC_CREATE);
+                }
+            }
+
             public void bind_group (BranchGroupRow grp) {
                 unbind ();
+                folder_icon.set_visible (false);
                 swatch.set_visible (false);
                 badge_wrap.set_visible (false);
                 name_lbl.add_css_class ("sg-muted");
@@ -1289,6 +1328,7 @@ namespace NoGit.UI {
 
             public void bind_worktree (WorktreeRow wt) {
                 unbind ();
+                folder_icon.set_visible (false);
                 swatch.set_visible (false);
                 name_lbl.remove_css_class ("sg-muted");
                 name_lbl.set_label (wt.display_name);
@@ -1305,6 +1345,12 @@ namespace NoGit.UI {
                     vis_binding.unbind ();
                     vis_binding = null;
                 }
+                if (mixed_binding != null) {
+                    mixed_binding.unbind ();
+                    mixed_binding = null;
+                }
+                folder = null;
+                tree_ref = null;
             }
 
             private void set_badge (string text, string css) {
@@ -1402,89 +1448,65 @@ namespace NoGit.UI {
             }
         }
 
-        private static Gtk.SignalListItemFactory make_branch_factory (bool with_checkboxes) {
-            var factory = new Gtk.SignalListItemFactory ();
-            factory.setup.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var slot = new BranchRowSlot (with_checkboxes);
-                slot.box.set_data<Gtk.ListItem> ("nogit-list-item", item);
-                slot.box.set_data<BranchRowSlot> ("nogit-branch-slot", slot);
-                item.set_child (slot.box);
-            });
-            factory.bind.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var w = item.get_child ();
-                var slot = w != null ? w.get_data<BranchRowSlot> ("nogit-branch-slot") : null;
-                var br = item.get_item () as BranchRow;
-                if (slot != null && br != null) {
-                    slot.bind_branch (br);
-                }
-            });
-            factory.unbind.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var w = item.get_child ();
-                var slot = w != null ? w.get_data<BranchRowSlot> ("nogit-branch-slot") : null;
-                if (slot != null) {
-                    slot.unbind ();
-                }
-            });
-            return factory;
-        }
-
-        public static void bind_local_branches (Gtk.ListView? list, BranchesPanelViewModel vm, bool with_checkboxes) {
-            if (list == null) {
-                return;
-            }
-            Widgets.disable_horizontal_scroll (list);
-            list.set_single_click_activate (false);
-            var sel = new Gtk.SingleSelection (vm.local_branches);
-            sel.autoselect = false;
-            sel.can_unselect = true;
-            list.set_factory (make_branch_factory (with_checkboxes));
-            list.set_model (sel);
-            select_head (sel, vm);
-            var sel_ref = new WeakObjectRef (sel);
-            var vm_ref = new WeakObjectRef (vm);
-            vm.local_branches.items_changed.connect (() => {
-                var s = sel_ref.get_obj () as Gtk.SingleSelection;
-                var v = vm_ref.get_obj () as BranchesPanelViewModel;
-                if (s != null && v != null) {
-                    select_head (s, v);
-                }
-            });
-            wire_branch_interactions (list, sel, vm);
+        /**
+         * Local branches as a tree ("bugfix/login" in a "bugfix" folder) with lane swatches;
+         * `with_checkboxes` adds the "show in graph" check boxes of the Log window, where a
+         * folder's box covers all of its branches. `filter_entry` narrows the tree to the
+         * branches whose name contains its text. The checked-out branch is selected.
+         */
+        public static void bind_local_branches (Gtk.ListView? list, BranchesPanelViewModel vm, bool with_checkboxes,
+                                                Gtk.SearchEntry? filter_entry = null) {
+            bind_branch_tree (list, vm, false, with_checkboxes, filter_entry);
         }
 
         /**
-         * Local branches (no check boxes) followed by collapsible group rows ("origin (5)",
-         * "Tags (5)") backed by a lazy Gtk.TreeListModel.
+         * The local branch tree followed by collapsible group rows ("origin (5)", "Tags (5)");
+         * a remote's branches are split into folders the same way.
          */
-        public static void bind_branches_with_groups (Gtk.ListView? list, BranchesPanelViewModel vm) {
+        public static void bind_branches_with_groups (Gtk.ListView? list, BranchesPanelViewModel vm,
+                                                      Gtk.SearchEntry? filter_entry = null) {
+            bind_branch_tree (list, vm, true, false, filter_entry);
+        }
+
+        /** The tree a list bound by bind_local_branches or bind_branches_with_groups shows. */
+        public static BranchTreeViewModel? branch_tree_of (Gtk.ListView list) {
+            return list.get_data<BranchTreeViewModel> ("nogit-branch-tree");
+        }
+
+        private static void bind_branch_tree (Gtk.ListView? list, BranchesPanelViewModel vm, bool groups,
+                                              bool with_checkboxes, Gtk.SearchEntry? filter_entry) {
             if (list == null) {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
+            list.add_css_class ("sg-branch-tree");
             list.set_single_click_activate (false);
-            var parts = new GLib.ListStore (typeof (GLib.ListModel));
-            parts.append (vm.local_branches);
-            parts.append (vm.group_summaries);
-            var flat = new Gtk.FlattenListModel (parts);
-            var tree = new Gtk.TreeListModel (flat, false, false, (item) => {
+            var tvm = new BranchTreeViewModel (vm, groups);
+            list.set_data<BranchTreeViewModel> ("nogit-branch-tree", tvm);
+            var tree = new Gtk.TreeListModel (tvm.root, false, false, (item) => {
+                var folder = item as BranchFolderRow;
+                if (folder != null) {
+                    return folder.children;
+                }
                 var grp = item as BranchGroupRow;
                 return grp != null ? grp.children : null;
             });
             var sel = new Gtk.SingleSelection (tree);
             sel.autoselect = false;
             sel.can_unselect = true;
+            var tvm_ref = new WeakObjectRef (tvm);
+            var tree_ref = new WeakObjectRef (tree);
+            var sel_ref = new WeakObjectRef (sel);
 
             var factory = new Gtk.SignalListItemFactory ();
             factory.setup.connect ((f, obj) => {
                 var item = (Gtk.ListItem) obj;
                 var exp = new Gtk.TreeExpander ();
-                var slot = new BranchRowSlot (false);
+                var slot = new BranchRowSlot (with_checkboxes);
                 exp.set_child (slot.box);
                 exp.set_data<Gtk.ListItem> ("nogit-list-item", item);
                 exp.set_data<BranchRowSlot> ("nogit-branch-slot", slot);
+                slot.box.set_data<BranchRowSlot> ("nogit-branch-slot", slot);
                 item.set_child (exp);
             });
             factory.bind.connect ((f, obj) => {
@@ -1497,53 +1519,153 @@ namespace NoGit.UI {
                 }
                 exp.set_list_row (trow);
                 var data = trow.get_item ();
-                var grp = data as BranchGroupRow;
-                if (grp != null) {
+                var t = tvm_ref.get_obj () as BranchTreeViewModel;
+                if (data is BranchFolderRow) {
                     exp.set_hide_expander (false);
                     exp.set_indent_for_icon (true);
-                    slot.bind_group (grp);
+                    slot.bind_folder ((BranchFolderRow) data, tvm_ref);
+                } else if (data is BranchGroupRow) {
+                    exp.set_hide_expander (false);
+                    exp.set_indent_for_icon (true);
+                    slot.bind_group ((BranchGroupRow) data);
                 } else if (data is BranchRow) {
                     exp.set_hide_expander (true);
-                    exp.set_indent_for_icon (trow.get_depth () > 0);
-                    slot.bind_branch ((BranchRow) data);
+                    // Line root branches up with the names of folders next to them.
+                    exp.set_indent_for_icon (trow.get_depth () > 0 || (t != null && t.has_expandable_roots));
+                    slot.bind_branch ((BranchRow) data, true);
                 } else if (data is WorktreeRow) {
                     exp.set_hide_expander (true);
                     exp.set_indent_for_icon (true);
                     slot.bind_worktree ((WorktreeRow) data);
                 }
+                if (BranchTreeViewModel.key_of (data) != null) {
+                    ulong id = trow.notify["expanded"].connect ((o, p) => {
+                        on_branch_row_expanded ((Gtk.TreeListRow) o, tvm_ref, tree_ref);
+                    });
+                    exp.set_data<ulong> ("nogit-expanded-handler", id);
+                }
             });
             factory.unbind.connect ((f, obj) => {
                 var item = (Gtk.ListItem) obj;
                 var exp = item.get_child () as Gtk.TreeExpander;
-                if (exp != null) {
-                    var slot = exp.get_data<BranchRowSlot> ("nogit-branch-slot");
-                    if (slot != null) {
-                        slot.unbind ();
-                    }
-                    exp.set_list_row (null);
+                if (exp == null) {
+                    return;
                 }
+                var slot = exp.get_data<BranchRowSlot> ("nogit-branch-slot");
+                if (slot != null) {
+                    slot.unbind ();
+                }
+                ulong id = exp.get_data<ulong> ("nogit-expanded-handler");
+                var trow = exp.get_list_row ();
+                if (id != 0 && trow != null) {
+                    trow.disconnect (id);
+                }
+                exp.set_data<ulong> ("nogit-expanded-handler", 0);
+                exp.set_list_row (null);
             });
 
             list.set_factory (factory);
             list.set_model (sel);
-            select_head (sel, vm);
-            var sel_ref = new WeakObjectRef (sel);
-            var vm_ref = new WeakObjectRef (vm);
-            vm.local_branches.items_changed.connect (() => {
+            sync_branch_tree (tree, tvm);
+            select_branch_tree_row (sel, tvm);
+            tvm.rebuilt.connect (() => {
+                var t = tvm_ref.get_obj () as BranchTreeViewModel;
+                var tm = tree_ref.get_obj () as Gtk.TreeListModel;
                 var s = sel_ref.get_obj () as Gtk.SingleSelection;
-                var v = vm_ref.get_obj () as BranchesPanelViewModel;
-                if (s != null && v != null) {
-                    select_head (s, v);
+                if (t != null && tm != null && s != null) {
+                    sync_branch_tree (tm, t);
+                    select_branch_tree_row (s, t);
                 }
             });
+
+            if (filter_entry != null) {
+                var entry_ref = new WeakObjectRef (filter_entry);
+                var list_ref = new WeakObjectRef (list);
+                filter_entry.search_changed.connect (() => {
+                    var t = tvm_ref.get_obj () as BranchTreeViewModel;
+                    var e = entry_ref.get_obj () as Gtk.SearchEntry;
+                    if (t != null && e != null) {
+                        t.filter_text = e.get_text ();
+                    }
+                });
+                // Escape clears the filter; Return moves to the list, where Return switches to the branch.
+                filter_entry.stop_search.connect (() => {
+                    var e = entry_ref.get_obj () as Gtk.SearchEntry;
+                    if (e != null) {
+                        e.set_text ("");
+                    }
+                });
+                filter_entry.activate.connect (() => {
+                    var l = list_ref.get_obj () as Gtk.ListView;
+                    var s = sel_ref.get_obj () as Gtk.SingleSelection;
+                    if (l != null && s != null && s.get_selected () != Gtk.INVALID_LIST_POSITION) {
+                        l.scroll_to (s.get_selected (), Gtk.ListScrollFlags.FOCUS, null);
+                    }
+                });
+            }
             wire_branch_interactions (list, sel, vm);
         }
 
-        private static void select_head (Gtk.SingleSelection sel, BranchesPanelViewModel vm) {
-            uint idx = (uint) (vm.head_position >= 0 ? vm.head_position : 0);
-            if (idx < sel.get_n_items ()) {
-                sel.set_selected (idx);
+        private static void on_branch_row_expanded (Gtk.TreeListRow trow, WeakObjectRef tvm_ref, WeakObjectRef tree_ref) {
+            var t = tvm_ref.get_obj () as BranchTreeViewModel;
+            var tm = tree_ref.get_obj () as Gtk.TreeListModel;
+            string? key = BranchTreeViewModel.key_of (trow.get_item ());
+            if (t == null || tm == null || key == null || tm.get_data<bool> ("nogit-syncing-exp")) {
+                return;
             }
+            t.set_expanded (key, trow.get_expanded ());
+            // GTK opens a row's sub-folders closed: re-open the ones that were open, once GTK is done.
+            if (trow.get_expanded () && !tm.get_data<bool> ("nogit-sync-queued")) {
+                tm.set_data<bool> ("nogit-sync-queued", true);
+                GLib.Idle.add (() => {
+                    var t2 = tvm_ref.get_obj () as BranchTreeViewModel;
+                    var tm2 = tree_ref.get_obj () as Gtk.TreeListModel;
+                    if (tm2 != null) {
+                        tm2.set_data<bool> ("nogit-sync-queued", false);
+                        if (t2 != null) {
+                            sync_branch_tree (tm2, t2);
+                        }
+                    }
+                    return GLib.Source.REMOVE;
+                });
+            }
+        }
+
+        /** Expands and collapses the tree's rows the way the tree view model remembers them. */
+        private static void sync_branch_tree (Gtk.TreeListModel tree, BranchTreeViewModel tvm) {
+            if (tree.get_data<bool> ("nogit-syncing-exp")) {
+                return;
+            }
+            tree.set_data<bool> ("nogit-syncing-exp", true);
+            uint i = 0;
+            while (i < tree.get_n_items ()) {
+                var trow = tree.get_item (i) as Gtk.TreeListRow;
+                if (trow != null && trow.is_expandable ()) {
+                    string? key = BranchTreeViewModel.key_of (trow.get_item ());
+                    if (key != null) {
+                        bool want = tvm.is_expanded (key);
+                        if (trow.get_expanded () != want) {
+                            trow.set_expanded (want);
+                        }
+                    }
+                }
+                i++;
+            }
+            tree.set_data<bool> ("nogit-syncing-exp", false);
+        }
+
+        /* The checked-out branch, or while filtering the first match; nothing when it is in a closed folder. */
+        private static void select_branch_tree_row (Gtk.SingleSelection sel, BranchTreeViewModel tvm) {
+            var model = sel.get_model ();
+            bool first_match = tvm.filter_active;
+            for (uint i = 0; i < model.get_n_items (); i++) {
+                var br = unwrap_row_item (model, i) as BranchRow;
+                if (br != null && (first_match || br.is_head)) {
+                    sel.set_selected (i);
+                    return;
+                }
+            }
+            sel.set_selected (Gtk.INVALID_LIST_POSITION);
         }
 
         /** Local branches, remote branches and tags in one list, each with its commit id. */

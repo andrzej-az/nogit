@@ -406,6 +406,11 @@ namespace NoGit.Services {
             return yield run (new SetConfigOp (key, value));
         }
 
+        /** Writes `commits` as patch files into `out_dir`; the outcome's summary names the folder. */
+        public async OpOutcome format_patch (Gee.List<Oid?> commits, GLib.File out_dir) {
+            return yield run (new FormatPatchOp (commits, out_dir));
+        }
+
         public async OpOutcome write_commit_graph () {
             return yield run (new WriteCommitGraphOp ());
         }

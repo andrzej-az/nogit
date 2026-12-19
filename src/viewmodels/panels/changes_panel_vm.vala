@@ -249,6 +249,7 @@ namespace NoGit.ViewModels {
         public bool is_submodule_change { get; private set; default = false; }
         public SubmoduleChangeViewModel? submodule_change { get; private set; default = null; }
         public bool unified { get; set; default = false; }
+        public bool compact { get; set; default = false; }
         public bool ignore_whitespace { get; set; default = false; }
         public int current_block { get; private set; default = -1; }
         public PatchSource patch_source { get; private set; default = PatchSource.NONE; }
@@ -258,6 +259,12 @@ namespace NoGit.ViewModels {
 
         public Gee.List<DiffRow> rows { get; private set; }
         public Gee.List<DiffBlock> blocks { get; private set; }
+        public Gee.List<DiffFold> folds { get; private set; }
+        public Gee.List<DiffFold> unified_folds { get; private set; }
+        /** `folds` minus the lines the user revealed: what the side-by-side view collapses. */
+        public Gee.List<DiffFold> visible_folds { get; private set; }
+        /** `unified_folds` minus the revealed lines: what the unified view collapses. */
+        public Gee.List<DiffFold> visible_unified_folds { get; private set; }
         public string unified_text { get; private set; default = ""; }
         /** Path of the shown file (for syntax highlighting), "" when none. */
         public string file_path { get; private set; default = ""; }
@@ -266,6 +273,8 @@ namespace NoGit.ViewModels {
 
         /** Rows, blocks and unified text were replaced. */
         public signal void diff_changed ();
+        /** Folds were recomputed (compact toggled or context-lines changed) without changing rows. */
+        public signal void folds_changed ();
         /** The view should bring `row` into view (previous / next change). */
         public signal void scroll_to_row (int row);
         /** Hunk/line command was refused before running (binary/rename/submodule/empty selection). */
@@ -285,6 +294,12 @@ namespace NoGit.ViewModels {
         private uint reload_count = 0;
         private Gee.List<LineRef?> unified_line_refs = new Gee.ArrayList<LineRef?> ();
         private RepositoryOperations? ops = null;
+        private FoldRevealState reveal_state = new FoldRevealState ();
+        /** Selection the revealed lines belong to; another file starts with all folds collapsed. */
+        private string fold_identity = "";
+        /** Side whose line numbers stay valid on the next reload (set by stage / unstage / discard). */
+        private FoldAnchorSide pending_anchor = FoldAnchorSide.BOTH;
+        private int[] unified_line_rows = new int[0];
 
         public ChangesPanelViewModel (RepositorySession session, SettingsService settings) {
             Object (session: session, settings: settings);
@@ -293,12 +308,18 @@ namespace NoGit.ViewModels {
         construct {
             rows = new Gee.ArrayList<DiffRow> ();
             blocks = new Gee.ArrayList<DiffBlock> ();
+            folds = new Gee.ArrayList<DiffFold> ();
+            unified_folds = new Gee.ArrayList<DiffFold> ();
+            visible_folds = new Gee.ArrayList<DiffFold> ();
+            visible_unified_folds = new Gee.ArrayList<DiffFold> ();
             ignore_whitespace = settings.diff_whitespace != DiffWhitespace.NONE;
             ops = session.operations;
             if (ops != null) {
                 ops.notify["busy"].connect (on_ops_busy_changed);
             }
+            settings.notify["diff-context-lines"].connect (on_fold_setting_changed);
             notify["ignore-whitespace"].connect (on_ignore_whitespace_changed);
+            notify["compact"].connect (on_fold_setting_changed);
             add_command ("next_change").activate.connect (on_next);
             add_command ("prev_change").activate.connect (on_prev);
         }
@@ -311,7 +332,124 @@ namespace NoGit.ViewModels {
                 ops.notify["busy"].disconnect (on_ops_busy_changed);
                 ops = null;
             }
+            settings.notify["diff-context-lines"].disconnect (on_fold_setting_changed);
             base.dispose_vm ();
+        }
+
+        private void on_fold_setting_changed () {
+            recompute_folds ();
+            folds_changed ();
+        }
+
+        /**
+         * `rows_replaced`: the diff was (re)loaded. The revealed lines are kept for a reload of
+         * the same selection (matched on `pending_anchor`) and dropped for another file.
+         */
+        private void recompute_folds (bool rows_replaced = false) {
+            if (rows_replaced) {
+                if (current_selection_key != fold_identity) {
+                    reveal_state.clear ();
+                    fold_identity = current_selection_key;
+                } else {
+                    reveal_state.rebase (rows, pending_anchor);
+                }
+                pending_anchor = FoldAnchorSide.BOTH;
+                unified_line_rows = DiffFolds.unified_context_rows (unified_text, rows);
+            }
+            if (!compact || notice != null || blocks.size == 0) {
+                folds = new Gee.ArrayList<DiffFold> ();
+                unified_folds = new Gee.ArrayList<DiffFold> ();
+            } else {
+                int ctx = settings.diff_context_lines;
+                folds = DiffFolds.compute (rows, ctx, DiffFolds.DEFAULT_MIN_FOLD);
+                unified_folds = (unified_line_rows.length > 0)
+                    ? DiffFolds.compute_unified (unified_text, ctx, DiffFolds.DEFAULT_MIN_FOLD)
+                    : new Gee.ArrayList<DiffFold> ();
+            }
+            update_visible_folds ();
+        }
+
+        private void update_visible_folds () {
+            visible_folds = DiffFolds.visible (folds, rows, reveal_state);
+            visible_unified_folds = DiffFolds.visible (unified_folds, rows, reveal_state, unified_line_rows);
+        }
+
+        /**
+         * Shows part or all of the collapsed fold `index` of `visible_unified_folds` (`in_unified`)
+         * or `visible_folds`. Both views share the revealed lines.
+         */
+        public void reveal_fold (bool in_unified, int index, FoldReveal how) {
+            var list = in_unified ? visible_unified_folds : visible_folds;
+            if (index < 0 || index >= list.size) {
+                return;
+            }
+            int first, last;
+            DiffFolds.reveal_range (list.get (index), how, out first, out last);
+            for (int i = first; i <= last; i++) {
+                int r = in_unified ? (i < unified_line_rows.length ? unified_line_rows[i] : -1) : i;
+                if (r >= 0 && r < rows.size) {
+                    reveal_state.reveal (rows.get (r));
+                }
+            }
+            update_visible_folds ();
+            folds_changed ();
+        }
+
+        /**
+         * Line range of `unified_text` covering rows `first_row..last_row` (for overview markers in
+         * unified mode). False when none of the rows has a unified line.
+         */
+        public bool unified_line_range_for_rows (int first_row, int last_row, out int u_first, out int u_last) {
+            u_first = -1;
+            u_last = -1;
+            if (rows.size == 0 || unified_line_refs.size == 0) {
+                return false;
+            }
+            var wanted = LineRef.new_set ();
+            for (int r = int.max (0, first_row); r <= int.min (rows.size - 1, last_row); r++) {
+                foreach (var lr in rows.get (r).refs) {
+                    wanted.add (lr);
+                }
+            }
+            for (int u = 0; u < unified_line_refs.size; u++) {
+                var lr = unified_line_refs.get (u);
+                if (lr != null && wanted.contains (lr)) {
+                    if (u_first < 0) {
+                        u_first = u;
+                    }
+                    u_last = u;
+                }
+            }
+            return u_first >= 0;
+        }
+
+        /**
+         * Maps a row index in `rows` to its fractional position `[0..1]` among visible rows
+         * (`visible_folds` collapsed; used by the overview stripe before the view is laid out).
+         */
+        public double visible_fraction (int row) {
+            if (rows.size <= 0) {
+                return 0.0;
+            }
+            int clamped = int.max (0, int.min (row, rows.size));
+            if (visible_folds.size == 0) {
+                return (double) clamped / (double) rows.size;
+            }
+            int total_hidden = 0;
+            int hidden_before = 0;
+            foreach (var f in visible_folds) {
+                total_hidden += f.line_count;
+                if (f.last_row < clamped) {
+                    hidden_before += f.line_count;
+                } else if (f.first_row < clamped) {
+                    hidden_before += (clamped - f.first_row);
+                }
+            }
+            int total_visible = rows.size - total_hidden;
+            if (total_visible <= 0) {
+                return 0.0;
+            }
+            return (double) (clamped - hidden_before) / (double) total_visible;
         }
 
         private void on_ops_busy_changed () {
@@ -848,6 +986,7 @@ namespace NoGit.ViewModels {
             unified_text = text;
             current_block = -1;
             stats_text = stats_of (new_rows);
+            recompute_folds (true);
             update_patch_flags ();
             diff_changed ();
         }
@@ -1028,6 +1167,10 @@ namespace NoGit.ViewModels {
             ApplyTarget target = (dir == PatchDirection.REVERT) ? ApplyTarget.WORKTREE : ApplyTarget.INDEX;
             bool reverse = (dir == PatchDirection.UNSTAGE || dir == PatchDirection.REVERT);
             uint reloads_before = reload_count;
+            // Stage changes the index (old side of WORKTREE_VS_INDEX); unstage changes the index
+            // (new side of INDEX_VS_HEAD) and discard the worktree (new side): the other side's
+            // line numbers still identify the lines the user revealed.
+            pending_anchor = (dir == PatchDirection.STAGE) ? FoldAnchorSide.NEW : FoldAnchorSide.OLD;
             var outcome = yield ops.apply_patch (prep.patch, target, reverse);
             if (!outcome.ok) {
                 error_message = outcome.error != null ? outcome.error.message : _("Patch failed to apply");

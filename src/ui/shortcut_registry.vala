@@ -385,7 +385,7 @@ namespace NoGit.UI {
                     while (anc != null && anc != root) {
                         var b = anc as Gtk.Buildable;
                         string? bid = b != null ? b.get_buildable_id () : null;
-                        if (bid != null && bid.has_suffix ("_panel_repositories")) {
+                        if (bid != null && (bid.has_suffix ("_panel_repositories") || bid.has_suffix ("_panel_branches"))) {
                             var local = find_visible_search_entry (anc, false);
                             if (local != null) {
                                 local.grab_focus ();
@@ -406,16 +406,16 @@ namespace NoGit.UI {
             return true;
         }
 
-        private static Gtk.SearchEntry? find_visible_search_entry (Gtk.Widget w, bool skip_repo_sidebar) {
+        private static Gtk.SearchEntry? find_visible_search_entry (Gtk.Widget w, bool skip_panel_filters) {
             if (!w.get_visible ()) {
                 return null;
             }
             var se = w as Gtk.SearchEntry;
             if (se != null && se.get_mapped () && se.get_sensitive ()) {
-                if (skip_repo_sidebar) {
+                if (skip_panel_filters) {
                     var b = se as Gtk.Buildable;
                     string? bid = b != null ? b.get_buildable_id () : null;
-                    if (bid != null && bid.has_suffix ("_repos_filter")) {
+                    if (bid != null && (bid.has_suffix ("_repos_filter") || bid.has_suffix ("_branches_filter"))) {
                         return null;
                     }
                 }
@@ -423,7 +423,7 @@ namespace NoGit.UI {
             }
             Gtk.Widget? child = w.get_first_child ();
             while (child != null) {
-                var found = find_visible_search_entry (child, skip_repo_sidebar);
+                var found = find_visible_search_entry (child, skip_panel_filters);
                 if (found != null) {
                     return found;
                 }

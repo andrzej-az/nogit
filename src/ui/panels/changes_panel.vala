@@ -14,6 +14,7 @@ namespace NoGit.UI {
             var discard_btn = ctx.builder.get_object ("%s_hunk_discard_btn".printf (p)) as Gtk.Button;
             var unified = ctx.builder.get_object ("%s_diff_mode_unified".printf (p)) as Gtk.ToggleButton;
             var side = ctx.builder.get_object ("%s_diff_mode_side".printf (p)) as Gtk.ToggleButton;
+            var compact_btn = ctx.builder.get_object ("%s_diff_compact".printf (p)) as Gtk.ToggleButton;
             var word_wrap = ctx.builder.get_object ("%s_diff_word_wrap".printf (p)) as Gtk.ToggleButton;
             var ignore_ws = ctx.builder.get_object ("%s_diff_ignore_ws".printf (p)) as Gtk.ToggleButton;
             var prev_btn = ctx.builder.get_object ("%s_diff_prev_btn".printf (p)) as Gtk.Button;
@@ -101,6 +102,14 @@ namespace NoGit.UI {
                 }
             }
 
+            if (compact_btn != null) {
+                ctx.changes_vm.bind_property (
+                    "compact",
+                    compact_btn,
+                    "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
+            }
             DiffPanes.bind_toolbar (
                 ctx.changes_vm,
                 title,

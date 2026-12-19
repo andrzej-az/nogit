@@ -20,6 +20,31 @@ namespace NoGit.Services {
         }
     }
 
+    internal class FormatPatchOp : RepoOp {
+        private Gee.List<Oid?> commits;
+        private GLib.File out_dir;
+        public Gee.List<string> written { get; private set; default = new Gee.ArrayList<string> (); }
+
+        public FormatPatchOp (Gee.List<Oid?> commits, GLib.File out_dir) {
+            this.commits = commits;
+            this.out_dir = out_dir;
+            title = "Writing patches";
+            job_kind = JobKind.READ;
+            refresh_after = RefreshScope.NONE;
+        }
+
+        public override async void execute (
+            GitOperations backend,
+            RepositorySession session,
+            JobContext ctx
+        ) throws GLib.Error {
+            written = yield backend.format_patch (session.info, commits, out_dir, ctx.cancellable);
+            ok_summary = (written.size == 1)
+                ? "Wrote 1 patch to %s".printf (out_dir.get_parse_name ())
+                : "Wrote %d patches to %s".printf (written.size, out_dir.get_parse_name ());
+        }
+    }
+
     internal class StartMaintenanceOp : RepoOp {
         public StartMaintenanceOp () {
             title = "Starting git maintenance";

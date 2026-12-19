@@ -1,0 +1,43 @@
+# Maintainer: NoGit Contributors
+pkgname=nogit
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Native GTK 4 Git client with commit graph, 3-way conflict solver, and AI agent integration"
+arch=('x86_64' 'aarch64')
+url="https://github.com/nogit-dev/nogit"
+license=('GPL-3.0-or-later')
+depends=(
+  'cairo'
+  'git'
+  'glib2'
+  'gtk4'
+  'hicolor-icon-theme'
+  'json-glib'
+  'libgee'
+  'libsecret'
+  'pango'
+)
+makedepends=(
+  'gcc'
+  'gettext'
+  'meson'
+  'ninja'
+  'pkgconf'
+  'vala'
+)
+source=()
+sha256sums=()
+
+_src_root="${NOGIT_SRC_ROOT:-@SRC_ROOT@}"
+
+build() {
+  rm -rf "$srcdir/build"
+  meson setup "$srcdir/build" "$_src_root" \
+    --prefix=/usr \
+    --buildtype=release
+  meson compile -C "$srcdir/build"
+}
+
+package() {
+  meson install -C "$srcdir/build" --destdir "$pkgdir"
+}

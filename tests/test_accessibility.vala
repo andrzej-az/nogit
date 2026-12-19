@@ -366,6 +366,16 @@ namespace NoGitTests {
             assert (dispatch_key_or_shortcut (win, win, Gdk.Key.f, Gdk.ModifierType.CONTROL_MASK));
             drain_a11y (5);
             assert (win.get_focus () != null && (win.get_focus () == filter || win.get_focus ().is_ancestor (filter)));
+            // Inside the Branches panel, Ctrl+F goes to the panel's own filter.
+            var branches = view.builder.get_object ("wt_branches_list") as Gtk.ListView;
+            var branch_filter = view.builder.get_object ("wt_branches_filter") as Gtk.SearchEntry;
+            assert (branches != null && branch_filter != null);
+            branches.grab_focus ();
+            drain_a11y (3);
+            assert (dispatch_key_or_shortcut (win, win, Gdk.Key.f, Gdk.ModifierType.CONTROL_MASK));
+            drain_a11y (5);
+            assert (win.get_focus () != null
+                    && (win.get_focus () == branch_filter || win.get_focus ().is_ancestor (branch_filter)));
 
             var unstaged = view.builder.get_object ("wt_files_list") as Gtk.ListView;
             assert (unstaged != null);

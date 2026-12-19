@@ -361,7 +361,21 @@ namespace NoGit.UI {
             tags.set ("line-no", get_or_create_tag (buf, table, "line-no", null, null, pal ("text_muted", "#a0a0a0")));
             tags.set ("blame-meta", get_or_create_tag (buf, table, "blame-meta", null, null, pal ("text_muted", "#a0a0a0")));
             tags.set ("blame-recent", get_or_create_tag (buf, table, "blame-recent", null, "#2b2822", null));
+            ensure_fold_tags (buf);
             return tags;
+        }
+
+        public static void ensure_fold_tags (Gtk.TextBuffer buf) {
+            var table = buf.get_tag_table ();
+            if (table.lookup ("fold-hidden") == null) {
+                buf.create_tag ("fold-hidden", "invisible", true);
+            }
+            if (table.lookup ("fold-gap-above") == null) {
+                buf.create_tag ("fold-gap-above", "pixels-above-lines", DiffFoldBar.HEIGHT);
+            }
+            if (table.lookup ("fold-gap-below") == null) {
+                buf.create_tag ("fold-gap-below", "pixels-below-lines", DiffFoldBar.HEIGHT);
+            }
         }
 
         private static unichar[] string_to_chars (string s) {

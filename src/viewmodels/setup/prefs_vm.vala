@@ -57,9 +57,12 @@ namespace NoGit.ViewModels {
         // Draft: Built-In Text Editors
         public int tab_width { get; set; default = 4; }
         public bool diff_word_wrap { get; set; default = false; }
+        public bool diff_compact { get; set; default = true; }
         public int diff_context_lines { get; set; default = 3; }
         public uint diff_whitespace_index { get; set; default = 0; }
         public int max_diff_mib { get; set; default = 16; }
+
+        private bool initial_diff_compact = true;
 
         // Draft: Commands
         public uint pull_strategy_index { get; set; default = 0; }
@@ -201,6 +204,8 @@ namespace NoGit.ViewModels {
 
             tab_width = s.tab_width;
             diff_word_wrap = s.diff_word_wrap;
+            diff_compact = s.diff_compact;
+            initial_diff_compact = s.diff_compact;
             diff_context_lines = s.diff_context_lines;
             diff_whitespace_index = (uint) s.diff_whitespace;
             max_diff_mib = int.max (1, s.max_diff_bytes / (1024 * 1024));
@@ -409,6 +414,7 @@ namespace NoGit.ViewModels {
                 case "time-format": s.time_format = "24h"; break;
                 case "tab-width": s.tab_width = 4; break;
                 case "diff-word-wrap": s.diff_word_wrap = false; break;
+                case "diff-compact": s.diff_compact = true; break;
                 case "diff-context-lines": s.diff_context_lines = 3; break;
                 case "diff-whitespace": s.diff_whitespace = DiffWhitespace.NONE; break;
                 case "max-diff-bytes": s.max_diff_bytes = 16777216; break;
@@ -441,6 +447,7 @@ namespace NoGit.ViewModels {
             list.add (new LowLevelPrefRow ("time-format", s.time_format, "24h"));
             list.add (new LowLevelPrefRow ("tab-width", s.tab_width.to_string (), "4"));
             list.add (new LowLevelPrefRow ("diff-word-wrap", s.diff_word_wrap.to_string (), "false"));
+            list.add (new LowLevelPrefRow ("diff-compact", s.diff_compact.to_string (), "true"));
             list.add (new LowLevelPrefRow ("diff-context-lines", s.diff_context_lines.to_string (), "3"));
             list.add (new LowLevelPrefRow ("max-diff-bytes", s.max_diff_bytes.to_string (), "16777216"));
             list.add (new LowLevelPrefRow ("auto-fetch-minutes", s.auto_fetch_minutes.to_string (), "0"));
@@ -570,6 +577,10 @@ namespace NoGit.ViewModels {
 
                 s.tab_width = tab_width;
                 s.diff_word_wrap = diff_word_wrap;
+                if (diff_compact != initial_diff_compact) {
+                    s.diff_compact = diff_compact;
+                    initial_diff_compact = diff_compact;
+                }
                 s.diff_context_lines = diff_context_lines;
                 s.diff_whitespace = (DiffWhitespace) diff_whitespace_index;
                 s.max_diff_bytes = max_diff_mib * 1024 * 1024;

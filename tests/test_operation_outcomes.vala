@@ -249,6 +249,10 @@ namespace NoGitTests {
             yield inner.write_commit_graph (r, progress, c);
         }
 
+        public async Gee.List<string> format_patch (RepoInfo r, Gee.List<Oid?> commits, GLib.File out_dir, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.format_patch (r, commits, out_dir, c);
+        }
+
         public async void start_maintenance (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             yield inner.start_maintenance (r, c);
         }
@@ -2046,6 +2050,32 @@ namespace NoGitTests {
             TestAsync.run ((done) => { h.ops.write_commit_graph.begin ((obj, r) => { res = h.ops.write_commit_graph.end (r); done (); }); });
             o = res;
         });
+
+        string patch_dir = "";
+        try {
+            patch_dir = DirUtils.make_tmp ("nogit-outcome-patches-XXXXXX");
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+        var patch_commits = new Gee.ArrayList<Oid?> ();
+        patch_commits.add (h.session.head.oid);
+        h.verify_row ({
+            "format_patch", "FormatPatchOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Writing patches", "Wrote 1 patch to " + patch_dir, null, RefreshScope.NONE,
+            JobKind.READ, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.format_patch.begin (patch_commits, GLib.File.new_for_path (patch_dir), (obj, r) => {
+                    res = h.ops.format_patch.end (r);
+                    done ();
+                });
+            });
+            o = res;
+        });
+        try {
+            Process.spawn_command_line_sync ("rm -rf " + Shell.quote (patch_dir));
+        } catch (GLib.Error e) {}
 
         h.verify_row ({
             "start_maintenance", "StartMaintenanceOp", OpOutcomeKind.OK, OpStatus.OK,

@@ -4,6 +4,41 @@ using NoGit.Fixtures;
 
 namespace NoGitTests {
 
+    /**
+     * Finds the graph pill labelled `label` on the row of `oid_hex` by hit-testing across the
+     * row, then double-click-activates it; asserts the pill is there.
+     */
+    private static bool activate_graph_pill (
+        GraphCanvas gc,
+        Gtk.DrawingArea canvas,
+        NoGit.ViewModels.GraphPanelViewModel vm,
+        string oid_hex,
+        string label
+    ) {
+        int row = vm.row_of_oid (oid_hex);
+        assert (row >= 0);
+        vm.selected_index = row;
+        drain_pending ();
+        string[] labels;
+        string[] kinds;
+        vm.pills_at (row, out labels, out kinds);
+        int want = -1;
+        for (int i = 0; i < labels.length; i++) {
+            if (labels[i] == label) {
+                want = i;
+            }
+        }
+        assert (want >= 0);
+        double y = row * Renderers.GRAPH_ROW_HEIGHT + Renderers.GRAPH_ROW_HEIGHT * 0.5 - gc.adjustment.get_value ();
+        for (double x = 0.0; x < canvas.get_width (); x += 2.0) {
+            int hit_row, hit_index;
+            if (gc.pill_at (x, y, out hit_row, out hit_index) && hit_row == row && hit_index == want) {
+                return gc.activate_pill_at (x, y);
+            }
+        }
+        assert_not_reached ();
+    }
+
     private static int count_drawing_areas_in_widget (Gtk.Widget root) {
         int count = 0;
         var stack = new Gee.ArrayList<Gtk.Widget> ();
@@ -1283,15 +1318,11 @@ namespace NoGitTests {
             // 2. Double-click branch row in Branches list to switch
             var br_list = b.get_object ("std_history_branches_list") as Gtk.ListView;
             assert (br_list != null);
-            int target_pos = -1;
-            for (uint i = 0; i < std_view.branches_vm.local_branches.get_n_items (); i++) {
-                var br = std_view.branches_vm.local_branches.get_item (i) as NoGit.ViewModels.BranchRow;
-                if (br != null && br.name == "created/at-c1") {
-                    target_pos = (int) i;
-                    break;
-                }
-            }
+            // The branch sits in a closed "created" folder of the tree.
+            int target_pos = branch_list_position (br_list, "created/at-c1");
             assert (target_pos >= 0);
+            var target_item = ((Gtk.TreeListRow) br_list.get_model ().get_item ((uint) target_pos)).get_item ();
+            assert (((NoGit.ViewModels.BranchRow) target_item).leaf_name == "at-c1");
             br_list.activate ((uint) target_pos);
             wait_window_cond ("switched via double-click", () => session.head != null && session.head.branch == "created/at-c1");
 
@@ -1398,17 +1429,39 @@ namespace NoGitTests {
             Confirm.set_test_handler (null);
             assert (git_out (tmp, "stash list") != "");
 
-            // 6. Graph detached checkout with warning confirmation
+            // 6. Graph checkout of a commit a local branch points at: the prompt offers the
+            // branch or a detached HEAD; choosing detached checks out the commit.
             bool saw_detach = false;
-            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
-                saw_detach = ("detached" in body && destructive == "Check Out");
-                return true;
+            Confirm.set_choose_test_handler ((title, body, buttons, def, cancel) => {
+                saw_detach = ("detached" in body && buttons.length == 3 && buttons[1] == "Check Out Detached");
+                return 1;
             });
             assert (((Gtk.Widget) win).activate_action_variant ("repo.checkout_commit", new GLib.Variant.string (c1_hex)));
             wait_window_cond ("detached checkout completed",
                 () => session.head.detached && NoGit.Core.Oid.equal (session.head.oid, NoGit.Core.Oid.parse (c1_hex)) && !session.operations.busy);
-            Confirm.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
             assert (saw_detach);
+
+            // 7. Double-clicking a branch pill in the graph switches to it; the checked-out
+            // branch's pill does nothing.
+            var graph_canvas = b.get_object ("std_history_graph_canvas") as Gtk.DrawingArea;
+            var gc = GraphCanvas.of (graph_canvas);
+            assert (gc != null && graph_canvas.get_width () > 0);
+            string main_hex = git_out (tmp, "rev-parse main");
+            wait_window_cond ("graph shows detached HEAD",
+                () => std_view.graph_vm.row_of_oid (main_hex) >= 0 && std_view.graph_vm.head_row () == std_view.graph_vm.row_of_oid (c1_hex));
+            std_view.graph_vm.selected_index = std_view.graph_vm.row_of_oid (main_hex);
+            drain_window (win);
+            double main_y = std_view.graph_vm.row_of_oid (main_hex) * Renderers.GRAPH_ROW_HEIGHT
+                + Renderers.GRAPH_ROW_HEIGHT * 0.5 - gc.adjustment.get_value ();
+            assert (!gc.activate_pill_at (2.0, main_y));   // the lanes, not a pill
+            assert (activate_graph_pill (gc, graph_canvas, std_view.graph_vm, main_hex, "main"));
+            wait_window_cond ("pill double-click switched to main",
+                () => session.head.branch == "main" && !session.head.detached && !session.operations.busy);
+            wait_window_cond ("graph shows main as HEAD",
+                () => std_view.graph_vm.head_row () == std_view.graph_vm.row_of_oid (main_hex));
+            assert (!activate_graph_pill (gc, graph_canvas, std_view.graph_vm, main_hex, "▶ main"));
+            assert (session.head.branch == "main");
 
             win.close ();
             services.shutdown ();
@@ -1906,6 +1959,340 @@ namespace NoGitTests {
     }
 
 
+    private static void write_file (string dir, string name, string text) throws GLib.Error {
+        FileUtils.set_contents (Path.build_filename (dir, name), text);
+    }
+
+    /* Push Up To, Fast-Forward Merge, Rebase HEAD To, Merge, Check Out (branch offer) and
+     * Use Message for Commit from the graph commit menu, against a real repository. */
+    private static string git_out_quiet (string dir, string cmd) {
+        try {
+            return git_out (dir, cmd);
+        } catch (GLib.Error e) {
+            return "";
+        }
+    }
+
+    private static void test_graph_commit_menu_actions () {
+        string? tmp = null;
+        string? remote_dir = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-commitmenu-XXXXXX");
+            remote_dir = DirUtils.make_tmp ("nogit-win-commitmenu-remote-XXXXXX");
+            run_git (remote_dir, "init -q --bare -b main");
+            run_git (tmp, "init -q -b main");
+            run_git (tmp, "config user.name 'Menu User'");
+            run_git (tmp, "config user.email 'menu@example.com'");
+            write_file (tmp, "a.txt", "a\n");
+            run_git (tmp, "add a.txt");
+            run_git (tmp, "commit -q -m 'c1 base'");
+            string c1_hex = git_out (tmp, "rev-parse HEAD");
+            run_git (tmp, "remote add origin " + Shell.quote (remote_dir));
+            run_git (tmp, "push -q -u origin main");
+            write_file (tmp, "b.txt", "b\n");
+            run_git (tmp, "add b.txt");
+            run_git (tmp, "commit -q -m 'c2 second' -m 'Body of c2.'");
+            string c2_hex = git_out (tmp, "rev-parse HEAD");
+            write_file (tmp, "c.txt", "c\n");
+            run_git (tmp, "add c.txt");
+            run_git (tmp, "commit -q -m 'c3 third'");
+            // ahead: main + a1; onto: c1 + o1; side: c1 + s1
+            run_git (tmp, "checkout -q -b ahead");
+            write_file (tmp, "d.txt", "d\n");
+            run_git (tmp, "add d.txt");
+            run_git (tmp, "commit -q -m 'a1 ahead'");
+            string a1_hex = git_out (tmp, "rev-parse HEAD");
+            run_git (tmp, "checkout -q -b onto " + c1_hex);
+            write_file (tmp, "o.txt", "o\n");
+            run_git (tmp, "add o.txt");
+            run_git (tmp, "commit -q -m 'o1 onto'");
+            string o1_hex = git_out (tmp, "rev-parse HEAD");
+            run_git (tmp, "checkout -q -b side " + c1_hex);
+            write_file (tmp, "s.txt", "s\n");
+            run_git (tmp, "add s.txt");
+            run_git (tmp, "commit -q -m 's1 side'");
+            string s1_hex = git_out (tmp, "rev-parse HEAD");
+            run_git (tmp, "checkout -q main");
+
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var services = new NoGit.Services.AppServices (new NoGit.Git.CliBackend (), settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("commit menu session ready",
+                () => session != null && session.status != null && !session.is_refreshing);
+            var ctx = new ViewContext (services, session, false);
+            var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
+            var std_view = View.for_window (win) as MainWindowView;
+            assert (std_view != null && std_view.graph_vm != null);
+            wait_window_cond ("commit menu graph loaded",
+                () => !std_view.graph_vm.loading && std_view.graph_vm.row_of_oid (s1_hex) >= 0);
+            drain_window (win);
+            var g = std_view.graph_vm;
+            var w = (Gtk.Widget) win;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => true);
+
+            // Push Up To c2: only c1..c2 reach origin/main; c3 stays local.
+            var sec = NoGit.ViewModels.CommitMenuModel.build (g, g.row_of_oid (c2_hex));
+            assert (NoGit.ViewModels.CommitMenuModel.find (sec, "push_up_to").enabled);
+            assert (!NoGit.ViewModels.CommitMenuModel.find (NoGit.ViewModels.CommitMenuModel.build (g, g.row_of_oid (c1_hex)), "push_up_to").enabled);
+            assert (w.activate_action_variant ("repo.push_up_to", new GLib.Variant.string (c2_hex)));
+            wait_window_cond ("pushed up to c2",
+                () => !session.operations.busy && git_out_quiet (remote_dir, "rev-parse main") == c2_hex);
+
+            // Fast-Forward Merge to a1 (branch 'ahead').
+            assert (NoGit.ViewModels.CommitMenuModel.find (NoGit.ViewModels.CommitMenuModel.build (g, g.row_of_oid (a1_hex)), "ff_merge").enabled);
+            assert (!NoGit.ViewModels.CommitMenuModel.find (NoGit.ViewModels.CommitMenuModel.build (g, g.row_of_oid (s1_hex)), "ff_merge").enabled);
+            assert (w.activate_action_variant ("repo.ff_merge_commit", new GLib.Variant.string (a1_hex)));
+            wait_window_cond ("fast-forwarded to a1",
+                () => !session.operations.busy && session.head.oid != null && session.head.oid.hex == a1_hex);
+
+            // Rebase HEAD To o1: main's commits are replayed on top of o1.
+            assert (w.activate_action_variant ("repo.rebase_head_to", new GLib.Variant.string (o1_hex)));
+            wait_window_cond ("rebased onto o1",
+                () => !session.operations.busy && git_out_quiet (tmp, "merge-base main onto") == o1_hex
+                    && session.head.branch == "main");
+
+            // Merge s1 (branch 'side'): a merge commit with two parents.
+            wait_window_cond ("graph reloaded after rebase",
+                () => !g.loading && g.row_of_oid (s1_hex) >= 0 && g.head_row () >= 0);
+            assert (NoGit.ViewModels.CommitMenuModel.find (NoGit.ViewModels.CommitMenuModel.build (g, g.row_of_oid (s1_hex)), "merge").enabled);
+            assert (w.activate_action_variant ("repo.merge_commit", new GLib.Variant.string (s1_hex)));
+            wait_window_cond ("merged side",
+                () => !session.operations.busy && git_out_quiet (tmp, "rev-list --parents -n1 HEAD").split (" ").length == 3);
+            assert ("side" in git_out (tmp, "log -1 --format=%s"));
+
+            // Check Out on a commit with a local branch offers the branch.
+            string[]? seen_buttons = null;
+            Confirm.set_choose_test_handler ((t, body, btns, def, can) => {
+                seen_buttons = btns;
+                return 2;
+            });
+            assert (w.activate_action_variant ("repo.checkout_commit", new GLib.Variant.string (s1_hex)));
+            wait_window_cond ("switched to side", () => !session.operations.busy && session.head.branch == "side");
+            assert (seen_buttons != null && seen_buttons.length == 3 && seen_buttons[2] == "Switch to 'side'");
+            Confirm.set_choose_test_handler (null);
+
+            // Use Message for Commit fills the commit box and switches to Local Files.
+            var cb = std_view.commit_box_vm;
+            assert (cb != null);
+            assert (w.activate_action_variant ("repo.use_commit_message", new GLib.Variant.string (c2_hex)));
+            wait_window_cond ("message copied into commit box", () => cb.message.has_prefix ("c2 second"));
+            assert ("Body of c2." in cb.message);
+            var stack = View.builder_of (win).get_object ("main_mode_stack") as Gtk.Stack;
+            assert (stack != null && stack.get_visible_child_name () == "page_local_files");
+
+            // Reset… to c1 choosing Mixed: HEAD moves, s.txt stays as an untracked file.
+            Confirm.set_choose_test_handler ((t, body, btns, def, can) => {
+                assert (btns.length == 4 && btns[2] == "Mixed");
+                return 2;
+            });
+            assert (w.activate_action_variant ("repo.reset_dialog", new GLib.Variant.string (c1_hex)));
+            wait_window_cond ("mixed reset to c1",
+                () => !session.operations.busy && session.head.oid != null && session.head.oid.hex == c1_hex);
+            assert ("?? s.txt" in git_out (tmp, "status --short"));
+
+            // Reset Advanced… back to s1 choosing Keep, with a local change in a.txt that is the
+            // same in both commits: the change survives.
+            FileUtils.remove (Path.build_filename (tmp, "s.txt"));
+            write_file (tmp, "a.txt", "a local\n");
+            Confirm.set_choose_test_handler ((t, body, btns, def, can) => {
+                assert (btns.length == 3 && btns[1] == "Keep");
+                return 1;
+            });
+            assert (w.activate_action_variant ("repo.reset_advanced", new GLib.Variant.string (s1_hex)));
+            wait_window_cond ("keep reset to s1",
+                () => !session.operations.busy && session.head.oid != null && session.head.oid.hex == s1_hex);
+            assert (git_out (tmp, "status --short") == "M a.txt");
+            Confirm.set_choose_test_handler (null);
+
+            // Format Patch… for c1 and c2 writes two numbered patch files.
+            string patch_dir = DirUtils.make_tmp ("nogit-win-patches-XXXXXX");
+            CommitActions.set_folder_test_handler (() => GLib.File.new_for_path (patch_dir));
+            assert (w.activate_action_variant ("repo.format_patch", new GLib.Variant.string (c1_hex + " " + c2_hex)));
+            wait_window_cond ("patches written",
+                () => !session.operations.busy
+                    && FileUtils.test (Path.build_filename (patch_dir, "0002-c2-second.patch"), FileTest.EXISTS));
+            assert (FileUtils.test (Path.build_filename (patch_dir, "0001-c1-base.patch"), FileTest.EXISTS));
+            CommitActions.set_folder_test_handler (null);
+            Process.spawn_command_line_sync ("rm -rf " + Shell.quote (patch_dir));
+
+            win.close ();
+            services.shutdown ();
+            win = null;
+            std_view = null;
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("graph commit menu window test failed: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
+            CommitActions.set_folder_test_handler (null);
+            foreach (string? d in new string?[] { tmp, remote_dir }) {
+                if (d != null) {
+                    try {
+                        Process.spawn_command_line_sync ("rm -rf " + Shell.quote (d));
+                    } catch (GLib.Error _e) {}
+                }
+            }
+        }
+    }
+
+    private static void refresh_session_now (NoGit.Services.RepositorySession session) {
+        bool done = false;
+        session.refresh_now.begin (NoGit.Services.RefreshScope.ALL, (o, r) => {
+            session.refresh_now.end (r);
+            done = true;
+        });
+        wait_window_cond ("session refreshed", () => done);
+    }
+
+    /* Edit Commit Message / Edit Author (HEAD and older), Squash Commits and Modify or Split
+     * Commit from the graph commit menu, against a real repository. */
+    private static void test_graph_commit_menu_rewrites () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-win-rewrite-XXXXXX");
+            run_git (tmp, "init -q -b main");
+            run_git (tmp, "config user.name 'Rewrite User'");
+            run_git (tmp, "config user.email 'rewrite@example.com'");
+            string[] names = { "r1", "r2", "r3", "r4", "r5" };
+            foreach (string n in names) {
+                write_file (tmp, n + ".txt", n + "\n");
+                run_git (tmp, "add " + n + ".txt");
+                run_git (tmp, "commit -q -m '" + n + " subject' -m '" + n + " body'");
+            }
+            var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var services = new NoGit.Services.AppServices (new NoGit.Git.CliBackend (), settings, null, 0, false, false);
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("rewrite session ready",
+                () => session != null && session.status != null && !session.is_refreshing);
+            var ctx = new ViewContext (services, session, false);
+            var win = Navigator.get_default ().build_window_for ("standard_history", null, ctx);
+            var std_view = View.for_window (win) as MainWindowView;
+            var g = std_view.graph_vm;
+            wait_window_cond ("rewrite graph loaded", () => !g.loading && g.commit_count == 5);
+            drain_window (win);
+            var w = (Gtk.Widget) win;
+            Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => true);
+            string? next_message = null;
+            string? next_value = null;
+            InputDialogView.set_test_handler ((ivm) => {
+                if (next_message != null) {
+                    ivm.message = next_message;
+                }
+                if (next_value != null) {
+                    ivm.value = next_value;
+                }
+                return true;
+            });
+
+            // 1. Edit the HEAD message: amend, with a staged change left out of the commit.
+            write_file (tmp, "r1.txt", "staged edit\n");
+            run_git (tmp, "add r1.txt");
+            string head_hex = git_out (tmp, "rev-parse HEAD");
+            next_message = "r5 reworded\n\nnew body";
+            assert (w.activate_action_variant ("repo.edit_commit_message", new GLib.Variant.string (head_hex)));
+            wait_window_cond ("HEAD message edited",
+                () => !session.operations.busy && git_out_quiet (tmp, "log -1 --format=%s") == "r5 reworded");
+            assert (git_out (tmp, "diff --cached --name-only") == "r1.txt");
+            assert (git_out (tmp, "show --name-only --format= HEAD") == "r5.txt");
+            run_git (tmp, "reset -q --hard");
+            refresh_session_now (session);
+
+            // 2. Edit an older message (r2): rebase with reword; later commits are kept.
+            string r2_hex = git_out (tmp, "rev-parse HEAD~3");
+            next_message = "r2 reworded";
+            wait_window_cond ("graph has r2", () => !g.loading && g.row_of_oid (r2_hex) >= 0);
+            assert (w.activate_action_variant ("repo.edit_commit_message", new GLib.Variant.string (r2_hex)));
+            wait_window_cond ("r2 message edited",
+                () => !session.operations.busy && git_out_quiet (tmp, "log -1 --format=%s HEAD~3") == "r2 reworded");
+            assert (git_out (tmp, "log -1 --format=%s") == "r5 reworded");
+            assert (git_out (tmp, "rev-list --count HEAD") == "5");
+            next_message = null;
+
+            // 3. Edit the author of HEAD~1 (r4): exec amend during the rebase.
+            string r4_hex = git_out (tmp, "rev-parse HEAD~1");
+            next_value = "Other Person <other@example.com>";
+            wait_window_cond ("graph has r4", () => !g.loading && g.row_of_oid (r4_hex) >= 0);
+            assert (w.activate_action_variant ("repo.edit_commit_author", new GLib.Variant.string (r4_hex)));
+            wait_window_cond ("r4 author edited",
+                () => !session.operations.busy
+                    && git_out_quiet (tmp, "log -1 --format=%an%x20%ae HEAD~1") == "Other Person other@example.com");
+            assert (git_out (tmp, "log -1 --format=%s HEAD~1") == "r4 subject");
+            assert (git_out (tmp, "log -1 --format=%an HEAD") == "Rewrite User");
+
+            // 4. Edit the author of HEAD: amend.
+            next_value = "Head Person <head@example.com>";
+            string head2 = git_out (tmp, "rev-parse HEAD");
+            wait_window_cond ("graph has new HEAD", () => !g.loading && g.row_of_oid (head2) >= 0);
+            assert (w.activate_action_variant ("repo.edit_commit_author", new GLib.Variant.string (head2)));
+            wait_window_cond ("HEAD author edited",
+                () => !session.operations.busy && git_out_quiet (tmp, "log -1 --format=%an") == "Head Person");
+            assert (git_out (tmp, "log -1 --format=%s") == "r5 reworded");
+            next_value = null;
+
+            // 5. Squash r2 + r3 (HEAD~3, HEAD~2) into one commit with a new message.
+            string sq_old = git_out (tmp, "rev-parse HEAD~3");
+            string sq_new = git_out (tmp, "rev-parse HEAD~2");
+            next_message = "r2+r3 squashed";
+            wait_window_cond ("graph has squash rows", () => !g.loading && g.row_of_oid (sq_old) >= 0);
+            assert (w.activate_action_variant ("repo.squash_commits", new GLib.Variant.string (sq_old + " " + sq_new)));
+            wait_window_cond ("squashed",
+                () => !session.operations.busy && git_out_quiet (tmp, "rev-list --count HEAD") == "4");
+            assert (git_out (tmp, "log -1 --format=%s HEAD~2") == "r2+r3 squashed");
+            assert ("r3.txt" in git_out (tmp, "show --name-only --format= HEAD~2"));
+            next_message = null;
+
+            // 6. Modify or Split HEAD~1: stops with its changes staged and its message in the
+            //    commit box; committing in two parts splits it, Continue finishes the rebase.
+            write_file (tmp, "extra.txt", "x\n");
+            run_git (tmp, "add extra.txt");
+            run_git (tmp, "commit -q -m 'two files'");
+            write_file (tmp, "r5.txt", "r5 changed\n");
+            run_git (tmp, "commit -q -am 'top'");
+            refresh_session_now (session);
+            string two_hex = git_out (tmp, "rev-parse HEAD~1");
+            wait_window_cond ("graph has two-files commit", () => !g.loading && g.row_of_oid (two_hex) >= 0);
+            assert (w.activate_action_variant ("repo.modify_commit", new GLib.Variant.string (two_hex)));
+            wait_window_cond ("stopped with changes staged",
+                () => !session.operations.busy && session.operation.kind == NoGit.Core.RepoState.REBASE_INTERACTIVE
+                    && git_out_quiet (tmp, "diff --cached --name-only") == "extra.txt"
+                    && std_view.commit_box_vm.message.has_prefix ("two files"));
+            run_git (tmp, "commit -q -m 'split part'");
+            refresh_session_now (session);
+            bool continued = false;
+            session.operations.continue_operation.begin ((o, r) => {
+                session.operations.continue_operation.end (r);
+                continued = true;
+            });
+            wait_window_cond ("rebase continued",
+                () => continued && !session.operations.busy && session.operation.kind == NoGit.Core.RepoState.CLEAN);
+            assert (git_out (tmp, "log -1 --format=%s HEAD~1") == "split part");
+            assert (git_out (tmp, "log -1 --format=%s") == "top");
+
+            win.close ();
+            services.shutdown ();
+            win = null;
+            std_view = null;
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("graph commit menu rewrite test failed: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            InputDialogView.set_test_handler (null);
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
     private static void test_history_context_menu_reset_revert_abort_undo_and_recyclable () {
         string? tmp = null;
         try {
@@ -1983,28 +2370,32 @@ namespace NoGitTests {
             var menu_actions = new Gee.HashMap<string, string?> ();
             collect_menu_actions (g_menu, menu_actions, menu_labels);
             foreach (string expected in new string[] {
-                "Check Out…", "Create Branch Here…", "Create Tag Here…",
-                "Reset Current Branch Here", "Soft", "Mixed", "Hard…",
-                "Revert Commit", "Cherry-Pick", "Copy Commit ID", "Copy Message"
+                "Check Out…", "Add Branch…", "Add Tag…", "Merge…", "Cherry-Pick…", "Revert…",
+                "Rebase HEAD To…", "Rebase Interactive From…", "Modify or Split Commit…",
+                "Reset…", "Reset Advanced…", "Push Up To…", "Edit Commit Message…", "Edit Author…",
+                "Squash Commits…", "Reorder Commits", "Use Message for Commit", "Copy Message",
+                "Copy ID", "Format Patch…", "Fast-Forward Merge…"
             }) {
                 assert (expected in menu_labels);
             }
-            assert (menu_labels.index_of ("Check Out…") < menu_labels.index_of ("Create Branch Here…"));
-            assert (menu_actions.get ("Soft") == "repo.reset_commit");
-            assert (menu_actions.get ("Mixed") == "repo.reset_commit");
-            assert (menu_actions.get ("Hard…") == "repo.reset_commit");
-            assert (menu_actions.get ("Revert Commit") == "repo.revert_commit");
+            assert (menu_labels.index_of ("Check Out…") < menu_labels.index_of ("Add Branch…"));
+            assert (menu_actions.get ("Reset…") == "repo.reset_dialog");
+            assert (menu_actions.get ("Revert…") == "repo.revert_commit");
+            // Multi-commit items stay insensitive for a single commit.
+            assert (menu_actions.get ("Squash Commits…") == null);
+            assert (menu_actions.get ("Reorder Commits") == null);
 
-            // HEAD row keeps Soft / Mixed insensitive (no action) and Hard… enabled
+            // HEAD row: Reset… and Revert… stay enabled; Merge… and Rebase HEAD To… do not apply
             int head_r = std_view.graph_vm.head_row ();
             assert (head_r >= 0 && GraphCanvas.populate_menu_for_row (std_view.graph_vm, g_menu, head_r));
             var head_labels = new Gee.ArrayList<string> ();
             var head_actions = new Gee.HashMap<string, string?> ();
             collect_menu_actions (g_menu, head_actions, head_labels);
-            assert (head_actions.get ("Soft") == null);
-            assert (head_actions.get ("Mixed") == null);
-            assert (head_actions.get ("Hard…") == "repo.reset_commit");
-            assert (head_actions.get ("Revert Commit") == "repo.revert_commit");
+            assert (head_actions.get ("Reset…") == "repo.reset_dialog");
+            assert (head_actions.get ("Revert…") == "repo.revert_commit");
+            assert (head_actions.get ("Merge…") == null);
+            assert (head_actions.get ("Rebase HEAD To…") == null);
+            assert (head_actions.get ("Fast-Forward Merge…") == null);
 
             // 2. Undo Last Commit preserves existing typed draft and reports commit box placement in summary
             assert (std_view.commit_box_vm != null);
@@ -2124,7 +2515,7 @@ namespace NoGitTests {
             var merge_labels = new Gee.ArrayList<string> ();
             var merge_actions = new Gee.HashMap<string, string?> ();
             collect_menu_actions (g_menu, merge_actions, merge_labels);
-            assert (merge_actions.get ("Revert Commit") == null);
+            assert (merge_actions.get ("Revert…") == null);
             assert (!revert_act.get_enabled ());
 
             win.close ();
@@ -2507,6 +2898,8 @@ namespace NoGitTests {
             test_tags_and_stashes_dialogs_menus_and_show_changes);
         Test.add_func ("/windows/history_context_menu_reset_revert_abort_undo_and_recyclable",
             test_history_context_menu_reset_revert_abort_undo_and_recyclable);
+        Test.add_func ("/windows/graph_commit_menu_actions", test_graph_commit_menu_actions);
+        Test.add_func ("/windows/graph_commit_menu_rewrites", test_graph_commit_menu_rewrites);
         Test.add_func ("/windows/repo_settings_and_init", test_repo_settings_and_init_window);
         Test.add_func ("/windows/log_resolve_conflict_confirm",
             test_log_resolve_conflict_confirm);

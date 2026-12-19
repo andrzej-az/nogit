@@ -244,6 +244,8 @@ namespace NoGit.ViewModels {
                 case "soft": mode = ResetMode.SOFT; break;
                 case "mixed": mode = ResetMode.MIXED; break;
                 case "hard": mode = ResetMode.HARD; break;
+                case "keep": mode = ResetMode.KEEP; break;
+                case "merge": mode = ResetMode.MERGE; break;
                 default: return false;
             }
             target = Oid.parse (parts[1]);
@@ -512,9 +514,12 @@ namespace NoGit.ViewModels {
                     }
                 }
             }
+            Oid? source_oid = Oid.parse (source);
             string default_msg = is_tag
                 ? "Merge tag '%s' into %s".printf (source, current)
-                : "Merge branch '%s' into %s".printf (source, current);
+                : (source_oid != null
+                    ? "Merge commit '%s' into %s".printf (source_oid.short_hex (), current)
+                    : "Merge branch '%s' into %s".printf (source, current));
 
             MergeMode ff_mode = MergeMode.DEFAULT;
             if (session.config != null) {

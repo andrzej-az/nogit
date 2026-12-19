@@ -824,6 +824,99 @@ namespace NoGitTests {
         return st;
     }
 
+    private static void contract_reset_keep_merge (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, repo, "a.txt", "a1\n", "c1");
+        Oid c2 = ContractHelpers.commit_file (h, repo, "u.txt", "u1\n", "c2");
+        Oid c3 = ContractHelpers.commit_file (h, repo, "a.txt", "a2\n", "c3");
+
+        // 1. --keep with a local change to a file that differs between HEAD and the target
+        //    (a.txt) is refused; nothing moves.
+        h.write_file (repo, "a.txt", "local\n");
+        bool refused = false;
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c2, ResetMode.KEEP, null, (o, r) => {
+                try { h.ops.reset.end (r); } catch (GLib.Error e) { refused = true; }
+                done ();
+            });
+        });
+        assert (refused);
+        assert (Oid.equal (ContractHelpers.head_of (h, repo).oid, c3));
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "a.txt") == "local\n");
+        h.write_file (repo, "a.txt", "a2\n");
+
+        // 2. --keep with a local change to a file that is the same in both (u.txt) keeps it.
+        h.write_file (repo, "u.txt", "u-local\n");
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c2, ResetMode.KEEP, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (Oid.equal (ContractHelpers.head_of (h, repo).oid, c2));
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "a.txt") == "a1\n");
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "u.txt") == "u-local\n");
+        assert (ContractHelpers.status_set (ContractHelpers.status_of (h, repo)).contains ("M u.txt"));
+
+        // 3. --merge is refused for a local change to a.txt as well.
+        h.write_file (repo, "a.txt", "a-local\n");
+        refused = false;
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c3, ResetMode.MERGE, null, (o, r) => {
+                try { h.ops.reset.end (r); } catch (GLib.Error e) { refused = true; }
+                done ();
+            });
+        });
+        assert (refused);
+        assert (Oid.equal (ContractHelpers.head_of (h, repo).oid, c2));
+        h.write_file (repo, "a.txt", "a1\n");
+
+        // 4. --merge back to c3 updates a.txt and keeps the unstaged u.txt change.
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c3, ResetMode.MERGE, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (Oid.equal (ContractHelpers.head_of (h, repo).oid, c3));
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "a.txt") == "a2\n");
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "u.txt") == "u-local\n");
+        assert (read_blob_str (h, repo, BlobKind.INDEX, "u.txt") == "u1\n");
+    }
+
+    private static void contract_format_patch (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        Oid c1 = ContractHelpers.commit_file (h, repo, "a.txt", "a\n", "First patch");
+        Oid c2 = ContractHelpers.commit_file (h, repo, "b.txt", "b\n", "Second: patch!");
+        string out_path = "";
+        try {
+            out_path = DirUtils.make_tmp ("nogit-contract-patches-XXXXXX");
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+        var commits = new Gee.ArrayList<Oid?> ();
+        commits.add (c1);
+        commits.add (c2);
+        Gee.List<string>? written = null;
+        TestAsync.run ((done) => {
+            h.ops.format_patch.begin (repo, commits, GLib.File.new_for_path (out_path), null, (o, r) => {
+                try { written = h.ops.format_patch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (written != null && written.size == 2);
+        assert (GLib.Path.get_basename (written.get (0)) == "0001-First-patch.patch");
+        assert (GLib.Path.get_basename (written.get (1)) == "0002-Second-patch.patch");
+        string text;
+        try {
+            FileUtils.get_contents (written.get (1), out text);
+        } catch (GLib.Error e) {
+            error (e.message);
+        }
+        assert ("Subject: [PATCH] Second: patch!" in text);
+        assert (c2.hex in text);
+        try {
+            Process.spawn_command_line_sync ("rm -rf " + Shell.quote (out_path));
+        } catch (GLib.Error e) {}
+    }
+
     private static void contract_history (BackendHarness h) {
         var repo = ContractHelpers.create_repo (h, "main");
         Oid c1 = ContractHelpers.commit_file (h, repo, "file.txt", "c1\n", "c1");
@@ -3033,6 +3126,10 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/tags_and_stash", () => run_fake (contract_tags_and_stash));
         Test.add_func ("/contract/cli/history", () => run_cli (contract_history));
         Test.add_func ("/contract/fake/history", () => run_fake (contract_history));
+        Test.add_func ("/contract/cli/reset_keep_merge", () => run_cli (contract_reset_keep_merge));
+        Test.add_func ("/contract/fake/reset_keep_merge", () => run_fake (contract_reset_keep_merge));
+        Test.add_func ("/contract/cli/format_patch", () => run_cli (contract_format_patch));
+        Test.add_func ("/contract/fake/format_patch", () => run_fake (contract_format_patch));
         Test.add_func ("/contract/cli/sequencer_merge", () => run_cli (contract_sequencer_merge));
         Test.add_func ("/contract/fake/sequencer_merge", () => run_fake (contract_sequencer_merge));
         Test.add_func ("/contract/cli/sequencer_conflicts", () => run_cli (contract_sequencer_conflicts));

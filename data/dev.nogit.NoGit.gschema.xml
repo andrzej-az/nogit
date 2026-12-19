@@ -59,6 +59,11 @@
       <summary>Wrap lines in diff views</summary>
     </key>
 
+    <key name="diff-compact" type="b">
+      <default>true</default>
+      <summary>Collapse unchanged lines in diff panels</summary>
+    </key>
+
     <key name="tab-width" type="i">
       <range min="1" max="16"/>
       <default>4</default>

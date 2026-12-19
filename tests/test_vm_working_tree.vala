@@ -1363,6 +1363,293 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    private static Gee.List<DiffRow> make_test_rows (int n, int[] changed_indices) {
+        var changed = new Gee.HashSet<int> ();
+        foreach (int idx in changed_indices) {
+            changed.add (idx);
+        }
+        var rows = new Gee.ArrayList<DiffRow> ();
+        for (int i = 0; i < n; i++) {
+            if (changed.contains (i)) {
+                rows.add (new DiffRow (DiffRowKind.MODIFIED, i + 1, "old %d".printf (i), i + 1, "new %d".printf (i)));
+            } else {
+                rows.add (new DiffRow (DiffRowKind.CONTEXT, i + 1, "ctx %d".printf (i), i + 1, "ctx %d".printf (i)));
+            }
+        }
+        return rows;
+    }
+
+    private static void test_diff_folds () {
+        // 1. Change at top (0), middle (100), bottom (199) of a 200-row file with context 3
+        var rows1 = make_test_rows (200, { 0, 100, 199 });
+        var f1 = DiffFolds.compute (rows1, 3, 4);
+        assert (f1.size == 2);
+        assert (f1.get (0).first_row == 4 && f1.get (0).last_row == 96);
+        assert (f1.get (1).first_row == 104 && f1.get (1).last_row == 195);
+
+        // 2. Leading and trailing runs keep no rows at the file edge
+        var rows2 = make_test_rows (200, { 10, 189 });
+        var f2 = DiffFolds.compute (rows2, 3, 4);
+        assert (f2.size == 3);
+        assert (f2.get (0).first_row == 0 && f2.get (0).last_row == 6);
+        assert (f2.get (1).first_row == 14 && f2.get (1).last_row == 185);
+        assert (f2.get (2).first_row == 193 && f2.get (2).last_row == 199);
+
+        // 3. Run shorter than 2*context + min_fold (3+4+3 = 10) is not folded
+        var rows_short = make_test_rows (11, { 0, 10 }); // 9 context rows: [1..9] -> 4..6 (len 3 < 4)
+        assert (DiffFolds.compute (rows_short, 3, 4).size == 0);
+        var rows_exact = make_test_rows (12, { 0, 11 }); // 10 context rows: [1..10] -> 4..7 (len 4 >= 4)
+        var f_exact = DiffFolds.compute (rows_exact, 3, 4);
+        assert (f_exact.size == 1 && f_exact.get (0).first_row == 4 && f_exact.get (0).last_row == 7);
+
+        // 4. Context 0 hides everything between changes (>= min_fold)
+        var f_ctx0 = DiffFolds.compute (rows1, 0, 4);
+        assert (f_ctx0.size == 2);
+        assert (f_ctx0.get (0).first_row == 1 && f_ctx0.get (0).last_row == 99);
+        assert (f_ctx0.get (1).first_row == 101 && f_ctx0.get (1).last_row == 198);
+
+        // 5. No blocks -> no folds; single-row file -> no folds; context larger than run -> no folds
+        var rows_no_changes = make_test_rows (50, {});
+        assert (DiffFolds.compute (rows_no_changes, 3, 4).size == 0);
+        var rows_single = make_test_rows (1, { 0 });
+        assert (DiffFolds.compute (rows_single, 3, 4).size == 0);
+        var rows_large_ctx = make_test_rows (30, { 0, 29 }); // 28 context rows < 2*20 + 4
+        assert (DiffFolds.compute (rows_large_ctx, 20, 4).size == 0);
+
+        // 6. Unified variant never hides @@ or \ No newline lines (including \ in middle of hunk)
+        var u_sb = new GLib.StringBuilder ();
+        u_sb.append ("@@ -1,30 +1,30 @@\n"); // line 0
+        for (int i = 0; i < 10; i++) {
+            u_sb.append (" ctx\n");           // lines 1..10
+        }
+        u_sb.append ("-old\n+new\n");         // lines 11..12
+        for (int i = 0; i < 12; i++) {
+            u_sb.append (" ctx\n");           // lines 13..24
+        }
+        u_sb.append ("\\ No newline at end of file\n"); // line 25
+        var fu = DiffFolds.compute_unified (u_sb.str, 3, 4);
+        assert (fu.size == 2);
+        assert (fu.get (0).first_row == 1 && fu.get (0).last_row == 7);
+        assert (fu.get (1).first_row == 16 && fu.get (1).last_row == 24);
+        foreach (var uf in fu) {
+            assert (uf.first_row != 0 && uf.last_row != 25);
+        }
+
+        // 7. ChangesPanelViewModel compact toggle, visible_fraction, and staging with compact=true
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+        var wt = new WorkingTreeViewModel (session);
+        var vm = new ChangesPanelViewModel (session, settings);
+        assert (!vm.compact);
+        assert (vm.folds.size == 0);
+
+        // Load a working-tree file and verify staging a block works identically in compact mode
+        var target = find_row (wt.unstaged, "console/web/templates/propulsion.html");
+        assert (target != null);
+        vm.show_working_file (target);
+        pump_until (() => vm.rows.size > 0);
+        int full_rows = vm.rows.size;
+        int full_blocks = vm.blocks.size;
+        assert (full_blocks > 0);
+
+        vm.compact = true;
+        assert (vm.rows.size == full_rows);
+        assert (vm.blocks.size == full_blocks);
+        // With context=0, propulsion.html has context runs >= 4 so folds are produced.
+        settings.diff_context_lines = 0;
+        assert (vm.folds.size > 0);
+        double vf0 = vm.visible_fraction (0);
+        double vf_end = vm.visible_fraction (vm.rows.size);
+        assert (vf0 >= 0.0 && vf0 <= 1.0);
+        assert (vf_end >= 0.99 && vf_end <= 1.01);
+        settings.diff_context_lines = 3;
+
+        // Stage first block while compact=true and verify staged diff contains its change
+        bool staged_done = false;
+        vm.stage_block.begin (0, (o, r) => {
+            var res = vm.stage_block.end (r);
+            assert (res.ok);
+            staged_done = true;
+        });
+        pump_until (() => staged_done);
+        var staged_row = find_row (wt.staged, "console/web/templates/propulsion.html");
+        assert (staged_row != null);
+
+        wt.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static int hidden_lines (Gee.List<DiffFold> folds) {
+        int n = 0;
+        foreach (var f in folds) {
+            n += f.line_count;
+        }
+        return n;
+    }
+
+    /* WORKTREE_VS_INDEX-shaped rows: 3 added lines at rows 10..12 (when `with_added`), one
+     * modified row at 80; context rows have old/new numbers like a real diff. */
+    private static Gee.List<DiffRow> make_numbered_rows (bool with_added) {
+        var rows = new Gee.ArrayList<DiffRow> ();
+        int old_no = 1;
+        int new_no = 1;
+        for (int i = 0; i < 100; i++) {
+            if (with_added && i >= 10 && i <= 12) {
+                rows.add (new DiffRow (DiffRowKind.ADDED, -1, null, new_no, "add"));
+                new_no++;
+            } else if (i == 80) {
+                rows.add (new DiffRow (DiffRowKind.MODIFIED, old_no, "a", new_no, "b"));
+                old_no++;
+                new_no++;
+            } else {
+                rows.add (new DiffRow (DiffRowKind.CONTEXT, old_no, "c", new_no, "c"));
+                old_no++;
+                new_no++;
+            }
+        }
+        return rows;
+    }
+
+    private static void test_fold_reveal_state () {
+        // 1. Rebase after staging the added lines: the index (old side) shifts by 3 below them,
+        //    the worktree (new side) does not.
+        var before = make_numbered_rows (true);
+        var state = new FoldRevealState ();
+        for (int r = 40; r <= 49; r++) {
+            state.reveal (before.get (r));
+        }
+        assert (state.size == 10);
+        state.reveal (before.get (10));   // added rows are never stored
+        assert (state.size == 10);
+
+        var after = make_numbered_rows (false);
+        var by_new = new FoldRevealState ();
+        var by_both = new FoldRevealState ();
+        var by_old = new FoldRevealState ();
+        for (int r = 40; r <= 49; r++) {
+            by_new.reveal (before.get (r));
+            by_both.reveal (before.get (r));
+            by_old.reveal (before.get (r));
+        }
+        by_new.rebase (after, FoldAnchorSide.NEW);
+        by_both.rebase (after, FoldAnchorSide.BOTH);
+        by_old.rebase (after, FoldAnchorSide.OLD);
+        for (int r = 0; r < after.size; r++) {
+            // Anchored on the unchanged side, exactly the same lines stay revealed.
+            assert (by_new.is_revealed (after.get (r)) == (r >= 40 && r <= 49));
+        }
+        assert (by_both.is_empty);                       // both numbers no longer match
+        assert (by_old.is_revealed (after.get (37)));    // wrong side: shifted by 3
+        assert (!by_old.is_revealed (after.get (49)));
+
+        // 2. Unchanged reload keeps the lines; a row that is not context never matches.
+        var same = new FoldRevealState ();
+        same.reveal (before.get (45));
+        same.rebase (before, FoldAnchorSide.BOTH);
+        assert (same.is_revealed (before.get (45)) && same.size == 1);
+
+        // 3. Visible folds split around revealed lines; nothing revealed keeps the folds.
+        var rows = make_test_rows (40, { 39 });
+        var folds = new Gee.ArrayList<DiffFold> ();
+        folds.add (new DiffFold (0, 30));
+        var st = new FoldRevealState ();
+        var v0 = DiffFolds.visible (folds, rows, st);
+        assert (v0.size == 1 && v0.get (0).first_row == 0 && v0.get (0).last_row == 30);
+        for (int r = 10; r <= 14; r++) {
+            st.reveal (rows.get (r));
+        }
+        var v1 = DiffFolds.visible (folds, rows, st);
+        assert (v1.size == 2);
+        assert (v1.get (0).first_row == 0 && v1.get (0).last_row == 9);
+        assert (v1.get (1).first_row == 15 && v1.get (1).last_row == 30);
+
+        // 4. Reveal ranges: 20 lines from the top or bottom, or all.
+        int a, b;
+        DiffFolds.reveal_range (new DiffFold (5, 104), FoldReveal.TOP, out a, out b);
+        assert (a == 5 && b == 24);
+        DiffFolds.reveal_range (new DiffFold (5, 104), FoldReveal.BOTTOM, out a, out b);
+        assert (a == 85 && b == 104);
+        DiffFolds.reveal_range (new DiffFold (5, 14), FoldReveal.TOP, out a, out b);
+        assert (a == 5 && b == 14);
+        DiffFolds.reveal_range (new DiffFold (5, 104), FoldReveal.ALL, out a, out b);
+        assert (a == 5 && b == 104);
+
+        // 5. Unified context lines map to CONTEXT rows in order; a count mismatch gives none.
+        var urows = make_test_rows (5, { 2 });
+        var map = DiffFolds.unified_context_rows ("@@ -1,5 +1,5 @@\n c0\n c1\n-o\n+n\n c3\n c4\n", urows);
+        assert (map.length == 7);
+        assert (map[0] == -1 && map[1] == 0 && map[2] == 1 && map[3] == -1 && map[4] == -1);
+        assert (map[5] == 3 && map[6] == 4);
+        assert (DiffFolds.unified_context_rows ("@@ -1 +1 @@\n c0\n", urows).length == 0);
+
+        // 6. View model: revealing is shared by both modes, kept on reload, reset for another file.
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        settings.diff_context_lines = 0;
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+        var wt = new WorkingTreeViewModel (session);
+        var vm = new ChangesPanelViewModel (session, settings);
+        vm.compact = true;
+        string PROP = "console/web/templates/propulsion.html";
+        string OTHER = "console/docs/console.md";
+        vm.show_working_file (find_row (wt.unstaged, PROP));
+        pump_until (() => vm.file_path == PROP && !vm.busy && vm.rows.size > 0);
+        assert (vm.folds.size > 0 && vm.unified_folds.size > 0);
+        assert (hidden_lines (vm.visible_folds) == hidden_lines (vm.folds));
+        int side_hidden = hidden_lines (vm.folds);
+        int uni_hidden = hidden_lines (vm.unified_folds);
+
+        int folds_signals = 0;
+        ulong sig = vm.folds_changed.connect (() => folds_signals++);
+        vm.reveal_fold (false, 0, FoldReveal.ALL);
+        assert (folds_signals == 1);
+        int revealed = side_hidden - hidden_lines (vm.visible_folds);
+        assert (revealed == vm.folds.get (0).line_count);
+        // The same lines are shown in unified mode.
+        assert (uni_hidden - hidden_lines (vm.visible_unified_folds) == revealed);
+        vm.reveal_fold (false, 99, FoldReveal.ALL);      // out of range: ignored
+        assert (folds_signals == 1);
+        vm.disconnect (sig);
+
+        // Unified-mode reveal maps back to rows, so side-by-side follows.
+        vm.unified = true;
+        if (vm.visible_unified_folds.size > 0) {
+            int before_side = hidden_lines (vm.visible_folds);
+            vm.reveal_fold (true, 0, FoldReveal.TOP);
+            assert (hidden_lines (vm.visible_folds) < before_side);
+        }
+        vm.unified = false;
+        int kept = hidden_lines (vm.visible_folds);
+
+        bool reloaded = false;
+        vm.reload.begin ((o, r) => { vm.reload.end (r); reloaded = true; });
+        pump_until (() => reloaded && !vm.busy);
+        assert (hidden_lines (vm.visible_folds) == kept);
+
+        vm.show_working_file (find_row (wt.unstaged, OTHER));
+        pump_until (() => vm.file_path == OTHER && !vm.busy);
+        vm.show_working_file (find_row (wt.unstaged, PROP));
+        pump_until (() => vm.file_path == PROP && !vm.busy && vm.rows.size > 0);
+        assert (hidden_lines (vm.visible_folds) == hidden_lines (vm.folds));
+
+        wt.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
 
     public static int main (string[] args) {
         Test.init (ref args);
@@ -1394,6 +1681,8 @@ namespace NoGitTests {
             test_compare_vm_symlink_and_size_limit);
         Test.add_func ("/viewmodels/index_merge", test_index_merge);
         Test.add_func ("/viewmodels/working_tree_details_and_files", test_working_tree_details_and_files_vm);
+        Test.add_func ("/viewmodels/diff_folds", test_diff_folds);
+        Test.add_func ("/viewmodels/fold_reveal_state", test_fold_reveal_state);
 
         return Test.run ();
     }

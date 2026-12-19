@@ -353,6 +353,9 @@ namespace NoGit.UI {
             var wrap_chk = new Gtk.CheckButton.with_label (_("Wrap long lines in diff views"));
             vm.bind_property ("diff-word-wrap", wrap_chk, "active",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var compact_chk = new Gtk.CheckButton.with_label (_("Compact diffs (hide unchanged lines)"));
+            vm.bind_property ("diff-compact", compact_chk, "active",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
 
             g.attach (field_lbl (_("Tab Width:")), 0, 0, 1, 1);
             g.attach (tab_spin, 1, 0, 1, 1);
@@ -364,6 +367,7 @@ namespace NoGit.UI {
             g.attach (mib_spin, 1, 3, 1, 1);
             box.append (g);
             box.append (wrap_chk);
+            box.append (compact_chk);
             return box;
         }
 

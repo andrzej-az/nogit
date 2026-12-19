@@ -223,4 +223,35 @@ namespace NoGitTests {
         var m = lv.get_model ();
         return m != null ? (int) m.get_n_items () : 0;
     }
+
+    /**
+     * Position of a branch row in a branch tree list (by its full short name), opening the
+     * folders on its way; -1 when it is not in the list.
+     */
+    public static int branch_list_position (Gtk.ListView lv, string name) {
+        var m = lv.get_model ();
+        if (m == null) {
+            return -1;
+        }
+        for (uint i = 0; i < m.get_n_items (); i++) {
+            var trow = m.get_item (i) as Gtk.TreeListRow;
+            var item = trow != null ? trow.get_item () : m.get_item (i);
+            var br = item as NoGit.ViewModels.BranchRow;
+            if (br != null && br.name == name) {
+                return (int) i;
+            }
+            var folder = item as NoGit.ViewModels.BranchFolderRow;
+            if (folder != null && trow != null && !trow.get_expanded ()) {
+                var inside = new Gee.ArrayList<NoGit.ViewModels.BranchRow> ();
+                folder.collect_branches (inside);
+                foreach (var b in inside) {
+                    if (b.name == name) {
+                        trow.set_expanded (true);
+                        break;
+                    }
+                }
+            }
+        }
+        return -1;
+    }
 }
