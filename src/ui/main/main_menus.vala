@@ -30,8 +30,7 @@ namespace NoGit.UI {
             }
             string[] resources = {
                 Theme.RESOURCE_PREFIX + "/ui/main_menu.ui",
-                Theme.RESOURCE_PREFIX + "/ui/menus/toolbar_menus.ui",
-                Theme.RESOURCE_PREFIX + "/ui/menus/files_context.ui"
+                Theme.RESOURCE_PREFIX + "/ui/menus/toolbar_menus.ui"
             };
             foreach (unowned string res in resources) {
                 try {

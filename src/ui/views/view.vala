@@ -285,6 +285,11 @@ namespace NoGit.UI {
             return false;
         }
 
+        /** Name of a file with unsaved in-place edits a switch would lose, or null. */
+        public virtual string? unsaved_file_name () {
+            return null;
+        }
+
         /**
          * Carry-over across a repository switch: the visible mode page and the
          * repository filter text. Views without them keep the defaults.

@@ -443,6 +443,23 @@ namespace NoGit.ViewModels {
      * filter, multi-selection across lists (kept across refreshes), change counts, and
      * stage / unstage / discard commands.
      */
+    /** What {@link WorkingTreeViewModel.selected_text} copies for each selected file. */
+    public enum SelectedTextKind {
+        NAME,
+        RELATIVE_PATH,
+        ABSOLUTE_PATH
+    }
+
+    /** How Ignore writes the selected files into `.gitignore`. */
+    public enum IgnoreMode {
+        /** `/dir/file.ext`: just this file. */
+        PATH,
+        /** `file.ext`: this name in any folder. */
+        NAME,
+        /** `*.ext`: every file with this extension. */
+        EXTENSION
+    }
+
     public class WorkingTreeViewModel : RepositoryViewModel {
         public StatusRowStore unstaged { get; private set; }
         public StatusRowStore staged { get; private set; }
@@ -871,6 +888,231 @@ namespace NoGit.ViewModels {
                 }
             }
             return null;
+        }
+
+        /** The one selected row, or null when none or several are selected. */
+        public WorkingFileRow? single_selected () {
+            var rows = selected_rows ();
+            return rows.size == 1 ? rows.get (0) : null;
+        }
+
+        /** Absolute path of a repository-relative `path` (null in a bare repository). */
+        public string? absolute_path (string path) {
+            var root = session.info.work_tree;
+            return root != null ? root.resolve_relative_path (path).get_path () : null;
+        }
+
+        /** The selected files' names, paths or absolute paths, one per line (each file once). */
+        public string selected_text (SelectedTextKind kind) {
+            var sb = new GLib.StringBuilder ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (var r in selected_rows ()) {
+                if (!seen.add (r.path)) {
+                    continue;
+                }
+                string line;
+                switch (kind) {
+                    case SelectedTextKind.NAME:
+                        line = r.name;
+                        break;
+                    case SelectedTextKind.ABSOLUTE_PATH:
+                        line = absolute_path (r.path) ?? r.path;
+                        break;
+                    default:
+                        line = r.path;
+                        break;
+                }
+                if (sb.len > 0) {
+                    sb.append_c ('\n');
+                }
+                sb.append (line);
+            }
+            return sb.str;
+        }
+
+        /** Why `name` cannot be the new name of the file at `path` (null when it can). */
+        public static string? validate_new_name (string path, string name) {
+            string n = name.strip ();
+            if (n == "") {
+                return _("Enter a name.");
+            }
+            if ("/" in n || "\\" in n) {
+                return _("A name cannot contain a slash.");
+            }
+            if (n == "." || n == ".." || n == ".git") {
+                return _("This name is not allowed.");
+            }
+            if (n == GLib.Path.get_basename (path)) {
+                return _("The name has not changed.");
+            }
+            return null;
+        }
+
+        /** Renames the one selected file to `new_name` in the same folder. */
+        public async OpOutcome? rename_selected (string new_name) {
+            var row = single_selected ();
+            if (ops == null || busy || row == null || validate_new_name (row.path, new_name) != null) {
+                return null;
+            }
+            string dir = GLib.Path.get_dirname (row.path);
+            string to = (dir == "." || dir == "") ? new_name.strip () : dir + "/" + new_name.strip ();
+            return yield ops.move_path (row.path, to);
+        }
+
+        /** Tracked selected paths `git rm` can remove (no untracked files, no submodules). */
+        public Gee.List<string> removable_paths () {
+            var paths = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (var r in selected_rows ()) {
+                if (r.is_untracked || r.is_submodule) {
+                    return new Gee.ArrayList<string> ();
+                }
+                if (seen.add (r.path)) {
+                    paths.add (r.path);
+                }
+            }
+            return paths;
+        }
+
+        /** Removes the selected tracked files from version control (`keep_files`: leave them on disk). */
+        public async OpOutcome? remove_selected (bool keep_files) {
+            var paths = removable_paths ();
+            if (ops == null || busy || paths.size == 0) {
+                return null;
+            }
+            return yield ops.remove_paths (paths, keep_files);
+        }
+
+        /** Stashes the selected files' changes; untracked files are included when selected. */
+        public async OpOutcome? stash_selected (string? message) {
+            if (ops == null || busy) {
+                return null;
+            }
+            var paths = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            bool untracked = false;
+            foreach (var r in selected_rows ()) {
+                if (r.is_submodule) {
+                    continue;
+                }
+                untracked = untracked || r.is_untracked;
+                if (seen.add (r.path)) {
+                    paths.add (r.path);
+                }
+                if (r.old_path != null && r.old_path != "" && seen.add (r.old_path)) {
+                    paths.add (r.old_path);
+                }
+            }
+            if (paths.size == 0) {
+                return null;
+            }
+            string? msg = (message != null && message.strip () != "") ? message.strip () : null;
+            return yield ops.stash_push_paths (msg, paths, untracked);
+        }
+
+        /** True when every selected row is an untracked file (what Ignore works on). */
+        public bool selection_all_untracked () {
+            var rows = selected_rows ();
+            if (rows.size == 0) {
+                return false;
+            }
+            foreach (var r in rows) {
+                if (!r.is_untracked) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * `.gitignore` lines that ignore `paths`: by name anywhere, by exact path from the
+         * repository root, or by extension (files without an extension are ignored by path).
+         */
+        public static Gee.List<string> ignore_patterns (Gee.List<string> paths, IgnoreMode mode) {
+            var lines = new Gee.ArrayList<string> ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (string p in paths) {
+                string clean = p.has_suffix ("/") ? p.substring (0, p.length - 1) : p;
+                string name = GLib.Path.get_basename (clean);
+                string line;
+                switch (mode) {
+                    case IgnoreMode.NAME:
+                        line = escape_ignore (name);
+                        break;
+                    case IgnoreMode.EXTENSION:
+                        int dot = name.last_index_of_char ('.');
+                        line = (dot > 0 && dot < name.length - 1)
+                            ? "*" + escape_ignore (name.substring (dot))
+                            : escape_ignore ("/" + clean);
+                        break;
+                    default:
+                        line = escape_ignore ("/" + clean);
+                        break;
+                }
+                if (seen.add (line)) {
+                    lines.add (line);
+                }
+            }
+            return lines;
+        }
+
+        /* Escapes the characters gitignore treats as special so `s` matches literally. */
+        private static string escape_ignore (string s) {
+            var sb = new GLib.StringBuilder ();
+            for (int i = 0; i < s.length; i++) {
+                char ch = s[i];
+                bool lead = (i == 0) && (ch == '#' || ch == '!');
+                if (lead || ch == '*' || ch == '?' || ch == '[' || ch == '\\') {
+                    sb.append_c ('\\');
+                }
+                sb.append_c (ch);
+            }
+            string r = sb.str;
+            if (r.has_suffix (" ")) {
+                r = r.substring (0, r.length - 1) + "\\ ";
+            }
+            return r;
+        }
+
+        /** Appends ignore patterns for the selected untracked files to the root `.gitignore`. */
+        public async bool ignore_selected (IgnoreMode mode) throws GLib.Error {
+            var root = session.info.work_tree;
+            if (root == null || !selection_all_untracked ()) {
+                return false;
+            }
+            var paths = new Gee.ArrayList<string> ();
+            foreach (var r in selected_rows ()) {
+                paths.add (r.path);
+            }
+            var lines = ignore_patterns (paths, mode);
+            var file = root.get_child (".gitignore");
+            string existing = "";
+            if (file.query_exists ()) {
+                uint8[] data;
+                yield file.load_contents_async (null, out data, null);
+                existing = (string) data;
+            }
+            var present = new Gee.HashSet<string> ();
+            foreach (unowned string l in existing.split ("\n")) {
+                present.add (l.strip ());
+            }
+            var sb = new GLib.StringBuilder (existing);
+            if (existing != "" && !existing.has_suffix ("\n")) {
+                sb.append_c ('\n');
+            }
+            int added = 0;
+            foreach (string l in lines) {
+                if (present.add (l)) {
+                    sb.append (l);
+                    sb.append_c ('\n');
+                    added++;
+                }
+            }
+            if (added > 0) {
+                yield file.replace_contents_async (sb.data, null, false, GLib.FileCreateFlags.NONE, null, null);
+            }
+            yield session.refresh_now (RefreshScope.STATUS);
+            return true;
         }
 
         private Gee.List<string> collect_paths (bool want_staged) {

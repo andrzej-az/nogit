@@ -256,6 +256,22 @@ namespace NoGit.ViewModels {
         public bool can_stage_hunk { get; private set; default = false; }
         public bool can_unstage_hunk { get; private set; default = false; }
         public bool can_revert_hunk { get; private set; default = false; }
+        /**
+         * Working-tree file shown as the right side (an unstaged or untracked text file), so it
+         * can be edited in place; null for staged, conflicted, binary or commit diffs.
+         */
+        public string? worktree_path { get; private set; default = null; }
+        private bool _patching_locked = false;
+        /** Set while the right side is being edited: stage / unstage / discard are then off. */
+        public bool patching_locked {
+            get { return _patching_locked; }
+            set {
+                if (_patching_locked != value) {
+                    _patching_locked = value;
+                    update_patch_flags ();
+                }
+            }
+        }
 
         public Gee.List<DiffRow> rows { get; private set; }
         public Gee.List<DiffBlock> blocks { get; private set; }
@@ -569,6 +585,28 @@ namespace NoGit.ViewModels {
             }
             current_block = (current_block + 1).clamp (0, blocks.size - 1);
             scroll_to_row (blocks.get (current_block).first_row);
+        }
+
+        /** Index of the change block containing `row`, or -1 for an unchanged row. */
+        public int block_at_row (int row) {
+            for (int i = 0; i < blocks.size; i++) {
+                var b = blocks.get (i);
+                if (row >= b.first_row && row <= b.last_row) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /**
+         * Makes the change at `row` the target of Stage / Unstage / Discard (none for an unchanged
+         * row), as a click in the diff does, without scrolling.
+         */
+        public void select_block_at_row (int row) {
+            int i = block_at_row (row);
+            if (current_block != i) {
+                current_block = i;
+            }
         }
 
         public void prev_change () {
@@ -991,9 +1029,23 @@ namespace NoGit.ViewModels {
             diff_changed ();
         }
 
+        private void update_worktree_path () {
+            string? wp = null;
+            if (source == Source.WORKING && working != null && !working.staged && !working.is_conflict
+                && !working.is_submodule && working.entry.worktree_status != FileStatus.DELETED
+                && notice == null && !large_file_over_limit && image_preview_bytes == null
+                && lfs_pointer == null && (current_diff == null || !current_diff.binary)) {
+                wp = working.path;
+            }
+            if (worktree_path != wp) {
+                worktree_path = wp;
+            }
+        }
+
         private void update_patch_flags () {
+            update_worktree_path ();
             if (source != Source.WORKING || working == null || working.is_untracked || working.is_conflict
-                || current_diff == null || blocks.size == 0) {
+                || current_diff == null || blocks.size == 0 || patching_locked) {
                 patch_source = PatchSource.NONE;
                 can_stage_hunk = false;
                 can_unstage_hunk = false;

@@ -61,6 +61,18 @@ namespace NoGitTests {
             yield inner.unstage (r, paths, c);
         }
 
+        public async void move_path (RepoInfo r, string from, string to, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.move_path (r, from, to, c);
+        }
+
+        public async void remove_paths (RepoInfo r, Gee.List<string> paths, bool keep_files, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.remove_paths (r, paths, keep_files, c);
+        }
+
+        public async void stash_push_paths (RepoInfo r, string? message, Gee.List<string> paths, bool include_untracked, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.stash_push_paths (r, message, paths, include_untracked, c);
+        }
+
         public async Gee.List<string> discard (RepoInfo r, Gee.List<string> paths, bool include_staged, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.discard (r, paths, include_staged, c);
         }
@@ -922,6 +934,55 @@ namespace NoGitTests {
         st.stage2_files.clear ();
         st.stage3_files.clear ();
         st.rebuild_status ();
+    }
+
+    /* File menu operations: rename (git mv), remove (git rm), stash of selected paths. */
+    private static void test_file_menu_outcomes () {
+        var h = new Harness ();
+        string file = "console/web/templates/propulsion.html";
+        string moved = "console/web/templates/propulsion2.html";
+
+        h.verify_row ({
+            "move_path ok", "MovePathOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Renaming", "Renamed propulsion.html to propulsion2.html", null, RefreshScope.STATUS,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.move_path.begin (file, moved, (obj, r) => {
+                    res = h.ops.move_path.end (r); done ();
+                });
+            });
+            o = res;
+        });
+
+        h.verify_row ({
+            "stash_push_paths ok", "StashPushPathsOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Saving stash", "Stashed 1 file", null, RefreshScope.STASHES | RefreshScope.STATUS,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.stash_push_paths.begin ("wip-path", TestHelpers.str_list ({ "console/docs/console.md" }), false, (obj, r) => {
+                    res = h.ops.stash_push_paths.end (r); done ();
+                });
+            });
+            o = res;
+        });
+
+        h.verify_row ({
+            "remove_paths keep files", "RemovePathsOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Removing", "Removed 1 file", null, RefreshScope.STATUS,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.remove_paths.begin (TestHelpers.str_list ({ moved }), true, (obj, r) => {
+                    res = h.ops.remove_paths.end (r); done ();
+                });
+            });
+            o = res;
+        });
     }
 
     private static void test_ref_and_stash_outcomes () {
@@ -2398,6 +2459,7 @@ namespace NoGitTests {
         if (global_covered_tags == null || global_covered_tags.size == 0) {
             global_covered_tags = new Gee.HashSet<string> ();
             test_index_and_commit_outcomes ();
+            test_file_menu_outcomes ();
             test_ref_and_stash_outcomes ();
             test_history_and_conflict_outcomes ();
             test_config_and_remote_outcomes ();
@@ -2422,6 +2484,7 @@ namespace NoGitTests {
         global_covered_tags = new Gee.HashSet<string> ();
 
         Test.add_func ("/operations/outcomes/index_and_commit", test_index_and_commit_outcomes);
+        Test.add_func ("/operations/outcomes/file_menu", test_file_menu_outcomes);
         Test.add_func ("/operations/outcomes/ref_and_stash", test_ref_and_stash_outcomes);
         Test.add_func ("/operations/outcomes/history_and_conflict", test_history_and_conflict_outcomes);
         Test.add_func ("/operations/outcomes/config_and_remote", test_config_and_remote_outcomes);

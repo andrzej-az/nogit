@@ -63,7 +63,6 @@ ui_files = [
   'ui/main_chrome_classic.ui',
   'ui/main_chrome_standard.ui',
   'ui/main_menu.ui',
-  'ui/menus/files_context.ui',
   'ui/menus/toolbar_menus.ui',
   'ui/prefs_window.ui',
   'ui/panels/agent_composer.ui',

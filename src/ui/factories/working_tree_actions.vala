@@ -7,7 +7,8 @@ namespace NoGit.UI {
 
     /**
      * Installs working-tree repository actions (`repo.stage`, `repo.stage_all`,
-     * `repo.unstage`, `repo.discard`, `repo.copy_path`, `repo.stage_view`) on a window
+     * `repo.unstage`, `repo.discard`, `repo.stage_view`, and the file menu's open, edit, rename,
+     * remove, stash, ignore and copy actions) on a window
      * and binds their enabled states to {@link WorkingTreeViewModel} and {@link RepositoryOperations}.
      */
     public class WorkingTreeActions : GLib.Object {
@@ -87,31 +88,43 @@ namespace NoGit.UI {
                 }
             });
 
-            var act_copy = new GLib.SimpleAction ("copy_path", null);
-            act_copy.activate.connect (() => {
-                var w = win_ref.get_window ();
-                var v = vm_ref.get_obj () as WorkingTreeViewModel;
-                if (w == null || v == null) {
-                    return;
-                }
-                var rows = v.selected_rows ();
-                if (rows.size == 0) {
-                    return;
-                }
-                var sb = new GLib.StringBuilder ();
-                var seen = new Gee.HashSet<string> ();
-                foreach (var r in rows) {
-                    if (seen.add (r.path)) {
-                        if (sb.len > 0) {
-                            sb.append_c ('\n');
-                        }
-                        sb.append (r.path);
-                    }
-                }
-                w.get_clipboard ().set_text (sb.str);
+            // Greys out file menu items that do not apply (see StatusLists.DISABLED_ACTION).
+            var act_disabled = new GLib.SimpleAction ("files_menu_disabled", null);
+            act_disabled.set_enabled (false);
+            group.add_action (act_disabled);
+
+            add_copy_action (group, "copy_path", SelectedTextKind.RELATIVE_PATH, win_ref, vm, stack_ref, required_page);
+            add_copy_action (group, "copy_name", SelectedTextKind.NAME, win_ref, vm, stack_ref, required_page);
+            add_copy_action (group, "copy_absolute_path", SelectedTextKind.ABSOLUTE_PATH, win_ref, vm, stack_ref, required_page);
+
+            // File menu actions; each re-checks the selection, as a shortcut can run them too.
+            add_file_action (group, "open_file", win_ref, vm, ops, stack_ref, required_page, (w, v) => {
+                launch_selected.begin (w, v, false);
             });
-            group.add_action (act_copy);
-            bind_gated_flag (act_copy, vm, "can-discard", null, stack_ref, required_page);
+            add_file_action (group, "reveal_file", win_ref, vm, ops, stack_ref, required_page, (w, v) => {
+                launch_selected.begin (w, v, true);
+            });
+            add_file_action (group, "edit_file", win_ref, vm, ops, stack_ref, required_page, (w, v) => {
+                edit_selected.begin (w, v);
+            });
+            add_file_action (group, "rename_file", win_ref, vm, ops, stack_ref, required_page, (w, v) => {
+                run_rename_flow.begin (w, v);
+            });
+            add_file_action (group, "remove_files", win_ref, vm, ops, stack_ref, required_page, (w, v) => {
+                run_remove_flow.begin (w, v);
+            });
+            add_file_action (group, "stash_selection", win_ref, vm, ops, stack_ref, required_page, (w, v) => {
+                run_stash_selection_flow.begin (w, v);
+            });
+            add_file_action (group, "ignore_files", win_ref, vm, ops, stack_ref, required_page, (w, v) => {
+                run_ignore_flow.begin (w, v);
+            });
+            add_file_action (group, "file_conflict_solver", win_ref, vm, ops, stack_ref, required_page, (w, v) => {
+                var row = v.single_selected ();
+                if (row != null && row.is_conflict) {
+                    ToolActions.open (w, "conflict_solver", new FileTarget (row.path));
+                }
+            });
 
             ActionRegistry.add (group, "stage_view", null, (param) => {
                 var w = win_ref.get_window ();
@@ -119,6 +132,225 @@ namespace NoGit.UI {
                     View.open_from (w, "stage_view", true);
                 }
             }, ops);
+        }
+
+        public delegate void FileActionFunc (Gtk.Window win, WorkingTreeViewModel vm);
+
+        private class FileActionBox : GLib.Object {
+            public FileActionFunc func;
+
+            public FileActionBox (owned FileActionFunc f) {
+                func = (owned) f;
+            }
+        }
+
+        private static void add_file_action (
+            GLib.SimpleActionGroup group,
+            string name,
+            WeakWindowRef win_ref,
+            WorkingTreeViewModel vm,
+            RepositoryOperations? ops,
+            WeakObjectRef? stack_ref,
+            string? required_page,
+            owned FileActionFunc func
+        ) {
+            var vm_ref = new WeakObjectRef (vm);
+            var box = new FileActionBox ((owned) func);
+            var act = new GLib.SimpleAction (name, null);
+            act.activate.connect (() => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as WorkingTreeViewModel;
+                if (w != null && v != null) {
+                    box.func (w, v);
+                }
+            });
+            group.add_action (act);
+            bind_gated_flag (act, vm, "can-discard", ops, stack_ref, required_page);
+        }
+
+        private static void add_copy_action (
+            GLib.SimpleActionGroup group,
+            string name,
+            SelectedTextKind kind,
+            WeakWindowRef win_ref,
+            WorkingTreeViewModel vm,
+            WeakObjectRef? stack_ref,
+            string? required_page
+        ) {
+            var vm_ref = new WeakObjectRef (vm);
+            var act = new GLib.SimpleAction (name, null);
+            act.activate.connect (() => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as WorkingTreeViewModel;
+                if (w == null || v == null) {
+                    return;
+                }
+                string text = v.selected_text (kind);
+                if (text != "") {
+                    w.get_clipboard ().set_text (text);
+                }
+            });
+            group.add_action (act);
+            bind_gated_flag (act, vm, "can-discard", null, stack_ref, required_page);
+        }
+
+        /* Opens the selected file with its default application, or its folder (`reveal`). */
+        private static async void launch_selected (Gtk.Window win, WorkingTreeViewModel vm, bool reveal) {
+            var row = vm.single_selected ();
+            string? abs = row != null ? vm.absolute_path (row.path) : null;
+            if (abs == null) {
+                return;
+            }
+            var file = GLib.File.new_for_path (abs);
+            if (reveal && !file.query_exists ()) {
+                file = file.get_parent () ?? file;   // a deleted file: open the folder it was in
+                reveal = false;
+            }
+            var launcher = new Gtk.FileLauncher (file);
+            try {
+                if (reveal) {
+                    yield launcher.open_containing_folder (win, null);
+                } else {
+                    yield launcher.launch (win, null);
+                }
+            } catch (GLib.Error e) {
+                if (!(e is Gtk.DialogError.DISMISSED) && !(e is GLib.IOError.CANCELLED)) {
+                    yield Confirm.inform (win, reveal ? _("Cannot Reveal File") : _("Cannot Open File"), e.message);
+                }
+            }
+        }
+
+        /* Opens the selected file in the application chosen for editing text. */
+        private static async void edit_selected (Gtk.Window win, WorkingTreeViewModel vm) {
+            var row = vm.single_selected ();
+            string? abs = row != null && !row.is_submodule ? vm.absolute_path (row.path) : null;
+            if (abs == null) {
+                return;
+            }
+            var file = GLib.File.new_for_path (abs);
+            if (!file.query_exists ()) {
+                return;
+            }
+            try {
+                var app = GLib.AppInfo.get_default_for_type ("text/plain", false);
+                if (app != null) {
+                    var files = new GLib.List<GLib.File> ();
+                    files.append (file);
+                    app.launch (files, win.get_display ().get_app_launch_context ());
+                    return;
+                }
+                yield new Gtk.FileLauncher (file).launch (win, null);
+            } catch (GLib.Error e) {
+                if (!(e is Gtk.DialogError.DISMISSED) && !(e is GLib.IOError.CANCELLED)) {
+                    yield Confirm.inform (win, _("Cannot Edit File"), e.message);
+                }
+            }
+        }
+
+        private static async void run_rename_flow (Gtk.Window win, WorkingTreeViewModel vm) {
+            var row = vm.single_selected ();
+            if (row == null || row.is_submodule || row.is_conflict) {
+                return;
+            }
+            string path = row.path;
+            var ivm = new InputDialogViewModel (
+                _("Rename %s").printf (row.name), _("New name:"), row.name, _("Rename"),
+                (value) => WorkingTreeViewModel.validate_new_name (path, value)
+            );
+            ivm.banner_subtitle = row.is_untracked
+                ? _("The file is renamed on disk.")
+                : _("The rename is staged, like git mv.");
+            if (!(yield InputDialogView.ask (win, ivm))) {
+                return;
+            }
+            yield vm.rename_selected (ivm.value);
+        }
+
+        private static async void run_remove_flow (Gtk.Window win, WorkingTreeViewModel vm) {
+            var paths = vm.removable_paths ();
+            if (paths.size == 0) {
+                return;
+            }
+            string title = paths.size == 1
+                ? _("Remove %s from version control?").printf (GLib.Path.get_basename (paths.get (0)))
+                : ngettext ("Remove %d file from version control?", "Remove %d files from version control?", (ulong) paths.size).printf (paths.size);
+            var res = yield Confirm.ask_with_option (
+                win,
+                title,
+                DiscardPreview.bullet_list (paths)
+                    + _("\n\nThe removal is staged; it takes effect with the next commit."),
+                _("Also delete the local files (their changes are lost)"),
+                false,
+                _("Remove"),
+                _("Cancel")
+            );
+            if (!res.confirmed) {
+                return;
+            }
+            yield vm.remove_selected (!res.option_checked);
+        }
+
+        private static async void run_stash_selection_flow (Gtk.Window win, WorkingTreeViewModel vm) {
+            int n = vm.selected_rows ().size;
+            if (n == 0) {
+                return;
+            }
+            var ivm = new InputDialogViewModel (_("Stash Selection"), _("Message:"), "", _("Stash"));
+            ivm.allow_empty_entry = true;
+            ivm.entry_placeholder = _("Optional");
+            ivm.banner_subtitle = ngettext (
+                "Stashes the changes of the selected file; other changes stay.",
+                "Stashes the changes of the %d selected files; other changes stay.", (ulong) n
+            ).printf (n);
+            if (!(yield InputDialogView.ask (win, ivm))) {
+                return;
+            }
+            yield vm.stash_selected (ivm.value);
+        }
+
+        private static async void run_ignore_flow (Gtk.Window win, WorkingTreeViewModel vm) {
+            if (!vm.selection_all_untracked ()) {
+                return;
+            }
+            var paths = new Gee.ArrayList<string> ();
+            foreach (var r in vm.selected_rows ()) {
+                paths.add (r.path);
+            }
+            var by_path = WorkingTreeViewModel.ignore_patterns (paths, IgnoreMode.PATH);
+            var by_name = WorkingTreeViewModel.ignore_patterns (paths, IgnoreMode.NAME);
+            var by_ext = WorkingTreeViewModel.ignore_patterns (paths, IgnoreMode.EXTENSION);
+            string body = _("Add to .gitignore:\n\nThis file only: %s\nThis name anywhere: %s\nThis extension: %s").printf (
+                pattern_summary (by_path), pattern_summary (by_name), pattern_summary (by_ext)
+            );
+            int choice = yield Confirm.choose (
+                win,
+                paths.size == 1
+                    ? _("Ignore %s?").printf (GLib.Path.get_basename (paths.get (0)))
+                    : ngettext ("Ignore %d file?", "Ignore %d files?", (ulong) paths.size).printf (paths.size),
+                body,
+                { _("Cancel"), _("This Extension"), _("This Name"), _("This File Only") },
+                3,
+                0
+            );
+            IgnoreMode mode;
+            switch (choice) {
+                case 1: mode = IgnoreMode.EXTENSION; break;
+                case 2: mode = IgnoreMode.NAME; break;
+                case 3: mode = IgnoreMode.PATH; break;
+                default: return;
+            }
+            try {
+                yield vm.ignore_selected (mode);
+            } catch (GLib.Error e) {
+                yield Confirm.inform (win, _("Cannot Update .gitignore"), e.message);
+            }
+        }
+
+        private static string pattern_summary (Gee.List<string> lines) {
+            if (lines.size <= 3) {
+                return string.joinv (", ", lines.to_array ());
+            }
+            return _("%s, … (%d patterns)").printf (string.joinv (", ", lines.slice (0, 3).to_array ()), lines.size);
         }
 
         private static void bind_gated_flag (

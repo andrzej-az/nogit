@@ -24,6 +24,8 @@ namespace NoGit.UI {
         public CommitDetailsViewModel? details_vm { get; set; default = null; }
         public FilesPanelViewModel? files_vm { get; set; default = null; }
         public ChangesPanelViewModel? changes_vm { get; set; default = null; }
+        /** Working-tree Changes panels only: in-place editing of the right side. */
+        public WorktreeEditViewModel? worktree_edit_vm { get; set; default = null; }
         public CommitBoxViewModel? commit_box_vm { get; set; default = null; }
         public WorkingTreeViewModel? working_tree_vm { get; set; default = null; }
         public JournalPanelViewModel? journal_vm { get; set; default = null; }

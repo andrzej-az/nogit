@@ -32,6 +32,29 @@ namespace NoGit.Services {
         }
     }
 
+    internal class StashPushPathsOp : RepoOp {
+        private string? message;
+        private Gee.List<string> paths;
+        private bool include_untracked;
+
+        public StashPushPathsOp (string? message, Gee.List<string> paths, bool include_untracked) {
+            this.message = message;
+            this.paths = paths;
+            this.include_untracked = include_untracked;
+            title = "Saving stash";
+            refresh_after = RefreshScope.STASHES | RefreshScope.STATUS;
+            ok_summary = paths.size == 1 ? "Stashed 1 file" : "Stashed %d files".printf (paths.size);
+        }
+
+        public override async void execute (
+            GitOperations backend,
+            RepositorySession session,
+            JobContext ctx
+        ) throws GLib.Error {
+            yield backend.stash_push_paths (session.info, message, paths, include_untracked, ctx.cancellable);
+        }
+    }
+
     internal class StashApplyOp : RepoOp {
         private int index;
         private bool pop;

@@ -5,6 +5,7 @@ src/app/cli.vala
 src/app/navigator.vala
 src/app/screen_registry.vala
 src/ui/docking.vala
+src/ui/panels/changes_panel.vala
 src/ui/panels/comments_panel.vala
 src/ui/panels/commit_box_panel.vala
 src/ui/panels/working_files_panel.vala
@@ -90,9 +91,11 @@ src/viewmodels/main/repository_switcher_vm.vala
 src/viewmodels/main/working_tree_vm.vala
 src/viewmodels/panels/branches_panel_vm.vala
 src/viewmodels/panels/changes_panel_vm.vala
+src/viewmodels/panels/worktree_edit_vm.vala
 src/viewmodels/panels/commit_details_vm.vala
 src/viewmodels/panels/files_panel_vm.vala
 src/viewmodels/panels/commit_menu.vala
+src/viewmodels/panels/files_menu.vala
 src/viewmodels/panels/graph_panel_vm.vala
 src/viewmodels/panels/journal_panel_vm.vala
 src/viewmodels/panels/repositories_panel_vm.vala
@@ -112,7 +115,6 @@ ui/dialogs_workflow.ui
 ui/main_chrome_classic.ui
 ui/main_chrome_standard.ui
 ui/main_menu.ui
-ui/menus/files_context.ui
 ui/menus/toolbar_menus.ui
 ui/prefs_window.ui
 ui/panels/agent_composer.ui

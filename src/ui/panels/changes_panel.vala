@@ -1,3 +1,5 @@
+using NoGit.ViewModels;
+
 namespace NoGit.UI {
 
     /** Binds the unified Changes diff panel fragment for both commit and working-tree sources. */
@@ -22,6 +24,8 @@ namespace NoGit.UI {
             var left = ctx.builder.get_object ("%s_diff_left".printf (p)) as Gtk.TextView;
             var right = ctx.builder.get_object ("%s_diff_right".printf (p)) as Gtk.TextView;
             var ribbon = ctx.builder.get_object ("%s_diff_ribbon".printf (p)) as Gtk.DrawingArea;
+            var edit_toggle = ctx.builder.get_object ("%s_diff_edit_toggle".printf (p)) as Gtk.ToggleButton;
+            var save_btn = ctx.builder.get_object ("%s_diff_save_btn".printf (p)) as Gtk.Button;
 
             if (state != null) {
                 state.set_visible (false);
@@ -100,6 +104,13 @@ namespace NoGit.UI {
                         discard_btn
                     );
                 }
+                if (pref.hunk_buttons && ctx.window != null && ctx.worktree_edit_vm != null
+                    && edit_toggle != null && save_btn != null) {
+                    bind_editing (
+                        ctx.window, ctx.worktree_edit_vm, left, right, edit_toggle, save_btn,
+                        { unified, side, compact_btn, ignore_ws, prev_btn, next_btn }
+                    );
+                }
             }
 
             if (compact_btn != null) {
@@ -119,6 +130,138 @@ namespace NoGit.UI {
                 pref.diff_nav ? prev_btn : null,
                 pref.diff_nav ? next_btn : null
             );
+        }
+
+        /**
+         * Edit / Save for the working-tree side: the right pane becomes the file itself. Moving to
+         * another file with unsaved edits asks to save or discard them, and so does closing the
+         * window.
+         */
+        private static void bind_editing (
+            Gtk.Window window,
+            WorktreeEditViewModel vm,
+            Gtk.TextView left,
+            Gtk.TextView right,
+            Gtk.ToggleButton edit_toggle,
+            Gtk.Button save_btn,
+            Gtk.Widget?[] locked_while_editing
+        ) {
+            edit_toggle.set_visible (true);
+            vm.bind_property ("editing", save_btn, "visible", GLib.BindingFlags.SYNC_CREATE);
+            vm.bind_property ("can-save", save_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+            foreach (var w in locked_while_editing) {
+                if (w != null) {
+                    vm.bind_property ("editing", w, "sensitive",
+                                      GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                }
+            }
+            var dp = DiffPanes.of (left);
+            if (dp != null) {
+                vm.bind_property ("editing", dp, "right-editing", GLib.BindingFlags.SYNC_CREATE);
+            }
+            EditorHelpers.bind_editable_pane (right, vm, "editing", "editable-text");
+            EditorHelpers.bind_edit_toggle (
+                edit_toggle, window, vm, "can-edit", "editing",
+                (v, done) => {
+                    var evm = (WorktreeEditViewModel) v;
+                    evm.begin_edit.begin ((_o, r) => done (evm.begin_edit.end (r)));
+                },
+                (v) => { ((WorktreeEditViewModel) v).stop_editing (); }
+            );
+
+            var win_ref = new WeakWindowRef (window);
+            var vm_ref = new WeakObjectRef (vm);
+            save_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as WorktreeEditViewModel;
+                if (v != null) {
+                    v.save.begin ();
+                }
+            });
+            vm.save_failed.connect ((title, msg) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    Confirm.inform.begin (w, title, msg);
+                }
+            });
+            vm.switched_while_dirty.connect ((path) => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as WorktreeEditViewModel;
+                if (w != null && v != null) {
+                    ask_save_on_switch.begin (w, v, path);
+                }
+            });
+
+            // Ctrl+S saves, Escape leaves edit mode (asking first when there are unsaved edits).
+            var keys = new Gtk.ShortcutController ();
+            keys.set_scope (Gtk.ShortcutScope.LOCAL);
+            keys.add_shortcut (new Gtk.Shortcut (
+                Gtk.ShortcutTrigger.parse_string ("<Control>s"),
+                new Gtk.CallbackAction ((_w, _a) => {
+                    var v = vm_ref.get_obj () as WorktreeEditViewModel;
+                    if (v == null || !v.can_save) {
+                        return false;
+                    }
+                    v.save.begin ();
+                    return true;
+                })
+            ));
+            var toggle_ref = new WeakObjectRef (edit_toggle);
+            keys.add_shortcut (new Gtk.Shortcut (
+                Gtk.ShortcutTrigger.parse_string ("Escape"),
+                new Gtk.CallbackAction ((_w, _a) => {
+                    var t = toggle_ref.get_obj () as Gtk.ToggleButton;
+                    if (t == null || !t.get_active ()) {
+                        return false;
+                    }
+                    t.set_active (false);
+                    return true;
+                })
+            ));
+            right.add_controller (keys);
+
+            ulong close_id = window.close_request.connect (() => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as WorktreeEditViewModel;
+                if (w == null || v == null || !v.is_dirty ()) {
+                    return false;
+                }
+                ask_save_on_close.begin (w, v);
+                return true;
+            });
+            WindowAttachments.of (window).track_handler (window, close_id);
+        }
+
+        private static async void ask_save_on_switch (Gtk.Window win, WorktreeEditViewModel vm, string path) {
+            int choice = yield Confirm.choose (
+                win,
+                _("Save Changes?"),
+                _("%s has unsaved edits. Save them before showing another file?").printf (path),
+                { _("Discard"), _("Save") },
+                1, 0
+            );
+            yield vm.finish_switch (choice == 1);
+        }
+
+        private static async void ask_save_on_close (Gtk.Window win, WorktreeEditViewModel vm) {
+            int choice = yield Confirm.choose (
+                win,
+                _("Unsaved Changes"),
+                _("%s has unsaved edits. Save them before closing?").printf (vm.edit_path),
+                { _("Cancel"), _("Discard"), _("Save") },
+                2, 0
+            );
+            if (choice == 0) {
+                return;
+            }
+            if (choice == 2 && !(yield vm.save ())) {
+                return;
+            }
+            vm.stop_editing ();
+            if (win.get_visible ()) {
+                win.close ();
+            } else {
+                win.destroy ();
+            }
         }
 
         private static bool non_empty_string (GLib.Binding binding, GLib.Value from, ref GLib.Value to) {

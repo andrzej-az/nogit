@@ -1130,7 +1130,9 @@ namespace NoGit.UI {
             double[] left_bottoms,
             double[] right_tops,
             double[] right_bottoms,
-            string[] kinds
+            string[] kinds,
+            bool discard_badges = false,
+            int hovered_badge = -1
         ) {
             if (!prepare_context (cr, width, height)) {
                 return;
@@ -1147,12 +1149,68 @@ namespace NoGit.UI {
                 }
                 string fill_hex, stroke_hex;
                 ribbon_colors (kinds[i], out fill_hex, out stroke_hex);
-                draw_ribbon_band (cr, w,
-                                  left_tops[i], double.max (left_tops[i] + 2.0, left_bottoms[i]),
-                                  right_tops[i], double.max (right_tops[i] + 2.0, right_bottoms[i]),
-                                  fill_hex, stroke_hex, ">>");
+                double lb = double.max (left_tops[i] + 2.0, left_bottoms[i]);
+                double rb = double.max (right_tops[i] + 2.0, right_bottoms[i]);
+                // With discard markers the band carries only them: no ">>" (stage) glyph.
+                draw_ribbon_band (cr, w, left_tops[i], lb, right_tops[i], rb,
+                                  fill_hex, stroke_hex, discard_badges ? null : ">>");
+                if (discard_badges) {
+                    double bx, by, bs;
+                    ribbon_discard_badge (w, left_tops[i], lb, right_tops[i], rb, out bx, out by, out bs);
+                    draw_discard_badge (cr, bx, by, bs, kinds[i] == "added", i == hovered_badge);
+                }
             }
             cr.restore ();
+        }
+
+        /**
+         * Where the discard marker of one ribbon band sits ("»" roll back a changed block,
+         * "×" delete an added one): centred in the ribbon and on the band.
+         */
+        public static void ribbon_discard_badge (double width, double l_top, double l_bot,
+                                                 double r_top, double r_bot,
+                                                 out double x, out double y, out double size) {
+            size = 12.0;
+            double mid_y = (l_top + l_bot + r_top + r_bot) * 0.25;
+            x = (width - size) * 0.5;
+            y = mid_y - size * 0.5;
+        }
+
+        private static void draw_discard_badge (Cairo.Context cr, double x, double y, double size,
+                                                bool delete_added, bool hovered) {
+            double r = 3.0;
+            cr.new_sub_path ();
+            cr.arc (x + size - r, y + r, r, -GLib.Math.PI / 2.0, 0.0);
+            cr.arc (x + size - r, y + size - r, r, 0.0, GLib.Math.PI / 2.0);
+            cr.arc (x + r, y + size - r, r, GLib.Math.PI / 2.0, GLib.Math.PI);
+            cr.arc (x + r, y + r, r, GLib.Math.PI, 1.5 * GLib.Math.PI);
+            cr.close_path ();
+            if (hovered) {
+                set_color (cr, pal ("status_conflict", "#d94a38"), 0.95);
+            } else {
+                set_color (cr, pal ("bg_recessed", "#17171a"), 0.75);
+            }
+            cr.fill ();
+            set_color (cr, hovered ? "#ffffff" : pal ("status_conflict", "#d94a38"), 1.0);
+            cr.set_line_width (1.5);
+            double p = 3.5;
+            if (delete_added) {
+                // ×: delete the added lines.
+                cr.move_to (x + p, y + p);
+                cr.line_to (x + size - p, y + size - p);
+                cr.move_to (x + size - p, y + p);
+                cr.line_to (x + p, y + size - p);
+            } else {
+                // »: take the left (index) side back into the working tree.
+                double cy = y + size * 0.5;
+                double h = size * 0.5 - p + 0.5;
+                foreach (double ox in new double[] { x + p - 0.5, x + size * 0.5 - 0.5 }) {
+                    cr.move_to (ox, cy - h);
+                    cr.line_to (ox + h, cy);
+                    cr.line_to (ox, cy + h);
+                }
+            }
+            cr.stroke ();
         }
 
         private static void ribbon_colors (

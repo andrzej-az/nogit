@@ -31,7 +31,9 @@ namespace NoGit.UI {
                     ops != null && ops.busy,
                     ops != null && ops.network_busy,
                     ops != null ? ops.current_operation_title : null,
-                    view.has_unsaved_edits ()
+                    view.has_unsaved_edits (),
+                    false,
+                    view.unsaved_file_name ()
                 );
                 if (verdict.kind == SwitchVerdictKind.BLOCKED) {
                     int choice = yield Confirm.choose (
@@ -89,7 +91,8 @@ namespace NoGit.UI {
                     ops != null && ops.network_busy,
                     ops != null ? ops.current_operation_title : null,
                     view.has_unsaved_edits (),
-                    true
+                    true,
+                    view.unsaved_file_name ()
                 );
                 if (verdict.kind == SwitchVerdictKind.BLOCKED) {
                     yield Confirm.inform (window, verdict.title, verdict.message);

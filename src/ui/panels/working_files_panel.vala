@@ -22,11 +22,8 @@ namespace NoGit.UI {
             var files_list = ctx.builder.get_object ("%s_files_list".printf (p)) as Gtk.ListView;
             var staged_list = ctx.builder.get_object ("%s_staged_list".printf (p)) as Gtk.ListView;
             var filter = ctx.builder.get_object ("%s_file_filter_entry".printf (p)) as Gtk.SearchEntry;
-            MainMenus.ensure_loaded (ctx.builder);
-            var menu = ctx.builder.get_object ("files_context_menu") as GLib.MenuModel;
-
             if (ctx.changes_vm != null) {
-                StatusLists.bind (files_list, staged_list, filter, ctx.working_tree_vm, ctx.changes_vm, menu);
+                StatusLists.bind (files_list, staged_list, filter, ctx.working_tree_vm, ctx.changes_vm);
             }
 
             bind_filter_toggle (ctx, "%s_files_regex_btn".printf (p), "regex-filter");

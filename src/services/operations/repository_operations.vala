@@ -378,6 +378,18 @@ namespace NoGit.Services {
             return yield run (new StashPushOp (message, include_untracked, keep_index, suppress_all_errors));
         }
 
+        public async OpOutcome stash_push_paths (string? message, Gee.List<string> paths, bool include_untracked) {
+            return yield run (new StashPushPathsOp (message, paths, include_untracked));
+        }
+
+        public async OpOutcome move_path (string from, string to) {
+            return yield run (new MovePathOp (from, to));
+        }
+
+        public async OpOutcome remove_paths (Gee.List<string> paths, bool keep_files) {
+            return yield run (new RemovePathsOp (paths, keep_files));
+        }
+
         public async OpOutcome stash_apply (int index, bool pop, Oid? expected_oid = null) {
             return yield run (new StashApplyOp (index, pop, expected_oid));
         }

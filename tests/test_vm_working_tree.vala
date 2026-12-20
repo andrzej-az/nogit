@@ -118,6 +118,100 @@ namespace NoGitTests {
     }
 
 
+    private static void select_only (WorkingTreeViewModel vm, WorkingFileRow[] rows) {
+        var list = new Gee.ArrayList<WorkingFileRow> ();
+        foreach (var r in rows) {
+            list.add (r);
+        }
+        vm.select_rows (list, rows.length > 0 ? rows[0] : null);
+    }
+
+    private static bool menu_enabled (WorkingTreeViewModel vm, string id) {
+        var e = FilesMenuModel.find (FilesMenuModel.build (vm), id);
+        assert (e != null);
+        return e.enabled;
+    }
+
+    /* The Working Tree file menu: which items apply to which selection; rename, ignore, copy helpers. */
+    private static void test_files_menu_rules_and_helpers () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var vm = new WorkingTreeViewModel (session);
+        var modified = (WorkingFileRow) vm.unstaged.get_item (0);
+        var conflict = (WorkingFileRow) vm.unstaged.get_item (1);
+        var untracked = (WorkingFileRow) vm.unstaged.get_item (3);
+        assert (untracked.is_untracked && conflict.is_conflict && !modified.is_untracked);
+
+        select_only (vm, { modified });
+        var sections = FilesMenuModel.build (vm);
+        assert (sections.size == 7 && sections.get (0).label == "Open from Working Tree");
+        foreach (unowned string id in new string[] {
+            "open_file", "reveal_file", "edit_file", "show_changes", "log", "blame", "investigate",
+            "stash_selection", "index_editor", "rename", "remove", "copy_name", "copy_relative_path"
+        }) {
+            assert (menu_enabled (vm, id));
+        }
+        foreach (unowned string id in new string[] { "ignore", "conflict_solver", "resolve" }) {
+            assert (!menu_enabled (vm, id));
+        }
+
+        select_only (vm, { conflict });
+        assert (menu_enabled (vm, "conflict_solver") && menu_enabled (vm, "resolve"));
+        var resolve = FilesMenuModel.find (FilesMenuModel.build (vm), "resolve");
+        assert (resolve.children.size == 3);
+        var ours = FilesMenuModel.find (FilesMenuModel.build (vm), "use_current");
+        assert (ours.action == "repo.resolve_conflict");
+        string tpath, tmode;
+        ours.target.get ("(ss)", out tpath, out tmode);
+        assert (tpath == conflict.path && tmode == "use_current");
+        assert (!menu_enabled (vm, "rename") && !menu_enabled (vm, "index_editor"));
+
+        select_only (vm, { untracked });
+        assert (menu_enabled (vm, "ignore") && menu_enabled (vm, "rename"));
+        assert (!menu_enabled (vm, "remove") && !menu_enabled (vm, "log") && !menu_enabled (vm, "blame"));
+
+        // Several files: single-file items are off, list-wide items stay on.
+        select_only (vm, { modified, untracked });
+        foreach (unowned string id in new string[] { "open_file", "show_changes", "blame", "rename", "conflict_solver" }) {
+            assert (!menu_enabled (vm, id));
+        }
+        assert (menu_enabled (vm, "stash_selection") && menu_enabled (vm, "copy_name"));
+        assert (!menu_enabled (vm, "ignore") && !menu_enabled (vm, "remove"));
+        assert (vm.selected_text (SelectedTextKind.NAME) == modified.name + "\n" + untracked.name);
+        assert (vm.selected_text (SelectedTextKind.RELATIVE_PATH) == modified.path + "\n" + untracked.path);
+
+        // Rename names and .gitignore patterns.
+        assert (WorkingTreeViewModel.validate_new_name ("a/b.txt", "c.txt") == null);
+        assert (WorkingTreeViewModel.validate_new_name ("a/b.txt", "b.txt") != null);
+        assert (WorkingTreeViewModel.validate_new_name ("a/b.txt", "x/c.txt") != null);
+        assert (WorkingTreeViewModel.validate_new_name ("a/b.txt", "  ") != null);
+        var ig = new Gee.ArrayList<string> ();
+        ig.add_all_array ({ "logs/run.log", "build/out", "#odd[1].txt" });
+        var by_path = WorkingTreeViewModel.ignore_patterns (ig, IgnoreMode.PATH);
+        assert (by_path.get (0) == "/logs/run.log" && by_path.get (1) == "/build/out");
+        assert (by_path.get (2) == "/#odd\\[1].txt");
+        var by_name = WorkingTreeViewModel.ignore_patterns (ig, IgnoreMode.NAME);
+        assert (by_name.get (0) == "run.log" && by_name.get (2) == "\\#odd\\[1].txt");
+        var by_ext = WorkingTreeViewModel.ignore_patterns (ig, IgnoreMode.EXTENSION);
+        assert (by_ext.size == 3 && by_ext.get (0) == "*.log" && by_ext.get (1) == "/build/out" && by_ext.get (2) == "*.txt");
+
+        // Rename a tracked file: staged as a rename.
+        select_only (vm, { modified });
+        string dir = GLib.Path.get_dirname (modified.path);
+        OpOutcome? out_r = null;
+        vm.rename_selected.begin ("renamed.html", (o, r) => { out_r = vm.rename_selected.end (r); });
+        pump_until (() => out_r != null && !session.is_refreshing);
+        assert (out_r.ok);
+        bool found = false;
+        foreach (var e in session.status.entries) {
+            found = found || (e.path == dir + "/renamed.html" && e.orig_path == modified.path);
+        }
+        assert (found);
+
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
     private static void test_working_tree_stage_unstage_discard_and_selection () {
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
         var fake = new FakeGitBackend ();
@@ -972,6 +1066,170 @@ namespace NoGitTests {
     }
 
 
+    private static WorkingFileRow status_row (RepositorySession session, string path, bool staged) {
+        foreach (var e in session.status.entries) {
+            if (e.path == path) {
+                return new WorkingFileRow (e, staged);
+            }
+        }
+        error ("no status entry for %s", path);
+    }
+
+    private static void test_worktree_edit_vm_edit_save_and_switch () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-wt-edit-vm-XXXXXX");
+            run_git_sync (tmp, "init -q -b main");
+            run_git_sync (tmp, "config user.name 'Test User'");
+            run_git_sync (tmp, "config user.email 'test@example.com'");
+            string a = Path.build_filename (tmp, "a.txt");
+            string b = Path.build_filename (tmp, "b.txt");
+            string c = Path.build_filename (tmp, "c.txt");
+            string gone = Path.build_filename (tmp, "gone.txt");
+            FileUtils.set_contents (a, "one\ntwo\nthree\n");
+            FileUtils.set_contents (b, "alpha\nbeta\n");
+            FileUtils.set_contents (c, "staged base\n");
+            FileUtils.set_contents (gone, "bye\n");
+            run_git_sync (tmp, "add .");
+            run_git_sync (tmp, "commit -q -m init");
+            FileUtils.set_contents (a, "one\nTWO\nthree\n");
+            FileUtils.set_contents (b, "alpha\nBETA\n");
+            FileUtils.set_contents (c, "staged change\n");
+            run_git_sync (tmp, "add c.txt");
+            FileUtils.remove (gone);
+            FileUtils.set_contents (Path.build_filename (tmp, "new.txt"), "fresh\n");
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var services = new AppServices (new NoGit.Git.CliBackend (), settings, null, 0, false, false);
+            RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+            var changes = new ChangesPanelViewModel (session, settings);
+            var edit = new WorktreeEditViewModel (session, settings, changes);
+
+            // Only an unstaged / untracked file that exists can be edited.
+            changes.show_working_file (status_row (session, "c.txt", true));
+            pump_until (() => !changes.busy);
+            assert (changes.worktree_path == null && !edit.can_edit);
+            changes.show_working_file (status_row (session, "gone.txt", false));
+            pump_until (() => !changes.busy);
+            assert (changes.worktree_path == null && !edit.can_edit);
+            changes.show_working_file (status_row (session, "new.txt", false));
+            pump_until (() => !changes.busy);
+            assert (changes.worktree_path == "new.txt" && edit.can_edit);
+
+            changes.show_working_file (status_row (session, "a.txt", false));
+            pump_until (() => !changes.busy && changes.worktree_path == "a.txt");
+            assert (edit.can_edit && changes.can_stage_hunk && changes.can_revert_hunk);
+
+            // Editing locks stage / unstage / discard and switches to side by side.
+            changes.unified = true;
+            bool began = false;
+            edit.begin_edit.begin ((o, r) => { assert (edit.begin_edit.end (r)); began = true; });
+            pump_until (() => began);
+            assert (edit.editing && !edit.dirty && edit.edit_path == "a.txt" && !changes.unified);
+            assert (changes.patching_locked && !changes.can_stage_hunk && !changes.can_revert_hunk);
+
+            edit.editable_text = "one\nTWO\nthree\nfour\n";
+            assert (edit.dirty && edit.can_save);
+            bool? saved = null;
+            edit.save.begin ((o, r) => { saved = edit.save.end (r); });
+            pump_until (() => saved != null && !changes.busy);
+            assert (saved == true && edit.editing && !edit.dirty);
+            string disk;
+            FileUtils.get_contents (a, out disk);
+            assert (disk == "one\nTWO\nthree\nfour\n");
+
+            // Moving to another file with unsaved edits asks; discarding leaves the disk alone.
+            edit.editable_text = "unsaved\n";
+            string? asked = null;
+            edit.switched_while_dirty.connect ((path) => { asked = path; });
+            changes.show_working_file (status_row (session, "b.txt", false));
+            pump_until (() => !changes.busy && changes.worktree_path == "b.txt");
+            assert (asked == "a.txt" && edit.editing);
+            bool switched = false;
+            edit.finish_switch.begin (false, (o, r) => { assert (edit.finish_switch.end (r)); switched = true; });
+            pump_until (() => switched && !changes.busy);
+            assert (!edit.editing && !edit.dirty && edit.edit_path == "" && !changes.patching_locked);
+            assert (changes.can_stage_hunk);
+            FileUtils.get_contents (a, out disk);
+            assert (disk == "one\nTWO\nthree\nfour\n");
+
+            // Saving on switch writes the edits to the file that was being edited.
+            began = false;
+            edit.begin_edit.begin ((o, r) => { assert (edit.begin_edit.end (r)); began = true; });
+            pump_until (() => began);
+            edit.editable_text = "alpha\nBETA\ngamma\n";
+            asked = null;
+            changes.show_working_file (status_row (session, "a.txt", false));
+            pump_until (() => !changes.busy && changes.worktree_path == "a.txt");
+            assert (asked == "b.txt");
+            switched = false;
+            edit.finish_switch.begin (true, (o, r) => { assert (edit.finish_switch.end (r)); switched = true; });
+            pump_until (() => switched && !changes.busy);
+            assert (!edit.editing);
+            FileUtils.get_contents (b, out disk);
+            assert (disk == "alpha\nBETA\ngamma\n");
+
+            // Clean edits just stop when the panel moves to a file that cannot be edited.
+            began = false;
+            edit.begin_edit.begin ((o, r) => { assert (edit.begin_edit.end (r)); began = true; });
+            pump_until (() => began);
+            asked = null;
+            changes.show_working_file (status_row (session, "c.txt", true));
+            pump_until (() => !changes.busy && changes.worktree_path == null);
+            assert (asked == null && !edit.editing && !changes.patching_locked);
+
+            edit.dispose_vm ();
+            changes.dispose_vm ();
+            services.shutdown ();
+        } catch (GLib.Error e) {
+            error ("Worktree edit VM test failed: %s", e.message);
+        } finally {
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
+    private static void test_changes_panel_select_block_at_row () {
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var fake = new FakeGitBackend ();
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => session != null && session.status != null && !session.is_refreshing);
+        var wt = new WorkingTreeViewModel (session);
+        var changes = new ChangesPanelViewModel (session, settings);
+        changes.show_working_file ((WorkingFileRow) wt.unstaged.get_item (0));
+        pump_until (() => !changes.busy);
+        assert (changes.blocks.size > 1);
+        var second = changes.blocks.get (1);
+        changes.select_block_at_row (second.last_row);
+        assert (changes.current_block == 1 && changes.block_at_row (second.first_row) == 1);
+        int context_row = -1;
+        for (int r = 0; r < changes.rows.size; r++) {
+            if (changes.rows.get (r).kind == DiffRowKind.CONTEXT) {
+                context_row = r;
+                break;
+            }
+        }
+        assert (context_row >= 0);
+        changes.select_block_at_row (context_row);
+        assert (changes.current_block == -1);
+        changes.dispose_vm ();
+        wt.dispose_vm ();
+        services.shutdown ();
+    }
+
+
     private static void test_index_editor_vm_conflict_deleted_utf8_lost_update_and_unstage_rename () {
         // 1. Demo conflicted README.md: can_edit == false with Conflict Solver note
         var fake = new FakeGitBackend ();
@@ -1655,6 +1913,7 @@ namespace NoGitTests {
         Test.init (ref args);
 
         Test.add_func ("/viewmodels/working_tree", test_working_tree);
+        Test.add_func ("/viewmodels/files_menu_rules_and_helpers", test_files_menu_rules_and_helpers);
         Test.add_func ("/viewmodels/working_tree_stage_unstage_discard",
             test_working_tree_stage_unstage_discard_and_selection);
         Test.add_func ("/viewmodels/status_vm_operation_feedback", test_status_vm_operation_feedback);
@@ -1679,6 +1938,8 @@ namespace NoGitTests {
             test_index_editor_edit_reads_consistent_oid);
         Test.add_func ("/viewmodels/compare_vm_symlink_and_size_limit",
             test_compare_vm_symlink_and_size_limit);
+        Test.add_func ("/viewmodels/worktree_edit_vm_edit_save_and_switch", test_worktree_edit_vm_edit_save_and_switch);
+        Test.add_func ("/viewmodels/changes_panel_select_block_at_row", test_changes_panel_select_block_at_row);
         Test.add_func ("/viewmodels/index_merge", test_index_merge);
         Test.add_func ("/viewmodels/working_tree_details_and_files", test_working_tree_details_and_files_vm);
         Test.add_func ("/viewmodels/diff_folds", test_diff_folds);

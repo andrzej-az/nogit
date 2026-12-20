@@ -677,6 +677,13 @@ namespace NoGit.Fixtures {
                     entries.add (new StatusEntry (p, null, FileStatus.UNMODIFIED, FileStatus.UNTRACKED));
                     continue;
                 }
+                if (in_head && !in_idx && in_wt) {
+                    // Removed from the index but kept on disk: git lists a staged deletion and an
+                    // untracked file.
+                    entries.add (new StatusEntry (p, null, FileStatus.DELETED, FileStatus.UNMODIFIED));
+                    entries.add (new StatusEntry (p, null, FileStatus.UNMODIFIED, FileStatus.UNTRACKED));
+                    continue;
+                }
                 FileStatus idx_st = FileStatus.UNMODIFIED;
                 if (!in_head && in_idx) {
                     idx_st = FileStatus.ADDED;
@@ -2432,6 +2439,51 @@ namespace NoGit.Fixtures {
             st.rebuild_status ();
         }
 
+        public async void move_path (RepoInfo r, string from, string to, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("move_path", c);
+            if (from == to) {
+                return;
+            }
+            var st = state_for (r);
+            if (st.worktree_files.has_key (to)) {
+                throw new GitError.FAILED ("'%s' already exists.", to);
+            }
+            if (!st.worktree_files.has_key (from)) {
+                throw new GitError.NOT_FOUND ("'%s' does not exist.", from);
+            }
+            if (st.index_files.has_key (from)) {
+                st.index_files.set (to, st.index_files.get (from));
+                st.index_files.unset (from);
+            }
+            if (st.file_modes.has_key (from)) {
+                st.file_modes.set (to, st.file_modes.get (from));
+            }
+            st.worktree_files.set (to, st.worktree_files.get (from));
+            st.worktree_files.unset (from);
+            st.dirty_diff_paths.add (from);
+            st.dirty_diff_paths.add (to);
+            st.rebuild_status ();
+        }
+
+        public async void remove_paths (RepoInfo r, Gee.List<string> paths, bool keep_files, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("remove_paths", c);
+            var st = state_for (r);
+            foreach (string p in paths) {
+                if (!st.index_files.has_key (p)) {
+                    throw new GitError.FAILED ("fatal: pathspec '%s' did not match any files", p);
+                }
+            }
+            foreach (string p in paths) {
+                st.index_files.unset (p);
+                st.conflict_by_path.unset (p);
+                if (!keep_files) {
+                    st.worktree_files.unset (p);
+                }
+                st.dirty_diff_paths.add (p);
+            }
+            st.rebuild_status ();
+        }
+
         public async Gee.List<string> discard (RepoInfo r, Gee.List<string> paths, bool include_staged, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("discard", c);
             var st = state_for (r);
@@ -3258,10 +3310,37 @@ namespace NoGit.Fixtures {
 
         public async void stash_push (RepoInfo r, string? message, bool include_untracked, bool keep_index, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("stash_push", c);
+            stash_push_filtered (state_for (r), message, include_untracked, keep_index, null);
+        }
+
+        public async void stash_push_paths (RepoInfo r, string? message, Gee.List<string> paths, bool include_untracked, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("stash_push", c);
+            if (paths.size == 0) {
+                throw new GitError.NOTHING_TO_COMMIT ("Nothing to stash — no files selected.");
+            }
+            var only = new Gee.HashSet<string> ();
+            only.add_all (paths);
             var st = state_for (r);
-            bool any_dirty = false;
-            bool has_untracked = false;
+            bool any = false;
             foreach (var e in st.status.entries) {
+                if (only.contains (e.path) && (include_untracked || e.worktree_status != FileStatus.UNTRACKED)) {
+                    any = true;
+                    break;
+                }
+            }
+            if (!any) {
+                throw new GitError.NOTHING_TO_COMMIT ("Nothing to stash — the selected files have no changes.");
+            }
+            stash_push_filtered (st, message, include_untracked, false, only);
+        }
+
+        /* `only` limits the stash to those paths (null: every change). */
+        private void stash_push_filtered (
+            FakeRepoState st, string? message, bool include_untracked, bool keep_index, Gee.Set<string>? only
+        ) throws GLib.Error {
+            bool any_dirty = only != null;
+            bool has_untracked = false;
+            foreach (var e in (only != null ? new Gee.ArrayList<StatusEntry> () : st.status.entries)) {
                 if (e.worktree_status == FileStatus.UNTRACKED) {
                     has_untracked = true;
                     if (include_untracked) {
@@ -3305,6 +3384,9 @@ namespace NoGit.Fixtures {
             var wt_copy = new Gee.ArrayList<string> ();
             wt_copy.add_all (st.path_order);
             foreach (string p in wt_copy) {
+                if (only != null && !only.contains (p)) {
+                    continue;
+                }
                 bool in_head = st.head_files.has_key (p);
                 bool in_idx = st.index_files.has_key (p);
                 bool in_wt = st.worktree_files.has_key (p);

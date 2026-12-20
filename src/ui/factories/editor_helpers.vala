@@ -45,7 +45,11 @@ namespace NoGit.UI {
             var buf = tv.get_buffer ();
             var buf_ref = new WeakObjectRef (buf);
 
+            // Only `has_model` may be used inside the closures below: they share one captured
+            // block, and capturing `model` (the view model itself) there would let the view
+            // model's own signal handlers keep it alive.
             var model = vm as EditableBufferModel;
+            bool has_model = model != null;
             if (model != null) {
                 model.set_buffer_text_provider (() => {
                     var b = buf_ref.get_obj () as Gtk.TextBuffer;
@@ -99,7 +103,7 @@ namespace NoGit.UI {
                     b.set_data<bool> ("nogit-ed-sync", true);
                     b.set_modified (false);
                     b.set_data<bool> ("nogit-ed-sync", false);
-                } else if (model == null) {
+                } else if (!has_model) {
                     string? txt = null;
                     src.get (text_prop, out txt);
                     set_buffer_clean_text (t.get_buffer (), txt ?? "", true);

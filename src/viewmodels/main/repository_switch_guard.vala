@@ -30,7 +30,8 @@ namespace NoGit.ViewModels {
                                            bool network_busy,
                                            string? operation_title,
                                            bool amend_message_dirty,
-                                           bool type_switch = false) {
+                                           bool type_switch = false,
+                                           string? unsaved_file = null) {
             if (busy || network_busy) {
                 string op = (operation_title != null && operation_title != "")
                     ? operation_title
@@ -44,6 +45,13 @@ namespace NoGit.ViewModels {
                             .printf (op, repo_name)
                         : _("%s is still running in %s. Wait for it to finish, or open the other repository in a new window.")
                             .printf (op, repo_name)
+                );
+            }
+            if (unsaved_file != null) {
+                return new SwitchVerdict (
+                    SwitchVerdictKind.CONFIRM,
+                    _("Discard Unsaved Changes?"),
+                    _("%s in %s has unsaved edits. They will be discarded.").printf (unsaved_file, repo_name)
                 );
             }
             if (amend_message_dirty) {

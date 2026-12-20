@@ -132,6 +132,9 @@ namespace NoGit.UI {
             list.add (new ShortcutEntry ("repo.unstage", N_ ("Working Tree"), "working_tree", N_ ("Unstage Selected Files"), "<Control>u", "repo.unstage"));
             list.add (new ShortcutEntry ("repo.discard", N_ ("Working Tree"), "working_tree", N_ ("Discard Selected Changes…"), "<Control>BackSpace", "repo.discard"));
             list.add (new ShortcutEntry ("repo.commit", N_ ("Working Tree"), "repo_window", N_ ("Commit Staged Changes"), "<Control>Return", "repo.commit"));
+            list.add (new ShortcutEntry ("repo.edit_file", N_ ("Working Tree"), "working_tree", N_ ("Edit Selected File"), "<Control>e", "repo.edit_file"));
+            list.add (new ShortcutEntry ("repo.show_changes", N_ ("Working Tree"), "working_tree", N_ ("Show Changes of Selected File"), "F4", "repo.compare"));
+            list.add (new ShortcutEntry ("repo.rename_file", N_ ("Working Tree"), "working_tree", N_ ("Rename Selected File…"), "F2", "repo.rename_file"));
             list.add (new ShortcutEntry ("view.stage_hunk", N_ ("Working Tree"), "working_tree", N_ ("Stage Selected Hunk"), "<Control>h", "view.stage_hunk"));
             list.add (new ShortcutEntry ("view.unstage_hunk", N_ ("Working Tree"), "working_tree", N_ ("Unstage Selected Hunk"), "<Control><Shift>h", "view.unstage_hunk"));
 
@@ -172,6 +175,16 @@ namespace NoGit.UI {
 
             _entries = list;
             return _entries;
+        }
+
+        /** The primary accelerator of `action` (a detailed `repo.*` name), or null. */
+        public static string? accel_for_action (string action) {
+            foreach (var e in entries ()) {
+                if (e.action == action) {
+                    return e.accel;
+                }
+            }
+            return null;
         }
 
         public static bool screen_uses_scope (string screen_id, string scope) {

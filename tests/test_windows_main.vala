@@ -348,6 +348,8 @@ namespace NoGitTests {
         tracker.track (std_view);
         tracker.track (std_view.local_changes_vm);
         tracker.track (std_view.history_changes_vm);
+        assert (std_view.local_edit_vm != null);
+        tracker.track (std_view.local_edit_vm);
 
         std_win.present ();
         drain_pending ();
@@ -873,9 +875,6 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("main_menu_model", typeof (GLib.Menu)),
             ExpectedWidgetSpec ("panels_menu_section", typeof (GLib.Menu)),
             ExpectedWidgetSpec ("window_switch_section", typeof (GLib.Menu))
-        });
-        check_ui_specs ("menus/files_context.ui", {
-            ExpectedWidgetSpec ("files_context_menu", typeof (GLib.Menu))
         });
         check_ui_specs ("menus/toolbar_menus.ui", {
             ExpectedWidgetSpec ("pull_menu", typeof (GLib.Menu)),
@@ -2119,6 +2118,41 @@ namespace NoGitTests {
     }
 
 
+    /* Selecting several files shows no diff; going back to one file shows its diff again. */
+    private static void test_status_lists_multi_select_shows_no_diff () {
+        var fake = new NoGit.Fixtures.FakeGitBackend ();
+        var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new NoGit.Services.AppServices (fake, settings, null, 0, false, false);
+        var ctx = GLib.MainContext.default ();
+        NoGit.Services.RepositorySession? s = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey"), null, (o, r) => {
+            try { s = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        while (s == null || s.status == null || s.is_refreshing) {
+            ctx.iteration (true);
+        }
+        var vm = new NoGit.ViewModels.WorkingTreeViewModel (s);
+        var changes = new NoGit.ViewModels.ChangesPanelViewModel (s, settings);
+        var unstaged = new Gtk.ListView (null, null);
+        var staged = new Gtk.ListView (null, null);
+        StatusLists.bind (unstaged, staged, null, vm, changes);
+        var a = (NoGit.ViewModels.WorkingFileRow) vm.unstaged.get_item (0);
+
+        // Select all in the unstaged list, as Ctrl+A does.
+        unstaged.get_model ().select_all ();
+        drain_pending ();
+        assert (vm.selection.size == vm.unstaged.get_n_items ());
+        assert (!changes.has_file && changes.rows.size == 0);
+        assert (staged.get_model ().get_selection ().is_empty ());
+
+        unstaged.get_model ().select_item (0, true);
+        drain_pending ();
+        assert (vm.selection.size == 1 && changes.file_path == a.path);
+        vm.dispose_vm ();
+        changes.dispose_vm ();
+        services.shutdown ();
+    }
+
     /* Review fixes (5.3): moving to a change clears an old selection; hunk commands exist as view.* actions. */
     private static void test_diff_navigation_clears_selection_and_hunk_actions () {
         var sandbox = new WindowTestSandbox ();
@@ -2196,13 +2230,26 @@ namespace NoGitTests {
         assert (unstaged.get_model () is Gtk.MultiSelection);
         assert (staged.get_model () is Gtk.MultiSelection);
 
-        // Context menu actions exist in .ui
-        var wt_menu = wt_b.get_object ("files_context_menu") as GLib.MenuModel;
+        // The file menu is built for the selection; every action it names exists on the window.
+        var wt_menu = new GLib.Menu ();
+        var first_row = wt_view.working_tree_vm.unstaged.get_item (0) as NoGit.ViewModels.WorkingFileRow;
+        var first_rows = new Gee.ArrayList<NoGit.ViewModels.WorkingFileRow> ();
+        first_rows.add (first_row);
+        wt_view.working_tree_vm.select_rows (first_rows, first_row);
+        StatusLists.populate_files_menu (wt_menu, wt_view.working_tree_vm);
         foreach (unowned string act in new string[] {
-            "repo.stage", "repo.unstage", "repo.discard",
-            "repo.compare", "repo.blame", "repo.index_editor", "repo.scoped_log", "repo.copy_path"
+            "repo.stage", "repo.unstage", "repo.discard", "repo.compare", "repo.scoped_log",
+            "repo.copy_path", "repo.copy_name", "repo.copy_absolute_path", "repo.open_file",
+            "repo.reveal_file", "repo.edit_file", "repo.rename_file", "repo.delete_files",
+            "repo.stash_selection", "repo.commit"
         }) {
             assert (menu_has_action (wt_menu, act));
+            assert (View.repo_actions_of (wt_win).lookup_action (act.substring (5)) != null);
+        }
+        foreach (unowned string act in new string[] {
+            "remove_files", "ignore_files", "file_conflict_solver", "index_editor", "blame", "investigate"
+        }) {
+            assert (View.repo_actions_of (wt_win).lookup_action (act) != null);
         }
 
         // Log window has no working tree: stage/unstage/discard exist but are disabled, because the
@@ -2384,8 +2431,10 @@ namespace NoGitTests {
         std_view.local_changes_vm.next_change ();
         int ask_calls = 0;
         Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
-            assert (title == "Discard Changes?");
-            assert (destructive == "Discard");
+            // Worded by the block's kind: rolled back (changed), deleted (added) or discarded.
+            assert ((title == "Roll Back Changes?" && destructive == "Roll Back")
+                    || (title == "Delete Added Lines?" && destructive == "Delete")
+                    || (title == "Discard Changes?" && destructive == "Discard"));
             assert (opt_label == null);
             ask_calls++;
             return true;
@@ -2719,6 +2768,111 @@ namespace NoGitTests {
             tracker.assert_all_finalized ();
         } catch (GLib.Error e) {
             error ("Unexpected error in graph uncommitted changes test: %s", e.message);
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
+
+    private static WeakWindowTracker run_standard_local_edit_in_changes_step (
+        RepoBuilder rb,
+        string repo,
+        NoGit.Services.AppServices services
+    ) {
+        NoGit.Services.RepositorySession? session = null;
+        services.open_repository.begin (File.new_for_path (repo), null, (o, r) => {
+            try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        wait_window_cond ("session ready", () =>
+            session != null && session.status != null && !session.is_refreshing
+        );
+        Gtk.Window? std_win;
+        try {
+            std_win = Navigator.get_default ().build_window_for (
+                "standard_local_files", null, new ViewContext (services, session, false)
+            );
+        } catch (GLib.Error e) {
+            error ("build_window failed: %s", e.message);
+        }
+        var std_b = View.builder_of (std_win);
+        var std_view = View.for_window (std_win) as MainWindowView;
+        assert (std_view != null && std_view.local_edit_vm != null);
+        var tracker = new WeakWindowTracker (std_win, std_b);
+        tracker.track (std_view);
+        tracker.track (std_view.local_changes_vm);
+        tracker.track (std_view.local_edit_vm);
+        std_win.present ();
+        drain_pending ();
+
+        var edit_toggle = std_b.get_object ("std_local_diff_edit_toggle") as Gtk.ToggleButton;
+        var save_btn = std_b.get_object ("std_local_diff_save_btn") as Gtk.Button;
+        var stage_btn = std_b.get_object ("std_local_hunk_stage_btn") as Gtk.Button;
+        var right = std_b.get_object ("std_local_diff_right") as Gtk.TextView;
+        assert (edit_toggle != null && save_btn != null && stage_btn != null && right != null);
+        assert (edit_toggle.get_visible () && !save_btn.get_visible ());
+
+        var unstaged_list = std_b.get_object ("std_local_files_list") as Gtk.ListView;
+        wait_window_cond ("unstaged file listed", () => count_listview_items (unstaged_list) == 1);
+        Widgets.select_listview_item (unstaged_list, 0);
+        wait_window_cond ("diff loaded, editable", () =>
+            !std_view.local_changes_vm.busy && std_view.local_changes_vm.can_stage_hunk
+            && edit_toggle.get_sensitive ()
+        );
+
+        edit_toggle.set_active (true);
+        wait_window_cond ("editing", () => std_view.local_edit_vm.editing);
+        assert (right.get_editable () && save_btn.get_visible () && !save_btn.get_sensitive ());
+        assert (!stage_btn.get_sensitive ());
+        var buf = right.get_buffer ();
+        Gtk.TextIter s_it, e_it;
+        buf.get_bounds (out s_it, out e_it);
+        assert (buf.get_text (s_it, e_it, false) == "line-1-edited\nline-2\nline-3\n");
+
+        buf.insert (ref e_it, "line-4\n", -1);
+        wait_window_cond ("dirty", () => std_view.local_edit_vm.dirty && save_btn.get_sensitive ());
+        save_btn.clicked ();
+        wait_window_cond ("saved", () =>
+            !std_view.local_edit_vm.dirty && !std_view.local_edit_vm.saving && !std_view.local_changes_vm.busy
+        );
+        string disk;
+        try {
+            FileUtils.get_contents (Path.build_filename (repo, "notes.txt"), out disk);
+        } catch (GLib.FileError e) {
+            error (e.message);
+        }
+        assert (disk == "line-1-edited\nline-2\nline-3\nline-4\n");
+
+        edit_toggle.set_active (false);
+        wait_window_cond ("left edit mode", () => !std_view.local_edit_vm.editing);
+        assert (!right.get_editable () && !save_btn.get_visible ());
+        wait_window_cond ("patching back on", () =>
+            !std_view.local_changes_vm.busy && stage_btn.get_sensitive ()
+        );
+
+        std_win.close ();
+        drain_pending ();
+        return tracker;
+    }
+
+    private static void test_standard_local_edit_in_changes () {
+        var sandbox = new WindowTestSandbox ();
+        var rb = new RepoBuilder ();
+        try {
+            string repo = rb.new_dir ("std-edit");
+            rb.git (repo, { "init" });
+            rb.commit_file (repo, "notes.txt", "line-1\nline-2\nline-3\n", "Initial");
+            rb.write_text (repo, "notes.txt", "line-1-edited\nline-2\nline-3\n");
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, null, 0, true, false
+            );
+            var tracker = run_standard_local_edit_in_changes_step (rb, repo, services);
+            services.shutdown ();
+            drain_pending ();
+            tracker.assert_all_finalized ();
         } finally {
             rb.cleanup ();
             sandbox.cleanup ();
@@ -3579,6 +3733,7 @@ namespace NoGitTests {
             test_operation_feedback_confirm_and_action_state);
         Test.add_func ("/windows/confirm_dialog_and_feedback_routing", test_confirm_dialog_and_feedback_routing);
         Test.add_func ("/windows/status_lists_keep_selection_across_refresh", test_status_lists_keep_selection_across_refresh);
+        Test.add_func ("/windows/status_lists_multi_select_shows_no_diff", test_status_lists_multi_select_shows_no_diff);
         Test.add_func ("/windows/diff_navigation_clears_selection_and_hunk_actions", test_diff_navigation_clears_selection_and_hunk_actions);
         Test.add_func ("/windows/working_tree_actions_menus_double_click_and_stage_dialog",
             test_working_tree_actions_menus_double_click_and_stage_dialog);
@@ -3591,6 +3746,7 @@ namespace NoGitTests {
             test_graph_working_tree_context_menu_and_commit_action);
         Test.add_func ("/windows/graph_uncommitted_changes_step", test_graph_uncommitted_changes_step);
         Test.add_func ("/windows/standard_local_hunk_view_action", test_standard_local_hunk_view_action);
+        Test.add_func ("/windows/standard_local_edit_in_changes", test_standard_local_edit_in_changes);
         Test.add_func ("/windows/operation_banner_two_windows_and_watcher",
             test_operation_banner_two_windows_and_watcher);
         Test.add_func ("/windows/prefs_welcome_and_repo_settings",

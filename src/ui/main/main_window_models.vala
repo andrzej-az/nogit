@@ -21,6 +21,7 @@ namespace NoGit.UI {
         private ChangesPanelViewModel? _history_changes_vm;
         private WorkingTreeViewModel? _working_tree_vm;
         private ChangesPanelViewModel? _local_changes_vm;
+        private WorktreeEditViewModel? _local_edit_vm;
         private JournalPanelViewModel? _journal_vm;
         private CommitBoxViewModel? _commit_box_vm;
         private RepositoryStatusViewModel? _status_vm;
@@ -48,6 +49,7 @@ namespace NoGit.UI {
         public ChangesPanelViewModel? history_changes_vm { get { return _history_changes_vm; } }
         public WorkingTreeViewModel? working_tree_vm { get { return _working_tree_vm; } }
         public ChangesPanelViewModel? local_changes_vm { get { return _local_changes_vm; } }
+        public WorktreeEditViewModel? local_edit_vm { get { return _local_edit_vm; } }
         public JournalPanelViewModel? journal_vm { get { return _journal_vm; } }
         public CommitBoxViewModel? commit_box_vm { get { return _commit_box_vm; } }
         public StandardWindowViewModel? window_vm { get { return _window_vm; } }
@@ -98,6 +100,7 @@ namespace NoGit.UI {
                 "diff-compact", _local_changes_vm, "compact",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
             );
+            _local_edit_vm = new WorktreeEditViewModel (s, _context.services.settings, _local_changes_vm);
             _commit_box_vm = new CommitBoxViewModel (s, _context.services.settings);
             _journal_vm = new JournalPanelViewModel (s);
             _status_vm = new RepositoryStatusViewModel (s);
@@ -128,6 +131,7 @@ namespace NoGit.UI {
                 "diff-compact", _local_changes_vm, "compact",
                 GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
             );
+            _local_edit_vm = new WorktreeEditViewModel (s, _context.services.settings, _local_changes_vm);
             _commit_box_vm = new CommitBoxViewModel (s, _context.services.settings);
             _journal_vm = new JournalPanelViewModel (s);
             _banner_vm = new OperationBannerViewModel (s);
@@ -176,6 +180,7 @@ namespace NoGit.UI {
                     ctx.repositories_vm = _repositories_vm;
                     ctx.branches_vm = _branches_vm;
                     ctx.changes_vm = _local_changes_vm;
+                    ctx.worktree_edit_vm = _local_edit_vm;
                     ctx.commit_box_vm = _commit_box_vm;
                     ctx.working_tree_vm = _working_tree_vm;
                     ctx.journal_vm = _journal_vm;
@@ -192,6 +197,7 @@ namespace NoGit.UI {
                     break;
                 case "std_local":
                     ctx.changes_vm = _local_changes_vm;
+                    ctx.worktree_edit_vm = _local_edit_vm;
                     ctx.commit_box_vm = _commit_box_vm;
                     ctx.working_tree_vm = _working_tree_vm;
                     ctx.journal_vm = _journal_vm;
@@ -215,6 +221,7 @@ namespace NoGit.UI {
                 _files_vm,
                 _history_changes_vm,
                 _working_tree_vm,
+                _local_edit_vm,
                 _local_changes_vm,
                 _journal_vm,
                 _commit_box_vm,
@@ -234,6 +241,7 @@ namespace NoGit.UI {
             _history_changes_vm = null;
             _working_tree_vm = null;
             _local_changes_vm = null;
+            _local_edit_vm = null;
             _journal_vm = null;
             _commit_box_vm = null;
             _status_vm = null;

@@ -56,6 +56,21 @@
           </object>
         </child>
         <child>
+          <object class="GtkToggleButton" id="@P@_diff_edit_toggle">
+            <property name="label" translatable="yes">Edit</property>
+            <property name="visible">false</property>
+            <property name="tooltip-text" translatable="yes">Edit the working-tree file in the right pane</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="@P@_diff_save_btn">
+            <property name="label" translatable="yes">Save</property>
+            <property name="visible">false</property>
+            <property name="tooltip-text" translatable="yes">Save the edited working-tree file</property>
+            <style><class name="suggested-action"/></style>
+          </object>
+        </child>
+        <child>
           <object class="GtkToggleButton" id="@P@_diff_mode_unified">
             <property name="label" translatable="yes">Unified</property>
             <style><class name="sg-mode-tab"/></style>

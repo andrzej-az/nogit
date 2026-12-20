@@ -882,6 +882,89 @@ namespace NoGitTests {
         assert (read_blob_str (h, repo, BlobKind.INDEX, "u.txt") == "u1\n");
     }
 
+    private static void contract_move_remove_and_stash_paths (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, repo, "keep.txt", "keep\n", "c1");
+        ContractHelpers.commit_file (h, repo, "old name.txt", "rename me\n", "c2");
+        ContractHelpers.commit_file (h, repo, "gone.txt", "gone\n", "c3");
+        ContractHelpers.commit_file (h, repo, "cached.txt", "cached\n", "c4");
+
+        // 1. Tracked file: rename is staged. Untracked file: renamed on disk only.
+        h.write_file (repo, "loose.txt", "loose\n");
+        TestAsync.run ((done) => {
+            h.ops.move_path.begin (repo, "old name.txt", "dir/new name.txt", null, (o, r) => {
+                try {
+                    h.ops.move_path.end (r);
+                    h.ops.move_path.begin (repo, "loose.txt", "loose2.txt", null, (o2, r2) => {
+                        try { h.ops.move_path.end (r2); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var s = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+        assert (s.contains ("R old name.txt->dir/new name.txt"));
+        assert (s.contains ("? loose2.txt"));
+        assert (!s.contains ("? loose.txt"));
+
+        // Renaming onto an existing file fails and changes nothing.
+        GLib.Error? err = null;
+        TestAsync.run ((done) => {
+            h.ops.move_path.begin (repo, "keep.txt", "gone.txt", null, (o, r) => {
+                try { h.ops.move_path.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err != null);
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "gone.txt") == "gone\n");
+
+        // 2. Remove: deleted from index and disk, or kept on disk as untracked.
+        var gone = TestHelpers.str_list ({ "gone.txt" });
+        var cached = TestHelpers.str_list ({ "cached.txt" });
+        TestAsync.run ((done) => {
+            h.ops.remove_paths.begin (repo, gone, false, null, (o, r) => {
+                try {
+                    h.ops.remove_paths.end (r);
+                    h.ops.remove_paths.begin (repo, cached, true, null, (o2, r2) => {
+                        try { h.ops.remove_paths.end (r2); done (); } catch (GLib.Error e) { done (e); }
+                    });
+                } catch (GLib.Error e) { done (e); }
+            });
+        });
+        s = ContractHelpers.status_set (ContractHelpers.status_of (h, repo));
+        assert (s.contains ("D gone.txt"));
+        assert (s.contains ("D cached.txt"));
+        assert (s.contains ("? cached.txt"));
+        assert (read_blob_str (h, repo, BlobKind.WORKTREE, "cached.txt") == "cached\n");
+
+        // 3. Stash only the selected paths; other changes stay.
+        var repo2 = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, repo2, "a.txt", "a1\n", "c1");
+        ContractHelpers.commit_file (h, repo2, "b.txt", "b1\n", "c2");
+        h.write_file (repo2, "a.txt", "a2\n");
+        h.write_file (repo2, "b.txt", "b2\n");
+        TestAsync.run ((done) => {
+            h.ops.stash_push_paths.begin (repo2, "only a", TestHelpers.str_list ({ "a.txt" }), false, null, (o, r) => {
+                try { h.ops.stash_push_paths.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        s = ContractHelpers.status_set (ContractHelpers.status_of (h, repo2));
+        assert (s.size == 1 && s.contains ("M b.txt"));
+        assert (read_blob_str (h, repo2, BlobKind.WORKTREE, "a.txt") == "a1\n");
+        var stashes = stashes_of (h, repo2);
+        assert (stashes.size == 1);
+        assert ("only a" in stashes.get (0).message);
+
+        // A path without changes has nothing to stash.
+        err = null;
+        TestAsync.run ((done) => {
+            h.ops.stash_push_paths.begin (repo2, null, TestHelpers.str_list ({ "a.txt" }), false, null, (o, r) => {
+                try { h.ops.stash_push_paths.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.NOTHING_TO_COMMIT);
+    }
+
     private static void contract_format_patch (BackendHarness h) {
         var repo = ContractHelpers.create_repo (h, "main");
         Oid c1 = ContractHelpers.commit_file (h, repo, "a.txt", "a\n", "First patch");
@@ -3128,6 +3211,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/history", () => run_fake (contract_history));
         Test.add_func ("/contract/cli/reset_keep_merge", () => run_cli (contract_reset_keep_merge));
         Test.add_func ("/contract/fake/reset_keep_merge", () => run_fake (contract_reset_keep_merge));
+        Test.add_func ("/contract/cli/move_remove_stash_paths", () => run_cli (contract_move_remove_and_stash_paths));
+        Test.add_func ("/contract/fake/move_remove_stash_paths", () => run_fake (contract_move_remove_and_stash_paths));
         Test.add_func ("/contract/cli/format_patch", () => run_cli (contract_format_patch));
         Test.add_func ("/contract/fake/format_patch", () => run_fake (contract_format_patch));
         Test.add_func ("/contract/cli/sequencer_merge", () => run_cli (contract_sequencer_merge));

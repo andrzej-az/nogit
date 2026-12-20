@@ -27,6 +27,7 @@ namespace NoGit.UI {
         public ChangesPanelViewModel? history_changes_vm { get { return models != null ? models.history_changes_vm : null; } }
         public WorkingTreeViewModel? working_tree_vm { get { return models != null ? models.working_tree_vm : null; } }
         public ChangesPanelViewModel? local_changes_vm { get { return models != null ? models.local_changes_vm : null; } }
+        public WorktreeEditViewModel? local_edit_vm { get { return models != null ? models.local_edit_vm : null; } }
         public ChangesPanelViewModel? changes_vm {
             get {
                 if (models == null) {
@@ -977,6 +978,11 @@ namespace NoGit.UI {
 
         public override bool has_unsaved_edits () {
             return models != null && models.commit_box_vm != null && models.commit_box_vm.amend_message_dirty;
+        }
+
+        public override string? unsaved_file_name () {
+            var ed = models != null ? models.local_edit_vm : null;
+            return (ed != null && ed.is_dirty ()) ? ed.dirty_target_name () : null;
         }
 
         public override string? carried_mode_page () {

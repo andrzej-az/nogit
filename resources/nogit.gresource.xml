@@ -7,7 +7,6 @@
     <file>ui/main_chrome_classic.ui</file>
     <file>ui/main_chrome_standard.ui</file>
     <file>ui/main_menu.ui</file>
-    <file>ui/menus/files_context.ui</file>
     <file>ui/menus/toolbar_menus.ui</file>
     <file>ui/prefs_window.ui</file>
     <file>ui/panels/agent_composer.ui</file>

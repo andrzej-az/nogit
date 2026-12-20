@@ -49,6 +49,7 @@ namespace NoGit.UI {
         private Gee.List<DiffFoldBar> left_bar_pool = new Gee.ArrayList<DiffFoldBar> ();
         private Gee.List<DiffFoldBar> right_bar_pool = new Gee.ArrayList<DiffFoldBar> ();
         private uint reposition_idle_id = 0;
+        private int hover_badge = -1;
 
         private bool _right_editing = false;
         public bool right_editing {
@@ -162,6 +163,8 @@ namespace NoGit.UI {
             });
             left.copy_clipboard.connect (on_copy_clipboard);
             right.copy_clipboard.connect (on_copy_clipboard);
+            attach_pane_click (dp_weak, left, false);
+            attach_pane_click (dp_weak, right, true);
             if (ribbon != null) {
                 AccessibilityHelper.mark_presentation (ribbon, "Diff connector ribbon");
                 var dp_ref = new WeakObjectRef (dp);
@@ -176,10 +179,34 @@ namespace NoGit.UI {
                 click.pressed.connect ((n_press, x, y) => {
                     var d = dp_ref.get_obj () as DiffPanes;
                     if (d != null) {
-                        d.on_ribbon_clicked (y);
+                        d.on_ribbon_clicked (x, y);
                     }
                 });
                 ribbon.add_controller (click);
+                var motion = new Gtk.EventControllerMotion ();
+                motion.motion.connect ((x, y) => {
+                    var d = dp_ref.get_obj () as DiffPanes;
+                    if (d != null) {
+                        d.set_hover_badge (d.discard_badge_at (x, y));
+                    }
+                });
+                motion.leave.connect (() => {
+                    var d = dp_ref.get_obj () as DiffPanes;
+                    if (d != null) {
+                        d.set_hover_badge (-1);
+                    }
+                });
+                ribbon.add_controller (motion);
+                ribbon.set_has_tooltip (true);
+                ribbon.query_tooltip.connect ((x, y, keyboard, tooltip) => {
+                    var d = dp_ref.get_obj () as DiffPanes;
+                    string? tip = d != null ? d.ribbon_tooltip (x, y) : null;
+                    if (tip == null) {
+                        return false;
+                    }
+                    tooltip.set_text (tip);
+                    return true;
+                });
             }
             var dp_sig_ref = new WeakObjectRef (dp);
             vm.diff_changed.connect (() => {
@@ -281,6 +308,14 @@ namespace NoGit.UI {
                 add_hunk_action (view.view_actions, "revert_hunk", "can-revert-hunk", vm, left_ref, vm_ref, win_ref, 2);
             }
 
+            var menu = build_patch_menu ();
+            left.set_extra_menu (menu);
+            var dp_self = of (left);
+            var right_tv = dp_self != null ? dp_self.right_ref.get () as Gtk.TextView : null;
+            if (right_tv != null) {
+                right_tv.set_extra_menu (menu);
+            }
+
             if (stage_btn != null) {
                 vm.bind_property ("can-stage-hunk", stage_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
                 stage_btn.clicked.connect (() => {
@@ -372,6 +407,123 @@ namespace NoGit.UI {
             group.add_action (act);
         }
 
+        /* Right-click menu of the diff panes: the same view actions as the toolbar buttons. */
+        private static GLib.MenuModel build_patch_menu () {
+            var section = new GLib.Menu ();
+            section.append (_("Stage Change"), "view.stage_hunk");
+            section.append (_("Unstage Change"), "view.unstage_hunk");
+            section.append (_("Discard Change…"), "view.revert_hunk");
+            var menu = new GLib.Menu ();
+            menu.append_section (null, section);
+            return menu;
+        }
+
+        /*
+         * A click in a pane (any button, observed in the capture phase and never claimed) makes
+         * the change under the pointer the target of Stage / Unstage / Discard, so the toolbar and
+         * the right-click menu act on what was clicked rather than on an earlier "next change".
+         */
+        private static void attach_pane_click (WeakObjectRef dp_weak, Gtk.TextView tv, bool is_right) {
+            var click = new Gtk.GestureClick ();
+            click.set_button (0);
+            click.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+            var tv_ref = new WeakObjectRef (tv);
+            click.pressed.connect ((n_press, x, y) => {
+                var d = dp_weak.get_obj () as DiffPanes;
+                var t = tv_ref.get_obj () as Gtk.TextView;
+                if (d != null && t != null) {
+                    d.on_pane_pressed (t, is_right, x, y);
+                }
+            });
+            tv.add_controller (click);
+        }
+
+        private void on_pane_pressed (Gtk.TextView tv, bool is_right, double x, double y) {
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            if (vm == null || vm.notice != null || vm.rows.size == 0 || (is_right && right_editing)) {
+                return;
+            }
+            int bx, by;
+            tv.window_to_buffer_coords (Gtk.TextWindowType.WIDGET, (int) x, (int) y, out bx, out by);
+            Gtk.TextIter iter;
+            int line_top;
+            tv.get_line_at_y (out iter, by, out line_top);
+            int row = iter.get_line ();
+            if (vm.unified) {
+                int r0, r1;
+                if (!vm.row_range_for_unified_lines (row, row, out r0, out r1)) {
+                    vm.select_block_at_row (-1);
+                    return;
+                }
+                row = r0;
+            }
+            vm.select_block_at_row (row);
+        }
+
+        /* Index of the block whose discard badge is at (x, y) in the ribbon, or -1. */
+        private int discard_badge_at (double x, double y) {
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            var left = left_ref.get () as Gtk.TextView;
+            var right = right_ref.get () as Gtk.TextView;
+            var ribbon = ribbon_ref.get () as Gtk.Widget;
+            if (right_editing || vm == null || !vm.can_revert_hunk || left == null || right == null || ribbon == null) {
+                return -1;
+            }
+            double w = (double) ribbon.get_width ();
+            for (int i = 0; i < vm.blocks.size; i++) {
+                var b = vm.blocks.get (i);
+                double lt, lb, rt, rb;
+                line_span (left, ribbon, b.first_row, b.last_row, out lt, out lb);
+                line_span (right, ribbon, b.first_row, b.last_row, out rt, out rb);
+                if (lb < 0 && rb < 0) {
+                    continue;
+                }
+                double bx, by, bs;
+                Renderers.ribbon_discard_badge (w, lt, double.max (lt + 2.0, lb), rt, double.max (rt + 2.0, rb),
+                                                out bx, out by, out bs);
+                if (x >= bx - 2.0 && x <= bx + bs + 2.0 && y >= by - 2.0 && y <= by + bs + 2.0) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private void set_hover_badge (int index) {
+            if (hover_badge == index) {
+                return;
+            }
+            hover_badge = index;
+            var ribbon = ribbon_ref.get () as Gtk.Widget;
+            if (ribbon != null) {
+                ribbon.set_cursor_from_name (index >= 0 ? "pointer" : null);
+                ribbon.queue_draw ();
+            }
+        }
+
+        private string? ribbon_tooltip (double x, double y) {
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            if (vm == null || right_editing) {
+                return null;
+            }
+            int badge = discard_badge_at (x, y);
+            if (badge >= 0) {
+                return vm.blocks.get (badge).kind == DiffRowKind.ADDED
+                    ? _("Delete these added lines from the working tree")
+                    : _("Roll back this change to the index version");
+            }
+            // Unstaged diff: the markers are the ribbon's only action.
+            if (vm.can_revert_hunk || block_at_ribbon_y (y) < 0) {
+                return null;
+            }
+            if (vm.can_stage_hunk) {
+                return _("Stage this change");
+            }
+            if (vm.can_unstage_hunk) {
+                return _("Unstage this change");
+            }
+            return null;
+        }
+
         private static async void ask_and_revert (Gtk.Window win, ChangesPanelViewModel vm, int first, int last) {
             int n = vm.count_changed_lines (first, last);
             if (n <= 0) {
@@ -379,10 +531,40 @@ namespace NoGit.UI {
                 return;
             }
             string name = vm.file_path != "" ? GLib.Path.get_basename (vm.file_path) : "file";
-            string body = "Discard %d changed %s in %s from the working tree?\n\nThis cannot be undone.".printf (
-                n, n == 1 ? "line" : "lines", name
-            );
-            bool ok = yield Confirm.ask (win, _("Discard Changes?"), body, _("Discard"), _("Cancel"));
+            // Wording by what is affected: only added lines are deleted, only changed or removed
+            // lines are rolled back to the index version, a mix is discarded.
+            bool any_added = false, any_other = false;
+            foreach (var b in vm.blocks) {
+                if (b.last_row < first || b.first_row > last) {
+                    continue;
+                }
+                if (b.kind == DiffRowKind.ADDED) {
+                    any_added = true;
+                } else {
+                    any_other = true;
+                }
+            }
+            string title, body, action;
+            if (any_added && !any_other) {
+                title = _("Delete Added Lines?");
+                action = _("Delete");
+                body = ngettext ("Delete %d added line from %s?", "Delete %d added lines from %s?", n)
+                    .printf (n, name);
+            } else if (any_other && !any_added) {
+                title = _("Roll Back Changes?");
+                action = _("Roll Back");
+                body = ngettext ("Roll back %d changed line in %s to the index version?",
+                                 "Roll back %d changed lines in %s to the index version?", n)
+                    .printf (n, name);
+            } else {
+                title = _("Discard Changes?");
+                action = _("Discard");
+                body = ngettext ("Discard %d changed line in %s from the working tree?",
+                                 "Discard %d changed lines in %s from the working tree?", n)
+                    .printf (n, name);
+            }
+            body += "\n\n" + _("This cannot be undone.");
+            bool ok = yield Confirm.ask (win, title, body, action, _("Cancel"));
             if (ok) {
                 yield vm.revert_rows (first, last);
             }
@@ -1550,19 +1732,48 @@ namespace NoGit.UI {
             }
         }
 
-        private void on_ribbon_clicked (double y) {
+        private void on_ribbon_clicked (double x, double y) {
             if (right_editing) {
                 return;
             }
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            var ribbon = ribbon_ref.get () as Gtk.Widget;
+            if (vm == null || ribbon == null) {
+                return;
+            }
+            int badge = discard_badge_at (x, y);
+            if (badge >= 0) {
+                var win = ribbon.get_root () as Gtk.Window;
+                var b = vm.blocks.get (badge);
+                if (win != null) {
+                    ask_and_revert.begin (win, vm, b.first_row, b.last_row);
+                }
+                return;
+            }
+            // Unstaged diff: only the roll back / delete markers act; staging is in the toolbar,
+            // the right-click menu and Ctrl+H.
+            if (vm.can_revert_hunk || (!vm.can_stage_hunk && !vm.can_unstage_hunk)) {
+                return;
+            }
+            int i = block_at_ribbon_y (y);
+            if (i < 0) {
+                return;
+            }
+            if (vm.can_stage_hunk) {
+                vm.stage_block.begin (i);
+            } else if (vm.can_unstage_hunk) {
+                vm.unstage_block.begin (i);
+            }
+        }
+
+        /* Block whose ribbon band covers ribbon coordinate `y`, or -1. */
+        private int block_at_ribbon_y (double y) {
             var vm = vm_ref.get () as ChangesPanelViewModel;
             var left = left_ref.get () as Gtk.TextView;
             var right = right_ref.get () as Gtk.TextView;
             var ribbon = ribbon_ref.get () as Gtk.Widget;
             if (vm == null || left == null || right == null || ribbon == null) {
-                return;
-            }
-            if (!vm.can_stage_hunk && !vm.can_unstage_hunk) {
-                return;
+                return -1;
             }
             for (int i = 0; i < vm.blocks.size; i++) {
                 var b = vm.blocks.get (i);
@@ -1572,14 +1783,10 @@ namespace NoGit.UI {
                 double top = double.min (lt, rt);
                 double bot = double.max (double.max (lt + 2.0, lb), double.max (rt + 2.0, rb));
                 if (y >= top - 2.0 && y <= bot + 2.0) {
-                    if (vm.can_stage_hunk) {
-                        vm.stage_block.begin (i);
-                    } else if (vm.can_unstage_hunk) {
-                        vm.unstage_block.begin (i);
-                    }
-                    return;
+                    return i;
                 }
             }
+            return -1;
         }
 
         /* One ribbon per change block, measured from the panes' line positions. */
@@ -1603,7 +1810,8 @@ namespace NoGit.UI {
                 line_span (right, ribbon, b.first_row, b.last_row, out rt[i], out rb[i]);
                 kinds[i] = b.kind == DiffRowKind.ADDED ? "added" : (b.kind == DiffRowKind.REMOVED ? "removed" : "modified");
             }
-            Renderers.draw_ribbon_spans (cr, w, h, lt, lb, rt, rb, kinds);
+            bool badges = vm != null && vm.can_revert_hunk;
+            Renderers.draw_ribbon_spans (cr, w, h, lt, lb, rt, rb, kinds, badges, badges ? hover_badge : -1);
         }
 
         /* Height of the whole buffer of `view` in buffer coordinates (0 when empty). */

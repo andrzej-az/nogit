@@ -200,6 +200,36 @@ namespace NoGit.Git {
             }
         }
 
+        public async void move_path (RepoInfo r, string from, string to, GLib.Cancellable? c = null) throws GLib.Error {
+            if (from == to) {
+                return;
+            }
+            var root = repo_cwd (r);
+            var dest = root.resolve_relative_path (to);
+            if (dest.query_exists (c)) {
+                throw new GitError.FAILED ("'%s' already exists.", to);
+            }
+            var opts = new RunOptions ();
+            opts.ok_exit_codes = { 0, 1 };
+            var tracked = yield runner.run (root, { "--literal-pathspecs", "ls-files", "--error-unmatch", "--", from }, opts, c);
+            var parent = dest.get_parent ();
+            if (parent != null && !parent.query_exists (c)) {
+                parent.make_directory_with_parents (c);
+            }
+            if (tracked.exit_status == 0) {
+                yield run_write (r, { "--literal-pathspecs", "mv", "--", from, to }, null, null, c);
+            } else {
+                root.resolve_relative_path (from).move (dest, GLib.FileCopyFlags.NOFOLLOW_SYMLINKS, c);
+            }
+        }
+
+        public async void remove_paths (RepoInfo r, Gee.List<string> paths, bool keep_files, GLib.Cancellable? c = null) throws GLib.Error {
+            if (paths.size == 0) {
+                return;
+            }
+            yield run_with_paths (r, keep_files ? new string[] { "rm", "-r", "--cached", "-q" } : new string[] { "rm", "-r", "-f", "-q" }, paths, c);
+        }
+
         public async Gee.List<string> discard (RepoInfo r, Gee.List<string> paths, bool include_staged, GLib.Cancellable? c = null) throws GLib.Error {
             var left_untracked = new Gee.ArrayList<string> ();
             if (paths.size == 0) {
@@ -600,6 +630,29 @@ namespace NoGit.Git {
                     }
                 }
                 throw new GitError.NOTHING_TO_COMMIT ("Nothing to stash — working tree is clean.");
+            }
+        }
+
+        public async void stash_push_paths (RepoInfo r, string? message, Gee.List<string> paths, bool include_untracked, GLib.Cancellable? c = null) throws GLib.Error {
+            if (paths.size == 0) {
+                throw new GitError.NOTHING_TO_COMMIT ("Nothing to stash — no files selected.");
+            }
+            var args = new Gee.ArrayList<string> ();
+            args.add ("--literal-pathspecs");
+            args.add ("stash");
+            args.add ("push");
+            if (include_untracked) {
+                args.add ("--include-untracked");
+            }
+            if (message != null && message != "") {
+                args.add ("--message=" + message);
+            }
+            args.add ("--pathspec-from-file=-");
+            args.add ("--pathspec-file-nul");
+            var res = yield run_write (r, args.to_array (), encode_nul_paths (paths), null, c);
+            string combined = (res.stderr_text + "\n" + res.stdout_text).ascii_down ();
+            if ("no local changes to save" in combined) {
+                throw new GitError.NOTHING_TO_COMMIT ("Nothing to stash — the selected files have no changes.");
             }
         }
 

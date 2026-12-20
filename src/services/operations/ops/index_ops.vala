@@ -73,6 +73,48 @@ namespace NoGit.Services {
         }
     }
 
+    internal class MovePathOp : RepoOp {
+        private string from;
+        private string to;
+
+        public MovePathOp (string from, string to) {
+            this.from = from;
+            this.to = to;
+            title = "Renaming";
+            refresh_after = RefreshScope.STATUS;
+            ok_summary = "Renamed %s to %s".printf (GLib.Path.get_basename (from), GLib.Path.get_basename (to));
+        }
+
+        public override async void execute (
+            GitOperations backend,
+            RepositorySession session,
+            JobContext ctx
+        ) throws GLib.Error {
+            yield backend.move_path (session.info, from, to, ctx.cancellable);
+        }
+    }
+
+    internal class RemovePathsOp : RepoOp {
+        private Gee.List<string> paths;
+        private bool keep_files;
+
+        public RemovePathsOp (Gee.List<string> paths, bool keep_files) {
+            this.paths = paths;
+            this.keep_files = keep_files;
+            title = "Removing";
+            refresh_after = RefreshScope.STATUS;
+            ok_summary = paths.size == 1 ? "Removed 1 file" : "Removed %d files".printf (paths.size);
+        }
+
+        public override async void execute (
+            GitOperations backend,
+            RepositorySession session,
+            JobContext ctx
+        ) throws GLib.Error {
+            yield backend.remove_paths (session.info, paths, keep_files, ctx.cancellable);
+        }
+    }
+
     internal class DiscardOp : RepoOp {
         private Gee.List<string> paths;
         private bool include_staged;
