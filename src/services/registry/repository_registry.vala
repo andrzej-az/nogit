@@ -88,6 +88,19 @@ namespace NoGit.Services {
         }
 
         /**
+         * Adds the submodule at {@link path} as a repository of its own (see
+         * {@link RepositoryEntry.explicit_submodule}) and returns its entry.
+         */
+        public RepositoryEntry add_submodule (string path) {
+            var entry = add (path);
+            if (!entry.explicit_submodule) {
+                entry.explicit_submodule = true;
+                schedule_save ();
+            }
+            return entry;
+        }
+
+        /**
          * Removes an entry matching either {@link id_or_path} as ID or canonical path.
          */
         public bool remove (string id_or_path) {

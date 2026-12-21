@@ -5,8 +5,8 @@ namespace NoGit.ViewModels {
 
     /**
      * The rules for taking a folder into NoGit: which repository a folder means (a submodule folder
-     * opens its parent), whether it is already inside a repository, and initialising a new one.
-     * The windows and dialogs for this live in RepositoryActions.
+     * chosen with Open… is listed on its own), whether it is already inside a repository, and
+     * initialising a new one. The windows and dialogs for this live in RepositoryActions.
      */
     public class RepositoryIntake : GLib.Object {
 
@@ -52,9 +52,16 @@ namespace NoGit.ViewModels {
             return null;
         }
 
-        /** The folder NoGit should open for {@link path}: its parent repository for a submodule folder. */
-        public static string resolve_open_target (string path) {
-            return find_parent_repo_of_submodule (path) ?? path;
+        /**
+         * The root of the submodule that {@link path} is in (the folder itself or one below it), or
+         * `null` when {@link path} is not inside a submodule.
+         */
+        public static string? enclosing_submodule_root (string path) {
+            string? root = find_enclosing_repo_root (PathUtil.canonical_path (path));
+            if (root == null || find_parent_repo_of_submodule (root) == null) {
+                return null;
+            }
+            return PathUtil.canonical_path (root);
         }
 
         /**

@@ -770,9 +770,11 @@ namespace NoGit.ViewModels {
                 }
             }
 
-            // A submodule window shows its repository under the nearest registered parent, never as
-            // a top-level row of its own (submodules are not in the repository list).
-            owner_canon = session.info.is_submodule ? registered_owner_of_current () : null;
+            // A submodule window shows its repository under the nearest registered parent, not as a
+            // top-level row of its own (submodules are not in the repository list), unless the user
+            // added that submodule on its own with Open….
+            owner_canon = (session.info.is_submodule && services.registry.find_by_path (current_canon) == null)
+                ? registered_owner_of_current () : null;
             if (owner_canon != null) {
                 expanded_keys.add ("repo:%s".printf (owner_canon));
                 expand_group_chain (services.registry.find_by_path (owner_canon));

@@ -110,14 +110,18 @@ namespace NoGit.Services {
             }
             var root = session.info.work_tree ?? session.info.git_dir;
             string? path = root.get_path ();
-            // A submodule is never added to the repository list: it belongs to its parent, and the
-            // same submodule (e.g. meta-yocto) appears in many parents. It shows under its parent.
+            // A submodule is not added to the repository list: it belongs to its parent, and the
+            // same submodule (e.g. meta-yocto) appears in many parents. It shows under its parent,
+            // unless the user opened it on its own with Repository → Open… (explicit_submodule).
+            var existing = (path != null) ? registry.find_by_path (path) : null;
             if (path != null && !session.info.is_submodule && GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
                 var entry = registry.add (path);
                 registry.touch_opened (entry, session.head != null ? session.head.branch : null);
-            } else if (path != null && session.info.is_submodule && registry.find_by_path (path) != null) {
-                // Entries for submodules were only ever added by mistake (older builds registered
-                // every opened repository); remove this one now that it is opened again.
+            } else if (session.info.is_submodule && existing != null && existing.explicit_submodule) {
+                registry.touch_opened (existing, session.head != null ? session.head.branch : null);
+            } else if (session.info.is_submodule && existing != null) {
+                // Other entries for submodules were only ever added by mistake (older builds
+                // registered every opened repository); remove this one now that it is opened again.
                 registry.remove (path);
             }
             session.request_refresh (RefreshScope.ALL);

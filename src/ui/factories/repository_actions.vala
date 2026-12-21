@@ -35,13 +35,22 @@ namespace NoGit.UI {
         }
 
         /**
-         * Opens the repository at {@link path} (a submodule folder opens its parent). In a main window
+         * Opens the repository at {@link path}. A submodule folder opens the submodule itself and
+         * adds it to the repository list (submodules reached from their parent are not listed).
          * If {@link from} is a main window and !{@link new_window}, it switches in place; otherwise
          * a new main window opens. Errors are shown in a dialog.
          */
         public static async void open_path (Gtk.Window? from, string path, AppServices services, bool new_window) {
-            var file = GLib.File.new_for_path (RepositoryIntake.resolve_open_target (path));
+            var file = GLib.File.new_for_path (path);
             var view = (from != null) ? View.for_window (from) : null;
+            // Listed before opening, so the session keeps the entry instead of dropping it as a stray.
+            string? sub_root = RepositoryIntake.enclosing_submodule_root (path);
+            bool added_sub = false;
+            if (sub_root != null) {
+                var existing = services.registry.find_by_path (sub_root);
+                added_sub = existing == null || !existing.explicit_submodule;
+                services.registry.add_submodule (sub_root);
+            }
             try {
                 if (from != null && is_main_screen (view != null ? view.screen_id : null) && !new_window) {
                     yield RepositorySwitch.request (from, file, false);
@@ -56,6 +65,9 @@ namespace NoGit.UI {
                 var win = yield nav.open_repository_window (screen, file, app);
                 win.present ();
             } catch (GLib.Error e) {
+                if (added_sub) {
+                    services.registry.remove (sub_root);
+                }
                 ErrorPresenter.present_dialog (from, e, ErrorContext.REPO_OPEN, services.cached_git_version,
                                                _("Open Repository"));
             }

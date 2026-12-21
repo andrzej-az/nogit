@@ -72,6 +72,11 @@ namespace NoGit.Services {
         public string? last_branch { get; set; default = null; }
         public bool missing { get; set; default = false; }
         public bool favorite { get; set; default = false; }
+        /**
+         * A submodule the user opened on its own with Repository → Open…. Submodules are otherwise
+         * never listed (they show under their parent), and stray submodule entries are dropped.
+         */
+        public bool explicit_submodule { get; set; default = false; }
         internal Json.Object? extra_json = null;
 
         public RepositoryEntry (string id,
@@ -108,6 +113,9 @@ namespace NoGit.Services {
             if (favorite) {
                 obj.set_boolean_member ("favorite", true);
             }
+            if (explicit_submodule) {
+                obj.set_boolean_member ("explicit_submodule", true);
+            }
             var n = new Json.Node (Json.NodeType.OBJECT);
             n.take_object (obj);
             return n;
@@ -141,11 +149,15 @@ namespace NoGit.Services {
             if (obj.has_member ("favorite")) {
                 entry.favorite = obj.get_boolean_member ("favorite");
             }
+            if (obj.has_member ("explicit_submodule")) {
+                entry.explicit_submodule = obj.get_boolean_member ("explicit_submodule");
+            }
 
             var extras = new Json.Object ();
             obj.foreach_member ((o, k, node) => {
                 if (k != "id" && k != "path" && k != "name" &&
-                    k != "group_id" && k != "last_opened" && k != "last_branch" && k != "favorite") {
+                    k != "group_id" && k != "last_opened" && k != "last_branch" && k != "favorite" &&
+                    k != "explicit_submodule") {
                     extras.set_member (k, node.copy ());
                 }
             });

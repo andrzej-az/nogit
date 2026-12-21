@@ -926,7 +926,7 @@ namespace NoGitTests {
         }
     }
 
-    // 4. Opening a submodule folder resolves to its parent + agent worktree submodule init option.
+    // 4. Submodule folders opened on their own are listed + agent worktree submodule init option.
     private static void test_selection_nesting_and_agent_worktree_init () {
         var rb = new RepoBuilder ();
         string cfg = make_sm_cfg ();
@@ -945,10 +945,27 @@ namespace NoGitTests {
             services.agents.use_fake_provider = true;
             services.settings.set_provider_enabled ("claude", true);
 
-            // Opening a submodule folder opens its parent (the list never holds submodules, Stage 12).
+            // A submodule folder (or a folder inside it) is recognised; the parent itself is not one.
             string sub_folder = Path.build_filename (parent, "deps/agsub");
-            assert (RepositoryIntake.resolve_open_target (sub_folder) == PathUtil.canonical_path (parent));
-            assert (services.registry.find_by_path (sub_folder) == null);
+            string sub_canon = PathUtil.canonical_path (sub_folder);
+            GLib.DirUtils.create_with_parents (Path.build_filename (sub_folder, "inner"), 0755);
+            assert (RepositoryIntake.enclosing_submodule_root (sub_folder) == sub_canon);
+            assert (RepositoryIntake.enclosing_submodule_root (Path.build_filename (sub_folder, "inner")) == sub_canon);
+            assert (RepositoryIntake.enclosing_submodule_root (parent) == null);
+
+            // Reached from its parent, a submodule is not listed, and a stray entry is dropped.
+            var services_list = make_sm_services (cfg);
+            services_list.registry.add (sub_folder);
+            open_sm_repo (services_list, sub_folder);
+            assert (services_list.registry.find_by_path (sub_folder) == null);
+
+            // Added on its own (Repository → Open…), it stays listed and is touched on open.
+            var own = services_list.registry.add_submodule (sub_folder);
+            assert (own.explicit_submodule);
+            open_sm_repo (services_list, sub_folder);
+            var kept = services_list.registry.find_by_path (sub_folder);
+            assert (kept != null && kept.explicit_submodule && kept.last_opened != null);
+            assert (services_list.registry.find_by_path (parent) == null);
 
             // Agent tab initializes submodules inside newly created agent worktree when enabled
             var session = open_sm_repo (services, parent);

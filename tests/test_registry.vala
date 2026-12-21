@@ -32,6 +32,9 @@ namespace NoGitTests {
         // Second repo for recent ordering.
         string repo2_dir = TestHelpers.make_temp_dir ("nogit-reg-repo2");
         var e_other = reg.add (repo2_dir, "SecondRepo");
+        assert (!e_other.explicit_submodule);
+        assert (reg.add_submodule (repo2_dir) == e_other);
+        assert (e_other.explicit_submodule);
         var earlier = new GLib.DateTime.now_utc ().add_seconds (-60);
         e_other.last_opened = earlier;
 
@@ -69,6 +72,8 @@ namespace NoGitTests {
         var loaded_first = reg2.find_by_path (repo_dir);
         assert (loaded_first != null);
         assert (loaded_first.last_branch == "main");
+        assert (!loaded_first.explicit_submodule);
+        assert (reg2.find_by_path (repo2_dir).explicit_submodule);
 
         // Remove repo2 directory from disk and verify check_missing_async marks it missing.
         TestHelpers.remove_tree (repo2_dir);
