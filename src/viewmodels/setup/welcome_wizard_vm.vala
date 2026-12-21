@@ -155,6 +155,7 @@ namespace NoGit.ViewModels {
                 settings.git_path = git_path.strip ();
             }
             settings.main_window_style = style;
+            settings.last_main_window = "";
             settings.window_theme = THEMES[theme_index < THEMES.length ? theme_index : 0];
             settings.first_run_completed = true;
             completed = true;

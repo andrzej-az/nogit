@@ -255,12 +255,41 @@ namespace NoGitTests {
         }
     }
 
+    /* The main window opened next is the one closed last, else the preferred style; state persists. */
+    private static void test_last_main_window () {
+        string? schema_dir = Environment.get_variable ("GSETTINGS_SCHEMA_DIR");
+        var backend = GLib.SettingsBackend.memory_settings_backend_new ();
+        var settings = new SettingsService (schema_dir, backend);
+        assert (settings.last_main_window == "");
+        assert (!settings.main_window_maximized);
+        assert (settings.main_screen_id () == "standard_history");
+
+        settings.main_window_style = MainWindowStyle.WORKING_TREE;
+        assert (settings.main_screen_id () == "working_tree_window");
+
+        settings.last_main_window = "log_window";
+        settings.main_window_maximized = true;
+        settings.main_window_width = 1400;
+        settings.main_window_height = 900;
+        assert (settings.main_screen_id () == "log_window");
+
+        var settings2 = new SettingsService (schema_dir, backend);
+        assert (settings2.main_screen_id () == "log_window");
+        assert (settings2.main_window_maximized);
+        assert (settings2.main_window_width == 1400);
+        assert (settings2.main_window_height == 900);
+
+        settings2.last_main_window = "prefs_window";
+        assert (settings2.main_screen_id () == "working_tree_window");
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
         Test.add_func ("/settings/defaults_rw_binding", test_defaults_and_read_write_and_binding);
         Test.add_func ("/settings/missing_schema_fallback", test_missing_schema_fallback_subprocess);
         Test.add_func ("/settings/default_source_before_installed_dir", test_default_source_before_installed_dir);
+        Test.add_func ("/settings/last_main_window", test_last_main_window);
 
         return Test.run ();
     }

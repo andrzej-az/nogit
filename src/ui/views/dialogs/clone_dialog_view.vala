@@ -236,7 +236,7 @@ namespace NoGit.UI {
             GLib.File dir = info.work_tree ?? info.git_dir;
             var app = win.get_application ();
             var transient = win.get_transient_for ();
-            string screen = vm.services.settings.main_window_style.screen_id ();
+            string screen = vm.services.settings.main_screen_id ();
             var win_ref = new WeakWindowRef (win);
             var trans_ref = (transient != null) ? new WeakWindowRef (transient) : null;
             var tr = (trans_ref != null) ? trans_ref.get_window () : null;

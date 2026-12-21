@@ -53,6 +53,11 @@ namespace NoGit.Services {
         public string window_theme { get; set; default = "dark"; }
         public bool first_run_completed { get; set; default = false; }
         public MainWindowStyle main_window_style { get; set; default = MainWindowStyle.STANDARD; }
+        /** Screen id of the main window closed last ("" when none); see main_screen_id. */
+        public string last_main_window { get; set; default = ""; }
+        public bool main_window_maximized { get; set; default = false; }
+        public int main_window_width { get; set; default = -1; }
+        public int main_window_height { get; set; default = -1; }
         public string date_format { get; set; default = "iso"; }
         public string time_format { get; set; default = "24h"; }
         public string double_click_action { get; set; default = "diff"; }
@@ -187,6 +192,23 @@ namespace NoGit.Services {
         }
 
         /** Writes pending GSettings changes to the backend now (called on application shutdown). */
+        /**
+         * The main window to open for a repository: the type of the main window closed last, else
+         * the preferred style (Preferences and the welcome wizard clear the last one).
+         */
+        public string main_screen_id () {
+            switch (last_main_window) {
+                case "log_window":
+                case "working_tree_window":
+                case "standard_history":
+                case "standard_local_files":
+                case "standard_agents":
+                    return last_main_window;
+                default:
+                    return main_window_style.screen_id ();
+            }
+        }
+
         public void sync () {
             GLib.Settings.sync ();
         }
@@ -204,35 +226,51 @@ namespace NoGit.Services {
         }
 
         private void bind_all () {
-            gsettings.bind ("git-path", this, "git-path", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("diff-context-lines", this, "diff-context-lines", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("diff-whitespace", this, "diff-whitespace", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("diff-word-wrap", this, "diff-word-wrap", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("diff-compact", this, "diff-compact", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("tab-width", this, "tab-width", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("max-diff-bytes", this, "max-diff-bytes", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("log-order", this, "log-order", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("show-untracked", this, "show-untracked", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("pull-strategy", this, "pull-strategy", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("auto-fetch-minutes", this, "auto-fetch-minutes", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("confirm-destructive", this, "confirm-destructive", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("submodule-auto-update", this, "submodule-auto-update", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("window-theme", this, "window-theme", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("first-run-completed", this, "first-run-completed", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("main-window-style", this, "main-window-style", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("date-format", this, "date-format", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("time-format", this, "time-format", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("double-click-action", this, "double-click-action", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("filename-matching", this, "filename-matching", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("ai-claude-path", this, "ai-claude-path", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("ai-codex-path", this, "ai-codex-path", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("ai-default-provider", this, "ai-default-provider", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("ai-default-effort", this, "ai-default-effort", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("ai-default-sandbox", this, "ai-default-sandbox", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("ai-worktree-root", this, "ai-worktree-root", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("investigate-follow-renames", this, "investigate-follow-renames", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("investigate-ignore-ws", this, "investigate-ignore-ws", GLib.SettingsBindFlags.DEFAULT);
-            gsettings.bind ("toolbar-show-text", this, "toolbar-show-text", GLib.SettingsBindFlags.DEFAULT);
+            bind_key ("git-path");
+            bind_key ("diff-context-lines");
+            bind_key ("diff-whitespace");
+            bind_key ("diff-word-wrap");
+            bind_key ("diff-compact");
+            bind_key ("tab-width");
+            bind_key ("max-diff-bytes");
+            bind_key ("log-order");
+            bind_key ("show-untracked");
+            bind_key ("pull-strategy");
+            bind_key ("auto-fetch-minutes");
+            bind_key ("confirm-destructive");
+            bind_key ("submodule-auto-update");
+            bind_key ("window-theme");
+            bind_key ("first-run-completed");
+            bind_key ("main-window-style");
+            bind_key ("last-main-window");
+            bind_key ("main-window-maximized");
+            bind_key ("main-window-width");
+            bind_key ("main-window-height");
+            bind_key ("date-format");
+            bind_key ("time-format");
+            bind_key ("double-click-action");
+            bind_key ("filename-matching");
+            bind_key ("ai-claude-path");
+            bind_key ("ai-codex-path");
+            bind_key ("ai-default-provider");
+            bind_key ("ai-default-effort");
+            bind_key ("ai-default-sandbox");
+            bind_key ("ai-worktree-root");
+            bind_key ("investigate-follow-renames");
+            bind_key ("investigate-ignore-ws");
+            bind_key ("toolbar-show-text");
+        }
+
+        /*
+         * Binds the property of the same name to `key`. A key the schema lacks (an older schema
+         * installed system-wide, found before the build tree's) stays in memory instead of aborting.
+         */
+        private void bind_key (string key) {
+            if (!gsettings.settings_schema.has_key (key)) {
+                GLib.debug ("GSettings schema has no key '%s'; it is kept in memory only", key);
+                return;
+            }
+            gsettings.bind (key, this, key, GLib.SettingsBindFlags.DEFAULT);
         }
 
         private void connect_fallback_notifications () {

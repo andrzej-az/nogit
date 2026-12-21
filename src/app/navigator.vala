@@ -119,7 +119,50 @@ namespace NoGit.App {
             }
             var loaded = view.load (screen_id, spec, app);
             apply_tool_title (screen_id, spec, view.context, loaded);
+            if (is_main_screen (screen_id) && services != null && view.context.services == services) {
+                apply_main_window_state (loaded, services.settings);
+            }
             return view;
+        }
+
+        /* Size and maximized state of the main window closed last (the demo services never get here). */
+        private static void apply_main_window_state (Gtk.Window win, SettingsService settings) {
+            if (settings.main_window_width > 0 && settings.main_window_height > 0) {
+                win.set_default_size (settings.main_window_width, settings.main_window_height);
+            }
+            if (settings.main_window_maximized) {
+                win.maximize ();
+            }
+        }
+
+        /**
+         * Records `window`'s type, size and maximized state when it shows a main screen, so the next
+         * main window opens the same way. Called when a main window closes and when the app quits.
+         */
+        public void remember_main_window (Gtk.Window window) {
+            var view = View.for_window (window);
+            if (services == null || view == null || view.context == null
+                || view.context.services != services || !is_main_screen (view.screen_id)) {
+                return;
+            }
+            // The type the user chose: a bare repository shows Log but keeps the chosen type, and
+            // Standard is remembered on the page it shows.
+            string screen = window.get_data<string> ("nogit-preferred-screen") ?? view.screen_id;
+            if (screen == view.screen_id && screen.has_prefix ("standard_")) {
+                string? page = view.carried_mode_page ();
+                screen = (page != null) ? (standard_screen_for_page (page) ?? screen) : screen;
+            }
+            var settings = services.settings;
+            settings.last_main_window = screen;
+            settings.main_window_maximized = window.maximized;
+            if (!window.maximized && !window.fullscreened) {
+                int w, h;
+                window.get_default_size (out w, out h);
+                if (w > 0 && h > 0) {
+                    settings.main_window_width = w;
+                    settings.main_window_height = h;
+                }
+            }
         }
 
         /*

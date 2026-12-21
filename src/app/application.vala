@@ -192,6 +192,7 @@ namespace NoGit.App {
                     confirm_stop_agents_and_quit.begin (w);
                     return true;
                 }
+                Navigator.get_default ().remember_main_window (w);
                 return false;
             });
         }
@@ -280,6 +281,11 @@ namespace NoGit.App {
                 perf.stop ();
             }
             if (services != null) {
+                // Quit closes no window first: remember the one in front.
+                var active = get_active_window ();
+                if (active != null) {
+                    Navigator.get_default ().remember_main_window (active);
+                }
                 services.shutdown ();
                 services.settings.sync ();
             }
@@ -360,7 +366,7 @@ namespace NoGit.App {
         }
 
         private async void open_repository_file (GLib.File file, NoGit.Core.StartupWindowTiming? timing = null) {
-            string screen = services.settings.main_window_style.screen_id ();
+            string screen = services.settings.main_screen_id ();
             try {
                 var win = yield Navigator.get_default ().open_repository (
                     screen, file, this
@@ -381,7 +387,7 @@ namespace NoGit.App {
          */
         private async void open_last_repository (string path, NoGit.Core.StartupWindowTiming? timing) {
             hold ();
-            string screen = services.settings.main_window_style.screen_id ();
+            string screen = services.settings.main_screen_id ();
             try {
                 var win = yield Navigator.get_default ().open_repository (
                     screen, GLib.File.new_for_path (path), this
@@ -408,7 +414,7 @@ namespace NoGit.App {
                 }
             }
             if (win == null) {
-                string screen = services.settings.main_window_style.screen_id ();
+                string screen = services.settings.main_screen_id ();
                 try {
                     win = Navigator.get_default ().build_window_for (
                         screen, this, new NoGit.UI.ViewContext (services, null, false)

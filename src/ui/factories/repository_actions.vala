@@ -61,7 +61,7 @@ namespace NoGit.UI {
                     return;
                 }
                 var app = (from != null) ? from.get_application () : null;
-                string screen = services.settings.main_window_style.screen_id ();
+                string screen = services.settings.main_screen_id ();
                 var win = yield nav.open_repository_window (screen, file, app);
                 win.present ();
             } catch (GLib.Error e) {

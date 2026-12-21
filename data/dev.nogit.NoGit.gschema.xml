@@ -132,6 +132,22 @@
       <default>'standard'</default>
       <summary>Main window opened for a repository (Standard, Log or Working Tree)</summary>
     </key>
+    <key name="last-main-window" type="s">
+      <default>''</default>
+      <summary>Screen id of the main window closed last; opens instead of main-window-style when set</summary>
+    </key>
+    <key name="main-window-maximized" type="b">
+      <default>false</default>
+      <summary>Whether the main window closed last was maximized</summary>
+    </key>
+    <key name="main-window-width" type="i">
+      <default>-1</default>
+      <summary>Width of the main window closed last, unmaximized (-1 keeps the built-in size)</summary>
+    </key>
+    <key name="main-window-height" type="i">
+      <default>-1</default>
+      <summary>Height of the main window closed last, unmaximized (-1 keeps the built-in size)</summary>
+    </key>
     <key name="date-format" type="s">
       <default>'iso'</default>
       <summary>Commit/log date display format ('iso', 'locale', or 'relative')</summary>

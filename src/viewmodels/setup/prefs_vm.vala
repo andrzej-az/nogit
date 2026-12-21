@@ -407,7 +407,10 @@ namespace NoGit.ViewModels {
             switch (key) {
                 case "git-path": s.git_path = ""; break;
                 case "window-theme": s.window_theme = "dark"; break;
-                case "main-window-style": s.main_window_style = MainWindowStyle.STANDARD; break;
+                case "main-window-style":
+                    s.main_window_style = MainWindowStyle.STANDARD;
+                    s.last_main_window = "";
+                    break;
                 case "double-click-action": s.double_click_action = "diff"; break;
                 case "filename-matching": s.filename_matching = "exact"; break;
                 case "date-format": s.date_format = "iso"; break;
@@ -561,8 +564,13 @@ namespace NoGit.ViewModels {
                 s.window_theme = WelcomeWizardViewModel.THEMES[
                     theme_index < WelcomeWizardViewModel.THEMES.length ? theme_index : 0
                 ];
-                s.main_window_style = main_window_index == 1 ? MainWindowStyle.LOG
+                var chosen_style = main_window_index == 1 ? MainWindowStyle.LOG
                     : (main_window_index == 2 ? MainWindowStyle.WORKING_TREE : MainWindowStyle.STANDARD);
+                if (chosen_style != s.main_window_style) {
+                    // A newly chosen style opens next, not the type of the window closed last.
+                    s.last_main_window = "";
+                }
+                s.main_window_style = chosen_style;
                 string[] dbl_vals = { "diff", "open", "stage" };
                 s.double_click_action = dbl_vals[dblclick_index < 3 ? dblclick_index : 0];
                 string[] match_vals = { "insensitive", "exact", "smart" };
