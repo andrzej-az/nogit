@@ -21,6 +21,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.2" date="2026-12-21">
+      <description>
+        <p>Submodules opened explicitly from the repositories list open correctly, and context menus no longer scroll.</p>
+      </description>
+    </release>
     <release version="0.9.1" date="2026-12-20">
       <description>
         <p>Configurable toolbars with a new Fetch button, repository folders in the repositories list, compact diff folding, branch switching from graph pills, and rollback in the editor.</p>

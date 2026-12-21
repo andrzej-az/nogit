@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 09:12+0100\n"
+"POT-Creation-Date: 2026-12-21 09:59+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -78,12 +78,18 @@ msgstr ""
 
 #: data/dev.nogit.NoGit.metainfo.xml.in:26
 msgid ""
+"Submodules opened explicitly from the repositories list open correctly, and "
+"context menus no longer scroll."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:31
+msgid ""
 "Configurable toolbars with a new Fetch button, repository folders in the "
 "repositories list, compact diff folding, branch switching from graph pills, "
 "and rollback in the editor."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:31
+#: data/dev.nogit.NoGit.metainfo.xml.in:36
 msgid ""
 "First beta release with full repository, working tree, diff/merge, remote, "
 "credential, and AI agent workflows."
@@ -98,8 +104,8 @@ msgstr ""
 
 #: src/app/application.vala:430 src/ui/factories/repository_switch.vala:63
 #: src/ui/factories/repository_actions.vala:23
-#: src/ui/factories/repository_actions.vala:60
-#: src/ui/factories/repository_actions.vala:92
+#: src/ui/factories/repository_actions.vala:72
+#: src/ui/factories/repository_actions.vala:104
 #, c-format
 msgid "Open Repository"
 msgstr ""
@@ -156,8 +162,8 @@ msgstr ""
 #: src/ui/factories/repository_switch.vala:41
 #: src/ui/factories/repository_switch.vala:50
 #: src/ui/factories/repository_switch.vala:103
-#: src/ui/factories/repository_actions.vala:93
-#: src/ui/factories/repository_actions.vala:107
+#: src/ui/factories/repository_actions.vala:105
+#: src/ui/factories/repository_actions.vala:119
 #: src/ui/factories/remote_actions.vala:141
 #: src/ui/factories/remote_actions.vala:279
 #: src/ui/factories/remote_actions.vala:369
@@ -1982,19 +1988,19 @@ msgid "Absorb .git"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:505
-#: src/ui/factories/repository_actions.vala:152
+#: src/ui/factories/repository_actions.vala:164
 #, c-format
 msgid "New Repository Group"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:506 src/ui/factories/panel_rows.vala:526
-#: src/ui/factories/repository_actions.vala:153
+#: src/ui/factories/repository_actions.vala:165
 #, c-format
 msgid "Group name:"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:508
-#: src/ui/factories/repository_actions.vala:155
+#: src/ui/factories/repository_actions.vala:167
 #, c-format
 msgid "Create"
 msgstr ""
@@ -2344,17 +2350,17 @@ msgstr ""
 msgid "Unable to Open Repository"
 msgstr ""
 
-#: src/ui/factories/repository_actions.vala:68
+#: src/ui/factories/repository_actions.vala:80
 #, c-format
 msgid "Initialize Git Repository"
 msgstr ""
 
-#: src/ui/factories/repository_actions.vala:90
+#: src/ui/factories/repository_actions.vala:102
 #, c-format
 msgid "Folder Is Already a Repository"
 msgstr ""
 
-#: src/ui/factories/repository_actions.vala:91
+#: src/ui/factories/repository_actions.vala:103
 #, c-format
 msgid ""
 "\"%s\" is already a Git repository.\n"
@@ -2362,12 +2368,12 @@ msgid ""
 "Open the existing repository instead?"
 msgstr ""
 
-#: src/ui/factories/repository_actions.vala:102
+#: src/ui/factories/repository_actions.vala:114
 #, c-format
 msgid "Folder Already Inside a Repository"
 msgstr ""
 
-#: src/ui/factories/repository_actions.vala:103
+#: src/ui/factories/repository_actions.vala:115
 #, c-format
 msgid ""
 "\"%s\" is already inside Git repository \"%s\".\n"
@@ -2375,12 +2381,12 @@ msgid ""
 "Initialize a nested repository anyway?"
 msgstr ""
 
-#: src/ui/factories/repository_actions.vala:106
+#: src/ui/factories/repository_actions.vala:118
 #, c-format
 msgid "Initialize Anyway"
 msgstr ""
 
-#: src/ui/factories/repository_actions.vala:118
+#: src/ui/factories/repository_actions.vala:130
 #, c-format
 msgid "Initialize Repository"
 msgstr ""
