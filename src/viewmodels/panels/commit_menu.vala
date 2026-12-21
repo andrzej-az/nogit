@@ -19,6 +19,26 @@ namespace NoGit.ViewModels {
     }
 
     /**
+     * What the commit menu needs to know about one commit relative to HEAD, from whichever view
+     * shows it (the graph or the journal). Drives which single-commit items are enabled.
+     */
+    public class CommitMenuFacts : GLib.Object {
+        public bool is_head { get; set; default = false; }
+        /** Whether the commit is in HEAD's history. */
+        public Ancestry in_head { get; set; default = Ancestry.UNKNOWN; }
+        /** Whether HEAD is in the commit's history (a fast-forward to it is possible). */
+        public Ancestry head_is_ancestor { get; set; default = Ancestry.UNKNOWN; }
+        /** HEAD is on a local branch (not detached). */
+        public bool on_branch { get; set; default = false; }
+        /** The commit is in HEAD's history but not yet on HEAD's upstream. */
+        public bool can_push_up_to { get; set; default = false; }
+        /** Unreachable commit (shown from the recycle bin): offers Restore as Branch first. */
+        public bool recyclable { get; set; default = false; }
+        /** The view can run the history-rewriting actions (they need the window's graph). */
+        public bool rewrite_supported { get; set; default = true; }
+    }
+
+    /**
      * Builds the right-click menu of a commit row in the graph: which items show, in which
      * sections, with which action target, and which are enabled for the current selection.
      * GTK-free; the canvas turns the sections into a menu model.
@@ -67,16 +87,76 @@ namespace NoGit.ViewModels {
         private static void build_single (
             GraphPanelViewModel v, int row, Commit cm, Gee.List<Gee.List<CommitMenuEntry>> sections
         ) {
+            var head_branch = v.head_branch_ref ();
+            var f = new CommitMenuFacts () {
+                is_head = (row == v.head_row ()),
+                in_head = v.is_ancestor_of_head (row),
+                on_branch = head_branch != null,
+                recyclable = v.is_recyclable_at (row)
+            };
+            if (f.on_branch && head_branch.upstream != null && !head_branch.upstream.gone && f.in_head != Ancestry.NO) {
+                f.can_push_up_to = v.reachable_from_ref (row, head_branch.upstream.upstream_ref) != Ancestry.YES;
+            }
+            // Only asked when it can matter, as it walks the loaded history.
+            f.head_is_ancestor = (f.on_branch && !f.is_head) ? v.head_is_ancestor_of (row) : Ancestry.NO;
+            add_single_sections (cm, f, sections);
+        }
+
+        /**
+         * Sections for a right-click on journal row `row`. The journal knows each commit's side
+         * (outgoing, incoming or shared) and holds no selection, so it always gets the
+         * single-commit menu. `rewrite_supported` is false in windows without a graph.
+         */
+        public static Gee.List<Gee.List<CommitMenuEntry>> build_for_journal (
+            JournalPanelViewModel jv, int row, bool rewrite_supported
+        ) {
+            var sections = new Gee.ArrayList<Gee.List<CommitMenuEntry>> ();
+            if (row < 0 || row >= (int) jv.rows.get_n_items ()) {
+                return sections;
+            }
+            var jr = (JournalRow) jv.rows.get_item ((uint) row);
+            add_single_sections (jr.commit, journal_facts (jv, jr, rewrite_supported), sections);
+            return sections;
+        }
+
+        /** The menu facts of a journal row, from its side relative to HEAD and its upstream. */
+        public static CommitMenuFacts journal_facts (JournalPanelViewModel jv, JournalRow jr, bool rewrite_supported) {
+            var head_branch = jv.head_branch_ref ();
+            bool incoming = jr.state == "incoming";
+            var f = new CommitMenuFacts () {
+                is_head = jr.is_head,
+                // Outgoing and shared commits are in HEAD's history; incoming ones are not.
+                in_head = incoming ? Ancestry.NO : Ancestry.YES,
+                on_branch = head_branch != null,
+                rewrite_supported = rewrite_supported
+            };
+            if (jr.is_head) {
+                f.head_is_ancestor = Ancestry.YES;
+            } else if (!incoming) {
+                // HEAD descends from every other commit in its own history.
+                f.head_is_ancestor = Ancestry.NO;
+            } else {
+                // With outgoing commits nothing on the upstream side descends from HEAD; without
+                // them HEAD is behind the upstream tip, but maybe not behind every incoming commit.
+                f.head_is_ancestor = (jv.ahead > 0) ? Ancestry.NO : Ancestry.UNKNOWN;
+            }
+            f.can_push_up_to = f.on_branch && head_branch.upstream != null && !head_branch.upstream.gone
+                && jr.state == "ahead";
+            return f;
+        }
+
+        private static void add_single_sections (
+            Commit cm, CommitMenuFacts f, Gee.List<Gee.List<CommitMenuEntry>> sections
+        ) {
             string hex = cm.oid.hex;
-            int head = v.head_row ();
-            bool is_head = (row == head);
+            bool is_head = f.is_head;
             int n_parents = cm.parents.size;
             bool is_merge = n_parents > 1;
-            var head_branch = v.head_branch_ref ();
-            bool on_branch = head_branch != null;
-            Ancestry in_head = v.is_ancestor_of_head (row);
+            bool on_branch = f.on_branch;
+            Ancestry in_head = f.in_head;
             bool maybe_in_head = in_head != Ancestry.NO;
-            bool can_rewrite = maybe_in_head && (is_head || n_parents == 1);
+            bool can_rewrite = f.rewrite_supported && maybe_in_head && (is_head || n_parents == 1);
+            bool can_modify = f.rewrite_supported && n_parents == 1 && maybe_in_head;
             string? parent_hex = null;
             if (n_parents == 1) {
                 Oid p0 = cm.parents.get (0);
@@ -84,7 +164,7 @@ namespace NoGit.ViewModels {
             }
 
             var s1 = new Gee.ArrayList<CommitMenuEntry> ();
-            if (v.is_recyclable_at (row)) {
+            if (f.recyclable) {
                 s1.add (entry ("add_branch", _("Restore as Branch…"), "repo.create_branch_at",
                     "%s|%s".printf (hex, cm.oid.short_hex ()), true));
                 s1.add (entry ("checkout", _("Check Out Detached"), "repo.checkout_commit", hex, true));
@@ -105,14 +185,10 @@ namespace NoGit.ViewModels {
                     on_branch && !is_head && in_head != Ancestry.YES),
                 entry ("rebase_interactive", _("Rebase Interactive From…"), "repo.interactive_rebase_commit",
                     parent_hex, n_parents == 1 && maybe_in_head),
-                entry ("modify_commit", _("Modify or Split Commit…"), "repo.modify_commit", hex,
-                    n_parents == 1 && maybe_in_head)
+                entry ("modify_commit", _("Modify or Split Commit…"), "repo.modify_commit", hex, can_modify)
             }));
 
-            bool can_push_up_to = false;
-            if (on_branch && head_branch.upstream != null && !head_branch.upstream.gone && maybe_in_head) {
-                can_push_up_to = v.reachable_from_ref (row, head_branch.upstream.upstream_ref) != Ancestry.YES;
-            }
+            bool can_push_up_to = f.can_push_up_to;
             sections.add (list_of ({
                 entry ("reset", _("Reset…"), "repo.reset_dialog", hex, true),
                 entry ("reset_advanced", _("Reset Advanced…"), "repo.reset_advanced", hex, true),
@@ -135,7 +211,7 @@ namespace NoGit.ViewModels {
             sections.add (list_of ({
                 entry ("format_patch", _("Format Patch…"), "repo.format_patch", hex, true),
                 entry ("ff_merge", _("Fast-Forward Merge…"), "repo.ff_merge_commit", hex,
-                    on_branch && !is_head && v.head_is_ancestor_of (row) != Ancestry.NO)
+                    on_branch && !is_head && f.head_is_ancestor != Ancestry.NO)
             }));
         }
 

@@ -52,6 +52,7 @@ namespace NoGit.ViewModels {
 
             ToolbarCatalogItem[] defs = {
                 new ToolbarCatalogItem ("pull", N_ ("Pull"), "sg-pull-symbolic", ToolbarItemKind.MENU, null, "pull_menu"),
+                new ToolbarCatalogItem ("fetch", N_ ("Fetch"), "sg-fetch-symbolic", ToolbarItemKind.BUTTON, "repo.fetch", null),
                 new ToolbarCatalogItem ("sync", N_ ("Sync"), "sg-sync-symbolic", ToolbarItemKind.MENU, null, "sync_menu"),
                 new ToolbarCatalogItem ("push", N_ ("Push"), "sg-push-symbolic", ToolbarItemKind.MENU, null, "push_menu"),
                 new ToolbarCatalogItem ("commit", N_ ("Commit"), "sg-commit-dialog-symbolic", ToolbarItemKind.BUTTON, "repo.commit", null),

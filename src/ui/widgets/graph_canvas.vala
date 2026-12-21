@@ -359,11 +359,14 @@ namespace NoGit.UI {
             return true;
         }
 
-        /** Populates `m` for `row_idx` (selecting the row first unless already in a multi-selection), returning false when out of range. */
         /** Fills `m` with the commit menu of `row_idx` (see {@link CommitMenuModel}); false if it is empty. */
         public static bool populate_menu_for_row (GraphPanelViewModel v, GLib.Menu m, int row_idx) {
+            return fill_commit_menu (m, CommitMenuModel.build (v, row_idx));
+        }
+
+        /** Replaces the items of `m` with `sections`; false if there are none. Shared with the journal. */
+        public static bool fill_commit_menu (GLib.Menu m, Gee.List<Gee.List<CommitMenuEntry>> sections) {
             m.remove_all ();
-            var sections = CommitMenuModel.build (v, row_idx);
             foreach (var entries in sections) {
                 var sec = new GLib.Menu ();
                 foreach (var e in entries) {

@@ -198,9 +198,13 @@ namespace NoGit.UI {
         private static async void launch_selected (Gtk.Window win, WorkingTreeViewModel vm, bool reveal) {
             var row = vm.single_selected ();
             string? abs = row != null ? vm.absolute_path (row.path) : null;
-            if (abs == null) {
-                return;
+            if (abs != null) {
+                yield launch_path (win, abs, reveal);
             }
+        }
+
+        /** Opens the file at `abs`, or with `reveal` shows it in the file manager. */
+        public static async void launch_path (Gtk.Window win, string abs, bool reveal) {
             var file = GLib.File.new_for_path (abs);
             if (reveal && !file.query_exists ()) {
                 file = file.get_parent () ?? file;   // a deleted file: open the folder it was in
@@ -224,9 +228,13 @@ namespace NoGit.UI {
         private static async void edit_selected (Gtk.Window win, WorkingTreeViewModel vm) {
             var row = vm.single_selected ();
             string? abs = row != null && !row.is_submodule ? vm.absolute_path (row.path) : null;
-            if (abs == null) {
-                return;
+            if (abs != null) {
+                yield edit_path (win, abs);
             }
+        }
+
+        /** Opens the file at `abs` in the application chosen for editing text. */
+        public static async void edit_path (Gtk.Window win, string abs) {
             var file = GLib.File.new_for_path (abs);
             if (!file.query_exists ()) {
                 return;

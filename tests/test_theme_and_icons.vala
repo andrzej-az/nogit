@@ -29,7 +29,7 @@ int main (string[] args) {
     });
 
     Test.add_func ("/theme/required_svg_icons_resolve", () => {
-        assert (Theme.REQUIRED_ICONS.length == 34);
+        assert (Theme.REQUIRED_ICONS.length == 35);
         var display = Gdk.Display.get_default ();
         assert (display != null);
         var icon_theme = Theme.register_icon_theme (display);

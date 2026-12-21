@@ -91,27 +91,37 @@ namespace NoGit.UI {
          * {@link FilesMenuModel}), with the accelerators of its actions.
          */
         public static void populate_files_menu (GLib.Menu m, WorkingTreeViewModel vm) {
+            fill_file_menu (m, FilesMenuModel.build (vm), DISABLED_ACTION);
+        }
+
+        /**
+         * Fills `m` with `sections`; items that do not apply point at `disabled_action`, an
+         * action that is never enabled. A `repo.` action that `local` (the list's `files`
+         * group) also has runs there instead, on the list's own selection.
+         */
+        public static void fill_file_menu (GLib.Menu m, Gee.List<FileMenuSection> sections, string disabled_action,
+                                           GLib.ActionGroup? local = null) {
             m.remove_all ();
-            foreach (var section in FilesMenuModel.build (vm)) {
+            foreach (var section in sections) {
                 var sec = new GLib.Menu ();
                 if (section.label != null) {
                     // A greyed item, not a section heading: GTK clips the accelerator column of
                     // a popover whose sections have headings.
-                    var heading = new GLib.MenuItem (section.label, DISABLED_ACTION);
+                    var heading = new GLib.MenuItem (section.label, disabled_action);
                     sec.append_item (heading);
                 }
                 foreach (var e in section.entries) {
                     if (e.children != null && e.children.size > 0) {
                         var sub = new GLib.Menu ();
                         foreach (var c in e.children) {
-                            sub.append_item (menu_item_of (c));
+                            sub.append_item (menu_item_of (c, disabled_action, local));
                         }
                         sec.append_submenu (e.label, sub);
                     } else if (e.children != null) {
                         // A submenu that does not apply: a greyed item (a submenu cannot be greyed).
-                        sec.append_item (new GLib.MenuItem (e.label, DISABLED_ACTION));
+                        sec.append_item (new GLib.MenuItem (e.label, disabled_action));
                     } else {
-                        sec.append_item (menu_item_of (e));
+                        sec.append_item (menu_item_of (e, disabled_action, local));
                     }
                 }
                 m.append_section (null, sec);
@@ -125,15 +135,19 @@ namespace NoGit.UI {
          */
         public const string DISABLED_ACTION = "repo.files_menu_disabled";
 
-        private static GLib.MenuItem menu_item_of (FileMenuEntry e) {
+        private static GLib.MenuItem menu_item_of (FileMenuEntry e, string disabled_action, GLib.ActionGroup? local) {
             var item = new GLib.MenuItem (e.label, null);
             if (!e.enabled || e.action == null) {
-                item.set_detailed_action (DISABLED_ACTION);
+                item.set_detailed_action (disabled_action);
             } else {
+                string action = e.action;
+                if (local != null && action.has_prefix ("repo.") && local.has_action (action.substring (5))) {
+                    action = "files." + action.substring (5);
+                }
                 if (e.target != null) {
-                    item.set_action_and_target_value (e.action, e.target);
+                    item.set_action_and_target_value (action, e.target);
                 } else {
-                    item.set_detailed_action (e.action);
+                    item.set_detailed_action (action);
                 }
                 string? accel = ShortcutRegistry.accel_for_action (e.action);
                 if (accel != null && e.target == null) {

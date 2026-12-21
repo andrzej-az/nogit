@@ -2153,6 +2153,85 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    /* The Log window's Files list selects several files; the Changes panel then shows none. */
+    private static void test_log_files_multi_select () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("log_window", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            assert (view != null && view.graph_vm != null && view.files_vm != null && view.history_changes_vm != null);
+            var files = view.files_vm;
+            var changes = view.history_changes_vm;
+            var list = View.builder_of (win).get_object ("log_files_list") as Gtk.ListView;
+            assert (list != null && list.get_model () is Gtk.MultiSelection);
+            var sel = list.get_model ();
+
+            // The working tree row lists every changed file of the demo repository.
+            view.graph_vm.selected_index = 0;
+            wait_window_cond ("working tree files", () => files.is_working_tree && files.files.get_n_items () >= 2);
+            drain_pending ();
+            var first = (NoGit.ViewModels.FileRow) files.files.get_item (0);
+            var second = (NoGit.ViewModels.FileRow) files.files.get_item (1);
+            assert (files.selected == first && sel.is_selected (0) && !files.multi_selected);
+            assert (changes.has_file);
+
+            // Ctrl+click on the second file: both stay selected, the diff goes blank.
+            sel.select_item (1, false);
+            drain_pending ();
+            assert (sel.is_selected (0) && sel.is_selected (1));
+            assert (files.multi_selected && files.selected == first);
+            assert (!changes.has_file);
+
+            // Ctrl+click on the focused file again: the other one becomes the focused file.
+            sel.unselect_item (0);
+            drain_pending ();
+            assert (!files.multi_selected && files.selected == second && changes.has_file);
+            assert (changes.file_path == second.path);
+
+            // Reloading the rows (a filter change) returns to one focused file.
+            sel.select_all ();
+            drain_pending ();
+            assert (files.multi_selected);
+
+            // Right-click: the Working Tree's file menu, run on these files by the list's own actions.
+            var wt = list.get_data<NoGit.ViewModels.WorkingTreeViewModel> ("nogit-files-wt");
+            var group = list.get_data<GLib.SimpleActionGroup> ("nogit-files-actions");
+            assert (wt != null && group != null);
+            var menu = new GLib.Menu ();
+            CommitPanels.populate_files_menu (menu, files, wt, group, true);
+            assert (wt.selected_rows ().size == (int) files.files.get_n_items ());
+            foreach (unowned string act in new string[] {
+                "files.stage", "files.unstage", "files.discard", "files.delete_files", "files.copy_name",
+                "files.copy_path", "repo.commit"
+            }) {
+                assert (menu_has_action (menu, act));
+            }
+            assert (group.lookup_action ("stage") != null && group.lookup_action ("open_commit_file") != null);
+            files.filter_text = second.name;
+            drain_pending ();
+            assert (!files.multi_selected && files.selected != null && files.selected.path == second.path);
+            assert ((uint) sel.get_selection ().get_size () == 1);
+            files.filter_text = "";
+
+            // A commit's files: the same menu; open and copy act on their paths, the rest is greyed.
+            view.graph_vm.selected_index = view.graph_vm.head_row ();
+            wait_window_cond ("commit files", () => !files.is_working_tree && files.files.get_n_items () > 0);
+            drain_pending ();
+            menu.remove_all ();
+            CommitPanels.populate_files_menu (menu, files, wt, group, true);
+            assert (menu_has_action (menu, "files.open_commit_file") && menu_has_action (menu, "files.copy_commit_name"));
+            assert (menu_has_action (menu, "repo.compare") && menu_has_action (menu, "files.files_menu_disabled"));
+            assert (!menu_has_action (menu, "files.stage") && !menu_has_action (menu, "files.discard"));
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("log files multi-select: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
     /* Review fixes (5.3): moving to a change clears an old selection; hunk commands exist as view.* actions. */
     private static void test_diff_navigation_clears_selection_and_hunk_actions () {
         var sandbox = new WindowTestSandbox ();
@@ -3734,6 +3813,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/confirm_dialog_and_feedback_routing", test_confirm_dialog_and_feedback_routing);
         Test.add_func ("/windows/status_lists_keep_selection_across_refresh", test_status_lists_keep_selection_across_refresh);
         Test.add_func ("/windows/status_lists_multi_select_shows_no_diff", test_status_lists_multi_select_shows_no_diff);
+        Test.add_func ("/windows/log_files_multi_select", test_log_files_multi_select);
         Test.add_func ("/windows/diff_navigation_clears_selection_and_hunk_actions", test_diff_navigation_clears_selection_and_hunk_actions);
         Test.add_func ("/windows/working_tree_actions_menus_double_click_and_stage_dialog",
             test_working_tree_actions_menus_double_click_and_stage_dialog);

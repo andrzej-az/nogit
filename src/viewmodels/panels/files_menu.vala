@@ -105,6 +105,60 @@ namespace NoGit.ViewModels {
             return sections;
         }
 
+        /**
+         * The same menu for files of a commit (Log window, History): the items for the working
+         * tree's state (stage, discard, ...) are greyed; open, edit and copy act on the files'
+         * paths in the working tree, through the Files list's own `files.*` actions; the tools
+         * open on the focused file. `has_tree`: the repository has a working tree.
+         */
+        public static Gee.List<FileMenuSection> build_for_commit (FilesPanelViewModel f, bool has_tree) {
+            var rows = f.selected_rows ();
+            int n = rows.size;
+            FileRow? one = n == 1 ? rows.get (0) : null;
+            bool regular = one != null && !one.is_submodule;
+            // Blame and Investigate need the file in that commit: not deleted by it.
+            bool exists = regular && one.change.kind != ChangeKind.DELETED;
+
+            var sections = new Gee.ArrayList<FileMenuSection> ();
+            sections.add (new FileMenuSection (_("Open from Working Tree"), list_of ({
+                entry ("open_file", _("Open File"), "files.open_commit_file", regular && has_tree),
+                entry ("reveal_file", _("Reveal in Files"), "files.reveal_commit_file", one != null && has_tree)
+            })));
+            sections.add (new FileMenuSection (null, list_of ({
+                entry ("edit_file", _("Edit File"), "files.edit_commit_file", regular && has_tree),
+                entry ("show_changes", _("Show Changes"), "repo.compare", regular),
+                entry ("log", _("Log"), "repo.scoped_log", regular),
+                entry ("blame", _("Blame"), "repo.blame", exists),
+                entry ("investigate", _("Investigate"), "repo.investigate", exists)
+            })));
+            sections.add (new FileMenuSection (null, list_of ({
+                entry ("commit", _("Commit…"), "repo.commit", false),
+                entry ("stash_selection", _("Stash Selection…"), "repo.stash_selection", false)
+            })));
+            sections.add (new FileMenuSection (null, list_of ({
+                entry ("stage", _("Stage"), "repo.stage", false),
+                entry ("unstage", _("Unstage"), "repo.unstage", false),
+                entry ("index_editor", _("Index Editor"), "repo.index_editor", false),
+                entry ("rename", _("Rename…"), "repo.rename_file", false)
+            })));
+            sections.add (new FileMenuSection (null, list_of ({
+                entry ("conflict_solver", _("Conflict Solver"), "repo.file_conflict_solver", false),
+                new FileMenuEntry ("resolve", _("Resolve"), null, null, false, new Gee.ArrayList<FileMenuEntry> ())
+            })));
+            sections.add (new FileMenuSection (null, list_of ({
+                entry ("ignore", _("Ignore…"), "repo.ignore_files", false),
+                entry ("discard", _("Discard…"), "repo.discard", false),
+                entry ("remove", _("Remove…"), "repo.remove_files", false),
+                entry ("delete", _("Delete…"), "repo.delete_files", false)
+            })));
+            sections.add (new FileMenuSection (null, list_of ({
+                entry ("copy_name", _("Copy Name"), "files.copy_commit_name", n > 0),
+                entry ("copy_path", _("Copy Path"), "files.copy_commit_absolute_path", n > 0 && has_tree),
+                entry ("copy_relative_path", _("Copy Relative Path"), "files.copy_commit_path", n > 0)
+            })));
+            return sections;
+        }
+
         /** The entry with `id` (searching submenus too), or null. */
         public static FileMenuEntry? find (Gee.List<FileMenuSection> sections, string id) {
             foreach (var sec in sections) {

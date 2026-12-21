@@ -132,6 +132,77 @@ namespace NoGitTests {
         return e.enabled;
     }
 
+    private static string menu_ids (Gee.List<FileMenuSection> sections) {
+        var sb = new GLib.StringBuilder ();
+        foreach (var sec in sections) {
+            sb.append ("|");
+            foreach (var e in sec.entries) {
+                sb.append (e.id).append (" ");
+            }
+        }
+        return sb.str;
+    }
+
+    /* A commit's Files list has the Working Tree's file menu, with the working-tree items greyed. */
+    private static void test_commit_files_menu () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var wt = new WorkingTreeViewModel (session);
+        select_only (wt, { (WorkingFileRow) wt.unstaged.get_item (0) });
+
+        var changes = new Gee.ArrayList<FileChange> ();
+        changes.add (new FileChange (ChangeKind.MODIFIED, "src/app.c", null, 0, 1, 1, false, "100644", "100644"));
+        changes.add (new FileChange (ChangeKind.DELETED, "old/gone.c", null, 0, 0, 3, false, "100644", "000000"));
+        var f = new FilesPanelViewModel ();
+        f.show_changes (null, changes);
+        var app_c = f.files.target_row (0);
+        var gone = f.files.target_row (1);
+        assert (app_c != null && gone != null && f.selected == app_c);
+
+        var sections = FilesMenuModel.build_for_commit (f, true);
+        assert (menu_ids (sections) == menu_ids (FilesMenuModel.build (wt)));
+        assert (sections.get (0).label == "Open from Working Tree");
+        foreach (unowned string id in new string[] {
+            "open_file", "reveal_file", "edit_file", "show_changes", "log", "blame", "investigate",
+            "copy_name", "copy_path", "copy_relative_path"
+        }) {
+            assert (FilesMenuModel.find (sections, id).enabled);
+        }
+        foreach (unowned string id in new string[] {
+            "commit", "stash_selection", "stage", "unstage", "index_editor", "rename", "conflict_solver",
+            "resolve", "ignore", "discard", "remove", "delete"
+        }) {
+            assert (!FilesMenuModel.find (sections, id).enabled);
+        }
+        assert (FilesMenuModel.find (sections, "open_file").action == "files.open_commit_file");
+        assert (FilesMenuModel.find (sections, "blame").action == "repo.blame");
+        // No working tree: nothing to open or copy an absolute path of.
+        var bare = FilesMenuModel.build_for_commit (f, false);
+        assert (!FilesMenuModel.find (bare, "open_file").enabled && !FilesMenuModel.find (bare, "copy_path").enabled);
+        assert (FilesMenuModel.find (bare, "copy_relative_path").enabled);
+
+        // A file the commit deleted: no Blame or Investigate in that commit.
+        f.selected = gone;
+        sections = FilesMenuModel.build_for_commit (f, true);
+        assert (!FilesMenuModel.find (sections, "blame").enabled && FilesMenuModel.find (sections, "log").enabled);
+
+        // Several files: only the copy items; copying lists each file once.
+        var both = new Gee.ArrayList<FileRow> ();
+        both.add (app_c);
+        both.add (gone);
+        f.set_selection (both, app_c);
+        assert (f.multi_selected && f.selected == app_c);
+        sections = FilesMenuModel.build_for_commit (f, true);
+        assert (!FilesMenuModel.find (sections, "show_changes").enabled && !FilesMenuModel.find (sections, "open_file").enabled);
+        assert (FilesMenuModel.find (sections, "copy_name").enabled);
+        assert (f.selected_text (SelectedTextKind.NAME) == "app.c\ngone.c");
+        assert (f.selected_text (SelectedTextKind.RELATIVE_PATH) == "src/app.c\nold/gone.c");
+        assert (f.selected_text (SelectedTextKind.ABSOLUTE_PATH, File.new_for_path ("/w")) == "/w/src/app.c\n/w/old/gone.c");
+        wt.dispose_vm ();
+        f.dispose_vm ();
+        services.shutdown ();
+    }
+
     /* The Working Tree file menu: which items apply to which selection; rename, ignore, copy helpers. */
     private static void test_files_menu_rules_and_helpers () {
         var services = demo_like_services ();
@@ -1914,6 +1985,7 @@ namespace NoGitTests {
 
         Test.add_func ("/viewmodels/working_tree", test_working_tree);
         Test.add_func ("/viewmodels/files_menu_rules_and_helpers", test_files_menu_rules_and_helpers);
+        Test.add_func ("/viewmodels/commit_files_menu", test_commit_files_menu);
         Test.add_func ("/viewmodels/working_tree_stage_unstage_discard",
             test_working_tree_stage_unstage_discard_and_selection);
         Test.add_func ("/viewmodels/status_vm_operation_feedback", test_status_vm_operation_feedback);

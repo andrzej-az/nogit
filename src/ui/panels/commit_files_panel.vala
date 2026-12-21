@@ -21,6 +21,11 @@ namespace NoGit.UI {
             var count = ctx.builder.get_object ("%s_files_count_label".printf (p)) as Gtk.Label;
             var hidden = ctx.builder.get_object ("%s_files_hidden_label".printf (p)) as Gtk.Label;
             CommitPanels.bind_files (ctx.files_vm, files_list, filter, count, hidden, false);
+            var session = ctx.view_context.session;
+            if (ctx.window != null && session != null) {
+                CommitPanels.attach_files_menu (files_list, ctx.files_vm, ctx.window, session,
+                                                ctx.view_context.services, ctx.view_context.services.settings);
+            }
 
             var mod_btn = ctx.builder.get_object ("%s_files_filter_modified".printf (p)) as Gtk.ToggleButton;
             if (mod_btn != null) {

@@ -121,6 +121,49 @@ namespace NoGitTests {
         string[] kinds;
         vm.pills_for (head, out labels, out kinds);
         assert (labels.length >= 1 && kinds[0] == "head");
+
+        // The commit menu of journal rows: enable rules come from each row's side of HEAD/upstream.
+        int head_idx = -1;
+        int incoming_idx = -1;
+        int common_idx = -1;
+        for (uint i = 0; i < vm.rows.get_n_items (); i++) {
+            var row = (JournalRow) vm.rows.get_item (i);
+            if (row.is_head) {
+                head_idx = (int) i;
+            } else if (row.state == "incoming") {
+                incoming_idx = (int) i;
+            } else if (row.state == "common" && common_idx < 0) {
+                common_idx = (int) i;
+            }
+        }
+        assert (head_idx >= 0 && incoming_idx >= 0 && common_idx >= 0);
+
+        var hs = CommitMenuModel.build_for_journal (vm, head_idx, true);
+        assert (CommitMenuModel.find (hs, "checkout").target == head.commit.oid.hex);
+        assert (!menu_enabled (hs, "merge") && !menu_enabled (hs, "cherry_pick") && !menu_enabled (hs, "ff_merge"));
+        assert (menu_enabled (hs, "revert") && menu_enabled (hs, "push_up_to"));
+        assert (menu_enabled (hs, "edit_message") && menu_enabled (hs, "edit_author"));
+        assert (menu_enabled (hs, "copy_id") && menu_enabled (hs, "format_patch"));
+        // The journal holds no selection, so the multi-commit items stay off.
+        assert (!menu_enabled (hs, "squash") && !menu_enabled (hs, "reorder"));
+        // Without a graph in the window the rewriting actions cannot run.
+        var hs_no_graph = CommitMenuModel.build_for_journal (vm, head_idx, false);
+        assert (!menu_enabled (hs_no_graph, "edit_message") && !menu_enabled (hs_no_graph, "edit_author"));
+        assert (!menu_enabled (hs_no_graph, "modify_commit") && menu_enabled (hs_no_graph, "revert"));
+
+        var is_ = CommitMenuModel.build_for_journal (vm, incoming_idx, true);
+        assert (menu_enabled (is_, "merge") && menu_enabled (is_, "cherry_pick"));
+        assert (!menu_enabled (is_, "revert") && !menu_enabled (is_, "push_up_to") && !menu_enabled (is_, "edit_message"));
+        // HEAD has outgoing commits, so no incoming commit descends from it.
+        assert (!menu_enabled (is_, "ff_merge"));
+
+        var cs = CommitMenuModel.build_for_journal (vm, common_idx, true);
+        assert (!menu_enabled (cs, "cherry_pick") && !menu_enabled (cs, "push_up_to") && !menu_enabled (cs, "ff_merge"));
+        assert (menu_enabled (cs, "reset") && menu_enabled (cs, "rebase_interactive") == (((JournalRow) vm.rows.get_item (common_idx)).commit.parents.size == 1));
+
+        assert (CommitMenuModel.build_for_journal (vm, -1, true).size == 0);
+        assert (CommitMenuModel.build_for_journal (vm, (int) vm.rows.get_n_items (), true).size == 0);
+
         vm.dispose_vm ();
         services.shutdown ();
     }

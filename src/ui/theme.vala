@@ -18,6 +18,7 @@ namespace NoGit.UI {
 
         public const string[] REQUIRED_ICONS = {
             "sg-pull-symbolic",
+            "sg-fetch-symbolic",
             "sg-push-symbolic",
             "sg-sync-symbolic",
             "sg-stage-symbolic",

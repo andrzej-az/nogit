@@ -118,6 +118,12 @@ namespace NoGit.UI {
             if (pop == null) {
                 pop = new Gtk.PopoverMenu.from_model (menu);
                 pop.set_has_arrow (false);
+                // Open beside the pointer, top-aligned, like a desktop context menu. Below the
+                // pointer (GTK's default) the compositor may only flip or shrink the popup, so a
+                // long menu that fits neither below nor above gets shrunk and scrolls. Beside it,
+                // the compositor may slide the popup up or down, keeping every item visible.
+                pop.set_position (Gtk.PositionType.RIGHT);
+                pop.set_valign (Gtk.Align.START);
                 // Headless compositors without input devices lack a default Gdk.Seat; avoid gdk_seat_ungrab(NULL).
                 pop.set_autohide (parent.get_display ().get_default_seat () != null);
                 pop.set_parent (parent);

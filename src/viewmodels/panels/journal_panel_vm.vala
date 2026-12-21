@@ -83,7 +83,8 @@ namespace NoGit.ViewModels {
             return GLib.Source.REMOVE;
         }
 
-        private Ref? head_ref () {
+        /** The checked-out local branch, or null when HEAD is detached. */
+        public Ref? head_branch_ref () {
             if (session.refs == null) {
                 return null;
             }
@@ -110,7 +111,7 @@ namespace NoGit.ViewModels {
             load_cancel = cancel;
             loading = true;
             branch_label = head.branch != null ? "▶ " + head.branch : head.oid.short_hex ();
-            var branch = head_ref ();
+            var branch = head_branch_ref ();
             string? upstream = (branch != null && branch.upstream != null && !branch.upstream.gone)
                 ? branch.upstream.upstream_ref : null;
             try {

@@ -68,7 +68,7 @@ namespace NoGitTests {
 
     private static void test_catalog_and_defaults () {
         var all = ToolbarCatalog.all ();
-        assert (all.size == 27);
+        assert (all.size == 28);
         assert (ToolbarCatalog.find ("commit") != null);
         assert (ToolbarCatalog.find ("nonexistent") == null);
 

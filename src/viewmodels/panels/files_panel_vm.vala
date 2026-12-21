@@ -308,7 +308,8 @@ namespace NoGit.ViewModels {
 
     /**
      * Changed files of the selected commit or working tree/index, with a name filter. The first
-     * file is selected when the list changes (if the previous selection is gone).
+     * file is selected when the list changes (if the previous selection is gone); the list may
+     * select several (see `multi_selected`).
      */
     public class FilesPanelViewModel : ViewModel {
         public const int MAX_LIST_ROWS = 200;
@@ -319,7 +320,15 @@ namespace NoGit.ViewModels {
         public bool show_added { get; set; default = true; }
         public bool show_removed { get; set; default = true; }
         public bool show_untracked { get; set; default = true; }
+        /** The focused file: the one the Changes panel and the file tools act on. */
         public FileRow? selected { get; set; }
+        /**
+         * More than one file is selected in the list (set by the list). The Changes panel then
+         * shows nothing; `selected` stays the focused one of them.
+         */
+        public bool multi_selected { get; set; default = false; }
+        /** The files selected in the list while `multi_selected` (set by the list). */
+        private Gee.List<FileRow> multi_rows = new Gee.ArrayList<FileRow> ();
         /** Commit the files belong to (null when nothing or working tree is shown). */
         public Oid? commit_oid { get; private set; }
         public bool is_working_tree { get; private set; default = false; }
@@ -406,6 +415,58 @@ namespace NoGit.ViewModels {
             rebuild ();
         }
 
+        /** Records the list's selection; `focus` becomes `selected`. */
+        public void set_selection (Gee.List<FileRow> rows, FileRow? focus) {
+            multi_rows = new Gee.ArrayList<FileRow> ();
+            multi_rows.add_all (rows);
+            multi_selected = rows.size > 1;
+            if (focus != null && focus != selected) {
+                selected = focus;
+            }
+        }
+
+        /** The selected files: the list's selection, or just the focused file. */
+        public Gee.List<FileRow> selected_rows () {
+            var rows = new Gee.ArrayList<FileRow> ();
+            if (multi_selected) {
+                rows.add_all (multi_rows);
+            } else if (selected != null) {
+                rows.add (selected);
+            }
+            return rows;
+        }
+
+        /**
+         * The selected files' names, paths or absolute paths (under `work_tree`), one per line
+         * (each file once).
+         */
+        public string selected_text (SelectedTextKind kind, GLib.File? work_tree = null) {
+            var sb = new GLib.StringBuilder ();
+            var seen = new Gee.HashSet<string> ();
+            foreach (var r in selected_rows ()) {
+                if (!seen.add (r.path)) {
+                    continue;
+                }
+                string line;
+                switch (kind) {
+                    case SelectedTextKind.NAME:
+                        line = r.name;
+                        break;
+                    case SelectedTextKind.ABSOLUTE_PATH:
+                        line = (work_tree != null ? work_tree.resolve_relative_path (r.path).get_path () : null) ?? r.path;
+                        break;
+                    default:
+                        line = r.path;
+                        break;
+                }
+                if (sb.len > 0) {
+                    sb.append_c ('\n');
+                }
+                sb.append (line);
+            }
+            return sb.str;
+        }
+
         private void on_filter_changed () {
             rebuild ();
         }
@@ -470,6 +531,9 @@ namespace NoGit.ViewModels {
             hidden_text = "";
             // Select through target_row (): a chunked replace may still be shrinking the old rows
             // or streaming the new ones, and get_item () only serves rows already visible.
+            // The rows were replaced, so the list's selection is gone: back to one focused file.
+            multi_selected = false;
+            multi_rows = new Gee.ArrayList<FileRow> ();
             int sel_idx = reselect_idx >= 0 ? reselect_idx : (preferred_idx >= 0 ? preferred_idx : 0);
             if (sel_idx >= 0 && (uint) sel_idx < files.target_count ()) {
                 selected = files.target_row ((uint) sel_idx);

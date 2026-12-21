@@ -34,7 +34,8 @@ namespace NoGit.UI {
                 );
             }
             if (canvas != null) {
-                JournalCanvas.attach (canvas, ctx.journal_vm);
+                // The rewriting actions need the window's graph, which the Standard window has but does not give this panel.
+                JournalCanvas.attach (canvas, ctx.journal_vm, ctx.models != null && ctx.models.graph_vm != null);
             }
         }
 

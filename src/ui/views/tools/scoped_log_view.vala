@@ -48,6 +48,8 @@ namespace NoGit.UI {
                 OperationFeedback.attach (window, session.operations);
             }
             bind (builder, window, scope, rlog, graph_vm, branches_vm, details_vm, files_vm, changes_vm);
+            CommitPanels.attach_files_menu (builder.get_object ("scoped_log_files_list") as Gtk.ListView,
+                                            files_vm, window, session, context.services, settings);
         }
 
         protected override void cleanup () {
