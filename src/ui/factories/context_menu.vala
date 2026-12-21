@@ -158,7 +158,19 @@ namespace NoGit.UI {
                 width = 1,
                 height = 1
             });
-            pop.popup ();
+            // Callers refill the menu model just before this call, and GtkMenuSectionBox adds the
+            // section separators in a G_PRIORITY_DEFAULT idle after a model change. Popping up now
+            // sizes the popover without them; they then appear inside that height and the menu
+            // scrolls by one separator. Pop up from a lower-priority idle, once they are in place.
+            var pop_ref = new WeakObjectRef (pop);
+            GLib.Idle.add (() => {
+                var p = pop_ref.get_obj () as Gtk.PopoverMenu;
+                var w = (p != null) ? p.get_parent () : null;
+                if (w != null && w.get_root () != null) {
+                    p.popup ();
+                }
+                return GLib.Source.REMOVE;
+            });
         }
     }
 }

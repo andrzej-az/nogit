@@ -33,6 +33,19 @@ namespace NoGitTests {
 
     private delegate bool A11yCond ();
 
+    private static Gtk.ScrolledWindow? find_scrolled_window (Gtk.Widget w) {
+        if (w is Gtk.ScrolledWindow) {
+            return (Gtk.ScrolledWindow) w;
+        }
+        for (var c = w.get_first_child (); c != null; c = c.get_next_sibling ()) {
+            var found = find_scrolled_window (c);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     private static void drain_a11y (int passes = 20) {
         var ctx = GLib.MainContext.default ();
         for (int i = 0; i < passes; i++) {
@@ -309,6 +322,11 @@ namespace NoGitTests {
             drain_a11y (10);
             var pop = canvas.get_data<Gtk.PopoverMenu> ("nogit-context-popover");
             assert (pop != null);
+            // The menu fits its popover: no item hides behind a scroll (separators included).
+            var menu_scroller = find_scrolled_window (pop);
+            assert (menu_scroller != null);
+            var vadj = menu_scroller.get_vadjustment ();
+            assert (vadj.get_upper () <= vadj.get_page_size ());
             pop.popdown ();
 
             var issues = new Gee.ArrayList<string> ();
