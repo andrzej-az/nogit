@@ -21,6 +21,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.3" date="2026-12-21">
+      <description>
+        <p>NoGit reopens the main window you closed last, in the same type, size and maximized state.</p>
+      </description>
+    </release>
     <release version="0.9.2" date="2026-12-21">
       <description>
         <p>Submodules opened explicitly from the repositories list open correctly, and context menus no longer scroll.</p>

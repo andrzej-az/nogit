@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 09:59+0100\n"
+"POT-Creation-Date: 2026-12-21 10:52+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -78,18 +78,24 @@ msgstr ""
 
 #: data/dev.nogit.NoGit.metainfo.xml.in:26
 msgid ""
+"NoGit reopens the main window you closed last, in the same type, size and "
+"maximized state."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:31
+msgid ""
 "Submodules opened explicitly from the repositories list open correctly, and "
 "context menus no longer scroll."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:31
+#: data/dev.nogit.NoGit.metainfo.xml.in:36
 msgid ""
 "Configurable toolbars with a new Fetch button, repository folders in the "
 "repositories list, compact diff folding, branch switching from graph pills, "
 "and rollback in the editor."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:36
+#: data/dev.nogit.NoGit.metainfo.xml.in:41
 msgid ""
 "First beta release with full repository, working tree, diff/merge, remote, "
 "credential, and AI agent workflows."
@@ -102,7 +108,7 @@ msgid ""
 "AI coding agents."
 msgstr ""
 
-#: src/app/application.vala:430 src/ui/factories/repository_switch.vala:63
+#: src/app/application.vala:436 src/ui/factories/repository_switch.vala:63
 #: src/ui/factories/repository_actions.vala:23
 #: src/ui/factories/repository_actions.vala:72
 #: src/ui/factories/repository_actions.vala:104
@@ -110,22 +116,22 @@ msgstr ""
 msgid "Open Repository"
 msgstr ""
 
-#: src/app/application.vala:455
+#: src/app/application.vala:461
 #, c-format
 msgid "Stop %d running agent session%s?"
 msgstr ""
 
-#: src/app/application.vala:456
+#: src/app/application.vala:462
 #, c-format
 msgid "Active agent subprocesses cannot run after NoGit exits."
 msgstr ""
 
-#: src/app/application.vala:457
+#: src/app/application.vala:463
 #, c-format
 msgid "Stop all & Quit"
 msgstr ""
 
-#: src/app/application.vala:458 src/ui/panels/changes_panel.vala:250
+#: src/app/application.vala:464 src/ui/panels/changes_panel.vala:250
 #: src/ui/factories/agent_pane_binder.vala:825
 #: src/ui/factories/agent_pane_binder.vala:1045
 #: src/ui/factories/branch_actions.vala:199
@@ -287,7 +293,7 @@ msgid "  -h, --help             Show this help message and exit.\n"
 msgstr ""
 
 #. TRANSLATORS: window title of a file tool: tool name, file name, repository name.
-#: src/app/navigator.vala:141
+#: src/app/navigator.vala:184
 #, c-format
 msgid "%s — %s — %s"
 msgstr ""
@@ -7690,12 +7696,12 @@ msgstr ""
 msgid "%s · Experimental"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:637
+#: src/viewmodels/setup/prefs_vm.vala:645
 #, c-format
 msgid "2 hours ago"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:639
+#: src/viewmodels/setup/prefs_vm.vala:647
 #, c-format
 msgid "Example: %s %s"
 msgstr ""
