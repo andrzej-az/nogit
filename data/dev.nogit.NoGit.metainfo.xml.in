@@ -21,6 +21,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.5" date="2026-12-22">
+      <description>
+        <p>Tags can be renamed from the tags list and from tag labels in the commit graph.</p>
+      </description>
+    </release>
     <release version="0.9.4" date="2026-12-22">
       <description>
         <p>The Conflict Solver highlights merge conflicts, the files view shows staged changes, and editing changes in Compare works correctly.</p>
