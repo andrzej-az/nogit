@@ -229,6 +229,138 @@ namespace NoGitTests {
     }
 
 
+    /* Ribbon markers: take a side, then append the other ("both") only where it makes sense. */
+    private static void test_conflict_document_side_take () {
+        string txt = "<<<<<<< HEAD\ncur-a\n=======\ninc-a\n>>>>>>> topic\n"
+            + "mid\n"
+            + "<<<<<<< HEAD\n=======\ninc-b\n>>>>>>> topic\n"
+            + "mid2\n"
+            + "<<<<<<< HEAD\nsame\n=======\nsame\n>>>>>>> topic\n";
+        var doc = new ConflictDocument (ConflictRegionParser.parse_bytes (new GLib.Bytes (txt.data), 7));
+        assert (doc.region_count == 3);
+
+        // Unresolved: each side takes itself.
+        assert (doc.side_take_choice (0, true) == ConflictChoice.CURRENT);
+        assert (doc.side_take_choice (0, false) == ConflictChoice.INCOMING);
+        assert (doc.both_sides_suitable (0));
+
+        // Current taken: nothing more from Current, Incoming is appended after it.
+        doc.resolve_region (0, ConflictChoice.CURRENT);
+        assert (doc.side_take_choice (0, true) == ConflictChoice.UNRESOLVED);
+        assert (doc.side_take_choice (0, false) == ConflictChoice.CURRENT_THEN_INCOMING);
+        doc.resolve_region (0, doc.side_take_choice (0, false));
+        assert (doc.render ().has_prefix ("cur-a\ninc-a\nmid\n"));
+        assert (doc.side_take_choice (0, true) == ConflictChoice.UNRESOLVED);
+        assert (doc.side_take_choice (0, false) == ConflictChoice.UNRESOLVED);
+
+        // Incoming taken first: Current goes after it.
+        assert (doc.undo () && doc.undo ());
+        doc.resolve_region (0, ConflictChoice.INCOMING);
+        assert (doc.side_take_choice (0, true) == ConflictChoice.INCOMING_THEN_CURRENT);
+        assert (doc.side_take_choice (0, false) == ConflictChoice.UNRESOLVED);
+
+        // Current side empty: "both" is not suitable, the other side replaces instead.
+        assert (!doc.both_sides_suitable (1));
+        doc.resolve_region (1, ConflictChoice.CURRENT);
+        assert (doc.side_take_choice (1, false) == ConflictChoice.INCOMING);
+        doc.resolve_region (1, ConflictChoice.INCOMING);
+        assert (doc.side_take_choice (1, true) == ConflictChoice.CURRENT);
+
+        // Identical sides: once one is in, the other adds nothing.
+        assert (!doc.both_sides_suitable (2));
+        doc.resolve_region (2, ConflictChoice.INCOMING);
+        assert (doc.side_take_choice (2, true) == ConflictChoice.UNRESOLVED);
+
+        // Edited by hand: no markers.
+        var edited = new Gee.ArrayList<string> ();
+        edited.add ("mine");
+        doc.resolve_region (0, ConflictChoice.EDITED, edited);
+        assert (doc.side_take_choice (0, true) == ConflictChoice.UNRESOLVED);
+        assert (doc.side_take_choice (0, false) == ConflictChoice.UNRESOLVED);
+        assert (doc.side_take_choice (-1, true) == ConflictChoice.UNRESOLVED);
+        assert (doc.side_take_choice (9, false) == ConflictChoice.UNRESOLVED);
+    }
+
+
+    private static Gee.ArrayList<string> lines_of (string[] items) {
+        var l = new Gee.ArrayList<string> ();
+        foreach (string it in items) {
+            l.add (it);
+        }
+        return l;
+    }
+
+    private static void test_line_diff () {
+        var a = lines_of ({ "a", "b", "c", "d", "e" });
+        var h = LineDiff.diff (a, lines_of ({ "a", "B", "c", "d", "e", "f" }));
+        assert (h != null && h.size == 2);
+        assert (h.get (0).a_start == 1 && h.get (0).a_end == 2 && h.get (0).b_start == 1 && h.get (0).b_end == 2);
+        assert (h.get (1).a_start == 5 && h.get (1).a_end == 5 && h.get (1).b_end == 6 && h.get (1).delta == 1);
+        h = LineDiff.diff (a, lines_of ({ "a", "e" }));
+        assert (h != null && h.size == 1 && h.get (0).a_start == 1 && h.get (0).a_end == 4 && h.get (0).delta == -3);
+        h = LineDiff.diff (a, a);
+        assert (h != null && h.size == 0);
+        h = LineDiff.diff (new Gee.ArrayList<string> (), lines_of ({ "x" }));
+        assert (h != null && h.size == 1 && h.get (0).b_end == 1);
+        assert (LineDiff.diff (lines_of ({ "1", "2", "3" }), lines_of ({ "4", "5", "6" }), 2) == null);
+    }
+
+    /* Real stage texts: auto-merged blocks become resolved regions with both sides. */
+    private static void test_conflict_document_side_texts () {
+        string txt = "head\n<<<<<<< HEAD\ncur\n=======\ninc\n>>>>>>> topic\n"
+            + "keep1\nadded-by-ours\nkeep2\nnew-by-theirs\nkeep3\nkeep4\n";
+        var doc = new ConflictDocument (ConflictRegionParser.parse_bytes (new GLib.Bytes (txt.data), 7));
+        string merged_before = doc.render ();
+        var ours = lines_of ({ "head", "cur", "keep1", "added-by-ours", "keep2", "old-line", "keep3", "gone", "keep4" });
+        var theirs = lines_of ({ "head", "inc", "keep1", "keep2", "new-by-theirs", "keep3", "keep4" });
+        assert (doc.apply_side_texts (ours, theirs));
+        assert (doc.render () == merged_before);
+        assert (doc.region_count == 4 && doc.conflict_region_count == 1 && doc.unresolved_count == 1);
+        Gee.ArrayList<ConflictLineSpan> spans;
+        assert (doc.build_ours_lines (out spans).size == ours.size);
+        assert (doc.build_theirs_lines (out spans).size == theirs.size);
+
+        // Ours added a line: merged has it, Incoming has nothing there.
+        var r1 = doc.regions.get (1);
+        assert (r1.auto_merged && r1.choice == ConflictChoice.CURRENT && r1.segment.incoming_lines.size == 0);
+        assert (doc.side_take_choice (1, true) == ConflictChoice.UNRESOLVED);
+        assert (doc.side_take_choice (1, false) == ConflictChoice.INCOMING);
+        // Theirs changed a line: merged took Incoming; Current replaces it.
+        var r2 = doc.regions.get (2);
+        assert (r2.auto_merged && r2.choice == ConflictChoice.INCOMING);
+        assert (doc.side_take_choice (2, true) == ConflictChoice.CURRENT);
+        // Theirs deleted a line: an empty merged block that Current can bring back.
+        var r3 = doc.regions.get (3);
+        assert (r3.auto_merged && r3.effective_lines (7).size == 0 && r3.segment.current_lines.get (0) == "gone");
+
+        doc.resolve_region (2, doc.side_take_choice (2, true));
+        doc.resolve_region (3, doc.side_take_choice (3, true));
+        assert ("keep2\nold-line\nkeep3\ngone\nkeep4\n" in doc.render ());
+        assert (doc.unresolved_count == 1);
+
+        // Base regions map onto the conflict only.
+        var bases = new Gee.ArrayList<Gee.ArrayList<string>?> ();
+        bases.add (lines_of ({ "base" }));
+        doc.apply_base_regions (bases);
+        assert (doc.base_available && doc.regions.get (0).aligned_base_lines.get (0) == "base");
+        assert (doc.regions.get (1).aligned_base_lines == null);
+
+        // Sides that do not line up with the conflict sections: the document stays as it was.
+        var doc2 = new ConflictDocument (ConflictRegionParser.parse_bytes (new GLib.Bytes (txt.data), 7));
+        assert (!doc2.apply_side_texts (lines_of ({ "head", "other", "keep1" }), theirs));
+        assert (doc2.region_count == 1 && doc2.render () == merged_before);
+        // A change right against a conflict section: left alone too.
+        assert (!doc2.apply_side_texts (
+            lines_of ({ "head", "cur", "touching", "keep1", "added-by-ours", "keep2", "new-by-theirs", "keep3", "keep4" }),
+            lines_of ({ "head", "inc", "keep1", "added-by-ours", "keep2", "new-by-theirs", "keep3", "keep4" })));
+        assert (doc2.region_count == 1);
+        // Sides equal to the merged text outside the conflict: nothing to add.
+        assert (!doc2.apply_side_texts (
+            lines_of ({ "head", "cur", "keep1", "added-by-ours", "keep2", "new-by-theirs", "keep3", "keep4" }),
+            lines_of ({ "head", "inc", "keep1", "added-by-ours", "keep2", "new-by-theirs", "keep3", "keep4" })));
+    }
+
+
     private static void test_conflict_solver_vm () {
         var rb = new RepoBuilder ();
         string tmp = rb.build_empty ();
@@ -1143,6 +1275,9 @@ namespace NoGitTests {
             test_merge_rebase_cherrypick_plans_and_vm);
         Test.add_func ("/viewmodels/conflict_document_and_classification",
             test_conflict_document_and_classification);
+        Test.add_func ("/viewmodels/conflict_document_side_take", test_conflict_document_side_take);
+        Test.add_func ("/viewmodels/line_diff", test_line_diff);
+        Test.add_func ("/viewmodels/conflict_document_side_texts", test_conflict_document_side_texts);
         Test.add_func ("/viewmodels/conflict_solver_vm",
             test_conflict_solver_vm);
         Test.add_func ("/viewmodels/rebase_plan_vm",

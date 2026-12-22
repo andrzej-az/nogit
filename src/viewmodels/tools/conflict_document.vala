@@ -220,6 +220,11 @@ namespace NoGit.ViewModels {
         public ConflictChoice choice { get; set; default = ConflictChoice.UNRESOLVED; }
         public Gee.ArrayList<string>? edited_lines { get; set; default = null; }
         public Gee.ArrayList<string>? aligned_base_lines { get; set; default = null; }
+        /**
+         * Not a conflict: a block git merged on its own, where Current and/or Incoming differ
+         * from the merged text. Starts resolved with whichever side (or mix) git kept.
+         */
+        public bool auto_merged { get; set; default = false; }
 
         public bool is_resolved {
             get { return choice != ConflictChoice.UNRESOLVED; }
@@ -340,6 +345,18 @@ namespace NoGit.ViewModels {
         public int region_count {
             get { return regions.size; }
         }
+        /** Regions that are real conflicts (not auto-merged blocks). */
+        public int conflict_region_count {
+            get {
+                int n = 0;
+                foreach (var r in regions) {
+                    if (!r.auto_merged) {
+                        n++;
+                    }
+                }
+                return n;
+            }
+        }
         public int unresolved_count { get; private set; default = 0; }
         public bool can_undo { get; private set; default = false; }
         public bool can_redo { get; private set; default = false; }
@@ -380,17 +397,18 @@ namespace NoGit.ViewModels {
         }
 
         public void apply_base_regions (Gee.List<Gee.ArrayList<string>?>? base_list) {
-            if (regions.size == 0) {
+            int n_conflicts = conflict_region_count;
+            if (n_conflicts == 0) {
                 base_available = false;
                 base_unavailable_reason = "No inline conflict regions remaining in working file.";
                 return;
             }
-            if (base_list == null || base_list.size != regions.size) {
+            if (base_list == null || base_list.size != n_conflicts) {
                 int got = base_list != null ? base_list.size : 0;
                 // Keep any inline diff3 base lines if present on all regions.
                 bool all_inline = true;
                 foreach (var reg in regions) {
-                    if (reg.segment.base_lines == null) {
+                    if (!reg.auto_merged && reg.segment.base_lines == null) {
                         all_inline = false;
                         break;
                     }
@@ -402,21 +420,213 @@ namespace NoGit.ViewModels {
                     base_available = false;
                     base_unavailable_reason =
                         "Base changes unavailable: file has %d conflict regions, but 3-way merge expected %d (some regions may already be resolved).".printf (
-                            regions.size, got
+                            n_conflicts, got
                         );
                 }
                 return;
             }
-            for (int i = 0; i < regions.size; i++) {
-                var src = base_list.get (i);
+            int b_idx = 0;
+            foreach (var reg in regions) {
+                if (reg.auto_merged) {
+                    continue;
+                }
+                var src = base_list.get (b_idx++);
                 var copy = new Gee.ArrayList<string> ();
                 if (src != null) {
                     copy.add_all (src);
                 }
-                regions.get (i).aligned_base_lines = copy;
+                reg.aligned_base_lines = copy;
             }
             base_available = true;
             base_unavailable_reason = null;
+        }
+
+        /**
+         * Shows the real Current and Incoming files (index stages 2 and 3) instead of only the
+         * conflict sections: every block outside the conflicts where a side differs from the
+         * merged text becomes an auto-merged region (see ConflictRegionState.auto_merged), so
+         * the side panes show the whole side and the ribbons link every difference. Only before
+         * any change; returns false, leaving the document as it was, when the sides do not line
+         * up with the merged file (e.g. filters or hand edits around the markers).
+         */
+        public bool apply_side_texts (Gee.List<string> ours, Gee.List<string> theirs) {
+            if (undo_stack.size > 0 || redo_stack.size > 0) {
+                return false;
+            }
+            Gee.ArrayList<ConflictLineSpan> unused;
+            var marker_ours = build_ours_lines (out unused);
+            var marker_theirs = build_theirs_lines (out unused);
+            var o_hunks = LineDiff.diff (marker_ours, ours);
+            var t_hunks = LineDiff.diff (marker_theirs, theirs);
+            if (o_hunks == null || t_hunks == null || (o_hunks.size == 0 && t_hunks.size == 0)) {
+                return false;
+            }
+            // Common segments sit at the same place in the merged, Current-only and
+            // Incoming-only line lists: positions per side, to map the hunks onto them.
+            var o_pos = new Gee.ArrayList<int> ();
+            var t_pos = new Gee.ArrayList<int> ();
+            int op = 0, tp = 0;
+            foreach (var seg in segments) {
+                o_pos.add (op);
+                t_pos.add (tp);
+                if (seg.kind == ConflictSegmentKind.COMMON) {
+                    op += seg.lines.size;
+                    tp += seg.lines.size;
+                } else {
+                    op += seg.current_lines.size;
+                    tp += seg.incoming_lines.size;
+                }
+            }
+            var o_by_seg = hunks_by_common_segment (o_hunks, o_pos);
+            var t_by_seg = hunks_by_common_segment (t_hunks, t_pos);
+            if (o_by_seg == null || t_by_seg == null) {
+                return false;
+            }
+
+            var old_segments = segments;
+            var old_regions = regions;
+            var new_segments = new Gee.ArrayList<ConflictSegment> ();
+            var new_regions = new Gee.ArrayList<ConflictRegionState> ();
+            int o_shift = 0, t_shift = 0;   // side lines added before the current segment
+            for (int si = 0; si < segments.size; si++) {
+                var seg = segments.get (si);
+                if (seg.kind != ConflictSegmentKind.COMMON) {
+                    new_segments.add (seg);
+                    new_regions.add (new ConflictRegionState (new_regions.size, seg));
+                    continue;
+                }
+                var oh = o_by_seg.get (si);
+                var th = t_by_seg.get (si);
+                int base_o = o_pos.get (si), base_t = t_pos.get (si);
+                // Blocks: hunks of either side that overlap or touch, in segment-local lines.
+                int oi = 0, ti = 0, cursor = 0;
+                while (oi < oh.size || ti < th.size) {
+                    int o_first = oi, t_first = ti;
+                    bool take_o = ti >= th.size
+                        || (oi < oh.size && oh.get (oi).a_start - base_o <= th.get (ti).a_start - base_t);
+                    var h0 = take_o ? oh.get (oi++) : th.get (ti++);
+                    int b_start = h0.a_start - (take_o ? base_o : base_t);
+                    int b_end = h0.a_end - (take_o ? base_o : base_t);
+                    bool grew = true;
+                    while (grew) {
+                        grew = false;
+                        while (oi < oh.size && oh.get (oi).a_start - base_o <= b_end) {
+                            b_end = int.max (b_end, oh.get (oi++).a_end - base_o);
+                            grew = true;
+                        }
+                        while (ti < th.size && th.get (ti).a_start - base_t <= b_end) {
+                            b_end = int.max (b_end, th.get (ti++).a_end - base_t);
+                            grew = true;
+                        }
+                    }
+                    // A block right against a conflict section would share its edges in the
+                    // editor; leave such files as they were.
+                    if ((b_start == 0 && si > 0) || (b_end == seg.lines.size && si + 1 < segments.size)) {
+                        return false;
+                    }
+                    // Side shifts of the hunks before this block, then lines of the block.
+                    int o_delta = 0, t_delta = 0;
+                    for (int i = o_first; i < oi; i++) {
+                        o_delta += oh.get (i).delta;
+                    }
+                    for (int i = t_first; i < ti; i++) {
+                        t_delta += th.get (i).delta;
+                    }
+                    int o_from = base_o + o_shift + b_start;
+                    int t_from = base_t + t_shift + b_start;
+                    var cur = slice (ours, o_from, o_from + (b_end - b_start) + o_delta);
+                    var inc = slice (theirs, t_from, t_from + (b_end - b_start) + t_delta);
+                    var merged = slice (seg.lines, b_start, b_end);
+                    if (cur == null || inc == null || merged == null) {
+                        return false;
+                    }
+                    if (b_start > cursor) {
+                        new_segments.add (new ConflictSegment.common (slice (seg.lines, cursor, b_start)));
+                    }
+                    var auto_seg = new ConflictSegment.conflict (cur, null, inc, "", "", "");
+                    var reg = new ConflictRegionState (new_regions.size, auto_seg);
+                    reg.auto_merged = true;
+                    if (lists_equal (merged, cur)) {
+                        reg.choice = ConflictChoice.CURRENT;
+                    } else if (lists_equal (merged, inc)) {
+                        reg.choice = ConflictChoice.INCOMING;
+                    } else {
+                        reg.edited_lines = merged;
+                        reg.choice = ConflictChoice.EDITED;
+                    }
+                    new_segments.add (auto_seg);
+                    new_regions.add (reg);
+                    o_shift += o_delta;
+                    t_shift += t_delta;
+                    cursor = b_end;
+                }
+                if (cursor < seg.lines.size || (cursor == 0 && seg.lines.size == 0)) {
+                    new_segments.add (new ConflictSegment.common (slice (seg.lines, cursor, seg.lines.size)));
+                }
+            }
+
+            var old_working = build_working_lines ();
+            segments = new_segments;
+            regions = new_regions;
+            Gee.ArrayList<ConflictLineSpan> unused2;
+            if (!lists_equal (build_ours_lines (out unused2), ours)
+                || !lists_equal (build_theirs_lines (out unused2), theirs)
+                || !lists_equal (build_working_lines (), old_working)) {
+                segments = old_segments;
+                regions = old_regions;
+                return false;
+            }
+            recompute_counts_and_spans ();
+            return true;
+        }
+
+        /*
+         * Hunks per common segment index (list per segment, empty for conflicts), from hunks
+         * over a side-only line list whose segments start at `pos`; null when a hunk touches
+         * a conflict section, which then no longer lines up.
+         */
+        private Gee.ArrayList<Gee.ArrayList<LineDiffHunk>>? hunks_by_common_segment (
+            Gee.List<LineDiffHunk> hunks, Gee.List<int> pos
+        ) {
+            var out_list = new Gee.ArrayList<Gee.ArrayList<LineDiffHunk>> ();
+            for (int i = 0; i < segments.size; i++) {
+                out_list.add (new Gee.ArrayList<LineDiffHunk> ());
+            }
+            int si = 0;
+            foreach (var h in hunks) {
+                bool placed = false;
+                while (si < segments.size) {
+                    var seg = segments.get (si);
+                    int start = pos.get (si);
+                    int end = (si + 1 < segments.size) ? pos.get (si + 1)
+                        : start + (seg.kind == ConflictSegmentKind.COMMON ? seg.lines.size : 0);
+                    if (seg.kind == ConflictSegmentKind.COMMON && h.a_start >= start && h.a_end <= end) {
+                        out_list.get (si).add (h);
+                        placed = true;
+                        break;
+                    }
+                    if (h.a_start >= end && !(h.a_start == end && h.a_end == end && seg.kind == ConflictSegmentKind.COMMON)) {
+                        si++;
+                        continue;
+                    }
+                    break;
+                }
+                if (!placed) {
+                    return null;
+                }
+            }
+            return out_list;
+        }
+
+        private static Gee.ArrayList<string>? slice (Gee.List<string> src, int from, int to) {
+            if (from < 0 || to < from || to > src.size) {
+                return null;
+            }
+            var out_lines = new Gee.ArrayList<string> ();
+            for (int i = from; i < to; i++) {
+                out_lines.add (src.get (i));
+            }
+            return out_lines;
         }
 
         public void resolve_region (
@@ -449,6 +659,49 @@ namespace NoGit.ViewModels {
             changed ();
         }
 
+        /** True when taking both sides of the region gives more than either side alone. */
+        public bool both_sides_suitable (int region_index) {
+            if (region_index < 0 || region_index >= regions.size) {
+                return false;
+            }
+            var seg = regions.get (region_index).segment;
+            return seg.current_lines.size > 0 && seg.incoming_lines.size > 0
+                && !lists_equal (seg.current_lines, seg.incoming_lines);
+        }
+
+        /**
+         * What applying one side (`current_side`: Current, else Incoming) of a region to the
+         * merged result does from where the region stands now:
+         *  - unresolved: that side is taken;
+         *  - resolved with the other side: this side is appended after it when both sides are
+         *    suitable together (see both_sides_suitable), otherwise this side replaces it;
+         *  - this side already taken, both sides taken, or edited by hand: nothing (UNRESOLVED).
+         */
+        public ConflictChoice side_take_choice (int region_index, bool current_side) {
+            if (region_index < 0 || region_index >= regions.size) {
+                return ConflictChoice.UNRESOLVED;
+            }
+            var reg = regions.get (region_index);
+            var seg = reg.segment;
+            ConflictChoice mine = current_side ? ConflictChoice.CURRENT : ConflictChoice.INCOMING;
+            ConflictChoice other = current_side ? ConflictChoice.INCOMING : ConflictChoice.CURRENT;
+            if (reg.auto_merged) {
+                // A merged block: the side simply replaces the merged text where it differs.
+                var side = current_side ? seg.current_lines : seg.incoming_lines;
+                return lists_equal (side, reg.effective_lines (marker_size)) ? ConflictChoice.UNRESOLVED : mine;
+            }
+            if (reg.choice == ConflictChoice.UNRESOLVED) {
+                return mine;
+            }
+            if (reg.choice != other) {
+                return ConflictChoice.UNRESOLVED;
+            }
+            if (both_sides_suitable (region_index)) {
+                return current_side ? ConflictChoice.INCOMING_THEN_CURRENT : ConflictChoice.CURRENT_THEN_INCOMING;
+            }
+            return lists_equal (seg.current_lines, seg.incoming_lines) ? ConflictChoice.UNRESOLVED : mine;
+        }
+
         /** Returns true if any line looks like an unresolved conflict marker (`<<<`, `===`, `>>>`, `|||`). */
         public static bool lines_contain_markers (Gee.List<string> lines, int marker_size) {
             int n = int.max (7, marker_size);
@@ -475,6 +728,11 @@ namespace NoGit.ViewModels {
             var reg = regions.get (region_index);
             var new_edited = new Gee.ArrayList<string> ();
             new_edited.add_all (custom_lines);
+            // Text as the region already renders it (e.g. re-read after an undo elsewhere):
+            // keep its choice, so a side taken from the ribbon stays one and not "edited".
+            if (reg.choice != ConflictChoice.UNRESOLVED && lists_equal (reg.effective_lines (marker_size), new_edited)) {
+                return;
+            }
             ConflictChoice next_choice = lines_contain_markers (new_edited, marker_size)
                 ? ConflictChoice.UNRESOLVED
                 : ConflictChoice.EDITED;

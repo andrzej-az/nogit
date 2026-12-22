@@ -496,6 +496,13 @@ namespace NoGit.ViewModels {
                         );
                     }
                     var doc = new ConflictDocument (parsed);
+                    // Both sides exist: show them whole, so auto-merged blocks get ribbons too.
+                    if (input.entry != null && input.entry.ours != null && input.entry.theirs != null) {
+                        doc.apply_side_texts (
+                            ConflictRegionParser.lines_of_bytes (input.ours_bytes),
+                            ConflictRegionParser.lines_of_bytes (input.theirs_bytes)
+                        );
+                    }
                     Gee.ArrayList<ConflictLineSpan> o_spans;
                     Gee.ArrayList<ConflictLineSpan> t_spans;
                     var o_lines = doc.build_ours_lines (out o_spans);
@@ -606,6 +613,27 @@ namespace NoGit.ViewModels {
                 return;
             }
             document.resolve_region (region_index, choice);
+        }
+
+        /** See ConflictDocument.side_take_choice; UNRESOLVED when that side has nothing to apply. */
+        public ConflictChoice side_take_choice (int region_index, bool current_side) {
+            if (document == null || file_level_only) {
+                return ConflictChoice.UNRESOLVED;
+            }
+            return document.side_take_choice (region_index, current_side);
+        }
+
+        /**
+         * Applies one side of a region to the merged result (the ribbon markers): takes it, or
+         * appends it after the other side already taken. Returns false when there was nothing to do.
+         */
+        public bool take_side (int region_index, bool current_side) {
+            var choice = side_take_choice (region_index, current_side);
+            if (choice == ConflictChoice.UNRESOLVED) {
+                return false;
+            }
+            take_region (region_index, choice);
+            return true;
         }
 
         public bool undo_region () {

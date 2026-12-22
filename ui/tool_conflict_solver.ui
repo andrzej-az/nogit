@@ -45,13 +45,20 @@
     </submenu>
   </menu>
 
-  <!-- Equal-Width Pane & Aligned Header SizeGroups -->
+  <!--
+    Equal-width panes: the group holds the column headers, not the columns. Each column is a
+    vertical box whose other children request almost no width, so equal header requests give
+    equal columns. A size group passes every queued resize to all its members, and a text view
+    queues one from inside its own allocation when it lays its text out at a new width (under
+    load, before its idle validation has run); with the columns in the group that left an
+    already allocated column painted without an allocation.
+  -->
   <object class="GtkSizeGroup" id="conflict_pane_width_group">
     <property name="mode">horizontal</property>
     <widgets>
-      <widget name="conflict_ours_col"/>
-      <widget name="conflict_working_col"/>
-      <widget name="conflict_theirs_col"/>
+      <widget name="conflict_ours_hdr"/>
+      <widget name="conflict_working_hdr"/>
+      <widget name="conflict_theirs_hdr"/>
     </widgets>
   </object>
   <object class="GtkSizeGroup" id="conflict_header_height_group">

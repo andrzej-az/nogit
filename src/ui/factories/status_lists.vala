@@ -330,7 +330,13 @@ namespace NoGit.UI {
                     return;
                 }
                 var win = lv.get_root () as Gtk.Window;
-                if (win != null) {
+                if (win == null) {
+                    return;
+                }
+                // A conflicted file is resolved, not compared: open it in the Conflict Solver.
+                if (row.is_conflict) {
+                    ToolActions.open (win, "conflict_solver", new FileTarget (row.path));
+                } else {
                     ToolActions.open (win, "compare", new FileTarget.from_working_row (row));
                 }
             });

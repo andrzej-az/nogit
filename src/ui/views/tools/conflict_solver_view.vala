@@ -12,6 +12,8 @@ namespace NoGit.UI {
         public Gee.List<RibbonSpec> specs = new Gee.ArrayList<RibbonSpec> ();
         public uint tick_id = 0;
         public RibbonCompute compute;
+        /** Region whose marker is under the pointer (-1: none). */
+        public int hover = -1;
 
         public RibbonCache (owned RibbonCompute compute) {
             this.compute = (owned) compute;
@@ -95,6 +97,7 @@ namespace NoGit.UI {
         private class ConflictViewHandler : GLib.Object {
             private GLib.WeakRef _ours_col;
             private GLib.WeakRef _working_col;
+            private GLib.WeakRef _working_hdr;
             private GLib.WeakRef _theirs_col;
             private GLib.WeakRef _size_group;
             private GLib.WeakRef _btn_lm;
@@ -110,6 +113,7 @@ namespace NoGit.UI {
             public ConflictViewHandler (
                 Gtk.Widget ours_col,
                 Gtk.Widget working_col,
+                Gtk.Widget? working_hdr,
                 Gtk.Widget theirs_col,
                 Gtk.SizeGroup? size_group,
                 Gtk.ToggleButton btn_lm,
@@ -124,6 +128,7 @@ namespace NoGit.UI {
             ) {
                 _ours_col = GLib.WeakRef (ours_col);
                 _working_col = GLib.WeakRef (working_col);
+                _working_hdr = GLib.WeakRef (working_hdr);
                 _theirs_col = GLib.WeakRef (theirs_col);
                 _size_group = GLib.WeakRef (size_group);
                 _btn_lm = GLib.WeakRef (btn_lm);
@@ -143,6 +148,7 @@ namespace NoGit.UI {
                 }
                 var ours_col = _ours_col.get () as Gtk.Widget;
                 var working_col = _working_col.get () as Gtk.Widget;
+                var working_hdr = _working_hdr.get () as Gtk.Widget;
                 var theirs_col = _theirs_col.get () as Gtk.Widget;
                 var size_group = _size_group.get () as Gtk.SizeGroup;
                 var btn_lm = _btn_lm.get () as Gtk.ToggleButton;
@@ -163,8 +169,8 @@ namespace NoGit.UI {
 
                 if (btn_mb.get_active ()) {
                     if (working_col.get_parent () != bottom_slot) {
-                        if (size_group != null) {
-                            size_group.remove_widget (working_col);
+                        if (size_group != null && working_hdr != null) {
+                            size_group.remove_widget (working_hdr);
                         }
                         if (working_col.get_parent () == workspace_hbox) {
                             workspace_hbox.remove (working_col);
@@ -193,8 +199,8 @@ namespace NoGit.UI {
                     bottom_slot.set_visible (false);
                     var anchor = (rib_l_box != null) ? rib_l_box : ours_col;
                     workspace_hbox.insert_child_after (working_col, anchor);
-                    if (size_group != null) {
-                        size_group.add_widget (working_col);
+                    if (size_group != null && working_hdr != null) {
+                        size_group.add_widget (working_hdr);
                     }
                 }
 
@@ -219,6 +225,7 @@ namespace NoGit.UI {
         ) {
             var ours_col = builder.get_object ("conflict_ours_col") as Gtk.Widget;
             var working_col = builder.get_object ("conflict_working_col") as Gtk.Widget;
+            var working_hdr = builder.get_object ("conflict_working_hdr") as Gtk.Widget;
             var theirs_col = builder.get_object ("conflict_theirs_col") as Gtk.Widget;
             var size_group = builder.get_object ("conflict_pane_width_group") as Gtk.SizeGroup;
             var btn_lm = builder.get_object ("conflict_view_left_merge") as Gtk.ToggleButton;
@@ -260,7 +267,7 @@ namespace NoGit.UI {
             main_vbox.insert_child_after (vpaned, prev_sibling);
 
             var handler = new ConflictViewHandler (
-                ours_col, working_col, theirs_col, size_group,
+                ours_col, working_col, working_hdr, theirs_col, size_group,
                 btn_lm, btn_all, btn_mr, btn_mb,
                 workspace_hbox, vpaned, bottom_slot, rib_l_box, rib_r_box
             );
@@ -291,6 +298,11 @@ namespace NoGit.UI {
             public int seq = 0;
             public bool track_marks = false;
             public Gee.ArrayList<RegionMark?> marks = new Gee.ArrayList<RegionMark?> ();
+            /*
+             * Working pane only: the region last pressed in any pane (-1: none). Take Left / Right
+             * and the right-click menu act on it until the merged pane's cursor moves.
+             */
+            public int target_region = -1;
 
             public void cancel (Gtk.TextBuffer? buf = null) {
                 if (idle_id != 0) {
@@ -432,6 +444,23 @@ namespace NoGit.UI {
             working_fill.track_marks = true;
             var theirs_fill = new PaneFillState ();
 
+            // A press in a pane makes the region under the pointer the target of Take Left / Right
+            // and of the right-click menu, which offers the same choices.
+            attach_pane_target (ours_tv, 0, vm_ref, working_fill);
+            attach_pane_target (working_tv, 1, vm_ref, working_fill);
+            attach_pane_target (theirs_tv, 2, vm_ref, working_fill);
+            var take_menu = build_take_menu ();
+            foreach (var tv in new Gtk.TextView?[] { ours_tv, working_tv, theirs_tv }) {
+                if (tv != null) {
+                    tv.set_extra_menu (take_menu);
+                }
+            }
+            if (working_tv != null) {
+                working_tv.get_buffer ().notify["cursor-position"].connect (() => {
+                    working_fill.target_region = -1;
+                });
+            }
+
             // Read-only Base Changes strip inside conflict_working_col (separate from editable buffer)
             Gtk.Box? base_panel = null;
             Gtk.TextView? base_tv = null;
@@ -442,6 +471,10 @@ namespace NoGit.UI {
                 base_panel.set_visible (false);
                 var base_hdr = new Gtk.Label (_("Base Changes (Common Ancestor · Read-Only)"));
                 base_hdr.set_xalign (0.0f);
+                // Request little width so the strip never widens the merged column beyond the
+                // other two (their widths follow the headers; see conflict_pane_width_group).
+                base_hdr.set_ellipsize (Pango.EllipsizeMode.END);
+                base_hdr.set_max_width_chars (1);
                 base_hdr.add_css_class ("sg-muted");
                 base_hdr.set_margin_start (8);
                 base_hdr.set_margin_top (4);
@@ -600,8 +633,9 @@ namespace NoGit.UI {
                         return new Gee.ArrayList<RibbonSpec> ();
                     }
                     var wspans = live_working_spans (wt.get_buffer (), v.document, working_fill);
-                    return compute_visible_ribbons (o, v.ours_spans, wt, wspans, v.document, true, h);
+                    return compute_visible_ribbons (o, v.ours_spans, wt, wspans, v, true, h);
                 });
+                attach_ribbon_markers (rib_l, vm_ref, true);
             }
             if (rib_r != null) {
                 attach_ribbon (rib_r, (h) => {
@@ -612,8 +646,9 @@ namespace NoGit.UI {
                         return new Gee.ArrayList<RibbonSpec> ();
                     }
                     var wspans = live_working_spans (wt.get_buffer (), v.document, working_fill);
-                    return compute_visible_ribbons (wt, wspans, th, v.theirs_spans, v.document, false, h);
+                    return compute_visible_ribbons (wt, wspans, th, v.theirs_spans, v, false, h);
                 });
+                attach_ribbon_markers (rib_r, vm_ref, false);
             }
             if (stripe != null) {
                 stripe.set_draw_func ((da, cr, w, h) => {
@@ -676,9 +711,9 @@ namespace NoGit.UI {
                     if (bp != null) bp.set_visible (false);
                 } else {
                     populate_pane_chunked (ours_ref.get_obj () as Gtk.TextView, v.ours_lines,
-                        v.ours_spans, v.document, false, ours_fill);
+                        differing_spans (v.ours_spans, v.document, true), v.document, false, ours_fill);
                     populate_pane_chunked (theirs_ref.get_obj () as Gtk.TextView, v.theirs_lines,
-                        v.theirs_spans, v.document, false, theirs_fill);
+                        differing_spans (v.theirs_spans, v.document, false), v.document, false, theirs_fill);
                     render_working_pane (working_ref.get_obj () as Gtk.TextView, v, working_fill, true);
                     sync_base_changes_panel (
                         base_panel_ref.get_obj () as Gtk.Box,
@@ -1611,7 +1646,10 @@ namespace NoGit.UI {
                 return;
             }
             int idx = -1;
-            if (wt != null && working_fill != null) {
+            if (working_fill != null && working_fill.target_region >= 0
+                && working_fill.target_region < v.document.region_count) {
+                idx = working_fill.target_region;
+            } else if (wt != null && working_fill != null) {
                 var buf = wt.get_buffer ();
                 Gtk.TextIter c_it;
                 buf.get_iter_at_offset (out c_it, buf.cursor_position);
@@ -1763,14 +1801,18 @@ namespace NoGit.UI {
             var sb = new GLib.StringBuilder ();
             var base_spans = new Gee.ArrayList<ConflictLineSpan> ();
             int line = 0;
+            int conflict_no = 0;
             for (int r_idx = 0; r_idx < vm.document.regions.size; r_idx++) {
                 var reg = vm.document.regions.get (r_idx);
-                if (reg.aligned_base_lines != null && reg.aligned_base_lines.size > 0) {
+                if (!reg.auto_merged) {
+                    conflict_no++;
+                }
+                if (!reg.auto_merged && reg.aligned_base_lines != null && reg.aligned_base_lines.size > 0) {
                     if (line > 0) {
                         sb.append_c ('\n');
                     }
                     int bs = line;
-                    sb.append_printf ("--- Base (Region %d) ---\n", r_idx + 1);
+                    sb.append_printf ("--- Base (Region %d) ---\n", conflict_no);
                     line++;
                     foreach (string bl in reg.aligned_base_lines) {
                         sb.append (bl);
@@ -2115,7 +2157,8 @@ namespace NoGit.UI {
             da.set_data<RibbonCache> (RIBBON_CACHE_KEY, new RibbonCache ((owned) compute));
             da.set_draw_func ((d, cr, w, h) => {
                 var c = d.get_data<RibbonCache> (RIBBON_CACHE_KEY);
-                Renderers.draw_conflict_ribbons (d, cr, w, h, c != null ? c.specs : new Gee.ArrayList<RibbonSpec> ());
+                Renderers.draw_conflict_ribbons (d, cr, w, h, c != null ? c.specs : new Gee.ArrayList<RibbonSpec> (),
+                                                 c != null ? c.hover : -1);
             });
             da.resize.connect ((d, w, h) => { refresh_ribbon ((Gtk.DrawingArea) d); });
             refresh_ribbon (da);
@@ -2143,10 +2186,11 @@ namespace NoGit.UI {
             Gee.List<ConflictLineSpan> left_spans,
             Gtk.TextView right_tv,
             Gee.List<ConflictLineSpan> right_spans,
-            ConflictDocument doc,
-            bool use_left_resolved_glyph,
+            ConflictSolverViewModel vm,
+            bool current_side,
             int height
         ) {
+            var doc = vm.document;
             var specs = new Gee.ArrayList<RibbonSpec> ();
             if (height <= 1 || left_spans.size == 0 || right_spans.size == 0) {
                 return specs;
@@ -2167,15 +2211,249 @@ namespace NoGit.UI {
                 if (!left_in && !right_in) {
                     continue;
                 }
+                if (side_matches_merged (doc, lsp.region_index, current_side)) {
+                    continue;   // nothing differs between this side and the merged text
+                }
                 double ls, le, rs, re;
                 line_span_fractions (left_tv, l_lines, lsp.start_line, lsp.end_line, height, out ls, out le);
                 line_span_fractions (right_tv, r_lines, rsp.start_line, rsp.end_line, height, out rs, out re);
                 bool res = (i < doc.regions.size && doc.regions.get (i).is_resolved);
                 string kind = res ? "added" : "conflict";
-                string? glyph = (use_left_resolved_glyph && !res) ? "!" : null;
-                specs.add (new RibbonSpec.diff (ls, le, rs, re, kind, glyph));
+                string? glyph = (current_side && !res) ? "!" : null;
+                var spec = new RibbonSpec.diff (ls, le, rs, re, kind, glyph);
+                spec.region_index = lsp.region_index;
+                var choice = vm.side_take_choice (lsp.region_index, current_side);
+                spec.badge = take_badge_for (vm, lsp.region_index, choice, current_side);
+                // Next to the side's own pane, or next to the merged pane when it only deletes there.
+                spec.badge_at_left = (spec.badge == "delete") ? !current_side : current_side;
+                specs.add (spec);
             }
             return specs;
+        }
+
+        /*
+         * A resolved region whose side (`current_side`: Current, else Incoming) is exactly its
+         * merged text: no ribbon band and no highlight on that side.
+         */
+        private static bool side_matches_merged (ConflictDocument doc, int idx, bool current_side) {
+            if (idx < 0 || idx >= doc.regions.size) {
+                return false;
+            }
+            var reg = doc.regions.get (idx);
+            if (!reg.is_resolved) {
+                return false;
+            }
+            var side = current_side ? reg.segment.current_lines : reg.segment.incoming_lines;
+            var merged = reg.effective_lines (doc.marker_size);
+            if (side.size != merged.size) {
+                return false;
+            }
+            for (int i = 0; i < side.size; i++) {
+                if (side.get (i) != merged.get (i)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /* Side pane spans to highlight: those that differ from the merged text. */
+        private static Gee.List<ConflictLineSpan> differing_spans (Gee.List<ConflictLineSpan> spans,
+                                                                   ConflictDocument? doc, bool current_side) {
+            if (doc == null) {
+                return spans;
+            }
+            var out_spans = new Gee.ArrayList<ConflictLineSpan> ();
+            foreach (var sp in spans) {
+                if (!side_matches_merged (doc, sp.region_index, current_side)) {
+                    out_spans.add (sp);
+                }
+            }
+            return out_spans;
+        }
+
+        /* Ribbon marker for applying a side of region `idx` with `choice` (UNRESOLVED: none). */
+        private static string? take_badge_for (ConflictSolverViewModel vm, int idx, ConflictChoice choice,
+                                               bool current_side) {
+            switch (choice) {
+                case ConflictChoice.UNRESOLVED:
+                    return null;
+                case ConflictChoice.CURRENT_THEN_INCOMING:
+                case ConflictChoice.INCOMING_THEN_CURRENT:
+                    return "append";
+                default:
+                    var seg = vm.document.regions.get (idx).segment;
+                    var side = current_side ? seg.current_lines : seg.incoming_lines;
+                    if (side.size == 0) {
+                        return "delete";
+                    }
+                    return current_side ? "take_right" : "take_left";
+            }
+        }
+
+        /*
+         * Markers on the ribbon bands (left ribbon: Current, right ribbon: Incoming): a click
+         * applies that side of the region to the merged result, like the rollback markers of
+         * the diff panes. Hover highlights the marker and explains it in a tooltip.
+         */
+        private static void attach_ribbon_markers (Gtk.DrawingArea da, WeakObjectRef vm_ref, bool current_side) {
+            var click = new Gtk.GestureClick ();
+            click.set_button (Gdk.BUTTON_PRIMARY);
+            click.pressed.connect ((g, n_press, x, y) => {
+                var d = g.get_widget () as Gtk.DrawingArea;
+                var v = vm_ref.get_obj () as ConflictSolverViewModel;
+                int idx = (d != null) ? ribbon_marker_at (d, x, y) : -1;
+                if (v == null || idx < 0) {
+                    return;
+                }
+                g.set_state (Gtk.EventSequenceState.CLAIMED);
+                set_ribbon_hover (d, -1);
+                v.take_side (idx, current_side);
+            });
+            da.add_controller (click);
+            var motion = new Gtk.EventControllerMotion ();
+            motion.motion.connect ((m, x, y) => {
+                var d = m.get_widget () as Gtk.DrawingArea;
+                if (d != null) {
+                    set_ribbon_hover (d, ribbon_marker_at (d, x, y));
+                }
+            });
+            motion.leave.connect ((m) => {
+                var d = m.get_widget () as Gtk.DrawingArea;
+                if (d != null) {
+                    set_ribbon_hover (d, -1);
+                }
+            });
+            da.add_controller (motion);
+            da.set_has_tooltip (true);
+            da.query_tooltip.connect ((w, x, y, keyboard, tooltip) => {
+                var spec = ribbon_marker_spec_at ((Gtk.DrawingArea) w, x, y);
+                if (spec == null) {
+                    return false;
+                }
+                string tip;
+                if (spec.badge == "delete") {
+                    tip = current_side
+                        ? _("Take the Current side, which has no lines here: remove these lines from the merged result")
+                        : _("Take the Incoming side, which has no lines here: remove these lines from the merged result");
+                } else if (spec.badge == "append") {
+                    tip = current_side
+                        ? _("Add the Current lines after the Incoming lines in the merged result")
+                        : _("Add the Incoming lines after the Current lines in the merged result");
+                } else {
+                    tip = current_side
+                        ? _("Take the Current lines into the merged result")
+                        : _("Take the Incoming lines into the merged result");
+                }
+                tooltip.set_text (tip + "\n" + _("Save to keep it, Ctrl+Z to undo"));
+                return true;
+            });
+        }
+
+        /* The marker spec at (x, y) in ribbon `da`, from its last computed geometry, or null. */
+        private static RibbonSpec? ribbon_marker_spec_at (Gtk.DrawingArea da, double x, double y) {
+            var c = da.get_data<RibbonCache> (RIBBON_CACHE_KEY);
+            if (c == null) {
+                return null;
+            }
+            double w = (double) da.get_width ();
+            double h = (double) da.get_height ();
+            foreach (var spec in c.specs) {
+                if (spec.badge == null || spec.region_index < 0) {
+                    continue;
+                }
+                double lt = ribbon_y (spec.left_start, h);
+                double lb = double.max (lt + 2.0, ribbon_y (spec.left_end, h));
+                double rt = ribbon_y (spec.right_start, h);
+                double rb = double.max (rt + 2.0, ribbon_y (spec.right_end, h));
+                double bx, by, bs;
+                Renderers.ribbon_take_marker (w, h, lt, lb, rt, rb, spec.badge_at_left, out bx, out by, out bs);
+                if (x >= bx - 2.0 && x <= bx + bs + 2.0 && y >= by - 2.0 && y <= by + bs + 2.0) {
+                    return spec;
+                }
+            }
+            return null;
+        }
+
+        /* Region whose marker is at (x, y) in ribbon `da`, or -1. */
+        private static int ribbon_marker_at (Gtk.DrawingArea da, double x, double y) {
+            var spec = ribbon_marker_spec_at (da, x, y);
+            return spec != null ? spec.region_index : -1;
+        }
+
+        /* Same mapping as the renderer: fractions of the height, else pixels. */
+        private static double ribbon_y (double val, double height) {
+            return (val >= 0.0 && val <= 1.0) ? val * height : val;
+        }
+
+        private static void set_ribbon_hover (Gtk.DrawingArea da, int region) {
+            var c = da.get_data<RibbonCache> (RIBBON_CACHE_KEY);
+            if (c == null || c.hover == region) {
+                return;
+            }
+            c.hover = region;
+            da.set_cursor_from_name (region >= 0 ? "pointer" : null);
+            da.queue_draw ();
+        }
+
+        /* Right-click menu of the three panes: the toolbar's Take actions. */
+        private static GLib.MenuModel build_take_menu () {
+            var section = new GLib.Menu ();
+            section.append (_("Take Current (Left)"), "view.take_left");
+            section.append (_("Take Incoming (Right)"), "view.take_right");
+            section.append (_("Take Left, then Right"), "view.take_left_right");
+            section.append (_("Take Right, then Left"), "view.take_right_left");
+            var menu = new GLib.Menu ();
+            menu.append_section (null, section);
+            return menu;
+        }
+
+        /*
+         * A press in a pane (any button, observed in the capture phase and never claimed) makes
+         * the region under the pointer the target of the Take actions. `pane`: 0 Current,
+         * 1 merged, 2 Incoming.
+         */
+        private static void attach_pane_target (Gtk.TextView? tv, int pane, WeakObjectRef vm_ref,
+                                                PaneFillState working_fill) {
+            if (tv == null) {
+                return;
+            }
+            var click = new Gtk.GestureClick ();
+            click.set_button (0);
+            click.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+            var wf_ref = new WeakObjectRef (working_fill);
+            click.pressed.connect ((g, n_press, x, y) => {
+                var t = g.get_widget () as Gtk.TextView;
+                var v = vm_ref.get_obj () as ConflictSolverViewModel;
+                var wf = wf_ref.get_obj () as PaneFillState;
+                if (t == null || v == null || wf == null || v.document == null || v.file_level_only) {
+                    return;
+                }
+                int bx, by;
+                t.window_to_buffer_coords (Gtk.TextWindowType.WIDGET, (int) x, (int) y, out bx, out by);
+                Gtk.TextIter iter;
+                int line_top;
+                t.get_line_at_y (out iter, by, out line_top);
+                Gee.List<ConflictLineSpan> spans;
+                if (pane == 0) {
+                    spans = v.ours_spans;
+                } else if (pane == 2) {
+                    spans = v.theirs_spans;
+                } else {
+                    spans = live_working_spans (t.get_buffer (), v.document, wf);
+                }
+                wf.target_region = region_on_line (spans, iter.get_line ());
+            });
+            tv.add_controller (click);
+        }
+
+        /* Region with a non-empty span covering `line`, or -1. */
+        private static int region_on_line (Gee.List<ConflictLineSpan> spans, int line) {
+            foreach (var sp in spans) {
+                if (sp.end_line > sp.start_line && line >= sp.start_line && line < sp.end_line) {
+                    return sp.region_index;
+                }
+            }
+            return -1;
         }
 
         private static void visible_line_range (Gtk.TextView tv, out int first_line, out int last_line) {

@@ -1097,6 +1097,285 @@ namespace NoGitTests {
     }
 
 
+    /* Presses the primary-button GestureClick of `w` at (x, y). */
+    private static void press_primary (Gtk.Widget w, double x, double y) {
+        var ctrls = w.observe_controllers ();
+        for (uint i = 0; i < ctrls.get_n_items (); i++) {
+            var gc = ctrls.get_item (i) as Gtk.GestureClick;
+            if (gc != null && gc.get_button () == Gdk.BUTTON_PRIMARY) {
+                gc.pressed (1, x, y);
+                return;
+            }
+        }
+        assert_not_reached ();
+    }
+
+    /* Clicks down both edges of a ribbon (where markers sit) until `done` holds. */
+    private static bool click_ribbon_marker (Gtk.DrawingArea da, WindowCond done) {
+        foreach (double x in new double[] { 7.0, da.get_width () - 7.0 }) {
+            for (int y = 1; y < da.get_height (); y += 2) {
+                press_primary (da, x, (double) y);
+                if (done ()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /*
+     * Double-click on a conflicted file opens the Conflict Solver; the ribbon markers apply
+     * Current / Incoming to the merged result and then append the other side ("both"); a press
+     * in a side pane makes that region the target of the Take actions.
+     */
+    private static void test_conflict_solver_ribbon_markers_and_double_click () {
+        var sandbox = new WindowTestSandbox ();
+        var rb = new RepoBuilder ();
+        try {
+            string dir = rb.build_empty ();
+            string body = "c1\nc2\nc3\nc4\nc5\nc6\nc7\nc8\n";
+            rb.commit_file (dir, "f.txt", "orig-r0\n" + body + "orig-r1\nend\n", "Base");
+            rb.git (dir, { "checkout", "-b", "topic" });
+            rb.write_text (dir, "f.txt", "inc-r0\n" + body + "inc-r1\nend\n");
+            rb.git (dir, { "commit", "-am", "Topic" });
+            rb.git (dir, { "checkout", "main" });
+            rb.write_text (dir, "f.txt", "cur-r0\n" + body + "cur-r1\nend\n");
+            rb.git (dir, { "commit", "-am", "Main" });
+            rb.git (dir, { "merge", "topic" }, null, null, true);
+
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, null, 0, false, false
+            );
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("ribbon markers session ready",
+                () => session != null && session.state == NoGit.Core.RepoState.MERGING);
+
+            // Double-click on the conflicted row opens the Conflict Solver, not Compare.
+            var wt_win = Navigator.get_default ().build_window_for (
+                "working_tree_window", null, new ViewContext (services, session, false)
+            );
+            wt_win.present ();
+            var files_list = View.builder_of (wt_win).get_object ("wt_files_list") as Gtk.ListView;
+            assert (files_list != null);
+            wait_window_cond ("conflicted row listed", () => {
+                var m = files_list.get_model ();
+                return m != null && m.get_n_items () > 0;
+            });
+            drain_window (wt_win);
+            Gtk.GestureClick? dbl = null;
+            var ctrls = files_list.observe_controllers ();
+            for (uint i = 0; i < ctrls.get_n_items (); i++) {
+                var gc = ctrls.get_item (i) as Gtk.GestureClick;
+                if (gc != null && gc.get_propagation_phase () == Gtk.PropagationPhase.CAPTURE) {
+                    dbl = gc;
+                    break;
+                }
+            }
+            assert (dbl != null);
+            dbl.pressed (2, 20.0, 12.0);
+            Gtk.Window? cs_win = null;
+            ConflictSolverView? cs_view = null;
+            wait_window_cond ("conflict solver opened by double-click", () => {
+                var tops = Gtk.Window.get_toplevels ();
+                for (uint i = 0; i < tops.get_n_items (); i++) {
+                    var w = tops.get_item (i) as Gtk.Window;
+                    assert (w == null || !(View.for_window (w) is CompareEditorView));
+                    var v = (w != null && w != wt_win) ? View.for_window (w) as ConflictSolverView : null;
+                    if (v != null) {
+                        cs_win = w;
+                        cs_view = v;
+                        return true;
+                    }
+                }
+                return false;
+            });
+            var vm = cs_view.view_model;
+            wait_window_cond ("f.txt loaded", () => !vm.loading && vm.current_path == "f.txt" && vm.document != null);
+            assert (vm.document.region_count == 2);
+            drain_window (cs_win);
+
+            var cs_b = View.builder_of (cs_win);
+            var rib_l = cs_b.get_object ("conflict_ribbon_left") as Gtk.DrawingArea;
+            var rib_r = cs_b.get_object ("conflict_ribbon_right") as Gtk.DrawingArea;
+            var theirs_tv = cs_b.get_object ("conflict_theirs_view") as Gtk.TextView;
+            var work_tv = cs_b.get_object ("conflict_working_view") as Gtk.TextView;
+            assert (rib_l != null && rib_r != null && theirs_tv != null && work_tv != null);
+
+            // Left marker of region 0: take Current.
+            wait_window_cond ("left marker takes Current", () => click_ribbon_marker (rib_l,
+                () => vm.document.regions.get (0).choice == NoGit.ViewModels.ConflictChoice.CURRENT));
+            // Right marker of region 0 now appends Incoming after it: both.
+            wait_window_cond ("right marker appends Incoming", () => click_ribbon_marker (rib_r,
+                () => vm.document.regions.get (0).choice == NoGit.ViewModels.ConflictChoice.CURRENT_THEN_INCOMING));
+            Gtk.TextIter ws, we;
+            work_tv.get_buffer ().get_bounds (out ws, out we);
+            assert (work_tv.get_buffer ().get_text (ws, we, false).has_prefix ("cur-r0\ninc-r0\nc1\n"));
+            assert (vm.document.unresolved_count == 1);
+
+            // A press on region 1 in the Incoming pane makes it the target of Take Right, even
+            // though the merged pane's cursor is elsewhere.
+            Gtk.TextIter top;
+            work_tv.get_buffer ().get_start_iter (out top);
+            work_tv.get_buffer ().place_cursor (top);
+            int r1_line = vm.theirs_spans.get (1).start_line;
+            Gtk.TextIter r1_it;
+            theirs_tv.get_buffer ().get_iter_at_line (out r1_it, r1_line);
+            int ly, lh;
+            theirs_tv.get_line_yrange (r1_it, out ly, out lh);
+            int wx, wy;
+            theirs_tv.buffer_to_window_coords (Gtk.TextWindowType.WIDGET, 0, ly + lh / 2, out wx, out wy);
+            var t_ctrls = theirs_tv.observe_controllers ();
+            bool pressed = false;
+            for (uint i = 0; i < t_ctrls.get_n_items (); i++) {
+                var gc = t_ctrls.get_item (i) as Gtk.GestureClick;
+                if (gc != null && gc.get_propagation_phase () == Gtk.PropagationPhase.CAPTURE && gc.get_button () == 0) {
+                    gc.pressed (1, 10.0, (double) wy);
+                    pressed = true;
+                }
+            }
+            assert (pressed);
+            assert (((Gtk.Widget) cs_win).activate_action_variant ("view.take_right", null));
+            drain_pending ();
+            assert (vm.document.regions.get (1).choice == NoGit.ViewModels.ConflictChoice.INCOMING);
+            assert (vm.document.regions.get (0).choice == NoGit.ViewModels.ConflictChoice.CURRENT_THEN_INCOMING);
+            assert (vm.document.unresolved_count == 0);
+
+            // Ctrl+Z takes the last marker back.
+            assert (((Gtk.Widget) cs_win).activate_action_variant ("view.undo", null));
+            drain_pending ();
+            assert (vm.document.regions.get (1).choice == NoGit.ViewModels.ConflictChoice.UNRESOLVED);
+            // Region 0 is re-read unchanged: still both sides, not "edited".
+            assert (vm.document.regions.get (0).choice == NoGit.ViewModels.ConflictChoice.CURRENT_THEN_INCOMING);
+
+            vm = null;
+            cs_view = null;
+            cs_b = null;
+            rib_l = null;
+            rib_r = null;
+            theirs_tv = null;
+            work_tv = null;
+            cs_win.destroy ();
+            cs_win = null;
+            wt_win.close ();
+            drain_pending ();
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in conflict solver ribbon markers test: %s", e.message);
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
+
+    private static string tv_text (Gtk.TextView tv) {
+        Gtk.TextIter s, e;
+        tv.get_buffer ().get_bounds (out s, out e);
+        return tv.get_buffer ().get_text (s, e, false);
+    }
+
+    /*
+     * The side panes show the real Current / Incoming files (index stages 2 and 3): changes
+     * git merged on its own are regions too, with markers that apply either side, and saving
+     * keeps them as chosen.
+     */
+    private static void test_conflict_solver_auto_merged_blocks () {
+        var sandbox = new WindowTestSandbox ();
+        var rb = new RepoBuilder ();
+        try {
+            string dir = rb.build_empty ();
+            rb.commit_file (dir, "f.txt", "head\norig\nm1\nm2\nlog\nm3\nm4\nspawn\nm5\nm6\nflush\nend\n", "Base");
+            rb.git (dir, { "checkout", "-b", "topic" });
+            rb.write_text (dir, "f.txt", "head\ninc\nm1\nm2\nlog\nm3\nm4\nspawn_pool\nm5\nm6\nend\n");
+            rb.git (dir, { "commit", "-am", "Topic" });
+            rb.git (dir, { "checkout", "main" });
+            rb.write_text (dir, "f.txt", "head\ncur\nm1\nm2\nlog\nadded\nm3\nm4\nspawn\nm5\nm6\nflush\nend\n");
+            rb.git (dir, { "commit", "-am", "Main" });
+            rb.git (dir, { "merge", "topic" }, null, null, true);
+
+            var settings = new NoGit.Services.SettingsService (
+                null, GLib.SettingsBackend.memory_settings_backend_new ()
+            );
+            var services = new NoGit.Services.AppServices (
+                new NoGit.Git.CliBackend (), settings, null, 0, false, false
+            );
+            NoGit.Services.RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (dir), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_window_cond ("auto-merged session ready",
+                () => session != null && session.state == NoGit.Core.RepoState.MERGING);
+
+            var cs_win = Navigator.get_default ().build_window_for (
+                "conflict_solver", null,
+                (new ViewContext (services, session, false)).for_child (new NoGit.ViewModels.FileTarget ("f.txt"))
+            );
+            cs_win.present ();
+            var cs_view = View.for_window (cs_win) as ConflictSolverView;
+            assert (cs_view != null);
+            var vm = cs_view.view_model;
+            wait_window_cond ("auto-merged file loaded", () => !vm.loading && vm.document != null);
+            drain_window (cs_win);
+
+            // One conflict plus three auto-merged blocks: Current's added line, Incoming's
+            // changed line and Incoming's deleted line.
+            assert (vm.document.conflict_region_count == 1 && vm.document.region_count == 4);
+            assert (vm.document.unresolved_count == 1);
+            assert ("1 conflict · 4 changes" in vm.summary_text);
+            var cs_b = View.builder_of (cs_win);
+            var ours_tv = cs_b.get_object ("conflict_ours_view") as Gtk.TextView;
+            var theirs_tv = cs_b.get_object ("conflict_theirs_view") as Gtk.TextView;
+            var work_tv = cs_b.get_object ("conflict_working_view") as Gtk.TextView;
+            assert (tv_text (ours_tv) == "head\ncur\nm1\nm2\nlog\nadded\nm3\nm4\nspawn\nm5\nm6\nflush\nend");
+            assert (tv_text (theirs_tv) == "head\ninc\nm1\nm2\nlog\nm3\nm4\nspawn_pool\nm5\nm6\nend");
+
+            // Markers: drop Current's added line (take the empty Incoming side), bring back
+            // Current's spawn, keep Incoming's deletion; then take Current on the conflict.
+            assert (vm.side_take_choice (1, true) == NoGit.ViewModels.ConflictChoice.UNRESOLVED);
+            assert (vm.take_side (1, false));
+            assert (vm.take_side (2, true));
+            assert (vm.side_take_choice (3, false) == NoGit.ViewModels.ConflictChoice.UNRESOLVED);
+            assert (vm.take_side (0, true));
+            drain_pending ();
+            assert (tv_text (work_tv) == "head\ncur\nm1\nm2\nlog\nm3\nm4\nspawn\nm5\nm6\nend");
+
+            var save_btn = cs_b.get_object ("conflict_save_btn") as Gtk.Button;
+            save_btn.clicked ();
+            wait_window_cond ("auto-merged saved and staged",
+                () => !session.operations.busy && !session.is_refreshing
+                   && session.operation.conflicted_paths.size == 0);
+            string disk;
+            GLib.FileUtils.get_contents (GLib.Path.build_filename (dir, "f.txt"), out disk);
+            assert (disk == "head\ncur\nm1\nm2\nlog\nm3\nm4\nspawn\nm5\nm6\nend\n");
+
+            vm = null;
+            cs_view = null;
+            cs_b = null;
+            ours_tv = null;
+            theirs_tv = null;
+            work_tv = null;
+            save_btn = null;
+            cs_win.destroy ();
+            cs_win = null;
+            drain_pending ();
+            services.shutdown ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("Unexpected error in conflict solver auto-merged test: %s", e.message);
+        } finally {
+            rb.cleanup ();
+            sandbox.cleanup ();
+        }
+    }
+
+
     private static void test_interactive_rebase_window_workflow () {
         var rb = new RepoBuilder ();
         var sandbox = new WindowTestSandbox ();
@@ -1605,6 +1884,10 @@ namespace NoGitTests {
             test_conflict_solver_workflow_and_perf);
         Test.add_func ("/windows/conflict_solver_base_changes_typing_and_undo",
             test_conflict_solver_base_changes_typing_and_undo);
+        Test.add_func ("/windows/conflict_solver_ribbon_markers_and_double_click",
+            test_conflict_solver_ribbon_markers_and_double_click);
+        Test.add_func ("/windows/conflict_solver_auto_merged_blocks",
+            test_conflict_solver_auto_merged_blocks);
         Test.add_func ("/windows/interactive_rebase_window_workflow",
             test_interactive_rebase_window_workflow);
         Test.add_func ("/windows/merge_rebase_cherrypick_workflows",

@@ -1301,7 +1301,8 @@ namespace NoGit.UI {
             Cairo.Context cr,
             int width,
             int height,
-            Gee.List<RibbonSpec> ribbons
+            Gee.List<RibbonSpec> ribbons,
+            int hovered_region = -1
         ) {
             if (!prepare_context (cr, width, height)) {
                 return;
@@ -1317,17 +1318,17 @@ namespace NoGit.UI {
                 double r_bot = resolve_span_y (item.right_end, h);
                 string fill_hex, stroke_hex;
                 ribbon_colors (item.kind, out fill_hex, out stroke_hex);
-                draw_ribbon_band (
-                    cr,
-                    w,
-                    l_top,
-                    double.max (l_top + 2.0, l_bot),
-                    r_top,
-                    double.max (r_top + 2.0, r_bot),
-                    fill_hex,
-                    stroke_hex,
-                    item.glyph
-                );
+                double lb = double.max (l_top + 2.0, l_bot);
+                double rb = double.max (r_top + 2.0, r_bot);
+                // A band with a marker carries only the marker: no glyph.
+                draw_ribbon_band (cr, w, l_top, lb, r_top, rb, fill_hex, stroke_hex,
+                                  item.badge != null ? null : item.glyph);
+                if (item.badge != null) {
+                    double bx, by, bs;
+                    ribbon_take_marker (w, h, l_top, lb, r_top, rb, item.badge_at_left, out bx, out by, out bs);
+                    draw_take_marker (cr, bx, by, bs, item.badge, item.kind == "conflict",
+                                      item.region_index >= 0 && item.region_index == hovered_region);
+                }
             }
 
             cr.restore ();
@@ -1338,9 +1339,60 @@ namespace NoGit.UI {
             Cairo.Context cr,
             int width,
             int height,
-            Gee.List<RibbonSpec> ribbons
+            Gee.List<RibbonSpec> ribbons,
+            int hovered_region = -1
         ) {
-            render_ribbon_list (cr, width, height, ribbons);
+            render_ribbon_list (cr, width, height, ribbons, hovered_region);
+        }
+
+        /**
+         * Where a Conflict Solver take marker sits: on the ribbon edge next to one pane
+         * (`at_left`: the left pane), centred on that pane's block and kept inside the ribbon.
+         */
+        public static void ribbon_take_marker (double width, double height, double l_top, double l_bot,
+                                               double r_top, double r_bot, bool at_left,
+                                               out double x, out double y, out double size) {
+            size = 14.0;
+            double mid_y = at_left ? (l_top + l_bot) * 0.5 : (r_top + r_bot) * 0.5;
+            x = at_left ? 1.0 : width - size - 1.0;
+            y = (mid_y - size * 0.5).clamp (0.0, double.max (0.0, height - size));
+        }
+
+        /**
+         * Conflict Solver take marker, a plain glyph: "take_right" (») and "take_left" («) apply
+         * that side, "append" (+) adds it after the other side already taken, "delete" (×)
+         * applies an empty side, so the merged lines go. Hovered: on a filled red (unresolved)
+         * or green (resolved) chip.
+         */
+        private static void draw_take_marker (Cairo.Context cr, double x, double y, double size,
+                                              string badge, bool unresolved, bool hovered) {
+            if (hovered) {
+                double r = 3.0;
+                cr.new_sub_path ();
+                cr.arc (x + size - r, y + r, r, -GLib.Math.PI / 2.0, 0.0);
+                cr.arc (x + size - r, y + size - r, r, 0.0, GLib.Math.PI / 2.0);
+                cr.arc (x + r, y + size - r, r, GLib.Math.PI / 2.0, GLib.Math.PI);
+                cr.arc (x + r, y + r, r, GLib.Math.PI, 1.5 * GLib.Math.PI);
+                cr.close_path ();
+                set_color (cr, unresolved ? pal ("status_conflict", "#d94a38") : pal ("status_incoming", "#4ea854"), 0.95);
+                cr.fill ();
+            }
+            string glyph;
+            switch (badge) {
+                case "take_left": glyph = "«"; break;
+                case "append": glyph = "+"; break;
+                case "delete": glyph = "×"; break;
+                default: glyph = "»"; break;
+            }
+            var layout = create_pango_layout (cr, glyph, "JetBrains Mono", 14.0, false);
+            double gw, gh;
+            measure_layout (layout, out gw, out gh);
+            if (hovered) {
+                set_color (cr, "#ffffff", 1.0);
+            } else {
+                set_color (cr, pal ("text_primary", "#e0e0e0"), 0.85);
+            }
+            draw_layout_centered_y (cr, layout, x + (size - gw) * 0.5, y + size * 0.5);
         }
 
         public static void draw_overview_stripe (

@@ -40,6 +40,15 @@ namespace NoGit.UI {
         public string? glyph { get; private set; }
         public double y { get; private set; }
         public double h { get; private set; }
+        /** Conflict region the band belongs to (-1: none). */
+        public int region_index { get; set; default = -1; }
+        /**
+         * Clickable marker drawn on the band in place of the glyph (Conflict Solver): "take_right"
+         * (»), "take_left" («), "append" (+) or "delete" (×); null for none.
+         */
+        public string? badge { get; set; default = null; }
+        /** The marker sits on the ribbon edge next to the left pane (else the right one). */
+        public bool badge_at_left { get; set; default = false; }
 
         public RibbonSpec.diff (
             double left_start,

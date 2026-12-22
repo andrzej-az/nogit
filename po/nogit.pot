@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:39+0100\n"
+"POT-Creation-Date: 2026-12-22 15:32+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -196,14 +196,14 @@ msgstr ""
 #: src/ui/views/setup/prefs_view.vala:640
 #: src/ui/views/setup/welcome_wizard_view.vala:185
 #: src/ui/views/tools/blame_view.vala:160
-#: src/ui/views/tools/conflict_solver_view.vala:84
-#: src/ui/views/tools/conflict_solver_view.vala:1522
+#: src/ui/views/tools/conflict_solver_view.vala:86
+#: src/ui/views/tools/conflict_solver_view.vala:1557
 #: src/ui/views/tools/index_editor_view.vala:360
 #: src/ui/views/tools/index_editor_view.vala:448 src/ui/widgets/confirm.vala:89
 #: src/ui/widgets/confirm.vala:161 src/ui/widgets/diff_panes.vala:632
 #: src/ui/widgets/diff_panes.vala:1201 src/ui/widgets/graph_canvas.vala:194
 #: src/ui/widgets/operation_banner.vala:235
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:589
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:640
 #: src/viewmodels/dialogs/credential_vm.vala:50
 #: src/viewmodels/dialogs/credential_vm.vala:63
 #: src/viewmodels/dialogs/credential_vm.vala:87
@@ -323,8 +323,8 @@ msgstr ""
 msgid "working-tree-odyssey - NoGit (Working Tree)"
 msgstr ""
 
-#: src/app/screen_registry.vala:79 ui/tool_conflict_solver.ui:70
-#: ui/tool_conflict_solver.ui:82
+#: src/app/screen_registry.vala:79 ui/tool_conflict_solver.ui:76
+#: ui/tool_conflict_solver.ui:88
 #, c-format
 msgid "[README.md] - Conflict Solver"
 msgstr ""
@@ -566,8 +566,8 @@ msgstr ""
 #: src/ui/panels/changes_panel.vala:239 src/ui/panels/changes_panel.vala:250
 #: src/ui/factories/editor_helpers.vala:253
 #: src/ui/factories/editor_helpers.vala:282
-#: src/ui/views/tools/conflict_solver_view.vala:83
-#: src/ui/views/tools/conflict_solver_view.vala:1521
+#: src/ui/views/tools/conflict_solver_view.vala:85
+#: src/ui/views/tools/conflict_solver_view.vala:1556
 #: src/ui/views/tools/index_editor_view.vala:447
 #: src/ui/widgets/diff_panes.vala:626
 #: src/viewmodels/toolbar/toolbar_layout.vala:69 ui/main_chrome_classic.ui:119
@@ -581,7 +581,7 @@ msgstr ""
 #: src/ui/factories/commit_actions.vala:428 ui/dialogs_workflow.ui:4223
 #: ui/panels/changes.ui:67 ui/tool_compare_editor.ui:9
 #: ui/tool_compare_editor.ui:105 ui/tool_conflict_solver.ui:9
-#: ui/tool_conflict_solver.ui:127 ui/tool_index_editor.ui:9
+#: ui/tool_conflict_solver.ui:133 ui/tool_index_editor.ui:9
 #: ui/tool_index_editor.ui:112
 #, c-format
 msgid "Save"
@@ -589,8 +589,8 @@ msgstr ""
 
 #: src/ui/panels/changes_panel.vala:248
 #: src/ui/factories/editor_helpers.vala:280
-#: src/ui/views/tools/conflict_solver_view.vala:79
-#: src/ui/views/tools/conflict_solver_view.vala:1519
+#: src/ui/views/tools/conflict_solver_view.vala:81
+#: src/ui/views/tools/conflict_solver_view.vala:1554
 #, c-format
 msgid "Unsaved Changes"
 msgstr ""
@@ -1013,7 +1013,7 @@ msgid "Configure user.name and user.email before committing."
 msgstr ""
 
 #: src/ui/factories/commit_box_binder.vala:190
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:256
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:265
 #, c-format
 msgid "Resolve the conflicted file before committing."
 msgid_plural "Resolve the %u conflicted files before committing."
@@ -1031,7 +1031,7 @@ msgid "Don't ask again for this preset"
 msgstr ""
 
 #. TRANSLATORS: %s is a short commit SHA.
-#: src/ui/factories/commit_panels.vala:198
+#: src/ui/factories/commit_panels.vala:201
 #: src/ui/factories/commit_actions.vala:370
 #: src/viewmodels/tools/blame_vm.vala:357
 #: src/viewmodels/tools/compare_vm.vala:312
@@ -1039,7 +1039,29 @@ msgstr ""
 msgid "Commit %s"
 msgstr ""
 
-#: src/ui/factories/commit_panels.vala:480
+#: src/ui/factories/commit_panels.vala:602
+#: src/ui/views/tools/index_editor_view.vala:172 ui/panels/commit_files.ui:125
+#: ui/panels/working_files.ui:161
+#, c-format
+msgid "Index (Staged)"
+msgstr ""
+
+#: src/ui/factories/commit_panels.vala:602 src/ui/shortcut_registry.vala:130
+#: src/ui/shortcut_registry.vala:131 src/ui/shortcut_registry.vala:132
+#: src/ui/shortcut_registry.vala:133 src/ui/shortcut_registry.vala:134
+#: src/ui/shortcut_registry.vala:135 src/ui/shortcut_registry.vala:136
+#: src/ui/shortcut_registry.vala:137 src/ui/shortcut_registry.vala:138
+#: src/ui/shortcut_registry.vala:139 src/ui/main/main_window_view.vala:458
+#: src/ui/views/tools/index_editor_view.vala:173
+#: src/viewmodels/tools/blame_vm.vala:41 src/viewmodels/tools/blame_vm.vala:221
+#: src/viewmodels/tools/compare_vm.vala:317 ui/prefs_window.ui:454
+#: ui/panels/working_files.ui:131 ui/tool_conflict_solver.ui:411
+#: ui/welcome_wizard.ui:285
+#, c-format
+msgid "Working Tree"
+msgstr ""
+
+#: src/ui/factories/commit_panels.vala:795
 #: src/ui/main/main_window_view.vala:392
 #, c-format
 msgid "%u file"
@@ -1734,7 +1756,7 @@ msgid ""
 msgstr ""
 
 #: src/ui/factories/history_actions.vala:870
-#: src/ui/views/tools/conflict_solver_view.vala:1070
+#: src/ui/views/tools/conflict_solver_view.vala:1105
 #, c-format
 msgid "Restart Merge"
 msgstr ""
@@ -3229,21 +3251,6 @@ msgstr ""
 msgid "Focus Filter / Search Box"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:130 src/ui/shortcut_registry.vala:131
-#: src/ui/shortcut_registry.vala:132 src/ui/shortcut_registry.vala:133
-#: src/ui/shortcut_registry.vala:134 src/ui/shortcut_registry.vala:135
-#: src/ui/shortcut_registry.vala:136 src/ui/shortcut_registry.vala:137
-#: src/ui/shortcut_registry.vala:138 src/ui/shortcut_registry.vala:139
-#: src/ui/main/main_window_view.vala:458
-#: src/ui/views/tools/index_editor_view.vala:173
-#: src/viewmodels/tools/blame_vm.vala:41 src/viewmodels/tools/blame_vm.vala:221
-#: src/viewmodels/tools/compare_vm.vala:317 ui/prefs_window.ui:454
-#: ui/panels/working_files.ui:131 ui/tool_conflict_solver.ui:405
-#: ui/welcome_wizard.ui:285
-#, c-format
-msgid "Working Tree"
-msgstr ""
-
 #: src/ui/shortcut_registry.vala:130
 #, c-format
 msgid "Stage Selected Files"
@@ -3365,13 +3372,13 @@ msgstr ""
 #: src/viewmodels/panels/files_menu.vala:91
 #: src/viewmodels/panels/files_menu.vala:145
 #: src/viewmodels/tools/conflict_solver_vm.vala:114
-#: src/viewmodels/tools/conflict_solver_vm.vala:916 ui/dialogs_workflow.ui:2371
+#: src/viewmodels/tools/conflict_solver_vm.vala:944 ui/dialogs_workflow.ui:2371
 #, c-format
 msgid "Conflict Solver"
 msgstr ""
 
 #: src/ui/shortcut_registry.vala:157 ui/tool_conflict_solver.ui:38
-#: ui/tool_conflict_solver.ui:283
+#: ui/tool_conflict_solver.ui:289
 #, c-format
 msgid "Next Conflict"
 msgstr ""
@@ -3381,22 +3388,30 @@ msgstr ""
 msgid "Previous Conflict"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:159 ui/tool_conflict_solver.ui:174
+#: src/ui/shortcut_registry.vala:159
+#: src/ui/views/tools/conflict_solver_view.vala:2401
+#: ui/tool_conflict_solver.ui:180
 #, c-format
 msgid "Take Current (Left)"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:160 ui/tool_conflict_solver.ui:186
+#: src/ui/shortcut_registry.vala:160
+#: src/ui/views/tools/conflict_solver_view.vala:2402
+#: ui/tool_conflict_solver.ui:192
 #, c-format
 msgid "Take Incoming (Right)"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:161 ui/tool_conflict_solver.ui:162
+#: src/ui/shortcut_registry.vala:161
+#: src/ui/views/tools/conflict_solver_view.vala:2403
+#: ui/tool_conflict_solver.ui:168
 #, c-format
 msgid "Take Left, then Right"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:162 ui/tool_conflict_solver.ui:198
+#: src/ui/shortcut_registry.vala:162
+#: src/ui/views/tools/conflict_solver_view.vala:2404
+#: ui/tool_conflict_solver.ui:204
 #, c-format
 msgid "Take Right, then Left"
 msgstr ""
@@ -3459,7 +3474,7 @@ msgid "Choose Clone Destination Folder"
 msgstr ""
 
 #: src/ui/views/dialogs/commit_dialog_view.vala:216
-#: src/ui/views/tools/conflict_solver_view.vala:347
+#: src/ui/views/tools/conflict_solver_view.vala:359
 #: src/ui/widgets/operation_banner.vala:137 ui/dialogs_workflow.ui:2333
 #, c-format
 msgid "Continue"
@@ -4046,7 +4061,7 @@ msgid "Date"
 msgstr ""
 
 #: src/ui/views/setup/prefs_view.vala:386 ui/tool_conflict_solver.ui:27
-#: ui/tool_conflict_solver.ui:231
+#: ui/tool_conflict_solver.ui:237
 #, c-format
 msgid "All"
 msgstr ""
@@ -4382,151 +4397,185 @@ msgstr ""
 #: src/ui/views/tools/compare_editor_view.vala:105
 #: src/viewmodels/tools/compare_vm.vala:54
 #: src/viewmodels/tools/compare_vm.vala:174 ui/tool_compare_editor.ui:360
-#: ui/tool_conflict_solver.ui:328 ui/tool_conflict_solver.ui:502
+#: ui/tool_conflict_solver.ui:334 ui/tool_conflict_solver.ui:508
 #, c-format
 msgid "Read-Only"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:80
+#: src/ui/views/tools/conflict_solver_view.vala:82
 #, c-format
 msgid "Discard unsaved edits to %s before switching to %s?"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:386
+#: src/ui/views/tools/conflict_solver_view.vala:398
 #, c-format
 msgid "Previous conflicted file"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:390
+#: src/ui/views/tools/conflict_solver_view.vala:402
 #, c-format
 msgid "Next conflicted file"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:443
+#: src/ui/views/tools/conflict_solver_view.vala:472
 #, c-format
 msgid "Base Changes (Common Ancestor · Read-Only)"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1050
+#: src/ui/views/tools/conflict_solver_view.vala:1085
 #, c-format
 msgid "File-Level Conflict"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1065
-#: src/ui/views/tools/conflict_solver_view.vala:1251
+#: src/ui/views/tools/conflict_solver_view.vala:1100
+#: src/ui/views/tools/conflict_solver_view.vala:1286
 #: src/ui/widgets/operation_banner.vala:364
 #, c-format
 msgid "Use Current"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1067
-#: src/ui/views/tools/conflict_solver_view.vala:1253
+#: src/ui/views/tools/conflict_solver_view.vala:1102
+#: src/ui/views/tools/conflict_solver_view.vala:1288
 #: src/ui/widgets/operation_banner.vala:367
 #, c-format
 msgid "Use Incoming"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1068
+#: src/ui/views/tools/conflict_solver_view.vala:1103
 #: src/ui/widgets/operation_banner.vala:370
 #, c-format
 msgid "Delete File"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1223
+#: src/ui/views/tools/conflict_solver_view.vala:1258
 #, c-format
 msgid "Submodule Pointer Conflict"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1241
+#: src/ui/views/tools/conflict_solver_view.vala:1276
 #: src/viewmodels/tools/conflict_solver_vm.vala:466
 #, c-format
 msgid "Base"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1242
+#: src/ui/views/tools/conflict_solver_view.vala:1277
 #: src/viewmodels/tools/conflict_solver_vm.vala:115
 #: src/viewmodels/tools/conflict_solver_vm.vala:465
 #, c-format
 msgid "Current"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1243
+#: src/ui/views/tools/conflict_solver_view.vala:1278
 #: src/viewmodels/tools/conflict_solver_vm.vala:116
 #: src/viewmodels/tools/conflict_solver_vm.vala:467
-#: src/viewmodels/tools/conflict_solver_vm.vala:901
-#: src/viewmodels/tools/conflict_solver_vm.vala:911
+#: src/viewmodels/tools/conflict_solver_vm.vala:929
+#: src/viewmodels/tools/conflict_solver_vm.vala:939
 #, c-format
 msgid "Incoming"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1245
+#: src/ui/views/tools/conflict_solver_view.vala:1280
 #, c-format
 msgid "Check out this commit in the submodule"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1254
+#: src/ui/views/tools/conflict_solver_view.vala:1289
 #, c-format
 msgid "Use Base"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1256
+#: src/ui/views/tools/conflict_solver_view.vala:1291
 #, c-format
 msgid "Choose Commit…"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1257
+#: src/ui/views/tools/conflict_solver_view.vala:1292
 #, c-format
 msgid "Remove Submodule Entry"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1269
+#: src/ui/views/tools/conflict_solver_view.vala:1304
 #, c-format
 msgid "Filter recent commits by commit ID, subject, or author…"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1390
+#: src/ui/views/tools/conflict_solver_view.vala:1425
 #, c-format
 msgid "Commit metadata unavailable locally"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1391
+#: src/ui/views/tools/conflict_solver_view.vala:1426
 #, c-format
 msgid "Fetch the submodule to inspect commit details."
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1414
+#: src/ui/views/tools/conflict_solver_view.vala:1449
 #, c-format
 msgid "No common base"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1420
+#: src/ui/views/tools/conflict_solver_view.vala:1455
 #, c-format
 msgid "Absent in Current"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1426
+#: src/ui/views/tools/conflict_solver_view.vala:1461
 #, c-format
 msgid "Absent in Incoming"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1520
+#: src/ui/views/tools/conflict_solver_view.vala:1555
 #, c-format
 msgid "Discard unsaved edits to %s?"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1539
+#: src/ui/views/tools/conflict_solver_view.vala:1574
 #, c-format
 msgid "File Changed on Disk"
 msgstr ""
 
-#: src/ui/views/tools/conflict_solver_view.vala:1540
+#: src/ui/views/tools/conflict_solver_view.vala:1575
 #, c-format
 msgid "%s changed on disk since it was loaded: Reload or Overwrite?"
 msgstr ""
 
-#: src/ui/views/tools/index_editor_view.vala:172 ui/panels/working_files.ui:161
+#: src/ui/views/tools/conflict_solver_view.vala:2336
 #, c-format
-msgid "Index (Staged)"
+msgid ""
+"Take the Current side, which has no lines here: remove these lines from the "
+"merged result"
+msgstr ""
+
+#: src/ui/views/tools/conflict_solver_view.vala:2337
+#, c-format
+msgid ""
+"Take the Incoming side, which has no lines here: remove these lines from the "
+"merged result"
+msgstr ""
+
+#: src/ui/views/tools/conflict_solver_view.vala:2340
+#, c-format
+msgid "Add the Current lines after the Incoming lines in the merged result"
+msgstr ""
+
+#: src/ui/views/tools/conflict_solver_view.vala:2341
+#, c-format
+msgid "Add the Incoming lines after the Current lines in the merged result"
+msgstr ""
+
+#: src/ui/views/tools/conflict_solver_view.vala:2344
+#, c-format
+msgid "Take the Current lines into the merged result"
+msgstr ""
+
+#: src/ui/views/tools/conflict_solver_view.vala:2345
+#, c-format
+msgid "Take the Incoming lines into the merged result"
+msgstr ""
+
+#: src/ui/views/tools/conflict_solver_view.vala:2347
+#, c-format
+msgid "Save to keep it, Ctrl+Z to undo"
 msgstr ""
 
 #: src/ui/views/tools/index_editor_view.vala:357
@@ -5382,41 +5431,41 @@ msgstr ""
 msgid "Clone failed."
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:100
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:566
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:615 ui/dialogs_workflow.ui:3455
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:106
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:617
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:666 ui/dialogs_workflow.ui:3455
 #, c-format
 msgid "Generate Message"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:261
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:270
 #, c-format
 msgid "merge"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:263
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:272
 #, c-format
 msgid "squash merge"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:265
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:274
 #: src/viewmodels/main/operation_banner_vm.vala:235
 #, c-format
 msgid "cherry-pick"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:267
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:276
 #: src/viewmodels/main/operation_banner_vm.vala:235
 #, c-format
 msgid "revert"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:269
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:278
 #, c-format
 msgid "Concluding the %s: all staged changes are committed."
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:374
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:417
 #, c-format
 msgid "%u file (~%u)"
 msgid_plural "%u files (~%u)"
@@ -5424,7 +5473,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: First %u is checked file count, second %u is total file count.
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:375
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:418
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:215
 #, c-format
 msgid "%u of %u file selected"
@@ -5740,12 +5789,12 @@ msgstr[1] ""
 #: src/viewmodels/tools/agent_vm.vala:688
 #: src/viewmodels/tools/agent_vm.vala:900
 #: src/viewmodels/tools/conflict_solver_vm.vala:117
-#: src/viewmodels/tools/conflict_solver_vm.vala:946
+#: src/viewmodels/tools/conflict_solver_vm.vala:974
 #: src/viewmodels/tools/investigate_vm.vala:117
 #: src/viewmodels/tools/investigate_vm.vala:393 ui/main_chrome_classic.ui:249
 #: ui/main_chrome_standard.ui:559 ui/tool_agent_window.ui:474
 #: ui/tool_blame_window.ui:434 ui/tool_compare_editor.ui:544
-#: ui/tool_conflict_solver.ui:573 ui/tool_index_editor.ui:491
+#: ui/tool_conflict_solver.ui:579 ui/tool_index_editor.ui:491
 #: ui/tool_investigate.ui:491 ui/tool_scoped_git_log.ui:474
 #, c-format
 msgid "Ready"
@@ -6187,9 +6236,9 @@ msgstr ""
 #: src/viewmodels/dialogs/repo_settings_vm.vala:834
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:37
 #: src/viewmodels/main/working_tree_vm.vala:67
-#: src/viewmodels/panels/files_panel_vm.vala:599
+#: src/viewmodels/panels/files_panel_vm.vala:624
 #: src/viewmodels/tools/compare_vm.vala:176
-#: src/viewmodels/tools/conflict_solver_vm.vala:946 ui/tool_index_editor.ui:436
+#: src/viewmodels/tools/conflict_solver_vm.vala:974 ui/tool_index_editor.ui:436
 #, c-format
 msgid "Modified"
 msgstr ""
@@ -6198,7 +6247,7 @@ msgstr ""
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:29
 #: src/viewmodels/main/operation_banner_vm.vala:23
 #: src/viewmodels/main/working_tree_vm.vala:38
-#: src/viewmodels/panels/files_panel_vm.vala:598
+#: src/viewmodels/panels/files_panel_vm.vala:623
 #, c-format
 msgid "Conflict"
 msgstr ""
@@ -6258,28 +6307,28 @@ msgstr ""
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:33
 #: src/viewmodels/main/working_tree_vm.vala:45
 #: src/viewmodels/main/working_tree_vm.vala:63
-#: src/viewmodels/panels/files_panel_vm.vala:594
+#: src/viewmodels/panels/files_panel_vm.vala:619
 #, c-format
 msgid "Deleted"
 msgstr ""
 
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:34
 #: src/viewmodels/main/working_tree_vm.vala:64
-#: src/viewmodels/panels/files_panel_vm.vala:593
+#: src/viewmodels/panels/files_panel_vm.vala:618
 #, c-format
 msgid "Added"
 msgstr ""
 
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:35
 #: src/viewmodels/main/working_tree_vm.vala:65
-#: src/viewmodels/panels/files_panel_vm.vala:595
+#: src/viewmodels/panels/files_panel_vm.vala:620
 #, c-format
 msgid "Renamed"
 msgstr ""
 
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:36
 #: src/viewmodels/main/working_tree_vm.vala:66
-#: src/viewmodels/panels/files_panel_vm.vala:597
+#: src/viewmodels/panels/files_panel_vm.vala:622
 #, c-format
 msgid "Type changed"
 msgstr ""
@@ -7156,7 +7205,7 @@ msgstr ""
 msgid "parents "
 msgstr ""
 
-#: src/viewmodels/panels/files_panel_vm.vala:596
+#: src/viewmodels/panels/files_panel_vm.vala:621
 #, c-format
 msgid "Copied"
 msgstr ""
@@ -7968,14 +8017,14 @@ msgid "%s · HEAD (%s) vs. Working Tree"
 msgstr ""
 
 #: src/viewmodels/tools/conflict_solver_vm.vala:118
-#: src/viewmodels/tools/conflict_solver_vm.vala:940
+#: src/viewmodels/tools/conflict_solver_vm.vala:968
 #, c-format
 msgid "0 Conflicts"
 msgstr ""
 
 #: src/viewmodels/tools/conflict_solver_vm.vala:119
-#: src/viewmodels/tools/conflict_solver_vm.vala:872
-#: ui/tool_conflict_solver.ui:110
+#: src/viewmodels/tools/conflict_solver_vm.vala:900
+#: ui/tool_conflict_solver.ui:116
 #, c-format
 msgid "Show or hide changes from common base"
 msgstr ""
@@ -7986,156 +8035,156 @@ msgstr ""
 msgid "%s (%d of %d)"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:733
+#: src/viewmodels/tools/conflict_solver_vm.vala:761
 #, c-format
 msgid "Current and Incoming point to the same commit."
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:744
+#: src/viewmodels/tools/conflict_solver_vm.vala:772
 #, c-format
 msgid "Incoming contains Current — choosing Incoming fast-forwards cleanly."
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:746
+#: src/viewmodels/tools/conflict_solver_vm.vala:774
 #, c-format
 msgid "Current already contains Incoming."
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:748
+#: src/viewmodels/tools/conflict_solver_vm.vala:776
 #, c-format
 msgid ""
 "Current and Incoming diverged — neither commit is an ancestor of the other."
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:751
+#: src/viewmodels/tools/conflict_solver_vm.vala:779
 #, c-format
 msgid "One or both commits are not present in the local submodule clone yet."
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:754
+#: src/viewmodels/tools/conflict_solver_vm.vala:782
 #, c-format
 msgid "Submodule was removed in Current and modified in Incoming."
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:756
+#: src/viewmodels/tools/conflict_solver_vm.vala:784
 #, c-format
 msgid "Submodule was modified in Current and removed in Incoming."
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:788
+#: src/viewmodels/tools/conflict_solver_vm.vala:816
 #, c-format
 msgid "checkout failed"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:789
+#: src/viewmodels/tools/conflict_solver_vm.vala:817
 #, c-format
 msgid "Conflict resolved in parent index, but submodule checkout failed: %s"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:867
+#: src/viewmodels/tools/conflict_solver_vm.vala:895
 #, c-format
 msgid "Base changes unavailable for file-level conflicts"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:890
+#: src/viewmodels/tools/conflict_solver_vm.vala:918
 #, c-format
 msgid "onto %s @ %s"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:891
-#: src/viewmodels/tools/conflict_solver_vm.vala:892
+#: src/viewmodels/tools/conflict_solver_vm.vala:919
+#: src/viewmodels/tools/conflict_solver_vm.vala:920
 #, c-format
 msgid "onto %s"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:893
-#: src/viewmodels/tools/conflict_solver_vm.vala:908
+#: src/viewmodels/tools/conflict_solver_vm.vala:921
+#: src/viewmodels/tools/conflict_solver_vm.vala:936
 #, c-format
 msgid "Current (%s)"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:895
+#: src/viewmodels/tools/conflict_solver_vm.vala:923
 #, c-format
 msgid "Incoming (commit %s)"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:896
+#: src/viewmodels/tools/conflict_solver_vm.vala:924
 #, c-format
 msgid "Incoming (rebased commit)"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:898
-#: src/viewmodels/tools/conflict_solver_vm.vala:903
+#: src/viewmodels/tools/conflict_solver_vm.vala:926
+#: src/viewmodels/tools/conflict_solver_vm.vala:931
 #, c-format
 msgid "Current (HEAD)"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:900
-#: src/viewmodels/tools/conflict_solver_vm.vala:910
+#: src/viewmodels/tools/conflict_solver_vm.vala:928
+#: src/viewmodels/tools/conflict_solver_vm.vala:938
 #, c-format
 msgid "Incoming (%s)"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:905
+#: src/viewmodels/tools/conflict_solver_vm.vala:933
 #, c-format
 msgid "Reverting (%s)"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:906
+#: src/viewmodels/tools/conflict_solver_vm.vala:934
 #, c-format
 msgid "Reverting"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:915
+#: src/viewmodels/tools/conflict_solver_vm.vala:943
 #, c-format
 msgid "[%s] - Conflict Solver"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:929
+#: src/viewmodels/tools/conflict_solver_vm.vala:957
 #, c-format
 msgid "%d conflict"
 msgid_plural "%d conflicts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:930
+#: src/viewmodels/tools/conflict_solver_vm.vala:958
 #, c-format
 msgid "%d change"
 msgid_plural "%d changes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:934
+#: src/viewmodels/tools/conflict_solver_vm.vala:962
 #, c-format
 msgid "File Conflict"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:935
+#: src/viewmodels/tools/conflict_solver_vm.vala:963
 #, c-format
 msgid "%s · File-level conflict"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:937
+#: src/viewmodels/tools/conflict_solver_vm.vala:965
 #, c-format
 msgid "Submodule Conflict"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:938
+#: src/viewmodels/tools/conflict_solver_vm.vala:966
 #, c-format
 msgid "%s · Submodule pointer conflict"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:941
+#: src/viewmodels/tools/conflict_solver_vm.vala:969
 #, c-format
 msgid "All conflicts resolved"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:941
+#: src/viewmodels/tools/conflict_solver_vm.vala:969
 #, c-format
 msgid "No conflict loaded"
 msgstr ""
 
-#: src/viewmodels/tools/conflict_solver_vm.vala:946
+#: src/viewmodels/tools/conflict_solver_vm.vala:974
 #, c-format
 msgid "Loading…"
 msgstr ""
@@ -9774,14 +9823,14 @@ msgstr ""
 
 #: ui/tool_blame_window.ui:28 ui/tool_blame_window.ui:161
 #: ui/tool_compare_editor.ui:29 ui/tool_compare_editor.ui:119
-#: ui/tool_conflict_solver.ui:35 ui/tool_conflict_solver.ui:141
+#: ui/tool_conflict_solver.ui:35 ui/tool_conflict_solver.ui:147
 #: ui/tool_index_editor.ui:35 ui/tool_index_editor.ui:126
 msgid "Prev. Change"
 msgstr ""
 
 #: ui/tool_blame_window.ui:29 ui/tool_blame_window.ui:173
 #: ui/tool_compare_editor.ui:30 ui/tool_compare_editor.ui:131
-#: ui/tool_conflict_solver.ui:36 ui/tool_conflict_solver.ui:153
+#: ui/tool_conflict_solver.ui:36 ui/tool_conflict_solver.ui:159
 #: ui/tool_index_editor.ui:36 ui/tool_index_editor.ui:138
 msgid "Next Change"
 msgstr ""
@@ -10043,95 +10092,95 @@ msgstr ""
 msgid "Paste"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:25 ui/tool_conflict_solver.ui:115
+#: ui/tool_conflict_solver.ui:25 ui/tool_conflict_solver.ui:121
 msgid "Base Changes"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:26 ui/tool_conflict_solver.ui:217
+#: ui/tool_conflict_solver.ui:26 ui/tool_conflict_solver.ui:223
 msgid "Left + Merge"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:28 ui/tool_conflict_solver.ui:244
+#: ui/tool_conflict_solver.ui:28 ui/tool_conflict_solver.ui:250
 msgid "Merge + Right"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:29 ui/tool_conflict_solver.ui:257
+#: ui/tool_conflict_solver.ui:29 ui/tool_conflict_solver.ui:263
 msgid "Merge Below"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:37 ui/tool_conflict_solver.ui:271
+#: ui/tool_conflict_solver.ui:37 ui/tool_conflict_solver.ui:277
 msgid "Prev. Conflict"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:122
+#: ui/tool_conflict_solver.ui:128
 msgid "Save merged Working Tree file"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:136
+#: ui/tool_conflict_solver.ui:142
 msgid "Go to previous change"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:148
+#: ui/tool_conflict_solver.ui:154
 msgid "Go to next change"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:167
+#: ui/tool_conflict_solver.ui:173
 msgid "Take Left, Right"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:179
+#: ui/tool_conflict_solver.ui:185
 msgid "Take Left"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:191
+#: ui/tool_conflict_solver.ui:197
 msgid "Take Right"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:203
+#: ui/tool_conflict_solver.ui:209
 msgid "Take Right, Left"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:212
+#: ui/tool_conflict_solver.ui:218
 msgid "Show Left and Merge panes"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:226
+#: ui/tool_conflict_solver.ui:232
 msgid "Show all 3 panes side by side"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:239
+#: ui/tool_conflict_solver.ui:245
 msgid "Show Merge and Right panes"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:252
+#: ui/tool_conflict_solver.ui:258
 msgid "Show Merge pane below Left and Right"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:266
+#: ui/tool_conflict_solver.ui:272
 msgid "Go to previous unresolved conflict"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:278
+#: ui/tool_conflict_solver.ui:284
 msgid "Go to next unresolved conflict"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:292
+#: ui/tool_conflict_solver.ui:298
 msgid "1 Conflict"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:321
+#: ui/tool_conflict_solver.ui:327
 msgid "Current (main)"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:412
+#: ui/tool_conflict_solver.ui:418
 msgid "Editable"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:495
+#: ui/tool_conflict_solver.ui:501
 msgid "Incoming (topic)"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:577
+#: ui/tool_conflict_solver.ui:583
 msgid "README.md · 1 conflict · 1 change · UTF-8 · Unix (LF)"
 msgstr ""
 

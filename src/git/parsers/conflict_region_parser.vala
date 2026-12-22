@@ -293,6 +293,13 @@ namespace NoGit.Git {
             return true;
         }
 
+        /** Lines of a file's bytes (decoded, CR LF or LF stripped) as parse_bytes reads them. */
+        public static Gee.ArrayList<string> lines_of_bytes (GLib.Bytes bytes) {
+            unowned uint8[] raw = bytes.get_data ();
+            GLib.Bytes? unused_raw = null;
+            return split_lines (PathUtil.decode_bytes (raw, out unused_raw));
+        }
+
         private static Gee.ArrayList<string> split_lines (string text) {
             var lines = new Gee.ArrayList<string> ();
             if (text == "") {
