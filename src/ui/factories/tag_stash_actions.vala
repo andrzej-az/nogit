@@ -6,7 +6,7 @@ namespace NoGit.UI {
 
     /**
      * Installs repository-level tag and stash actions (`repo.add_tag`, `create_tag_at`,
-     * `delete_tag`, `save_stash`, `apply_stash`, `apply_stash_index`, `pop_stash_index`,
+     * `delete_tag`, `rename_tag`, `save_stash`, `apply_stash`, `apply_stash_index`, `pop_stash_index`,
      * `drop_stash_index`, `show_stash_changes`) on main and log windows.
      */
     public class TagAndStashActions : GLib.Object {
@@ -60,6 +60,14 @@ namespace NoGit.UI {
                 var s = sess_ref.get_obj () as RepositorySession;
                 if (w != null && s != null && param != null) {
                     run_delete_tag.begin (w, s, param.get_string ());
+                }
+            }, ops);
+
+            ActionRegistry.add (group, "rename_tag", GLib.VariantType.STRING, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (w != null && s != null && param != null) {
+                    run_rename_tag.begin (w, s, param.get_string ());
                 }
             }, ops);
 
@@ -171,6 +179,20 @@ namespace NoGit.UI {
             }
             if (session.operations != null) {
                 yield session.operations.delete_tag (name);
+            }
+        }
+
+        private static async void run_rename_tag (Gtk.Window win, RepositorySession session, string old_name) {
+            if (session.operations == null) {
+                return;
+            }
+            var ivm = InputDialogViewModel.for_rename_tag (session, old_name);
+            bool ok = yield InputDialogView.ask (win, ivm);
+            if (!ok) {
+                return;
+            }
+            if (session.operations != null) {
+                yield session.operations.rename_tag (old_name, ivm.value.strip ());
             }
         }
 

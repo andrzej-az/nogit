@@ -174,6 +174,8 @@ namespace NoGit.Git {
         public abstract async void delete_branch (RepoInfo r, string name, bool force, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void create_tag (RepoInfo r, string name, string target, string? message, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void delete_tag (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error;
+        /** Moves tag `old_name` to `new_name` in one ref transaction; an annotated tag keeps its tag object. */
+        public abstract async void rename_tag (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void stash_push (RepoInfo r, string? message, bool include_untracked, bool keep_index, GLib.Cancellable? c = null) throws GLib.Error;
         /** Stashes only the changes of `paths` (staged and unstaged); the other changes stay. */
         public abstract async void stash_push_paths (RepoInfo r, string? message, Gee.List<string> paths, bool include_untracked, GLib.Cancellable? c = null) throws GLib.Error;

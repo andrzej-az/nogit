@@ -603,6 +603,22 @@ namespace NoGit.Git {
             yield run_write (r, { "tag", "-d", "--end-of-options", name }, null, null, c);
         }
 
+        public async void rename_tag (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error {
+            reject_option_like (old_name);
+            if (old_name.strip () == "" || old_name.index_of_char ('\n') >= 0 || old_name.index_of_char (' ') >= 0) {
+                throw new GitError.INVALID_REF_NAME ("Invalid tag name '%s'", old_name);
+            }
+            string? err = RefNameRules.validate_tag_name (new_name);
+            if (err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", err);
+            }
+            // One transaction: the new ref points at the same object (the tag object of an
+            // annotated tag), `create` fails if it already exists, and the old ref goes.
+            string old_ref = "refs/tags/" + old_name;
+            string script = "create refs/tags/%s %s\ndelete %s\n".printf (new_name, old_ref, old_ref);
+            yield run_write (r, { "update-ref", "--stdin" }, encode_text (script), null, c);
+        }
+
         public async void stash_push (RepoInfo r, string? message, bool include_untracked, bool keep_index, GLib.Cancellable? c = null) throws GLib.Error {
             var args = new Gee.ArrayList<string> ();
             args.add ("stash");

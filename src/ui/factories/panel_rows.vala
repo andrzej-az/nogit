@@ -1911,6 +1911,7 @@ namespace NoGit.UI {
                     sec1.append_item (make_menu_item (_("Check Out…"), "repo.checkout_commit", br.git_ref.peeled.hex));
                     sec1.append_item (make_menu_item (_("Create Branch Here…"), "repo.create_branch_at", at_target));
                     sec1.append_item (make_menu_item (_("Push Tag"), "repo.push_tag", br.name));
+                    sec2.append_item (make_menu_item (_("Rename Tag…"), "repo.rename_tag", br.name));
                     sec2.append_item (make_menu_item (_("Delete Tag…"), "repo.delete_tag", br.name));
                     sec2.append_item (make_menu_item (_("Delete on Remote…"), "repo.delete_remote_tag", br.name));
                     sec3.append_item (make_menu_item (_("Copy Name"), "repo.copy_ref_name", br.name));

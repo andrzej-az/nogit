@@ -374,6 +374,10 @@ namespace NoGit.Services {
             return yield run (new DeleteTagOp (name));
         }
 
+        public async OpOutcome rename_tag (string old_name, string new_name) {
+            return yield run (new RenameTagOp (old_name, new_name));
+        }
+
         public async OpOutcome stash_push (string? message, bool include_untracked, bool keep_index, bool suppress_all_errors = false) {
             return yield run (new StashPushOp (message, include_untracked, keep_index, suppress_all_errors));
         }

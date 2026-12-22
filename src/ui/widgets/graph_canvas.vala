@@ -127,14 +127,17 @@ namespace NoGit.UI {
             var ctx_menu = new GLib.Menu ();
             canvas.set_data<GLib.Menu> ("nogit-graph-menu", ctx_menu);
             var ctx_menu_ref = new WeakObjectRef (ctx_menu);
-            ContextMenu.attach_with_hook (canvas, ctx_menu, (_x, y) => {
+            ContextMenu.attach_with_hook (canvas, ctx_menu, (x, y) => {
                 var v = gc.vm_ref.get () as GraphPanelViewModel;
                 var m = ctx_menu_ref.get_obj () as GLib.Menu;
                 if (v == null || m == null) {
                     return;
                 }
                 int row_idx = (int) ((y + gc.adjustment.get_value ()) / Renderers.GRAPH_ROW_HEIGHT);
-                populate_menu_for_row (v, m, row_idx);
+                int pill_row = -1, pill_idx = -1;
+                string? tag = gc.pill_at (x, y, out pill_row, out pill_idx) && pill_row == row_idx
+                    ? v.pill_tag_name (pill_row, pill_idx) : null;
+                populate_menu_for_row (v, m, row_idx, tag);
             });
 
             vm.rows_changed.connect (gc.on_rows_changed);
@@ -359,9 +362,12 @@ namespace NoGit.UI {
             return true;
         }
 
-        /** Fills `m` with the commit menu of `row_idx` (see {@link CommitMenuModel}); false if it is empty. */
-        public static bool populate_menu_for_row (GraphPanelViewModel v, GLib.Menu m, int row_idx) {
-            return fill_commit_menu (m, CommitMenuModel.build (v, row_idx));
+        /**
+         * Fills `m` with the commit menu of `row_idx` (see {@link CommitMenuModel}), led by
+         * Rename/Delete Tag when `tag_name` is the tag pill that was clicked; false if it is empty.
+         */
+        public static bool populate_menu_for_row (GraphPanelViewModel v, GLib.Menu m, int row_idx, string? tag_name = null) {
+            return fill_commit_menu (m, CommitMenuModel.build (v, row_idx, tag_name));
         }
 
         /** Replaces the items of `m` with `sections`; false if there are none. Shared with the journal. */

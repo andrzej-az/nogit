@@ -3308,6 +3308,31 @@ namespace NoGit.Fixtures {
             st.refs.remove_at (idx);
         }
 
+        public async void rename_tag (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error {
+            yield async_hop ("rename_tag", c);
+            string? err = RefNameRules.validate_tag_name (new_name);
+            if (err != null) {
+                throw new GitError.INVALID_REF_NAME ("%s", err);
+            }
+            var st = state_for (r);
+            int idx = -1;
+            for (int i = 0; i < st.refs.size; i++) {
+                var rf = st.refs.get (i);
+                if (rf.kind == RefKind.TAG && (rf.short_name == old_name || rf.full_name == old_name)) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                throw new GitError.NOT_FOUND ("error: tag '%s' not found.", old_name);
+            }
+            if (find_ref (st, "refs/tags/" + new_name, RefKind.TAG) != null) {
+                throw new GitError.FAILED ("fatal: cannot lock ref 'refs/tags/%s': reference already exists", new_name);
+            }
+            var old_ref = st.refs.get (idx);
+            st.refs.set (idx, new Ref ("refs/tags/" + new_name, new_name, RefKind.TAG, old_ref.target, old_ref.peeled, false));
+        }
+
         public async void stash_push (RepoInfo r, string? message, bool include_untracked, bool keep_index, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("stash_push", c);
             stash_push_filtered (state_for (r), message, include_untracked, keep_index, null);

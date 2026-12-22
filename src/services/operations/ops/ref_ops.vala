@@ -127,6 +127,27 @@ namespace NoGit.Services {
         }
     }
 
+    internal class RenameTagOp : RepoOp {
+        private string old_name;
+        private string new_name;
+
+        public RenameTagOp (string old_name, string new_name) {
+            this.old_name = old_name;
+            this.new_name = new_name;
+            title = "Renaming tag";
+            refresh_after = RefreshScope.REFS;
+            ok_summary = "Renamed tag %s to %s".printf (old_name, new_name);
+        }
+
+        public override async void execute (
+            GitOperations backend,
+            RepositorySession session,
+            JobContext ctx
+        ) throws GLib.Error {
+            yield backend.rename_tag (session.info, old_name, new_name, ctx.cancellable);
+        }
+    }
+
     internal class DeleteTagOp : RepoOp {
         private string name;
 

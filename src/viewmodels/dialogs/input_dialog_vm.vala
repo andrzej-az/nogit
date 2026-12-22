@@ -108,6 +108,25 @@ namespace NoGit.ViewModels {
             };
         }
 
+        public static InputDialogViewModel for_rename_tag (RepositorySession session, string old_name) {
+            return new InputDialogViewModel (
+                _("Rename Tag"),
+                _("New name:"),
+                old_name,
+                _("Rename"),
+                (val) => {
+                    if (val == old_name) {
+                        return _("Enter a different name from '%s'.").printf (old_name);
+                    }
+                    return RefNameRules.validate_unique_ref_name (
+                        session.refs, RefKind.TAG, "tag", _("Tag"), val, old_name
+                    );
+                }
+            ) {
+                banner_subtitle = _("Rename local tag '%s'").printf (old_name)
+            };
+        }
+
         public static InputDialogViewModel for_local_branch_name (
             RepositorySession session,
             string remote_branch,

@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 16:01+0100\n"
+"POT-Creation-Date: 2026-12-22 16:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -185,8 +185,8 @@ msgstr ""
 #: src/ui/factories/submodule_actions.vala:224
 #: src/ui/factories/submodule_actions.vala:261
 #: src/ui/factories/submodule_actions.vala:321
-#: src/ui/factories/tag_stash_actions.vala:167
-#: src/ui/factories/tag_stash_actions.vala:231
+#: src/ui/factories/tag_stash_actions.vala:175
+#: src/ui/factories/tag_stash_actions.vala:253
 #: src/ui/factories/working_tree_actions.vala:293
 #: src/ui/factories/working_tree_actions.vala:339
 #: src/ui/factories/working_tree_actions.vala:433
@@ -207,7 +207,7 @@ msgstr ""
 #: src/ui/views/tools/index_editor_view.vala:360
 #: src/ui/views/tools/index_editor_view.vala:448 src/ui/widgets/confirm.vala:89
 #: src/ui/widgets/confirm.vala:161 src/ui/widgets/diff_panes.vala:632
-#: src/ui/widgets/diff_panes.vala:1201 src/ui/widgets/graph_canvas.vala:194
+#: src/ui/widgets/diff_panes.vala:1201 src/ui/widgets/graph_canvas.vala:197
 #: src/ui/widgets/operation_banner.vala:235
 #: src/viewmodels/dialogs/commit_dialog_vm.vala:640
 #: src/viewmodels/dialogs/credential_vm.vala:50
@@ -948,8 +948,8 @@ msgid ""
 msgstr ""
 
 #: src/ui/factories/branch_actions.vala:443
-#: src/viewmodels/panels/commit_menu.vala:170
-#: src/viewmodels/panels/commit_menu.vala:277
+#: src/viewmodels/panels/commit_menu.vala:182
+#: src/viewmodels/panels/commit_menu.vala:289
 #, c-format
 msgid "Check Out Detached"
 msgstr ""
@@ -995,7 +995,7 @@ msgstr ""
 #: src/ui/factories/branch_actions.vala:497
 #: src/ui/factories/remote_actions.vala:368
 #: src/ui/factories/remote_actions.vala:400
-#: src/ui/factories/tag_stash_actions.vala:166 src/ui/widgets/confirm.vala:88
+#: src/ui/factories/tag_stash_actions.vala:174 src/ui/widgets/confirm.vala:88
 #: src/ui/widgets/confirm.vala:160 src/ui/widgets/diff_panes.vala:613
 #: src/viewmodels/toolbar/toolbar_layout.vala:70 ui/main_chrome_standard.ui:478
 #, c-format
@@ -1470,7 +1470,7 @@ msgstr ""
 #: src/ui/factories/commit_actions.vala:373
 #: src/ui/factories/working_tree_actions.vala:306
 #: src/viewmodels/dialogs/input_dialog_vm.vala:53
-#: src/viewmodels/dialogs/input_dialog_vm.vala:178 ui/dialogs_workflow.ui:2182
+#: src/viewmodels/dialogs/input_dialog_vm.vala:197 ui/dialogs_workflow.ui:2182
 #: ui/dialogs_workflow.ui:3940
 #, c-format
 msgid "Message:"
@@ -2047,6 +2047,7 @@ msgstr ""
 #: src/ui/factories/panel_rows.vala:528
 #: src/ui/factories/working_tree_actions.vala:265
 #: src/viewmodels/dialogs/input_dialog_vm.vala:99
+#: src/viewmodels/dialogs/input_dialog_vm.vala:116
 #, c-format
 msgid "Rename"
 msgstr ""
@@ -2253,7 +2254,7 @@ msgid "Remove Worktree…"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:1853
-#: src/viewmodels/dialogs/input_dialog_vm.vala:120
+#: src/viewmodels/dialogs/input_dialog_vm.vala:139
 #, c-format
 msgid "Switch"
 msgstr ""
@@ -2310,7 +2311,7 @@ msgid "Delete…"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:1868 src/ui/factories/panel_rows.vala:1905
-#: src/ui/factories/panel_rows.vala:1916
+#: src/ui/factories/panel_rows.vala:1917
 #: src/viewmodels/panels/files_menu.vala:101
 #: src/viewmodels/panels/files_menu.vala:155
 #, c-format
@@ -2323,8 +2324,8 @@ msgid "Switch / Create Local Branch…"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:1911
-#: src/viewmodels/panels/commit_menu.vala:173
-#: src/viewmodels/panels/commit_menu.vala:234
+#: src/viewmodels/panels/commit_menu.vala:185
+#: src/viewmodels/panels/commit_menu.vala:246
 #, c-format
 msgid "Check Out…"
 msgstr ""
@@ -2337,31 +2338,36 @@ msgstr ""
 
 #: src/ui/factories/panel_rows.vala:1914
 #, c-format
-msgid "Delete Tag…"
+msgid "Rename Tag…"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:1915
 #, c-format
+msgid "Delete Tag…"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1916
+#, c-format
 msgid "Delete on Remote…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1989
+#: src/ui/factories/panel_rows.vala:1990
 #: src/viewmodels/toolbar/toolbar_layout.vala:66
 #, c-format
 msgid "Apply"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1990
+#: src/ui/factories/panel_rows.vala:1991
 #, c-format
 msgid "Pop"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1991
+#: src/ui/factories/panel_rows.vala:1992
 #, c-format
 msgid "Drop…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1995
+#: src/ui/factories/panel_rows.vala:1996
 #: src/viewmodels/panels/files_menu.vala:66
 #: src/viewmodels/panels/files_menu.vala:129
 #, c-format
@@ -2686,32 +2692,32 @@ msgstr ""
 msgid "Delete Permanently"
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:144
+#: src/ui/factories/tag_stash_actions.vala:152
 #, c-format
 msgid "Cannot Create Tag"
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:145
+#: src/ui/factories/tag_stash_actions.vala:153
 #, c-format
 msgid "No commits yet — create a commit before adding a tag."
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:164
+#: src/ui/factories/tag_stash_actions.vala:172
 #, c-format
 msgid "Delete Tag '%s'?"
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:165
+#: src/ui/factories/tag_stash_actions.vala:173
 #, c-format
 msgid "Delete local tag '%s'?"
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:200
+#: src/ui/factories/tag_stash_actions.vala:222
 #, c-format
 msgid "Apply Latest Stash"
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:201
+#: src/ui/factories/tag_stash_actions.vala:223
 #, c-format
 msgid ""
 "Apply %s (%s)?\n"
@@ -2720,12 +2726,12 @@ msgid ""
 "keep it."
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:228
+#: src/ui/factories/tag_stash_actions.vala:250
 #, c-format
 msgid "Drop Stash?"
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:229
+#: src/ui/factories/tag_stash_actions.vala:251
 #, c-format
 msgid ""
 "Drop %s?\n"
@@ -2733,19 +2739,19 @@ msgid ""
 "This permanently removes the stashed changes."
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:230
+#: src/ui/factories/tag_stash_actions.vala:252
 #: src/viewmodels/dialogs/rebase_plan_vm.vala:22 ui/dialogs_workflow.ui:1548
 #: ui/dialogs_workflow.ui:1844
 #, c-format
 msgid "Drop"
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:251
+#: src/ui/factories/tag_stash_actions.vala:273
 #, c-format
 msgid "Cannot Open Stash Changes"
 msgstr ""
 
-#: src/ui/factories/tag_stash_actions.vala:251
+#: src/ui/factories/tag_stash_actions.vala:273
 #, c-format
 msgid "Failed to inspect stash."
 msgstr ""
@@ -2780,6 +2786,7 @@ msgstr ""
 
 #: src/ui/factories/working_tree_actions.vala:265
 #: src/viewmodels/dialogs/input_dialog_vm.vala:97
+#: src/viewmodels/dialogs/input_dialog_vm.vala:114
 #, c-format
 msgid "New name:"
 msgstr ""
@@ -3151,21 +3158,21 @@ msgstr ""
 msgid "Sync (Pull + Push)"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:104 src/viewmodels/panels/commit_menu.vala:174
-#: src/viewmodels/panels/commit_menu.vala:235
+#: src/ui/shortcut_registry.vala:104 src/viewmodels/panels/commit_menu.vala:186
+#: src/viewmodels/panels/commit_menu.vala:247
 #, c-format
 msgid "Add Branch…"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:105 src/viewmodels/panels/commit_menu.vala:171
-#: src/viewmodels/panels/commit_menu.vala:176
-#: src/viewmodels/panels/commit_menu.vala:236
+#: src/ui/shortcut_registry.vala:105 src/viewmodels/panels/commit_menu.vala:183
+#: src/viewmodels/panels/commit_menu.vala:188
+#: src/viewmodels/panels/commit_menu.vala:248
 #, c-format
 msgid "Add Tag…"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:106 src/viewmodels/panels/commit_menu.vala:181
-#: src/viewmodels/panels/commit_menu.vala:239
+#: src/ui/shortcut_registry.vala:106 src/viewmodels/panels/commit_menu.vala:193
+#: src/viewmodels/panels/commit_menu.vala:251
 #, c-format
 msgid "Merge…"
 msgstr ""
@@ -3180,7 +3187,7 @@ msgstr ""
 msgid "Git-Flow…"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:110 src/viewmodels/panels/commit_menu.vala:64
+#: src/ui/shortcut_registry.vala:110 src/viewmodels/panels/commit_menu.vala:76
 #, c-format
 msgid "Save Stash…"
 msgstr ""
@@ -3503,15 +3510,15 @@ msgstr ""
 
 #: src/ui/views/dialogs/input_dialog_view.vala:42
 #: src/ui/views/dialogs/input_dialog_view.vala:45
-#: src/viewmodels/dialogs/input_dialog_vm.vala:159
-#: src/viewmodels/dialogs/input_dialog_vm.vala:162
+#: src/viewmodels/dialogs/input_dialog_vm.vala:178
+#: src/viewmodels/dialogs/input_dialog_vm.vala:181
 #: src/viewmodels/toolbar/toolbar_layout.vala:60 ui/main_chrome_standard.ui:272
 #, c-format
 msgid "Add Tag"
 msgstr ""
 
 #: src/ui/views/dialogs/input_dialog_view.vala:43
-#: src/viewmodels/dialogs/input_dialog_vm.vala:160
+#: src/viewmodels/dialogs/input_dialog_vm.vala:179
 #, c-format
 msgid "Tag:"
 msgstr ""
@@ -3527,13 +3534,13 @@ msgid "Message (optional):"
 msgstr ""
 
 #: src/ui/views/dialogs/input_dialog_view.vala:52
-#: src/viewmodels/dialogs/input_dialog_vm.vala:186
+#: src/viewmodels/dialogs/input_dialog_vm.vala:205
 #, c-format
 msgid "Include untracked files"
 msgstr ""
 
 #: src/ui/views/dialogs/input_dialog_view.vala:54
-#: src/viewmodels/dialogs/input_dialog_vm.vala:189
+#: src/viewmodels/dialogs/input_dialog_vm.vala:208
 #, c-format
 msgid "Keep staged changes"
 msgstr ""
@@ -3845,7 +3852,7 @@ msgstr ""
 
 #: src/ui/main/main_menus.vala:87 src/ui/main/main_menus.vala:95
 #: src/ui/main/main_window_view.vala:426
-#: src/viewmodels/panels/commit_menu.vala:67 ui/tool_agent_window.ui:29
+#: src/viewmodels/panels/commit_menu.vala:79 ui/tool_agent_window.ui:29
 #: ui/tool_blame_window.ui:37 ui/tool_compare_editor.ui:36
 #: ui/tool_conflict_solver.ui:44 ui/tool_index_editor.ui:42
 #: ui/tool_scoped_git_log.ui:33
@@ -4947,43 +4954,43 @@ msgstr ""
 msgid "+ more commits beyond the first 100"
 msgstr ""
 
-#: src/ui/widgets/graph_canvas.vala:125 src/ui/widgets/graph_canvas.vala:276
+#: src/ui/widgets/graph_canvas.vala:125 src/ui/widgets/graph_canvas.vala:279
 #, c-format
 msgid "Commit Graph"
 msgstr ""
 
-#: src/ui/widgets/graph_canvas.vala:189
+#: src/ui/widgets/graph_canvas.vala:192
 #, c-format
 msgid "Search All"
 msgstr ""
 
-#: src/ui/widgets/graph_canvas.vala:191
+#: src/ui/widgets/graph_canvas.vala:194
 #, c-format
 msgid "Scan all remaining history for matches"
 msgstr ""
 
-#: src/ui/widgets/graph_canvas.vala:196
+#: src/ui/widgets/graph_canvas.vala:199
 #, c-format
 msgid "Cancel history search"
 msgstr ""
 
-#: src/ui/widgets/graph_canvas.vala:265
+#: src/ui/widgets/graph_canvas.vala:268
 #, c-format
 msgid "Empty commit graph"
 msgstr ""
 
 #. TRANSLATORS: Accessible description for selected commit row: index, total rows, subject, short OID.
-#: src/ui/widgets/graph_canvas.vala:269
+#: src/ui/widgets/graph_canvas.vala:272
 #, c-format
 msgid "Row %d of %d: %s (%s)"
 msgstr ""
 
-#: src/ui/widgets/graph_canvas.vala:272
+#: src/ui/widgets/graph_canvas.vala:275
 #, c-format
 msgid "Row %d of %d: Working Tree Changes"
 msgstr ""
 
-#: src/ui/widgets/graph_canvas.vala:274
+#: src/ui/widgets/graph_canvas.vala:277
 #, c-format
 msgid "%d row, no commit selected"
 msgid_plural "%d rows, no commit selected"
@@ -5034,7 +5041,7 @@ msgstr ""
 
 #: src/ui/widgets/operation_banner.vala:132
 #: src/viewmodels/main/operation_banner_vm.vala:79
-#: src/viewmodels/panels/commit_menu.vala:63
+#: src/viewmodels/panels/commit_menu.vala:75
 #: src/viewmodels/panels/files_menu.vala:72
 #: src/viewmodels/panels/files_menu.vala:135
 #, c-format
@@ -5664,6 +5671,7 @@ msgid "Rename Branch"
 msgstr ""
 
 #: src/viewmodels/dialogs/input_dialog_vm.vala:102
+#: src/viewmodels/dialogs/input_dialog_vm.vala:119
 #, c-format
 msgid "Enter a different name from '%s'."
 msgstr ""
@@ -5673,74 +5681,85 @@ msgstr ""
 msgid "Rename local branch '%s'"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:117
+#: src/viewmodels/dialogs/input_dialog_vm.vala:113
 #, c-format
-msgid "Create Local Tracking Branch"
+msgid "Rename Tag"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:118 ui/dialogs_workflow.ui:2487
-#, c-format
-msgid "Local branch:"
-msgstr ""
-
-#: src/viewmodels/dialogs/input_dialog_vm.vala:123
-#, c-format
-msgid "Branch '%s' already exists. Enter a local name to track %s:"
-msgstr ""
-
-#: src/viewmodels/dialogs/input_dialog_vm.vala:132
+#: src/viewmodels/dialogs/input_dialog_vm.vala:122
+#: src/viewmodels/dialogs/input_dialog_vm.vala:151
 #, c-format
 msgid "Tag"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:145
+#: src/viewmodels/dialogs/input_dialog_vm.vala:126
+#, c-format
+msgid "Rename local tag '%s'"
+msgstr ""
+
+#: src/viewmodels/dialogs/input_dialog_vm.vala:136
+#, c-format
+msgid "Create Local Tracking Branch"
+msgstr ""
+
+#: src/viewmodels/dialogs/input_dialog_vm.vala:137 ui/dialogs_workflow.ui:2487
+#, c-format
+msgid "Local branch:"
+msgstr ""
+
+#: src/viewmodels/dialogs/input_dialog_vm.vala:142
+#, c-format
+msgid "Branch '%s' already exists. Enter a local name to track %s:"
+msgstr ""
+
+#: src/viewmodels/dialogs/input_dialog_vm.vala:164
 #, c-format
 msgid "Create tag at %s (%s)"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:147
+#: src/viewmodels/dialogs/input_dialog_vm.vala:166
 #, c-format
 msgid "Create tag at %s"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:151
+#: src/viewmodels/dialogs/input_dialog_vm.vala:170
 #, c-format
 msgid "Create tag at HEAD (%s, %s)"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:153
+#: src/viewmodels/dialogs/input_dialog_vm.vala:172
 #, c-format
 msgid "Create tag at HEAD (detached, %s)"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:156
+#: src/viewmodels/dialogs/input_dialog_vm.vala:175
 #, c-format
 msgid "No commits yet — commit first before creating a tag."
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:168
+#: src/viewmodels/dialogs/input_dialog_vm.vala:187
 #, c-format
 msgid "Message (optional — leaves lightweight tag if empty):"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:174
+#: src/viewmodels/dialogs/input_dialog_vm.vala:193
 #, c-format
 msgid "Save local changes on branch '%s' into a new stash"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:175
+#: src/viewmodels/dialogs/input_dialog_vm.vala:194
 #, c-format
 msgid "Save local changes into a new stash"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:177
-#: src/viewmodels/dialogs/input_dialog_vm.vala:180
+#: src/viewmodels/dialogs/input_dialog_vm.vala:196
+#: src/viewmodels/dialogs/input_dialog_vm.vala:199
 #: src/viewmodels/toolbar/toolbar_layout.vala:65 ui/main_chrome_standard.ui:491
 #, c-format
 msgid "Save Stash"
 msgstr ""
 
-#: src/viewmodels/dialogs/input_dialog_vm.vala:183
+#: src/viewmodels/dialogs/input_dialog_vm.vala:202
 #, c-format
 msgid "Optional stash description"
 msgstr ""
@@ -7216,123 +7235,133 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:168
-#: src/viewmodels/panels/commit_menu.vala:275
+#: src/viewmodels/panels/commit_menu.vala:57
+#, c-format
+msgid "Rename Tag '%s'…"
+msgstr ""
+
+#: src/viewmodels/panels/commit_menu.vala:58
+#, c-format
+msgid "Delete Tag '%s'…"
+msgstr ""
+
+#: src/viewmodels/panels/commit_menu.vala:180
+#: src/viewmodels/panels/commit_menu.vala:287
 #, c-format
 msgid "Restore as Branch…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:182
-#: src/viewmodels/panels/commit_menu.vala:278
+#: src/viewmodels/panels/commit_menu.vala:194
+#: src/viewmodels/panels/commit_menu.vala:290
 #, c-format
 msgid "Cherry-Pick…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:183
+#: src/viewmodels/panels/commit_menu.vala:195
 #, c-format
 msgid "Revert…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:184
-#: src/viewmodels/panels/commit_menu.vala:246
+#: src/viewmodels/panels/commit_menu.vala:196
+#: src/viewmodels/panels/commit_menu.vala:258
 #, c-format
 msgid "Rebase HEAD To…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:186
-#: src/viewmodels/panels/commit_menu.vala:247
+#: src/viewmodels/panels/commit_menu.vala:198
+#: src/viewmodels/panels/commit_menu.vala:259
 #, c-format
 msgid "Rebase Interactive From…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:188
-#: src/viewmodels/panels/commit_menu.vala:248
+#: src/viewmodels/panels/commit_menu.vala:200
+#: src/viewmodels/panels/commit_menu.vala:260
 #, c-format
 msgid "Modify or Split Commit…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:193
-#: src/viewmodels/panels/commit_menu.vala:251
+#: src/viewmodels/panels/commit_menu.vala:205
+#: src/viewmodels/panels/commit_menu.vala:263
 #, c-format
 msgid "Reset…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:194
-#: src/viewmodels/panels/commit_menu.vala:252
+#: src/viewmodels/panels/commit_menu.vala:206
+#: src/viewmodels/panels/commit_menu.vala:264
 #, c-format
 msgid "Reset Advanced…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:195
-#: src/viewmodels/panels/commit_menu.vala:253
+#: src/viewmodels/panels/commit_menu.vala:207
+#: src/viewmodels/panels/commit_menu.vala:265
 #, c-format
 msgid "Push Up To…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:199
-#: src/viewmodels/panels/commit_menu.vala:256
+#: src/viewmodels/panels/commit_menu.vala:211
+#: src/viewmodels/panels/commit_menu.vala:268
 #, c-format
 msgid "Edit Commit Message…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:200
-#: src/viewmodels/panels/commit_menu.vala:257
+#: src/viewmodels/panels/commit_menu.vala:212
+#: src/viewmodels/panels/commit_menu.vala:269
 #, c-format
 msgid "Edit Author…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:201
-#: src/viewmodels/panels/commit_menu.vala:258
+#: src/viewmodels/panels/commit_menu.vala:213
+#: src/viewmodels/panels/commit_menu.vala:270
 #, c-format
 msgid "Squash Commits…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:202
-#: src/viewmodels/panels/commit_menu.vala:259
+#: src/viewmodels/panels/commit_menu.vala:214
+#: src/viewmodels/panels/commit_menu.vala:271
 #, c-format
 msgid "Reorder Commits"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:206
-#: src/viewmodels/panels/commit_menu.vala:262
+#: src/viewmodels/panels/commit_menu.vala:218
+#: src/viewmodels/panels/commit_menu.vala:274
 #, c-format
 msgid "Use Message for Commit"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:207
-#: src/viewmodels/panels/commit_menu.vala:263
-#: src/viewmodels/panels/commit_menu.vala:282
+#: src/viewmodels/panels/commit_menu.vala:219
+#: src/viewmodels/panels/commit_menu.vala:275
+#: src/viewmodels/panels/commit_menu.vala:294
 #, c-format
 msgid "Copy Message"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:208
-#: src/viewmodels/panels/commit_menu.vala:264
-#: src/viewmodels/panels/commit_menu.vala:281
+#: src/viewmodels/panels/commit_menu.vala:220
+#: src/viewmodels/panels/commit_menu.vala:276
+#: src/viewmodels/panels/commit_menu.vala:293
 #, c-format
 msgid "Copy ID"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:212
-#: src/viewmodels/panels/commit_menu.vala:267
+#: src/viewmodels/panels/commit_menu.vala:224
+#: src/viewmodels/panels/commit_menu.vala:279
 #, c-format
 msgid "Format Patch…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:213
-#: src/viewmodels/panels/commit_menu.vala:268
+#: src/viewmodels/panels/commit_menu.vala:225
+#: src/viewmodels/panels/commit_menu.vala:280
 #, c-format
 msgid "Fast-Forward Merge…"
 msgstr ""
 
-#: src/viewmodels/panels/commit_menu.vala:241
+#: src/viewmodels/panels/commit_menu.vala:253
 #, c-format
 msgid "Cherry-Pick %d Commit…"
 msgid_plural "Cherry-Pick %d Commits…"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/panels/commit_menu.vala:244
+#: src/viewmodels/panels/commit_menu.vala:256
 #, c-format
 msgid "Revert %d Commit…"
 msgid_plural "Revert %d Commits…"
@@ -7451,8 +7480,8 @@ msgstr ""
 #. TRANSLATORS: %d is loaded commit count scanned so far while searching filtered history.
 #: src/viewmodels/panels/graph_panel_vm.vala:347
 #: src/viewmodels/panels/graph_panel_vm.vala:417
-#: src/viewmodels/panels/graph_panel_vm.vala:1362
-#: src/viewmodels/panels/graph_panel_vm.vala:1443
+#: src/viewmodels/panels/graph_panel_vm.vala:1384
+#: src/viewmodels/panels/graph_panel_vm.vala:1465
 #, c-format
 msgid "Searching… (%d commits scanned)"
 msgstr ""
@@ -7463,12 +7492,12 @@ msgstr ""
 msgid "Finding %s… (%d commits loaded)"
 msgstr ""
 
-#: src/viewmodels/panels/graph_panel_vm.vala:1040
+#: src/viewmodels/panels/graph_panel_vm.vala:1062
 #, c-format
 msgid "Working Tree/Index (%u changed)"
 msgstr ""
 
-#: src/viewmodels/panels/graph_panel_vm.vala:1352
+#: src/viewmodels/panels/graph_panel_vm.vala:1374
 #, c-format
 msgid "Finding commit… (%d commits scanned)"
 msgstr ""

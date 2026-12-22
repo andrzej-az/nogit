@@ -112,6 +112,9 @@ namespace NoGitTests {
         public async void delete_tag (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error {
             yield inner.delete_tag (r, name, c);
         }
+        public async void rename_tag (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.rename_tag (r, old_name, new_name, c);
+        }
 
         public async void stash_push (RepoInfo r, string? message, bool include_untracked, bool keep_index, GLib.Cancellable? c = null) throws GLib.Error {
             yield inner.stash_push (r, message, include_untracked, keep_index, c);
@@ -1136,13 +1139,27 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
-            "delete_tag", "DeleteTagOp", OpOutcomeKind.OK, OpStatus.OK,
-            "Deleting tag", "Deleted tag v9.9.9", null, RefreshScope.REFS,
+            "rename_tag", "RenameTagOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Renaming tag", "Renamed tag v9.9.9 to v9.9.10", null, RefreshScope.REFS,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
         }, (out o) => {
             OpOutcome? res = null;
             TestAsync.run ((done) => {
-                h.ops.delete_tag.begin ("v9.9.9", (obj, r) => {
+                h.ops.rename_tag.begin ("v9.9.9", "v9.9.10", (obj, r) => {
+                    res = h.ops.rename_tag.end (r); done ();
+                });
+            });
+            o = res;
+        });
+
+        h.verify_row ({
+            "delete_tag", "DeleteTagOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Deleting tag", "Deleted tag v9.9.10", null, RefreshScope.REFS,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.delete_tag.begin ("v9.9.10", (obj, r) => {
                     res = h.ops.delete_tag.end (r); done ();
                 });
             });

@@ -632,6 +632,44 @@ namespace NoGitTests {
         });
         assert (ContractHelpers.find_ref (ContractHelpers.refs_of (h, repo), "refs/tags/v0.1-lw") == null);
 
+        // Rename keeps the annotated tag's object and refuses an existing name.
+        TestAsync.run ((done) => {
+            h.ops.rename_tag.begin (repo, "v1.0-ann", "v1.0-renamed", null, (o, r) => {
+                try { h.ops.rename_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        refs = ContractHelpers.refs_of (h, repo);
+        assert (ContractHelpers.find_ref (refs, "refs/tags/v1.0-ann") == null);
+        var renamed = ContractHelpers.find_ref (refs, "refs/tags/v1.0-renamed");
+        assert (renamed != null && renamed.kind == RefKind.TAG);
+        assert (Oid.equal (renamed.target, ann.target) && Oid.equal (renamed.peeled, c2));
+
+        TestAsync.run ((done) => {
+            h.ops.create_tag.begin (repo, "v2-lw", "HEAD", null, null, (o, r) => {
+                try { h.ops.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        err = null;
+        TestAsync.run ((done) => {
+            h.ops.rename_tag.begin (repo, "v2-lw", "v1.0-renamed", null, (o, r) => {
+                try { h.ops.rename_tag.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err != null);
+        refs = ContractHelpers.refs_of (h, repo);
+        assert (ContractHelpers.find_ref (refs, "refs/tags/v2-lw") != null);
+        assert (Oid.equal (ContractHelpers.find_ref (refs, "refs/tags/v1.0-renamed").target, ann.target));
+
+        err = null;
+        TestAsync.run ((done) => {
+            h.ops.rename_tag.begin (repo, "v2-lw", "bad..tag", null, (o, r) => {
+                try { h.ops.rename_tag.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        assert (err is GitError.INVALID_REF_NAME);
+
         // 2. Stash push refuses clean tree and untracked-only without -u
         err = null;
         TestAsync.run ((done) => {

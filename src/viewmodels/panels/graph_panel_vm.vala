@@ -720,6 +720,28 @@ namespace NoGit.ViewModels {
             }
         }
 
+        /** The name of the tag shown as pill `pill` of `row`, or null when that pill is not a tag. */
+        public string? pill_tag_name (int row, int pill) {
+            if (is_working_tree_at (row)) {
+                return null;
+            }
+            int idx = model_index (row) - wt_offset ();
+            if (idx < 0 || idx >= store.count) {
+                return null;
+            }
+            string[] labels;
+            string[] kinds;
+            ref_pills.pills_for (store.oid_at (idx), out labels, out kinds);
+            string? sel = store.reflog_selector_at (idx);
+            if (reflog_ref != null && reflog_ref != "" && sel != null && sel != "") {
+                pill--;   // pills_at puts the reflog selector first
+            }
+            if (pill < 0 || pill >= kinds.length || kinds[pill] != "tag") {
+                return null;
+            }
+            return labels[pill];
+        }
+
         /**
          * The repository action a double-click on pill `pill` of `row` runs, with its string
          * target, matching what activating the ref in the Branches panel does: a local branch
