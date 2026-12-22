@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 15:32+0100\n"
+"POT-Creation-Date: 2026-12-22 16:01+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -78,24 +78,30 @@ msgstr ""
 
 #: data/dev.nogit.NoGit.metainfo.xml.in:26
 msgid ""
+"The Conflict Solver highlights merge conflicts, the files view shows staged "
+"changes, and editing changes in Compare works correctly."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:31
+msgid ""
 "NoGit reopens the main window you closed last, in the same type, size and "
 "maximized state."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:31
+#: data/dev.nogit.NoGit.metainfo.xml.in:36
 msgid ""
 "Submodules opened explicitly from the repositories list open correctly, and "
 "context menus no longer scroll."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:36
+#: data/dev.nogit.NoGit.metainfo.xml.in:41
 msgid ""
 "Configurable toolbars with a new Fetch button, repository folders in the "
 "repositories list, compact diff folding, branch switching from graph pills, "
 "and rollback in the editor."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:41
+#: data/dev.nogit.NoGit.metainfo.xml.in:46
 msgid ""
 "First beta release with full repository, working tree, diff/merge, remote, "
 "credential, and AI agent workflows."
@@ -323,8 +329,8 @@ msgstr ""
 msgid "working-tree-odyssey - NoGit (Working Tree)"
 msgstr ""
 
-#: src/app/screen_registry.vala:79 ui/tool_conflict_solver.ui:76
-#: ui/tool_conflict_solver.ui:88
+#: src/app/screen_registry.vala:79 ui/tool_conflict_solver.ui:77
+#: ui/tool_conflict_solver.ui:89
 #, c-format
 msgid "[README.md] - Conflict Solver"
 msgstr ""
@@ -581,7 +587,7 @@ msgstr ""
 #: src/ui/factories/commit_actions.vala:428 ui/dialogs_workflow.ui:4223
 #: ui/panels/changes.ui:67 ui/tool_compare_editor.ui:9
 #: ui/tool_compare_editor.ui:105 ui/tool_conflict_solver.ui:9
-#: ui/tool_conflict_solver.ui:133 ui/tool_index_editor.ui:9
+#: ui/tool_conflict_solver.ui:134 ui/tool_index_editor.ui:9
 #: ui/tool_index_editor.ui:112
 #, c-format
 msgid "Save"
@@ -1055,7 +1061,7 @@ msgstr ""
 #: src/ui/views/tools/index_editor_view.vala:173
 #: src/viewmodels/tools/blame_vm.vala:41 src/viewmodels/tools/blame_vm.vala:221
 #: src/viewmodels/tools/compare_vm.vala:317 ui/prefs_window.ui:454
-#: ui/panels/working_files.ui:131 ui/tool_conflict_solver.ui:411
+#: ui/panels/working_files.ui:131 ui/tool_conflict_solver.ui:412
 #: ui/welcome_wizard.ui:285
 #, c-format
 msgid "Working Tree"
@@ -3378,7 +3384,7 @@ msgid "Conflict Solver"
 msgstr ""
 
 #: src/ui/shortcut_registry.vala:157 ui/tool_conflict_solver.ui:38
-#: ui/tool_conflict_solver.ui:289
+#: ui/tool_conflict_solver.ui:290
 #, c-format
 msgid "Next Conflict"
 msgstr ""
@@ -3390,28 +3396,28 @@ msgstr ""
 
 #: src/ui/shortcut_registry.vala:159
 #: src/ui/views/tools/conflict_solver_view.vala:2401
-#: ui/tool_conflict_solver.ui:180
+#: ui/tool_conflict_solver.ui:181
 #, c-format
 msgid "Take Current (Left)"
 msgstr ""
 
 #: src/ui/shortcut_registry.vala:160
 #: src/ui/views/tools/conflict_solver_view.vala:2402
-#: ui/tool_conflict_solver.ui:192
+#: ui/tool_conflict_solver.ui:193
 #, c-format
 msgid "Take Incoming (Right)"
 msgstr ""
 
 #: src/ui/shortcut_registry.vala:161
 #: src/ui/views/tools/conflict_solver_view.vala:2403
-#: ui/tool_conflict_solver.ui:168
+#: ui/tool_conflict_solver.ui:169
 #, c-format
 msgid "Take Left, then Right"
 msgstr ""
 
 #: src/ui/shortcut_registry.vala:162
 #: src/ui/views/tools/conflict_solver_view.vala:2404
-#: ui/tool_conflict_solver.ui:204
+#: ui/tool_conflict_solver.ui:205
 #, c-format
 msgid "Take Right, then Left"
 msgstr ""
@@ -4061,7 +4067,7 @@ msgid "Date"
 msgstr ""
 
 #: src/ui/views/setup/prefs_view.vala:386 ui/tool_conflict_solver.ui:27
-#: ui/tool_conflict_solver.ui:237
+#: ui/tool_conflict_solver.ui:238
 #, c-format
 msgid "All"
 msgstr ""
@@ -4397,7 +4403,7 @@ msgstr ""
 #: src/ui/views/tools/compare_editor_view.vala:105
 #: src/viewmodels/tools/compare_vm.vala:54
 #: src/viewmodels/tools/compare_vm.vala:174 ui/tool_compare_editor.ui:360
-#: ui/tool_conflict_solver.ui:334 ui/tool_conflict_solver.ui:508
+#: ui/tool_conflict_solver.ui:335 ui/tool_conflict_solver.ui:509
 #, c-format
 msgid "Read-Only"
 msgstr ""
@@ -5794,7 +5800,7 @@ msgstr[1] ""
 #: src/viewmodels/tools/investigate_vm.vala:393 ui/main_chrome_classic.ui:249
 #: ui/main_chrome_standard.ui:559 ui/tool_agent_window.ui:474
 #: ui/tool_blame_window.ui:434 ui/tool_compare_editor.ui:544
-#: ui/tool_conflict_solver.ui:579 ui/tool_index_editor.ui:491
+#: ui/tool_conflict_solver.ui:580 ui/tool_index_editor.ui:491
 #: ui/tool_investigate.ui:491 ui/tool_scoped_git_log.ui:474
 #, c-format
 msgid "Ready"
@@ -8024,7 +8030,7 @@ msgstr ""
 
 #: src/viewmodels/tools/conflict_solver_vm.vala:119
 #: src/viewmodels/tools/conflict_solver_vm.vala:900
-#: ui/tool_conflict_solver.ui:116
+#: ui/tool_conflict_solver.ui:117
 #, c-format
 msgid "Show or hide changes from common base"
 msgstr ""
@@ -9823,14 +9829,14 @@ msgstr ""
 
 #: ui/tool_blame_window.ui:28 ui/tool_blame_window.ui:161
 #: ui/tool_compare_editor.ui:29 ui/tool_compare_editor.ui:119
-#: ui/tool_conflict_solver.ui:35 ui/tool_conflict_solver.ui:147
+#: ui/tool_conflict_solver.ui:35 ui/tool_conflict_solver.ui:148
 #: ui/tool_index_editor.ui:35 ui/tool_index_editor.ui:126
 msgid "Prev. Change"
 msgstr ""
 
 #: ui/tool_blame_window.ui:29 ui/tool_blame_window.ui:173
 #: ui/tool_compare_editor.ui:30 ui/tool_compare_editor.ui:131
-#: ui/tool_conflict_solver.ui:36 ui/tool_conflict_solver.ui:159
+#: ui/tool_conflict_solver.ui:36 ui/tool_conflict_solver.ui:160
 #: ui/tool_index_editor.ui:36 ui/tool_index_editor.ui:138
 msgid "Next Change"
 msgstr ""
@@ -10092,95 +10098,95 @@ msgstr ""
 msgid "Paste"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:25 ui/tool_conflict_solver.ui:121
+#: ui/tool_conflict_solver.ui:25 ui/tool_conflict_solver.ui:122
 msgid "Base Changes"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:26 ui/tool_conflict_solver.ui:223
+#: ui/tool_conflict_solver.ui:26 ui/tool_conflict_solver.ui:224
 msgid "Left + Merge"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:28 ui/tool_conflict_solver.ui:250
+#: ui/tool_conflict_solver.ui:28 ui/tool_conflict_solver.ui:251
 msgid "Merge + Right"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:29 ui/tool_conflict_solver.ui:263
+#: ui/tool_conflict_solver.ui:29 ui/tool_conflict_solver.ui:264
 msgid "Merge Below"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:37 ui/tool_conflict_solver.ui:277
+#: ui/tool_conflict_solver.ui:37 ui/tool_conflict_solver.ui:278
 msgid "Prev. Conflict"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:128
+#: ui/tool_conflict_solver.ui:129
 msgid "Save merged Working Tree file"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:142
+#: ui/tool_conflict_solver.ui:143
 msgid "Go to previous change"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:154
+#: ui/tool_conflict_solver.ui:155
 msgid "Go to next change"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:173
+#: ui/tool_conflict_solver.ui:174
 msgid "Take Left, Right"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:185
+#: ui/tool_conflict_solver.ui:186
 msgid "Take Left"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:197
+#: ui/tool_conflict_solver.ui:198
 msgid "Take Right"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:209
+#: ui/tool_conflict_solver.ui:210
 msgid "Take Right, Left"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:218
+#: ui/tool_conflict_solver.ui:219
 msgid "Show Left and Merge panes"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:232
+#: ui/tool_conflict_solver.ui:233
 msgid "Show all 3 panes side by side"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:245
+#: ui/tool_conflict_solver.ui:246
 msgid "Show Merge and Right panes"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:258
+#: ui/tool_conflict_solver.ui:259
 msgid "Show Merge pane below Left and Right"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:272
+#: ui/tool_conflict_solver.ui:273
 msgid "Go to previous unresolved conflict"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:284
+#: ui/tool_conflict_solver.ui:285
 msgid "Go to next unresolved conflict"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:298
+#: ui/tool_conflict_solver.ui:299
 msgid "1 Conflict"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:327
+#: ui/tool_conflict_solver.ui:328
 msgid "Current (main)"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:418
+#: ui/tool_conflict_solver.ui:419
 msgid "Editable"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:501
+#: ui/tool_conflict_solver.ui:502
 msgid "Incoming (topic)"
 msgstr ""
 
-#: ui/tool_conflict_solver.ui:583
+#: ui/tool_conflict_solver.ui:584
 msgid "README.md · 1 conflict · 1 change · UTF-8 · Unix (LF)"
 msgstr ""
 
