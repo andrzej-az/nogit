@@ -476,6 +476,66 @@ namespace NoGitTests {
         assert (!log_view.repo_actions.get_action_enabled ("revert"));
         assert (log_view.repo_actions.get_action_enabled ("commit"));
 
+        // The working tree's files come in two lists, each scrolling on its own: the working-tree
+        // rows, then the staged ones (Index (Staged) pane, hidden for a commit's files).
+        var files_lv = log_b.get_object ("log_files_list") as Gtk.ListView;
+        var staged_lv = log_b.get_object ("log_files_staged_list") as Gtk.ListView;
+        var staged_pane = log_b.get_object ("log_files_staged_pane") as Gtk.Widget;
+        assert (files_lv != null && staged_lv != null && staged_pane != null);
+        // Only the staged list has a header; the working-tree list sits right under the toolbar.
+        assert (log_b.get_object ("log_files_unstaged_header") == null);
+        var staged_header = log_b.get_object ("log_files_staged_header") as Gtk.Widget;
+        var files_split = log_b.get_object ("log_files_split") as Gtk.Paned;
+        assert (staged_header != null && files_split != null);
+        assert (staged_pane.get_visible () && staged_header.get_visible ());
+        // The two lists share the height evenly.
+        wait_window_cond ("files split laid out", () => files_split.max_position > 0);
+        drain_pending ();
+        assert ((files_split.position - files_split.max_position / 2).abs () <= 1);
+        uint n_unstaged = files_lv.get_model ().get_n_items ();
+        uint n_staged = staged_lv.get_model ().get_n_items ();
+        assert (n_unstaged > 0 && n_staged > 0 && n_unstaged + n_staged == log_view.files_vm.files.get_n_items ());
+        for (uint i = 0; i < n_unstaged; i++) {
+            assert (!((NoGit.ViewModels.FileRow) files_lv.get_model ().get_item (i)).working_row.staged);
+        }
+        for (uint i = 0; i < n_staged; i++) {
+            assert (((NoGit.ViewModels.FileRow) staged_lv.get_model ().get_item (i)).working_row.staged);
+        }
+        // No staged files to show (here: filtered out): no staged pane, the working-tree list
+        // takes the whole height. It comes back with them.
+        log_view.files_vm.filter_text = "mod.txt";
+        drain_pending ();
+        assert (staged_lv.get_model ().get_n_items () == 0 && files_lv.get_model ().get_n_items () > 0);
+        assert (!staged_pane.get_visible ());
+        log_view.files_vm.filter_text = "";
+        drain_pending ();
+        assert (staged_pane.get_visible () && staged_lv.get_model ().get_n_items () == n_staged);
+        // Likewise with no working-tree files to show: the staged list alone.
+        var only_staged = (NoGit.ViewModels.FileRow) staged_lv.get_model ().get_item (0);
+        bool staged_only_file = true;
+        for (uint i = 0; i < n_unstaged; i++) {
+            if (((NoGit.ViewModels.FileRow) files_lv.get_model ().get_item (i)).path == only_staged.path) {
+                staged_only_file = false;
+            }
+        }
+        assert (staged_only_file);   // staged.txt
+        log_view.files_vm.filter_text = only_staged.name;
+        drain_pending ();
+        assert (files_lv.get_model ().get_n_items () == 0 && staged_pane.get_visible ());
+        assert (!files_split.get_start_child ().get_visible ());
+        log_view.files_vm.filter_text = "";
+        drain_pending ();
+        assert (files_split.get_start_child ().get_visible () && staged_pane.get_visible ());
+        // One selection over both lists: picking a staged file clears the working-tree list.
+        var staged_sel = (Gtk.SelectionModel) staged_lv.get_model ();
+        var unstaged_sel = (Gtk.SelectionModel) files_lv.get_model ();
+        staged_sel.select_item (0, true);
+        assert (log_view.files_vm.selected == staged_sel.get_item (0));
+        assert (unstaged_sel.get_selection ().is_empty ());
+        unstaged_sel.select_item (0, true);
+        assert (log_view.files_vm.selected == unstaged_sel.get_item (0));
+        assert (staged_sel.get_selection ().is_empty ());
+
         // Selecting modified unstaged row enables view.stage_hunk in Log window.
         NoGit.ViewModels.FileRow? mod_row = null;
         for (uint i = 0; i < log_view.files_vm.files.get_n_items (); i++) {
@@ -527,6 +587,11 @@ namespace NoGitTests {
         var ok_btn = dlg_b.get_object ("commit_ok_btn") as Gtk.Button;
         assert (msg_tv != null && ok_btn != null);
         msg_tv.get_buffer ().set_text ("Commit all changes from graph", -1);
+        // Something is staged: only the staged files start checked. Check them all.
+        assert (dlg_view.view_model.checks_match_index ());
+        assert (dlg_view.view_model.checked_count < dlg_view.view_model.total_count);
+        assert (opened_dlg.activate_action ("dialog.select_all", null));
+        assert (dlg_view.view_model.checked_count == dlg_view.view_model.total_count);
         assert (ok_btn.get_sensitive ());
         bool dlg_closed = false;
         opened_dlg.close_request.connect (() => { dlg_closed = true; return false; });
@@ -2200,7 +2265,9 @@ namespace NoGitTests {
             assert (wt != null && group != null);
             var menu = new GLib.Menu ();
             CommitPanels.populate_files_menu (menu, files, wt, group, true);
-            assert (wt.selected_rows ().size == (int) files.files.get_n_items ());
+            // Select all covers the list it is in (the working-tree files), as in the Working Tree window.
+            assert (wt.selected_rows ().size == (int) sel.get_n_items ());
+            assert (sel.get_n_items () > 0 && sel.get_n_items () < files.files.get_n_items ());
             foreach (unowned string act in new string[] {
                 "files.stage", "files.unstage", "files.discard", "files.delete_files", "files.copy_name",
                 "files.copy_path", "repo.commit"

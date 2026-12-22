@@ -498,7 +498,14 @@ namespace NoGitTests {
         assert (item_at (vm, 1).status == FileStatus.MODIFIED);
         assert (item_at (vm, 1).name == "mod.txt" && item_at (vm, 1).relative_dir == "src");
         assert (item_at (vm, 2).status == FileStatus.MODIFIED);
-        assert (vm.summary_text == "3 files (~3)");
+        // The checks follow the index: the staged files are checked, the unstaged one is not.
+        assert (item_at (vm, 0).checked && !item_at (vm, 1).checked && item_at (vm, 2).checked);
+        assert (vm.summary_text == "2 of 3 files selected");
+        assert (vm.checks_match_index ());
+        item_at (vm, 1).checked = true;
+        assert (!vm.checks_match_index () && vm.summary_text == "3 files (~3)");
+        item_at (vm, 1).checked = false;
+        assert (vm.checks_match_index ());
 
         vm.staged_mode = true;
         assert (vm.files.get_n_items () == 2);
@@ -510,6 +517,36 @@ namespace NoGitTests {
         vm.set_all_checked (false);
         assert (!vm.can_commit && vm.summary_text == "0 of 2 files selected");
         vm.dispose_vm ();
+
+        // Nothing staged: every file is checked, as before.
+        var unstaged_only = new Gee.ArrayList<StatusEntry> ();
+        unstaged_only.add (local.get (1));
+        unstaged_only.add (new StatusEntry ("b.txt", null, FileStatus.UNMODIFIED, FileStatus.MODIFIED));
+        var vm2 = new CommitDialogViewModel (unstaged_only, new Gee.ArrayList<StatusEntry> ());
+        assert (item_at (vm2, 0).checked && item_at (vm2, 1).checked);
+        assert (vm2.summary_text == "2 files (~2)" && !vm2.checks_match_index ());
+        vm2.dispose_vm ();
+
+        // Unchecked paths passed in win over the index.
+        var unchecked = new Gee.HashSet<string> ();
+        unchecked.add ("new.txt");
+        var vm3 = new CommitDialogViewModel (local, staged, unchecked);
+        assert (!item_at (vm3, 0).checked && !item_at (vm3, 1).checked && item_at (vm3, 2).checked);
+        assert (!vm3.checks_match_index ());
+        vm3.dispose_vm ();
+
+        // A conflict is in the index but is not staged: it starts unchecked next to staged files.
+        var with_conflict = new Gee.ArrayList<StatusEntry> ();
+        with_conflict.add_all (local);
+        var conflict = new StatusEntry ("conflict.txt", null, FileStatus.UNMERGED, FileStatus.UNMERGED,
+                                        ConflictKind.BOTH_MODIFIED);
+        with_conflict.add (conflict);
+        var staged_and_conflict = new Gee.ArrayList<StatusEntry> ();
+        staged_and_conflict.add_all (staged);
+        staged_and_conflict.add (conflict);
+        var vm4 = new CommitDialogViewModel (with_conflict, staged_and_conflict);
+        assert (!item_at (vm4, 3).checked && vm4.checked_count == 2 && vm4.checks_match_index ());
+        vm4.dispose_vm ();
     }
 
 
@@ -1722,6 +1759,12 @@ namespace NoGitTests {
         // src/app.vala has both staged & unstaged rows, README.md/deleted.txt/renamed.txt staged, notes.tmp untracked -> 6 rows
         assert (files.total_count == 6);
         assert (files.files.get_n_items () == 6);
+        // Working-tree rows first (src/app.vala, notes.tmp), then the 4 staged rows.
+        assert (files.files.is_working && files.files.section_split () == 2);
+        for (uint i = 0; i < files.files.get_n_items (); i++) {
+            var r = (FileRow) files.files.get_item (i);
+            assert (r.working_row.staged == (i >= 2));
+        }
 
         FileRow? staged_app = null;
         FileRow? staged_readme = null;
@@ -1768,6 +1811,7 @@ namespace NoGitTests {
         // Switching back to commit changes clears working-tree backing.
         files.show_changes (null, null);
         assert (!files.is_working_tree && files.total_count == 0);
+        assert (!files.files.is_working && files.files.section_split () == 0);
 
         details.dispose_vm ();
         services.shutdown ();

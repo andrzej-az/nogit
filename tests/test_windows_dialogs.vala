@@ -589,33 +589,38 @@ namespace NoGitTests {
             session.disconnect (rid);
             assert (dlg_view.view_model.conflict_count == 0);
 
-            // Initially Local Changes: 10 files, all checked, message empty -> buttons disabled
+            // Initially Local Changes: 10 files, the staged ones checked, message empty -> buttons disabled
             assert (radio_local.get_active ());
-            assert (count_lbl.get_text () == "10 files (~10)");
             drain_pending ();
             assert (count_listview_items (files_list) == 10);
             assert (count_commit_file_icons (files_list) == 10);
             var checks = collect_row_checkbuttons (files_list);
             assert (checks.size == 10);
+            int checked_n = 0;
             foreach (var c in checks) {
-                assert (c.get_active ());
+                if (c.get_active ()) {
+                    checked_n++;
+                }
             }
+            assert (checked_n > 0 && checked_n < 10);
+            assert (count_lbl.get_text () == "%d of 10 files selected".printf (checked_n));
+            assert (dlg_view.view_model.checks_match_index ());
             assert (!ok_btn.get_sensitive ());
             assert (!push_btn.get_sensitive ());
 
-            // Toggle to Staged Changes -> 4 files
+            // Toggle to Staged Changes -> the checked files
             radio_staged.set_active (true);
             drain_pending ();
             int staged_n = count_listview_items (files_list);
-            assert (staged_n > 0 && staged_n < 10);
+            assert (staged_n == checked_n);
             assert (count_commit_file_icons (files_list) == staged_n);
             assert (count_lbl.get_text () == "%d files (~%d)".printf (staged_n, staged_n));
 
-            // Toggle back to Local Changes -> 10 files
+            // Toggle back to Local Changes -> 10 files, still the staged ones checked
             radio_local.set_active (true);
             drain_pending ();
             assert (count_listview_items (files_list) == 10);
-            assert (count_lbl.get_text () == "10 files (~10)");
+            assert (count_lbl.get_text () == "%d of 10 files selected".printf (checked_n));
 
             // Select menu actions: Deselect All -> 0 selected, buttons insensitive
             assert (win.activate_action_variant ("dialog.deselect_all", null));

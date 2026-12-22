@@ -20,11 +20,22 @@ namespace NoGit.UI {
             var filter = ctx.builder.get_object ("%s_files_filter_entry".printf (p)) as Gtk.SearchEntry;
             var count = ctx.builder.get_object ("%s_files_count_label".printf (p)) as Gtk.Label;
             var hidden = ctx.builder.get_object ("%s_files_hidden_label".printf (p)) as Gtk.Label;
-            CommitPanels.bind_files (ctx.files_vm, files_list, filter, count, hidden, false);
+            // Working tree / index: working-tree and staged files in two lists of their own.
+            var staged_list = ctx.builder.get_object ("%s_files_staged_list".printf (p)) as Gtk.ListView;
+            CommitPanels.bind_files (ctx.files_vm, files_list, filter, count, hidden, false, staged_list);
+            if (files_list != null && staged_list != null) {
+                CommitPanels.bind_split_chrome (
+                    ctx.files_vm, files_list,
+                    ctx.builder.get_object ("%s_files_staged_pane".printf (p)) as Gtk.Widget,
+                    ctx.builder.get_object ("%s_files_staged_count".printf (p)) as Gtk.Label,
+                    ctx.builder.get_object ("%s_files_split".printf (p)) as Gtk.Paned
+                );
+            }
             var session = ctx.view_context.session;
             if (ctx.window != null && session != null) {
                 CommitPanels.attach_files_menu (files_list, ctx.files_vm, ctx.window, session,
-                                                ctx.view_context.services, ctx.view_context.services.settings);
+                                                ctx.view_context.services, ctx.view_context.services.settings,
+                                                staged_list);
             }
 
             var mod_btn = ctx.builder.get_object ("%s_files_filter_modified".printf (p)) as Gtk.ToggleButton;

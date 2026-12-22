@@ -39,12 +39,18 @@ namespace NoGit.ViewModels {
     /**
      * Commit dialog: choose local vs staged changes, pick files, write a message.
      *
+     * The checks follow the index: while something is staged the staged files are checked and
+     * the rest are not (nothing staged: every file is checked). A file the user checks or
+     * unchecks keeps that choice across status refreshes. Checks that match the index exactly
+     * commit the index as staged (also the staged part only of a partly staged file).
+     *
      * Commands (insert `actions` as "dialog"): select_all, deselect_all, invert_selection.
      */
     public class CommitDialogViewModel : ViewModel {
         private Gee.List<StatusEntry> local_files;
         private Gee.List<StatusEntry> staged_files;
-        private Gee.Set<string> unchecked_paths;
+        /** Checks the user set (path -> checked); other files follow the index. */
+        private Gee.Map<string, bool> check_overrides = new Gee.HashMap<string, bool> ();
         private bool bulk_update = false;
 
         public RepositorySession? session { get; private set; default = null; }
@@ -118,7 +124,11 @@ namespace NoGit.ViewModels {
         ) {
             this.local_files = local_files;
             this.staged_files = staged_files;
-            this.unchecked_paths = unchecked_paths ?? new Gee.HashSet<string> ();
+            if (unchecked_paths != null) {
+                foreach (var p in unchecked_paths) {
+                    check_overrides.set (p, false);
+                }
+            }
             files = new GLib.ListStore (typeof (CommitFileItem));
             message_history = new Gee.ArrayList<string> ().read_only_view;
 
@@ -134,7 +144,6 @@ namespace NoGit.ViewModels {
             this.settings = settings;
             this.local_files = new Gee.ArrayList<StatusEntry> ();
             this.staged_files = new Gee.ArrayList<StatusEntry> ();
-            this.unchecked_paths = new Gee.HashSet<string> ();
             this.draft_helper = new CommitDraftHelper (session, settings);
             files = new GLib.ListStore (typeof (CommitFileItem));
             message_history = new Gee.ArrayList<string> ().read_only_view;
@@ -273,19 +282,8 @@ namespace NoGit.ViewModels {
         }
 
         private void on_session_status_changed () {
-            var preserve = new Gee.HashSet<string> ();
-            for (uint i = 0; i < files.get_n_items (); i++) {
-                var item = (CommitFileItem) files.get_item (i);
-                if (!item.checked) {
-                    preserve.add (item.path);
-                }
-            }
             sync_session_entries ();
-            // Keep what the user unchecked (also for later mode switches), then show the new status.
-            var merged = new Gee.HashSet<string> ();
-            merged.add_all (unchecked_paths);
-            merged.add_all (preserve);
-            unchecked_paths = merged;
+            // The user's own checks stay (also for later mode switches); the rest follow the index.
             sync_session_meta ();
             reload ();
         }
@@ -322,7 +320,9 @@ namespace NoGit.ViewModels {
         public void set_all_checked (bool active) {
             bulk_update = true;
             for (uint i = 0; i < files.get_n_items (); i++) {
-                ((CommitFileItem) files.get_item (i)).checked = active;
+                var item = (CommitFileItem) files.get_item (i);
+                item.checked = active;
+                check_overrides.set (item.path, active);
             }
             bulk_update = false;
             recompute ();
@@ -333,9 +333,49 @@ namespace NoGit.ViewModels {
             for (uint i = 0; i < files.get_n_items (); i++) {
                 var item = (CommitFileItem) files.get_item (i);
                 item.checked = !item.checked;
+                check_overrides.set (item.path, item.checked);
             }
             bulk_update = false;
             recompute ();
+        }
+
+        /* Without a choice of the user's: staged files when something is staged, else all. */
+        private bool default_checked (StatusEntry entry, Gee.Set<string> staged_paths) {
+            return staged_mode || staged_paths.size == 0 || staged_paths.contains (entry.path);
+        }
+
+        /* Files with staged changes (a conflict is in the index but is not staged). */
+        private Gee.Set<string> staged_path_set () {
+            var set = new Gee.HashSet<string> ();
+            foreach (var e in staged_files) {
+                if (e.staged && e.conflict == ConflictKind.NONE) {
+                    set.add (e.path);
+                }
+            }
+            return set;
+        }
+
+        /**
+         * The checked files are exactly the staged ones (none other, none missing): committing
+         * them is committing the index.
+         */
+        public bool checks_match_index () {
+            var staged_paths = staged_path_set ();
+            if (staged_paths.size == 0) {
+                return false;
+            }
+            uint checked_staged = 0;
+            for (uint i = 0; i < files.get_n_items (); i++) {
+                var item = (CommitFileItem) files.get_item (i);
+                if (!item.checked) {
+                    continue;
+                }
+                if (!staged_paths.contains (item.path)) {
+                    return false;
+                }
+                checked_staged++;
+            }
+            return checked_staged == staged_paths.size;
         }
 
         private void reload () {
@@ -343,6 +383,7 @@ namespace NoGit.ViewModels {
                 ((CommitFileItem) files.get_item (i)).notify["checked"].disconnect (on_item_checked);
             }
             var source = staged_mode ? staged_files : local_files;
+            var staged_paths = staged_path_set ();
             var items = new GLib.Object[source.size];
             for (int i = 0; i < source.size; i++) {
                 var entry = source.get (i);
@@ -351,7 +392,9 @@ namespace NoGit.ViewModels {
                 FileStatus st = staged_mode || entry.worktree_status == FileStatus.UNMODIFIED
                     ? entry.index_status
                     : entry.worktree_status;
-                bool init_checked = !unchecked_paths.contains (entry.path);
+                bool init_checked = check_overrides.has_key (entry.path)
+                    ? check_overrides.get (entry.path)
+                    : default_checked (entry, staged_paths);
                 var item = new CommitFileItem (entry, st, (uint) i, init_checked);
                 item.notify["checked"].connect (on_item_checked);
                 items[i] = item;
@@ -378,10 +421,15 @@ namespace NoGit.ViewModels {
                 && has_files && message.strip ().length > 0;
         }
 
-        private void on_item_checked () {
-            if (!bulk_update) {
-                recompute ();
+        private void on_item_checked (GLib.Object obj, GLib.ParamSpec pspec) {
+            if (bulk_update) {
+                return;
             }
+            var item = obj as CommitFileItem;
+            if (item != null) {
+                check_overrides.set (item.path, item.checked);
+            }
+            recompute ();
         }
 
         private void on_mode_changed () {
@@ -477,6 +525,9 @@ namespace NoGit.ViewModels {
                 if (selected.size > 0 && selected.size < (int) files.get_n_items ()) {
                     index_paths = selected;   // their staged content; the rest stays staged
                 }
+            } else if (checks_match_index ()) {
+                // Local changes checked as staged: commit the index as it is, so a partly staged
+                // file commits its staged part only (the rest stays a local change).
             } else {
                 // Local changes: exactly the checked files' working-tree content. With amend and
                 // nothing checked this amends the message only (the index is not swept in).

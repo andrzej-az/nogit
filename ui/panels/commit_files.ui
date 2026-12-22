@@ -86,12 +86,66 @@
       </object>
     </child>
     <child>
-      <object class="GtkScrolledWindow">
+      <!-- Working tree / index: two lists (unstaged, staged) with their own scrollbars.
+           Only the staged list has a header. A commit's files: the first list alone. -->
+      <object class="GtkPaned" id="@P@_files_split">
+        <property name="orientation">vertical</property>
         <property name="vexpand">true</property>
-        <property name="child">
-          <object class="GtkListView" id="@P@_files_list">
-            <property name="single-click-activate">false</property>
-            <style><class name="sg-striped"/></style>
+        <property name="resize-start-child">true</property>
+        <property name="resize-end-child">true</property>
+        <property name="shrink-start-child">false</property>
+        <property name="shrink-end-child">false</property>
+        <property name="start-child">
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="GtkListView" id="@P@_files_list">
+                    <property name="single-click-activate">false</property>
+                    <style><class name="sg-striped"/></style>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </property>
+        <property name="end-child">
+          <object class="GtkBox" id="@P@_files_staged_pane">
+            <property name="orientation">vertical</property>
+            <property name="visible">false</property>
+            <child>
+              <object class="GtkBox" id="@P@_files_staged_header">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">6</property>
+                <style><class name="sg-panel-header"/></style>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label" translatable="yes">Index (Staged)</property>
+                    <property name="xalign">0</property>
+                    <style><class name="sg-secondary"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="@P@_files_staged_count">
+                    <property name="xalign">0</property>
+                    <style><class name="sg-muted"/></style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="GtkListView" id="@P@_files_staged_list">
+                    <property name="single-click-activate">false</property>
+                    <style><class name="sg-striped"/></style>
+                  </object>
+                </property>
+              </object>
+            </child>
           </object>
         </property>
       </object>

@@ -69,6 +69,8 @@ namespace NoGit.ViewModels {
         private bool[] status_staged = {};
         private FileRow?[] slots = {};
         private uint total_len = 0;
+        /** Leading rows of the current list that are not staged (working-tree rows come first). */
+        private uint unstaged_len = 0;
         private uint visible_len = 0;
         private uint idle_id = 0;
         private uint generation = 0;
@@ -118,6 +120,17 @@ namespace NoGit.ViewModels {
                 slots[position] = make_row (commit_items, status_items, status_staged, position);
             }
             return slots[position];
+        }
+
+        /** The store holds working tree / index rows (not a commit's files). */
+        public bool is_working { get { return status_items.length > 0; } }
+
+        /**
+         * Rows `[0, split)` are working-tree (unstaged) rows and `[split, n)` staged ones; the
+         * list keeps that order. A commit's files are one run: the split is the row count.
+         */
+        public uint section_split () {
+            return uint.min (is_working ? unstaged_len : total_len, visible_len);
         }
 
         /** Row count of the list this store is converging to (see {@link target_row}). */
@@ -208,6 +221,7 @@ namespace NoGit.ViewModels {
                     status_items[i] = next_entries[i];
                 }
                 status_staged = (owned) next_staged;
+                unstaged_len = count_unstaged (status_staged);
                 total_len = new_n;
                 visible_len = new_n;
                 slots = new FileRow?[new_n];
@@ -221,6 +235,14 @@ namespace NoGit.ViewModels {
                 next_nullable[i] = next_entries[i];
             }
             apply_chunked ({}, (owned) next_nullable, (owned) next_staged, new_n);
+        }
+
+        private static uint count_unstaged (bool[] staged) {
+            uint n = 0;
+            while (n < staged.length && !staged[n]) {
+                n++;
+            }
+            return n;
         }
 
         private FileChange?[] pending_commit = {};
@@ -280,6 +302,7 @@ namespace NoGit.ViewModels {
                 commit_items = (owned) pending_commit;
                 status_items = (owned) pending_status;
                 status_staged = (owned) pending_staged;
+                unstaged_len = count_unstaged (status_staged);
                 pending_commit = {};
                 pending_status = {};
                 pending_staged = {};
@@ -384,8 +407,9 @@ namespace NoGit.ViewModels {
             commit_oid = null;
             is_working_tree = true;
             changes = new Gee.ArrayList<FileChange> ();
-            var entries_list = new Gee.ArrayList<StatusEntry> ();
-            var staged_list = new Gee.ArrayList<bool> ();
+            // Working-tree rows first, then the index (as in the Working Tree window's two lists).
+            var unstaged_entries = new Gee.ArrayList<StatusEntry> ();
+            var staged_entries = new Gee.ArrayList<StatusEntry> ();
             if (status != null) {
                 foreach (var e in status.entries) {
                     if (e.worktree_status == FileStatus.IGNORED) {
@@ -395,21 +419,22 @@ namespace NoGit.ViewModels {
                         && !path_matches_scope (e.orig_path, scope_path)) {
                         continue;
                     }
-                    if (e.staged && e.conflict == ConflictKind.NONE) {
-                        entries_list.add (e);
-                        staged_list.add (true);
-                    }
                     if (e.unstaged || e.conflict != ConflictKind.NONE) {
-                        entries_list.add (e);
-                        staged_list.add (false);
+                        unstaged_entries.add (e);
+                    }
+                    if (e.staged && e.conflict == ConflictKind.NONE) {
+                        staged_entries.add (e);
                     }
                 }
             }
-            working_entries = new StatusEntry[entries_list.size];
-            working_staged = new bool[entries_list.size];
-            for (int i = 0; i < entries_list.size; i++) {
-                working_entries[i] = entries_list.get (i);
-                working_staged[i] = staged_list.get (i);
+            int n_unstaged = unstaged_entries.size;
+            int n = n_unstaged + staged_entries.size;
+            working_entries = new StatusEntry[n];
+            working_staged = new bool[n];
+            for (int i = 0; i < n; i++) {
+                bool staged = i >= n_unstaged;
+                working_entries[i] = staged ? staged_entries.get (i - n_unstaged) : unstaged_entries.get (i);
+                working_staged[i] = staged;
             }
             total_count = working_entries.length;
             rebuild ();
