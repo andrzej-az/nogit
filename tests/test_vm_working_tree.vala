@@ -64,6 +64,20 @@ namespace NoGitTests {
     }
 
 
+    private static string run_git_capture (string dir, string argv_cmd) {
+        try {
+            string out_s, err_s;
+            int st;
+            bool ok = Process.spawn_command_line_sync ("git -C %s %s".printf (Shell.quote (dir), argv_cmd),
+                                                       out out_s, out err_s, out st);
+            assert (ok && st == 0);
+            return out_s;
+        } catch (GLib.Error e) {
+            error ("git command failed: %s", e.message);
+        }
+    }
+
+
     /* Stage 4.6: Working Tree lists, filter, selection and the working-file diff. */
     private static void test_working_tree () {
         var services = demo_like_services ();
@@ -1268,6 +1282,73 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_compare_roll_back_to_head () {
+        string? tmp = null;
+        try {
+            tmp = DirUtils.make_tmp ("nogit-compare-rollback-XXXXXX");
+            run_git_sync (tmp, "init -q -b main");
+            run_git_sync (tmp, "config user.name 'Test User'");
+            run_git_sync (tmp, "config user.email 'test@example.com'");
+            string f = Path.build_filename (tmp, "f.txt");
+            FileUtils.set_contents (f, "a\nb\nc\nd\ne\nf\n");
+            run_git_sync (tmp, "add f.txt");
+            run_git_sync (tmp, "commit -q -m init");
+            // The index differs from HEAD too: roll back must restore HEAD's lines, not the index's.
+            FileUtils.set_contents (f, "a\nB\nc\nd\ne\nf\n");
+            run_git_sync (tmp, "add f.txt");
+            FileUtils.set_contents (f, "a\nB\nc\nd\ne\nf\nadded\n");
+
+            var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+            var services = new AppServices (new NoGit.Git.CliBackend (), settings, null, 0, false, false);
+            RepositorySession? session = null;
+            services.open_repository.begin (File.new_for_path (tmp), null, (o, r) => {
+                try { session = services.open_repository.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            pump_until (() => session != null && session.status != null && !session.is_refreshing);
+
+            // A commit target cannot be rolled back.
+            var commit_cmp = new CompareViewModel (session, settings, new FileTarget ("f.txt", null, session.head.oid));
+            pump_until (() => !commit_cmp.changes.busy);
+            assert (commit_cmp.changes.patch_source == PatchSource.NONE && !commit_cmp.changes.can_revert_hunk);
+            commit_cmp.dispose_vm ();
+
+            var cmp = new CompareViewModel (session, settings, new FileTarget ("f.txt"));
+            var ch = cmp.changes;
+            pump_until (() => !ch.busy && ch.blocks.size == 2);
+            assert (ch.patch_source == PatchSource.HEAD_WORKTREE);
+            assert (ch.can_revert_hunk && !ch.can_stage_hunk && !ch.can_unstage_hunk);
+            assert (ch.blocks.get (0).kind == DiffRowKind.MODIFIED && ch.blocks.get (1).kind == DiffRowKind.ADDED);
+
+            OpOutcome? out1 = null;
+            ch.revert_block.begin (0, (o, r) => { out1 = ch.revert_block.end (r); });
+            pump_until (() => out1 != null && !ch.busy && ch.blocks.size == 1);
+            assert (out1.ok);
+            string disk;
+            FileUtils.get_contents (f, out disk);
+            assert (disk == "a\nb\nc\nd\ne\nf\nadded\n");
+
+            OpOutcome? out2 = null;
+            ch.revert_block.begin (0, (o, r) => { out2 = ch.revert_block.end (r); });
+            pump_until (() => out2 != null && !ch.busy && ch.blocks.size == 0);
+            assert (out2.ok);
+            FileUtils.get_contents (f, out disk);
+            assert (disk == "a\nb\nc\nd\ne\nf\n");
+            // Only the working tree changed: the staged edit is still in the index.
+            assert ("+B" in run_git_capture (tmp, "diff --cached"));
+
+            cmp.dispose_vm ();
+            services.shutdown ();
+        } catch (GLib.Error e) {
+            error ("Compare roll back test failed: %s", e.message);
+        } finally {
+            if (tmp != null) {
+                try {
+                    Process.spawn_command_line_sync ("rm -rf " + Shell.quote (tmp));
+                } catch (GLib.Error _e) {}
+            }
+        }
+    }
+
     private static void test_changes_panel_select_block_at_row () {
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
         var fake = new FakeGitBackend ();
@@ -2012,6 +2093,7 @@ namespace NoGitTests {
             test_compare_vm_symlink_and_size_limit);
         Test.add_func ("/viewmodels/worktree_edit_vm_edit_save_and_switch", test_worktree_edit_vm_edit_save_and_switch);
         Test.add_func ("/viewmodels/changes_panel_select_block_at_row", test_changes_panel_select_block_at_row);
+        Test.add_func ("/viewmodels/compare_roll_back_to_head", test_compare_roll_back_to_head);
         Test.add_func ("/viewmodels/index_merge", test_index_merge);
         Test.add_func ("/viewmodels/working_tree_details_and_files", test_working_tree_details_and_files_vm);
         Test.add_func ("/viewmodels/diff_folds", test_diff_folds);

@@ -51,6 +51,26 @@ namespace NoGit.UI {
         private uint reposition_idle_id = 0;
         private int hover_badge = -1;
 
+        /*
+         * While the right pane is edited: one change block of the loaded diff, pinned to the
+         * editor with marks that move as the user types. `start` keeps left gravity and `end`
+         * right gravity, so text taken in (or restored by undo) stays inside the range.
+         */
+        private class EditAnchor : GLib.Object {
+            public Gtk.TextMark start;
+            public Gtk.TextMark end;
+            /** Editor text of the block when it was anchored. */
+            public string original;
+            /** Text the block gets from the left side ("" for added lines: they are deleted). */
+            public string left_text;
+            public int first_row;
+            public int last_row;
+            public string kind;
+        }
+
+        private Gee.List<EditAnchor> edit_anchors = new Gee.ArrayList<EditAnchor> ();
+        private uint anchor_idle_id = 0;
+
         private bool _right_editing = false;
         public bool right_editing {
             get { return _right_editing; }
@@ -59,9 +79,13 @@ namespace NoGit.UI {
                     return;
                 }
                 _right_editing = value;
+                hover_badge = -1;
                 if (value) {
                     clear_all_folds ();
+                    // After the editor is filled (buffer_loaded follows the editing switch).
+                    schedule_rebuild_anchors ();
                 } else {
+                    clear_edit_anchors ();
                     on_diff_changed ();
                 }
                 redraw_decorations ();
@@ -165,6 +189,12 @@ namespace NoGit.UI {
             right.copy_clipboard.connect (on_copy_clipboard);
             attach_pane_click (dp_weak, left, false);
             attach_pane_click (dp_weak, right, true);
+            right.get_buffer ().changed.connect (() => {
+                var d = dp_weak.get_obj () as DiffPanes;
+                if (d != null && d.right_editing) {
+                    d.redraw_ribbons ();
+                }
+            });
             if (ribbon != null) {
                 AccessibilityHelper.mark_presentation (ribbon, "Diff connector ribbon");
                 var dp_ref = new WeakObjectRef (dp);
@@ -407,6 +437,27 @@ namespace NoGit.UI {
             group.add_action (act);
         }
 
+        /**
+         * Compare editor (working tree vs. HEAD): roll back / delete from the ribbon markers or
+         * the right-click menu, with refusals shown in a dialog. There is nothing to stage there.
+         */
+        public static void bind_rollback_only (Gtk.Window window, Gtk.TextView left, Gtk.TextView right,
+                                               ChangesPanelViewModel vm) {
+            var win_ref = new WeakWindowRef (window);
+            vm.refused.connect ((title, message) => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    Confirm.inform.begin (w, title, message);
+                }
+            });
+            var section = new GLib.Menu ();
+            section.append (_("Roll Back / Delete Change…"), "view.revert_hunk");
+            var menu = new GLib.Menu ();
+            menu.append_section (null, section);
+            left.set_extra_menu (menu);
+            right.set_extra_menu (menu);
+        }
+
         /* Right-click menu of the diff panes: the same view actions as the toolbar buttons. */
         private static GLib.MenuModel build_patch_menu () {
             var section = new GLib.Menu ();
@@ -462,11 +513,14 @@ namespace NoGit.UI {
 
         /* Index of the block whose discard badge is at (x, y) in the ribbon, or -1. */
         private int discard_badge_at (double x, double y) {
+            if (right_editing) {
+                return edit_badge_at (x, y);
+            }
             var vm = vm_ref.get () as ChangesPanelViewModel;
             var left = left_ref.get () as Gtk.TextView;
             var right = right_ref.get () as Gtk.TextView;
             var ribbon = ribbon_ref.get () as Gtk.Widget;
-            if (right_editing || vm == null || !vm.can_revert_hunk || left == null || right == null || ribbon == null) {
+            if (vm == null || !vm.can_revert_hunk || left == null || right == null || ribbon == null) {
                 return -1;
             }
             double w = (double) ribbon.get_width ();
@@ -502,8 +556,17 @@ namespace NoGit.UI {
 
         private string? ribbon_tooltip (double x, double y) {
             var vm = vm_ref.get () as ChangesPanelViewModel;
-            if (vm == null || right_editing) {
+            if (vm == null) {
                 return null;
+            }
+            if (right_editing) {
+                int a = edit_badge_at (x, y);
+                if (a < 0) {
+                    return null;
+                }
+                return edit_anchors.get (a).left_text == ""
+                    ? _("Remove these added lines in the editor (save to keep it, Ctrl+Z to undo)")
+                    : _("Take the left side into the editor (save to keep it, Ctrl+Z to undo)");
             }
             int badge = discard_badge_at (x, y);
             if (badge >= 0) {
@@ -553,9 +616,11 @@ namespace NoGit.UI {
             } else if (any_other && !any_added) {
                 title = _("Roll Back Changes?");
                 action = _("Roll Back");
-                body = ngettext ("Roll back %d changed line in %s to the index version?",
-                                 "Roll back %d changed lines in %s to the index version?", n)
-                    .printf (n, name);
+                body = vm.patch_source == PatchSource.HEAD_WORKTREE
+                    ? ngettext ("Roll back %d changed line in %s to the HEAD version?",
+                                "Roll back %d changed lines in %s to the HEAD version?", n).printf (n, name)
+                    : ngettext ("Roll back %d changed line in %s to the index version?",
+                                "Roll back %d changed lines in %s to the index version?", n).printf (n, name);
             } else {
                 title = _("Discard Changes?");
                 action = _("Discard");
@@ -815,6 +880,9 @@ namespace NoGit.UI {
             // Stripes too: a Unified / Side-by-side switch re-renders without diff_changed.
             redraw_decorations ();
             sync_rich_bar (vm);
+            if (right_editing) {
+                schedule_rebuild_anchors ();
+            }
         }
 
         /* Assumes plain-text diff buffers without child anchors or embedded images. */
@@ -1732,8 +1800,291 @@ namespace NoGit.UI {
             }
         }
 
+        // ---- Taking the left side into the editor (right pane edited) ---------------------------
+
+        private void schedule_rebuild_anchors () {
+            if (anchor_idle_id != 0) {
+                return;
+            }
+            var self_ref = new WeakObjectRef (this);
+            anchor_idle_id = GLib.Idle.add (() => {
+                var d = self_ref.get_obj () as DiffPanes;
+                if (d != null) {
+                    d.anchor_idle_id = 0;
+                    d.rebuild_edit_anchors ();
+                }
+                return GLib.Source.REMOVE;
+            });
+        }
+
+        private void clear_edit_anchors () {
+            var right = right_ref.get () as Gtk.TextView;
+            if (right != null) {
+                var buf = right.get_buffer ();
+                foreach (var a in edit_anchors) {
+                    if (!a.start.get_deleted ()) {
+                        buf.delete_mark (a.start);
+                    }
+                    if (!a.end.get_deleted ()) {
+                        buf.delete_mark (a.end);
+                    }
+                }
+            }
+            edit_anchors.clear ();
+        }
+
+        /*
+         * Pins every change block of the loaded diff to the editor. Only done when the editor
+         * holds exactly the diff's right side (as when editing starts or right after a save);
+         * otherwise there are no anchors until the next diff reload matches again.
+         */
+        private void rebuild_edit_anchors () {
+            clear_edit_anchors ();
+            var vm = vm_ref.get () as ChangesPanelViewModel;
+            var right = right_ref.get () as Gtk.TextView;
+            if (!right_editing || vm == null || right == null || vm.notice != null || vm.unified
+                || vm.blocks.size == 0) {
+                redraw_ribbons ();
+                return;
+            }
+            var buf = right.get_buffer ();
+            int n_rows = vm.rows.size;
+            var line_of_row = new int[n_rows];
+            var expected = new GLib.StringBuilder ();
+            int n_lines = 0;
+            for (int r = 0; r < n_rows; r++) {
+                var row = vm.rows.get (r);
+                if (row.right_text != null) {
+                    expected.append (row.right_text);
+                    expected.append_c ('\n');
+                    line_of_row[r] = n_lines++;
+                } else {
+                    line_of_row[r] = -1;
+                }
+            }
+            Gtk.TextIter bs, be;
+            buf.get_bounds (out bs, out be);
+            string actual = buf.get_text (bs, be, false);
+            bool no_eol = false;
+            if (actual != expected.str) {
+                if (expected.len > 0 && actual + "\n" == expected.str) {
+                    no_eol = true;   // the file's last line has no newline
+                } else {
+                    redraw_ribbons ();
+                    return;
+                }
+            }
+            foreach (var b in vm.blocks) {
+                int start = -1, end = -1;
+                var left_sb = new GLib.StringBuilder ();
+                for (int r = b.first_row; r <= b.last_row && r < n_rows; r++) {
+                    if (line_of_row[r] >= 0) {
+                        if (start < 0) {
+                            start = line_of_row[r];
+                        }
+                        end = line_of_row[r] + 1;
+                    }
+                    var lt = vm.rows.get (r).left_text;
+                    if (lt != null) {
+                        left_sb.append (lt);
+                        left_sb.append_c ('\n');
+                    }
+                }
+                if (start < 0) {
+                    // Only removed lines: they go back in before the next line of the editor.
+                    start = n_lines;
+                    for (int r = b.last_row + 1; r < n_rows; r++) {
+                        if (line_of_row[r] >= 0) {
+                            start = line_of_row[r];
+                            break;
+                        }
+                    }
+                    end = start;
+                }
+                string left_text = left_sb.str;
+                if (no_eol && end >= n_lines && left_text.has_suffix ("\n")) {
+                    // At the end of a file without a final newline.
+                    left_text = left_text.substring (0, left_text.length - 1);
+                    if (start == end && start >= n_lines && n_lines > 0) {
+                        left_text = "\n" + left_text;
+                    }
+                }
+                Gtk.TextIter s_it, e_it;
+                buf.get_iter_at_line (out s_it, start);
+                buf.get_iter_at_line (out e_it, end);
+                if (end >= n_lines) {
+                    buf.get_end_iter (out e_it);
+                }
+                if (start >= n_lines) {
+                    buf.get_end_iter (out s_it);
+                }
+                var a = new EditAnchor ();
+                a.start = buf.create_mark (null, s_it, true);
+                a.end = buf.create_mark (null, e_it, false);
+                a.original = buf.get_text (s_it, e_it, false);
+                a.left_text = left_text;
+                a.first_row = b.first_row;
+                a.last_row = b.last_row;
+                a.kind = b.kind == DiffRowKind.ADDED ? "added" : (b.kind == DiffRowKind.REMOVED ? "removed" : "modified");
+                edit_anchors.add (a);
+            }
+            redraw_ribbons ();
+        }
+
+        /* An anchored block still shows its marker while its editor text is untouched. */
+        private bool anchor_pending (EditAnchor a, Gtk.TextBuffer buf) {
+            if (a.start.get_deleted () || a.end.get_deleted ()) {
+                return false;
+            }
+            Gtk.TextIter s_it, e_it;
+            buf.get_iter_at_mark (out s_it, a.start);
+            buf.get_iter_at_mark (out e_it, a.end);
+            return a.original != a.left_text && buf.get_text (s_it, e_it, false) == a.original;
+        }
+
+        /* Ribbon spans of anchor `i` (left: its diff rows; right: its editor range). */
+        private bool edit_anchor_spans (int i, out double lt, out double lb, out double rt, out double rb) {
+            lt = lb = rt = rb = -1;
+            var left = left_ref.get () as Gtk.TextView;
+            var right = right_ref.get () as Gtk.TextView;
+            var ribbon = ribbon_ref.get () as Gtk.Widget;
+            if (left == null || right == null || ribbon == null || i < 0 || i >= edit_anchors.size) {
+                return false;
+            }
+            var a = edit_anchors.get (i);
+            var buf = right.get_buffer ();
+            if (!anchor_pending (a, buf)) {
+                return false;
+            }
+            line_span (left, ribbon, a.first_row, a.last_row, out lt, out lb);
+            Gtk.TextIter s_it, e_it;
+            buf.get_iter_at_mark (out s_it, a.start);
+            buf.get_iter_at_mark (out e_it, a.end);
+            int sy, sh, ey, eh;
+            right.get_line_yrange (s_it, out sy, out sh);
+            right.get_line_yrange (e_it, out ey, out eh);
+            int top_buf = sy;
+            int bot_buf;
+            if (s_it.equal (e_it)) {
+                bot_buf = sy;
+            } else if (e_it.starts_line ()) {
+                bot_buf = ey;
+            } else {
+                bot_buf = ey + eh;
+            }
+            int wx, wtop, wbot;
+            right.buffer_to_window_coords (Gtk.TextWindowType.WIDGET, 0, top_buf, out wx, out wtop);
+            right.buffer_to_window_coords (Gtk.TextWindowType.WIDGET, 0, bot_buf, out wx, out wbot);
+            Graphene.Point p_top = Graphene.Point () { x = 0, y = 0 };
+            Graphene.Point p_bot = Graphene.Point () { x = 0, y = 0 };
+            if (!right.compute_point (ribbon, Graphene.Point () { x = 0, y = wtop }, out p_top)
+                || !right.compute_point (ribbon, Graphene.Point () { x = 0, y = wbot }, out p_bot)) {
+                return false;
+            }
+            rt = p_top.y;
+            rb = p_bot.y;
+            return lb >= 0 || lt >= 0;
+        }
+
+        private void draw_edit_ribbons (Cairo.Context cr, int w, int h) {
+            int n = edit_anchors.size;
+            var lt = new double[n];
+            var lb = new double[n];
+            var rt = new double[n];
+            var rb = new double[n];
+            var kinds = new string[n];
+            for (int i = 0; i < n; i++) {
+                if (!edit_anchor_spans (i, out lt[i], out lb[i], out rt[i], out rb[i])) {
+                    lt[i] = lb[i] = rt[i] = rb[i] = -1;   // skipped by the renderer
+                }
+                kinds[i] = edit_anchors.get (i).left_text == "" ? "added" : edit_anchors.get (i).kind;
+            }
+            Renderers.draw_ribbon_spans (cr, w, h, lt, lb, rt, rb, kinds, true, hover_badge);
+        }
+
+        private int edit_badge_at (double x, double y) {
+            var ribbon = ribbon_ref.get () as Gtk.Widget;
+            if (ribbon == null) {
+                return -1;
+            }
+            double w = (double) ribbon.get_width ();
+            for (int i = 0; i < edit_anchors.size; i++) {
+                double lt, lb, rt, rb;
+                if (!edit_anchor_spans (i, out lt, out lb, out rt, out rb)) {
+                    continue;
+                }
+                double bx, by, bs;
+                Renderers.ribbon_discard_badge (w, lt, double.max (lt + 2.0, lb), rt, double.max (rt + 2.0, rb),
+                                                out bx, out by, out bs);
+                if (x >= bx - 2.0 && x <= bx + bs + 2.0 && y >= by - 2.0 && y <= by + bs + 2.0) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /**
+         * Replaces anchored block `i` in the editor with the left side's lines, as one undoable
+         * step. Nothing is written: Save keeps it, Ctrl+Z takes it back. Returns false when the
+         * block is no longer as it was anchored.
+         */
+        public bool take_left (int i) {
+            var right = right_ref.get () as Gtk.TextView;
+            if (!right_editing || right == null || i < 0 || i >= edit_anchors.size) {
+                return false;
+            }
+            var a = edit_anchors.get (i);
+            var buf = right.get_buffer ();
+            if (!anchor_pending (a, buf)) {
+                return false;
+            }
+            Gtk.TextIter s_it, e_it;
+            buf.get_iter_at_mark (out s_it, a.start);
+            buf.get_iter_at_mark (out e_it, a.end);
+            buf.begin_user_action ();
+            buf.delete (ref s_it, ref e_it);
+            buf.insert (ref s_it, a.left_text, -1);
+            buf.end_user_action ();
+            set_hover_badge (-1);
+            redraw_ribbons ();
+            return true;
+        }
+
+        /** Number of anchored blocks that can still be taken from the left (tests). */
+        public int pending_take_count () {
+            var right = right_ref.get () as Gtk.TextView;
+            if (!right_editing || right == null) {
+                return 0;
+            }
+            int n = 0;
+            foreach (var a in edit_anchors) {
+                if (anchor_pending (a, right.get_buffer ())) {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        /** Index of the first anchored block that can still be taken, or -1 (tests). */
+        public int first_pending_take () {
+            var right = right_ref.get () as Gtk.TextView;
+            if (!right_editing || right == null) {
+                return -1;
+            }
+            for (int i = 0; i < edit_anchors.size; i++) {
+                if (anchor_pending (edit_anchors.get (i), right.get_buffer ())) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         private void on_ribbon_clicked (double x, double y) {
             if (right_editing) {
+                int a = edit_badge_at (x, y);
+                if (a >= 0) {
+                    take_left (a);
+                }
                 return;
             }
             var vm = vm_ref.get () as ChangesPanelViewModel;
@@ -1792,6 +2143,7 @@ namespace NoGit.UI {
         /* One ribbon per change block, measured from the panes' line positions. */
         private void draw_ribbons (Cairo.Context cr, int w, int h) {
             if (right_editing) {
+                draw_edit_ribbons (cr, w, h);
                 return;
             }
             var vm = vm_ref.get () as ChangesPanelViewModel;

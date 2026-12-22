@@ -35,6 +35,7 @@ namespace NoGit.UI {
             if (left != null && right != null) {
                 dp = DiffPanes.attach (left, right, builder.get_object ("compare_ribbon_center") as Gtk.DrawingArea, changes);
                 vm.bind_property ("editing", dp, "right-editing", GLib.BindingFlags.SYNC_CREATE);
+                DiffPanes.bind_rollback_only (window, left, right, changes);
                 var stripe_l = builder.get_object ("compare_stripe_left") as Gtk.DrawingArea;
                 var stripe_r = builder.get_object ("compare_stripe_right") as Gtk.DrawingArea;
                 if (stripe_l != null) {

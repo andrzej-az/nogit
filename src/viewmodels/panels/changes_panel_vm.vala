@@ -203,7 +203,9 @@ namespace NoGit.ViewModels {
     public enum PatchSource {
         NONE,
         UNSTAGED,
-        STAGED
+        STAGED,
+        /** Compare editor: working tree against HEAD. Changes can only be rolled back. */
+        HEAD_WORKTREE
     }
 
     public class PatchPrepResult : GLib.Object {
@@ -1044,15 +1046,22 @@ namespace NoGit.ViewModels {
 
         private void update_patch_flags () {
             update_worktree_path ();
-            if (source != Source.WORKING || working == null || working.is_untracked || working.is_conflict
-                || current_diff == null || blocks.size == 0 || patching_locked) {
+            bool head_worktree = source == Source.TARGET && target != null && target.commit == null
+                && !target.untracked;
+            bool working_ok = source == Source.WORKING && working != null && !working.is_untracked
+                && !working.is_conflict;
+            if ((!working_ok && !head_worktree) || current_diff == null || blocks.size == 0 || patching_locked) {
                 patch_source = PatchSource.NONE;
                 can_stage_hunk = false;
                 can_unstage_hunk = false;
                 can_revert_hunk = false;
                 return;
             }
-            patch_source = working.staged ? PatchSource.STAGED : PatchSource.UNSTAGED;
+            if (head_worktree) {
+                patch_source = PatchSource.HEAD_WORKTREE;
+            } else {
+                patch_source = working.staged ? PatchSource.STAGED : PatchSource.UNSTAGED;
+            }
             bool ops_busy = ops != null && ops.busy;
             bool partial_ok = !current_diff.binary
                 && current_diff.kind != ChangeKind.RENAMED
@@ -1062,7 +1071,8 @@ namespace NoGit.ViewModels {
             // A diff cut at the size limit is incomplete: a patch from it could apply partially.
             bool usable = (ops != null) && !ops_busy && partial_ok && !current_diff.truncated;
             can_stage_hunk = usable && patch_source == PatchSource.UNSTAGED;
-            can_revert_hunk = usable && patch_source == PatchSource.UNSTAGED;
+            can_revert_hunk = usable
+                && (patch_source == PatchSource.UNSTAGED || patch_source == PatchSource.HEAD_WORKTREE);
             can_unstage_hunk = usable && patch_source == PatchSource.STAGED;
         }
 
@@ -1158,8 +1168,27 @@ namespace NoGit.ViewModels {
         }
 
         private async OpOutcome? apply_rows (int first_row, int last_row, PatchDirection dir) {
-            if (ops == null || ops.busy || source != Source.WORKING || working == null || current_diff == null) {
+            if (ops == null || ops.busy || current_diff == null) {
                 return null;
+            }
+            string patch_path;
+            string? patch_old_path;
+            DiffKind patch_kind;
+            if (patch_source == PatchSource.HEAD_WORKTREE) {
+                // Compare editor: HEAD vs. working tree only rolls lines back in the working tree.
+                if (source != Source.TARGET || target == null || dir != PatchDirection.REVERT) {
+                    return null;
+                }
+                patch_path = target.path;
+                patch_old_path = target.old_path;
+                patch_kind = DiffKind.WORKTREE_VS_HEAD;
+            } else {
+                if (source != Source.WORKING || working == null) {
+                    return null;
+                }
+                patch_path = working.path;
+                patch_old_path = working.old_path;
+                patch_kind = working.staged ? DiffKind.INDEX_VS_HEAD : DiffKind.WORKTREE_VS_INDEX;
             }
             if ((dir == PatchDirection.UNSTAGE) != (patch_source == PatchSource.STAGED)) {
                 return null;
@@ -1200,8 +1229,8 @@ namespace NoGit.ViewModels {
             FileDiff diff_for_patch = current_diff;
             var prep = yield prepare_patch_for_selection (
                 session, settings, diff_for_patch,
-                working.staged ? DiffKind.INDEX_VS_HEAD : DiffKind.WORKTREE_VS_INDEX,
-                working.path, working.old_path,
+                patch_kind,
+                patch_path, patch_old_path,
                 selected_refs, selected_old_lines, selected_new_lines,
                 dir, ignore_whitespace
             );
@@ -1229,7 +1258,9 @@ namespace NoGit.ViewModels {
             }
             // The status refresh reloads the diff when the file's status changed; when it did not
             // (still modified on both sides) the diff has to be reloaded here.
-            if (reload_count == reloads_before && (!outcome.ok || working_entry_exists ())) {
+            // A Compare target is always reloaded: its file can stay "modified" (no status change).
+            if (reload_count == reloads_before
+                && (!outcome.ok || source == Source.TARGET || working_entry_exists ())) {
                 yield reload ();
             }
             return outcome;

@@ -693,11 +693,15 @@ namespace NoGitTests {
             cmp_edit.set_active (true);
             wait_window_cond ("compare edit active", () => cmp_view.view_model.editing && cmp_right.get_editable ());
 
-            // Finding 8: mode toggle + actions disabled and ribbons/stripes blank while Compare is editing
+            // Finding 8: mode toggle + actions disabled and stripes blank while Compare is editing.
+            // The ribbon instead links each change to the editor, with a take-left marker.
             assert (!cmp_unified.get_sensitive () && !cmp_side.get_sensitive ());
             assert (!act_view_unified.get_enabled ());
             drain_pending ();
-            assert (widget_drawn_color_count (cmp_ribbon, tmp, "ribbon_editing") == 1);
+            var cmp_dp = DiffPanes.of (cmp_b.get_object ("compare_left_view") as Gtk.TextView);
+            wait_window_cond ("compare change anchored in editor", () => cmp_dp.pending_take_count () >= 1);
+            drain_pending ();
+            assert (widget_drawn_color_count (cmp_ribbon, tmp, "ribbon_editing") >= 2);
             assert (widget_drawn_color_count (cmp_stripe_l, tmp, "stripe_l_editing") == 1);
             assert (widget_drawn_color_count (cmp_stripe_r, tmp, "stripe_r_editing") == 1);
 

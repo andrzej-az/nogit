@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 10:52+0100\n"
+"POT-Creation-Date: 2026-12-22 09:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -200,8 +200,8 @@ msgstr ""
 #: src/ui/views/tools/conflict_solver_view.vala:1522
 #: src/ui/views/tools/index_editor_view.vala:360
 #: src/ui/views/tools/index_editor_view.vala:448 src/ui/widgets/confirm.vala:89
-#: src/ui/widgets/confirm.vala:161 src/ui/widgets/diff_panes.vala:567
-#: src/ui/widgets/diff_panes.vala:1133 src/ui/widgets/graph_canvas.vala:194
+#: src/ui/widgets/confirm.vala:161 src/ui/widgets/diff_panes.vala:632
+#: src/ui/widgets/diff_panes.vala:1201 src/ui/widgets/graph_canvas.vala:194
 #: src/ui/widgets/operation_banner.vala:235
 #: src/viewmodels/dialogs/commit_dialog_vm.vala:589
 #: src/viewmodels/dialogs/credential_vm.vala:50
@@ -569,7 +569,7 @@ msgstr ""
 #: src/ui/views/tools/conflict_solver_view.vala:83
 #: src/ui/views/tools/conflict_solver_view.vala:1521
 #: src/ui/views/tools/index_editor_view.vala:447
-#: src/ui/widgets/diff_panes.vala:561
+#: src/ui/widgets/diff_panes.vala:626
 #: src/viewmodels/toolbar/toolbar_layout.vala:69 ui/main_chrome_classic.ui:119
 #: ui/main_chrome_standard.ui:465
 #, c-format
@@ -990,7 +990,7 @@ msgstr ""
 #: src/ui/factories/remote_actions.vala:368
 #: src/ui/factories/remote_actions.vala:400
 #: src/ui/factories/tag_stash_actions.vala:166 src/ui/widgets/confirm.vala:88
-#: src/ui/widgets/confirm.vala:160 src/ui/widgets/diff_panes.vala:550
+#: src/ui/widgets/confirm.vala:160 src/ui/widgets/diff_panes.vala:613
 #: src/viewmodels/toolbar/toolbar_layout.vala:70 ui/main_chrome_standard.ui:478
 #, c-format
 msgid "Delete"
@@ -2098,7 +2098,7 @@ msgstr ""
 
 #: src/ui/factories/panel_rows.vala:606
 #: src/ui/factories/working_tree_actions.vala:560
-#: src/ui/widgets/diff_panes.vala:1281
+#: src/ui/widgets/diff_panes.vala:1349
 #, c-format
 msgid "Open Submodule"
 msgstr ""
@@ -2115,7 +2115,7 @@ msgstr ""
 
 #: src/ui/factories/panel_rows.vala:611
 #: src/ui/factories/working_tree_actions.vala:605
-#: src/ui/widgets/diff_panes.vala:1291
+#: src/ui/widgets/diff_panes.vala:1359
 #, c-format
 msgid "Update to Recorded Commit"
 msgstr ""
@@ -4349,12 +4349,12 @@ msgstr ""
 msgid "Worktree: %s"
 msgstr ""
 
-#: src/ui/views/tools/blame_view.vala:158 src/ui/widgets/diff_panes.vala:1104
+#: src/ui/views/tools/blame_view.vala:158 src/ui/widgets/diff_panes.vala:1172
 #, c-format
 msgid "Show Anyway"
 msgstr ""
 
-#: src/ui/views/tools/blame_view.vala:159 src/ui/widgets/diff_panes.vala:1116
+#: src/ui/views/tools/blame_view.vala:159 src/ui/widgets/diff_panes.vala:1184
 #, c-format
 msgid "Open in Compare…"
 msgstr ""
@@ -4379,7 +4379,7 @@ msgstr ""
 msgid "View Commit"
 msgstr ""
 
-#: src/ui/views/tools/compare_editor_view.vala:104
+#: src/ui/views/tools/compare_editor_view.vala:105
 #: src/viewmodels/tools/compare_vm.vala:54
 #: src/viewmodels/tools/compare_vm.vala:174 ui/tool_compare_editor.ui:360
 #: ui/tool_conflict_solver.ui:328 ui/tool_conflict_solver.ui:502
@@ -4565,7 +4565,7 @@ msgid "Reload"
 msgstr ""
 
 #: src/ui/views/tools/index_editor_view.vala:444
-#: src/ui/widgets/diff_panes.vala:560
+#: src/ui/widgets/diff_panes.vala:625
 #, c-format
 msgid "Discard Changes?"
 msgstr ""
@@ -4714,157 +4714,180 @@ msgid_plural "Show %d hidden lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:368
+#: src/ui/widgets/diff_panes.vala:398
 #, c-format
 msgid ""
 "Submodule pointers are staged, unstaged, or updated as a whole entry (line/"
 "hunk patching does not apply)"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:413
+#: src/ui/widgets/diff_panes.vala:454
+#, c-format
+msgid "Roll Back / Delete Change…"
+msgstr ""
+
+#: src/ui/widgets/diff_panes.vala:464
 #, c-format
 msgid "Stage Change"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:414
+#: src/ui/widgets/diff_panes.vala:465
 #, c-format
 msgid "Unstage Change"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:415
+#: src/ui/widgets/diff_panes.vala:466
 #, c-format
 msgid "Discard Change…"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:511
+#: src/ui/widgets/diff_panes.vala:568
+#, c-format
+msgid ""
+"Remove these added lines in the editor (save to keep it, Ctrl+Z to undo)"
+msgstr ""
+
+#: src/ui/widgets/diff_panes.vala:569
+#, c-format
+msgid "Take the left side into the editor (save to keep it, Ctrl+Z to undo)"
+msgstr ""
+
+#: src/ui/widgets/diff_panes.vala:574
 #, c-format
 msgid "Delete these added lines from the working tree"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:512
+#: src/ui/widgets/diff_panes.vala:575
 #, c-format
 msgid "Roll back this change to the index version"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:519
+#: src/ui/widgets/diff_panes.vala:582
 #, c-format
 msgid "Stage this change"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:522
+#: src/ui/widgets/diff_panes.vala:585
 #, c-format
 msgid "Unstage this change"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:549
+#: src/ui/widgets/diff_panes.vala:612
 #, c-format
 msgid "Delete Added Lines?"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:551
+#: src/ui/widgets/diff_panes.vala:614
 #, c-format
 msgid "Delete %d added line from %s?"
 msgid_plural "Delete %d added lines from %s?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:554
+#: src/ui/widgets/diff_panes.vala:617
 #, c-format
 msgid "Roll Back Changes?"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:555
+#: src/ui/widgets/diff_panes.vala:618
 #, c-format
 msgid "Roll Back"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:556
+#: src/ui/widgets/diff_panes.vala:620
+#, c-format
+msgid "Roll back %d changed line in %s to the HEAD version?"
+msgid_plural "Roll back %d changed lines in %s to the HEAD version?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/widgets/diff_panes.vala:622
 #, c-format
 msgid "Roll back %d changed line in %s to the index version?"
 msgid_plural "Roll back %d changed lines in %s to the index version?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:562
+#: src/ui/widgets/diff_panes.vala:627
 #, c-format
 msgid "Discard %d changed line in %s from the working tree?"
 msgid_plural "Discard %d changed lines in %s from the working tree?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:566
+#: src/ui/widgets/diff_panes.vala:631
 #, c-format
 msgid "This cannot be undone."
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1105
+#: src/ui/widgets/diff_panes.vala:1173
 #, c-format
 msgid "Load full diff off-thread for this file"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1117
+#: src/ui/widgets/diff_panes.vala:1185
 #, c-format
 msgid "Open this file in the Compare editor"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1134
+#: src/ui/widgets/diff_panes.vala:1202
 #, c-format
 msgid "Cancel loading this diff"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1282
+#: src/ui/widgets/diff_panes.vala:1350
 #, c-format
 msgid "Open this submodule repository in a window"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1286
+#: src/ui/widgets/diff_panes.vala:1354
 #: src/viewmodels/main/submodule_sync_banner_vm.vala:274
 #, c-format
 msgid "Initialise"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1287
+#: src/ui/widgets/diff_panes.vala:1355
 #, c-format
 msgid ""
 "Initialise and check out the recorded commit (`git submodule update --init`)"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1292
+#: src/ui/widgets/diff_panes.vala:1360
 #, c-format
 msgid "Check out the commit recorded by the parent repository"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1296
+#: src/ui/widgets/diff_panes.vala:1364
 #, c-format
 msgid "Fetch in Submodule"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1297
+#: src/ui/widgets/diff_panes.vala:1365
 #, c-format
 msgid "Fetch remotes in the submodule so commit history is available locally"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1301
+#: src/ui/widgets/diff_panes.vala:1369
 #, c-format
 msgid "Copy Commit Range"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1302
+#: src/ui/widgets/diff_panes.vala:1370
 #, c-format
 msgid "Copy submodule commit ID or range to the clipboard"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1390
+#: src/ui/widgets/diff_panes.vala:1458
 #, c-format
 msgid "Brings in"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1400
+#: src/ui/widgets/diff_panes.vala:1468
 #, c-format
 msgid "Drops"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1440
+#: src/ui/widgets/diff_panes.vala:1508
 #, c-format
 msgid "+ more commits beyond the first 100"
 msgstr ""
@@ -6942,113 +6965,113 @@ msgstr ""
 msgid "Tags (%d)"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:497
-#: src/viewmodels/panels/changes_panel_vm.vala:950
+#: src/viewmodels/panels/changes_panel_vm.vala:499
+#: src/viewmodels/panels/changes_panel_vm.vala:952
 #, c-format
 msgid "No content changes"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:563
+#: src/viewmodels/panels/changes_panel_vm.vala:565
 #, c-format
 msgid "Cancelled loading large diff."
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:678
+#: src/viewmodels/panels/changes_panel_vm.vala:680
 #, c-format
 msgid "Conflict — %s"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:678
+#: src/viewmodels/panels/changes_panel_vm.vala:680
 #, c-format
 msgid "Untracked — %s"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:682
+#: src/viewmodels/panels/changes_panel_vm.vala:684
 #, c-format
 msgid "HEAD vs. Index — %s"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:682
+#: src/viewmodels/panels/changes_panel_vm.vala:684
 #, c-format
 msgid "Index vs. Working Tree — %s"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:751
+#: src/viewmodels/panels/changes_panel_vm.vala:753
 #, c-format
 msgid "diff"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:776
-#: src/viewmodels/panels/changes_panel_vm.vala:968
+#: src/viewmodels/panels/changes_panel_vm.vala:778
+#: src/viewmodels/panels/changes_panel_vm.vala:970
 #, c-format
 msgid "Binary file, %s"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:807
+#: src/viewmodels/panels/changes_panel_vm.vala:809
 #, c-format
 msgid "Conflicted: resolve the markers, then stage the file"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:950
+#: src/viewmodels/panels/changes_panel_vm.vala:952
 #, c-format
 msgid "No changes (whitespace ignored)"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:963
+#: src/viewmodels/panels/changes_panel_vm.vala:965
 #, c-format
 msgid "Binary file, %s → %s"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:970
+#: src/viewmodels/panels/changes_panel_vm.vala:972
 #, c-format
 msgid "Binary file, %s (deleted)"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:972
+#: src/viewmodels/panels/changes_panel_vm.vala:974
 #, c-format
 msgid "Binary file"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:1171
-#: src/viewmodels/panels/changes_panel_vm.vala:1178
-#: src/viewmodels/panels/changes_panel_vm.vala:1211
-#: src/viewmodels/panels/changes_panel_vm.vala:1253
-#: src/viewmodels/panels/changes_panel_vm.vala:1264
-#: src/viewmodels/panels/changes_panel_vm.vala:1271
-#: src/viewmodels/panels/changes_panel_vm.vala:1278
+#: src/viewmodels/panels/changes_panel_vm.vala:1200
+#: src/viewmodels/panels/changes_panel_vm.vala:1207
+#: src/viewmodels/panels/changes_panel_vm.vala:1240
+#: src/viewmodels/panels/changes_panel_vm.vala:1284
+#: src/viewmodels/panels/changes_panel_vm.vala:1295
+#: src/viewmodels/panels/changes_panel_vm.vala:1302
+#: src/viewmodels/panels/changes_panel_vm.vala:1309
 #, c-format
 msgid "Cannot Apply Patch"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:1172
-#: src/viewmodels/panels/changes_panel_vm.vala:1254
+#: src/viewmodels/panels/changes_panel_vm.vala:1201
+#: src/viewmodels/panels/changes_panel_vm.vala:1285
 #, c-format
 msgid ""
 "This diff was cut at the size limit, so parts of the file cannot be staged "
 "line by line. Stage or discard the whole file instead."
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:1178
+#: src/viewmodels/panels/changes_panel_vm.vala:1207
 #, c-format
 msgid "No changed lines selected."
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:1228
+#: src/viewmodels/panels/changes_panel_vm.vala:1257
 #, c-format
 msgid "Patch failed to apply"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:1265
+#: src/viewmodels/panels/changes_panel_vm.vala:1296
 #, c-format
 msgid "No changes match the current file state."
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:1290
+#: src/viewmodels/panels/changes_panel_vm.vala:1321
 #, c-format
 msgid "Object %s is missing or corrupt. Run `git fsck`"
 msgstr ""
 
-#: src/viewmodels/panels/changes_panel_vm.vala:1295
+#: src/viewmodels/panels/changes_panel_vm.vala:1326
 #, c-format
 msgid "Object is missing or corrupt. Run `git fsck`"
 msgstr ""

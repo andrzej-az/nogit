@@ -2929,6 +2929,41 @@ namespace NoGitTests {
             !std_view.local_changes_vm.busy && stage_btn.get_sensitive ()
         );
 
+        // Editing again: each change can be taken from the left (index) side into the editor.
+        // The file now differs from the index by a changed first line and an added fourth line.
+        var left = std_b.get_object ("std_local_diff_left") as Gtk.TextView;
+        var dp = DiffPanes.of (left);
+        assert (dp != null);
+        edit_toggle.set_active (true);
+        wait_window_cond ("editing again", () => std_view.local_edit_vm.editing);
+        wait_window_cond ("both changes anchored", () => dp.pending_take_count () == 2);
+        buf = right.get_buffer ();
+        assert (dp.take_left (dp.first_pending_take ()));
+        buf.get_bounds (out s_it, out e_it);
+        assert (buf.get_text (s_it, e_it, false) == "line-1\nline-2\nline-3\nline-4\n");
+        wait_window_cond ("take marks dirty", () => std_view.local_edit_vm.dirty);
+        assert (dp.pending_take_count () == 1);
+        buf.undo ();
+        buf.get_bounds (out s_it, out e_it);
+        assert (buf.get_text (s_it, e_it, false) == "line-1-edited\nline-2\nline-3\nline-4\n");
+        assert (dp.pending_take_count () == 2);
+        assert (dp.take_left (dp.first_pending_take ()));
+        assert (dp.take_left (dp.first_pending_take ()));
+        buf.get_bounds (out s_it, out e_it);
+        assert (buf.get_text (s_it, e_it, false) == "line-1\nline-2\nline-3\n");
+        assert (dp.pending_take_count () == 0);
+        save_btn.clicked ();
+        // Back to the index content: the file leaves the unstaged list and editing ends.
+        wait_window_cond ("saved and editing ended", () =>
+            !std_view.local_edit_vm.editing && !std_view.local_edit_vm.saving
+        );
+        try {
+            FileUtils.get_contents (Path.build_filename (repo, "notes.txt"), out disk);
+        } catch (GLib.FileError e) {
+            error (e.message);
+        }
+        assert (disk == "line-1\nline-2\nline-3\n");
+
         std_win.close ();
         drain_pending ();
         return tracker;
