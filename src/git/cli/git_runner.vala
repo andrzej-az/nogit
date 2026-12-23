@@ -76,8 +76,37 @@ namespace NoGit.Git {
         public GitVersion? cached_version { get; private set; default = null; }
 
         public GitRunner (string? git_path = null) {
-            string resolved = (git_path != null && git_path != "") ? git_path : "git";
+            string resolved = (git_path != null && git_path != "") ? git_path : default_git_command ();
             Object (git_path: resolved);
+        }
+
+        /**
+         * The git to run when none is configured: `git` from PATH. On Windows, when PATH has
+         * none (Git for Windows installed without its PATH option), also Git for Windows'
+         * standard machine-wide and per-user locations.
+         */
+        public static string default_git_command () {
+#if WINDOWS
+            if (GLib.Environment.find_program_in_path ("git") != null) {
+                return "git";
+            }
+            string[,] places = {
+                { "ProgramW6432", "Git\\cmd\\git.exe" },
+                { "ProgramFiles", "Git\\cmd\\git.exe" },
+                { "LOCALAPPDATA", "Programs\\Git\\cmd\\git.exe" },
+            };
+            for (int i = 0; i < places.length[0]; i++) {
+                unowned string? base_dir = GLib.Environment.get_variable (places[i, 0]);
+                if (base_dir == null || base_dir == "") {
+                    continue;
+                }
+                string candidate = GLib.Path.build_filename (base_dir, places[i, 1]);
+                if (GLib.FileUtils.test (candidate, GLib.FileTest.IS_EXECUTABLE)) {
+                    return candidate;
+                }
+            }
+#endif
+            return "git";
         }
 
         public static GLib.SubprocessLauncher create_launcher (
@@ -637,6 +666,10 @@ namespace NoGit.Git {
             }
 
             private void on_cancelled () {
+#if WINDOWS
+                // No SIGTERM on Windows: TerminateProcess right away.
+                proc.force_exit ();
+#else
                 proc.send_signal (15);
                 var src = new GLib.TimeoutSource (2000);
                 src.set_callback (() => {
@@ -646,6 +679,7 @@ namespace NoGit.Git {
                 });
                 kill_timer_src = src;
                 src.attach (main_ctx);
+#endif
             }
 
             public void cleanup () {

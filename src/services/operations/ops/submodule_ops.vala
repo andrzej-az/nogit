@@ -243,8 +243,7 @@ namespace NoGit.Services {
             }
             string canon_root = PathUtil.canonical_path (GLib.Path.build_filename (common_path, "modules"));
             string canon_target = PathUtil.canonical_path (modules_dir_path);
-            string root_prefix = canon_root.has_suffix ("/") ? canon_root : canon_root + "/";
-            if (!canon_target.has_prefix (root_prefix) || canon_target == canon_root) {
+            if (!PathUtil.is_strictly_inside (canon_root, canon_target)) {
                 throw new GitError.VALIDATION ("Refusing to delete path outside .git/modules/: %s", canon_target);
             }
             var mod_file = GLib.File.new_for_path (canon_target);

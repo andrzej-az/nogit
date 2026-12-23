@@ -46,7 +46,8 @@ namespace NoGitTests {
 
         private string rel_path (GLib.File file) {
             var root = fake.primary_state.info.work_tree;
-            return (root != null ? root.get_relative_path (file) : null) ?? (file.get_path () ?? "");
+            // git's `/`-separated form, as the view model's paths are on every platform.
+            return (root != null ? PathUtil.git_relative_path (root, file) : null) ?? (file.get_path () ?? "");
         }
     }
 
@@ -211,7 +212,10 @@ namespace NoGitTests {
         assert (FilesMenuModel.find (sections, "copy_name").enabled);
         assert (f.selected_text (SelectedTextKind.NAME) == "app.c\ngone.c");
         assert (f.selected_text (SelectedTextKind.RELATIVE_PATH) == "src/app.c\nold/gone.c");
-        assert (f.selected_text (SelectedTextKind.ABSOLUTE_PATH, File.new_for_path ("/w")) == "/w/src/app.c\n/w/old/gone.c");
+        var root = File.new_for_path ("/w");  // "\w\src\app.c" on Windows
+        assert (f.selected_text (SelectedTextKind.ABSOLUTE_PATH, root)
+                == root.get_child ("src").get_child ("app.c").get_path () + "\n"
+                   + root.get_child ("old").get_child ("gone.c").get_path ());
         wt.dispose_vm ();
         f.dispose_vm ();
         services.shutdown ();
@@ -1635,11 +1639,11 @@ namespace NoGitTests {
             run_git_sync (tmp, "config user.name 'Test User'");
             run_git_sync (tmp, "config user.email 'test@example.com'");
             FileUtils.set_contents (Path.build_filename (tmp, "big.txt"), "small\n");
-            FileUtils.symlink ("initial-target", Path.build_filename (tmp, "ext_link.txt"));
+            NoGitTests.make_symlink ("initial-target", Path.build_filename (tmp, "ext_link.txt"));
             run_git_sync (tmp, "add ext_link.txt big.txt");
             run_git_sync (tmp, "commit -q -m 'base'");
             FileUtils.unlink (Path.build_filename (tmp, "ext_link.txt"));
-            FileUtils.symlink (outside_file, Path.build_filename (tmp, "ext_link.txt"));
+            NoGitTests.make_symlink (outside_file, Path.build_filename (tmp, "ext_link.txt"));
             FileUtils.set_contents (Path.build_filename (tmp, "big.txt"), string.nfill (1200, 'x') + "\n");
 
             var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());

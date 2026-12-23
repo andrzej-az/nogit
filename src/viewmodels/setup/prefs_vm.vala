@@ -282,7 +282,7 @@ namespace NoGit.ViewModels {
         }
 
         public async void detect_git_async (GLib.Cancellable? c = null) {
-            string bin = git_path.strip () != "" ? git_path.strip () : "git";
+            string bin = git_path.strip () != "" ? git_path.strip () : GitRunner.default_git_command ();
             if (bin.contains ("/") && !GLib.FileUtils.test (bin, GLib.FileTest.IS_EXECUTABLE)) {
                 git_valid = false;
                 git_version_status = "Executable not found: %s".printf (bin);

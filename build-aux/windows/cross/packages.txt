@@ -1,0 +1,12 @@
+# MSYS2 UCRT64 packages (without the mingw-w64-ucrt-x86_64- prefix) that the cross build links
+# against and the bundle ships; msys2-sysroot.py adds their dependencies. Read by
+# cross-build.sh and the Dockerfile.
+gtk4
+libgee
+json-glib
+gettext-runtime
+# SVG icons (gdk-pixbuf loader)
+librsvg
+adwaita-icon-theme
+# libgcc and the C runtime start files clang links with
+gcc

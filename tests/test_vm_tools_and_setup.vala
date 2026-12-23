@@ -22,7 +22,8 @@ namespace NoGitTests {
         assert (Format.ahead_behind (0, 0) == "");
         assert (Format.file_state (FileStatus.ADDED) == "added");
         assert (Format.file_state (FileStatus.UNMERGED) == "conflict");
-        assert (Format.display_path (GLib.Environment.get_home_dir () + "/x") == "~/x");
+        assert (Format.display_path (GLib.Path.build_filename (GLib.Environment.get_home_dir (), "x"))
+                == "~" + GLib.Path.DIR_SEPARATOR_S + "x");
     }
 
 

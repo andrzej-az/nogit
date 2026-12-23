@@ -808,7 +808,8 @@ namespace NoGit.ViewModels {
                 }
                 return (after != "") ? after : null;
             }
-            if (!u.has_prefix ("/") && !u.has_prefix ("~") && !u.has_prefix (".")) {
+            bool windows_local = PathUtil.WINDOWS_PATHS && PathUtil.is_windows_style_local_path (u);
+            if (!windows_local && !u.has_prefix ("/") && !u.has_prefix ("~") && !u.has_prefix (".")) {
                 int colon = u.index_of_char (':');
                 if (colon > 0) {
                     string host_part = u.substring (0, colon);

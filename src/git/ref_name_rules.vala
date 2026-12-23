@@ -99,6 +99,10 @@ namespace NoGit.Git {
                 }
                 return null;
             }
+            if (PathUtil.WINDOWS_PATHS && PathUtil.is_windows_style_local_path (url)) {
+                // C:\repo, C:/repo, \\server\share\repo, \repo, .\repo: a local path, not host:path.
+                return null;
+            }
             if (url.has_prefix ("/") || url.has_prefix ("./") || url.has_prefix ("../") || url.has_prefix ("~/")) {
                 if (url.length <= 1 || url == "./" || url == "../" || url == "~/") {
                     return "Enter a repository path.";

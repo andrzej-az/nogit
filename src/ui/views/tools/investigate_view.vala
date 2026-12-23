@@ -395,7 +395,7 @@ namespace NoGit.UI {
                     var s = sess_ref.get_obj () as NoGit.Services.RepositorySession;
                     var w = win_ref.get_window ();
                     if (picked != null && v != null && s != null) {
-                        string? rel = (s.info.work_tree != null) ? s.info.work_tree.get_relative_path (picked) : null;
+                        string? rel = (s.info.work_tree != null) ? NoGit.Core.PathUtil.git_relative_path (s.info.work_tree, picked) : null;
                         if (rel != null && rel != "") {
                             v.open_target (new FileTarget (rel));
                         } else if (w != null) {

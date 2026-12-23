@@ -256,7 +256,7 @@ namespace NoGit.Services {
             if (op.suppress_all_errors) {
                 outcome.mark_error_suppressed ();
             } else if (op.suppress_git_code >= 0) {
-                outcome.suppress_git_code ((GitError) op.suppress_git_code);
+                outcome.suppress_git_code (op.suppress_git_code);
             }
             operation_finished (outcome);
             return outcome;

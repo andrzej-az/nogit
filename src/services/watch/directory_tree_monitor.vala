@@ -14,6 +14,12 @@ namespace NoGit.Services {
      * Monitors non-ignored directories of a working tree (plus ignore files),
      * enforcing an inotify watch budget and degrading cleanly to adaptive polling
      * when the budget is exhausted or OS monitor setup fails.
+     *
+     * On Windows the operating system watch is a single recursive ReadDirectoryChangesW on the
+     * working tree (win32_tree_watch.c), and the per-directory monitors become a set of watched
+     * directory names that events are filtered by. This uses no per-folder handles, which on
+     * Windows would block renaming or deleting those folders in other programs. `mode` INOTIFY
+     * then means "event-driven".
      */
     public class DirectoryTreeMonitor : GLib.Object {
         public const int MAX_WALK_ENTRIES = 2000;
@@ -72,6 +78,28 @@ namespace NoGit.Services {
         public signal void worktree_changed ();
         public signal void mode_changed (WatchMode new_mode);
 
+#if WINDOWS
+        /* Watch budget on Windows: watched directories are only names in a set, not OS handles. */
+        public const int WINDOWS_BUDGET = 1000000;
+
+        /* Codes the tree watch passes with a null path (win32_tree_watch.c). */
+        private const int TREE_WATCH_OVERFLOW = -1;
+        private const int TREE_WATCH_FAILED = -2;
+
+        [CCode (has_target = true)]
+        private delegate void TreeWatchFunc (string? rel_path, int action);
+        [CCode (cname = "nogit_win32_tree_watch_start")]
+        private static extern void* win32_tree_watch_start (string root, TreeWatchFunc func);
+        [CCode (cname = "nogit_win32_tree_watch_stop")]
+        private static extern void win32_tree_watch_stop (void* watch);
+        [CCode (cname = "nogit_win32_fs_type")]
+        private static extern string? win32_fs_type (string path);
+
+        /* The one OS watch (null when not running) and the directories whose events count. */
+        private void* tree_watch = null;
+        private Gee.HashSet<string> watched_dirs = new Gee.HashSet<string> ();
+#endif
+
         public DirectoryTreeMonitor (GLib.File work_tree,
                                      GLib.File git_dir,
                                      GLib.File common_dir,
@@ -109,7 +137,8 @@ namespace NoGit.Services {
                 || low == "cifs" || low == "smb" || low == "smbfs" || low == "smb3"
                 || low == "sshfs" || low == "fuse.sshfs" || low == "fuse.rclone"
                 || low == "davfs" || low == "9p" || low == "afs"
-                || low == "glusterfs" || low == "ceph" || low == "lustre" || low == "gpfs";
+                || low == "glusterfs" || low == "ceph" || low == "lustre" || low == "gpfs"
+                || low == "remote";  // Windows network drives and UNC shares (detect_fs_type)
         }
 
         public static string? detect_fs_type (GLib.File dir) {
@@ -121,6 +150,9 @@ namespace NoGit.Services {
             if (path == null || path == "") {
                 return null;
             }
+#if WINDOWS
+            return win32_fs_type (path);
+#else
             try {
                 string mounts_txt;
                 if (!GLib.FileUtils.get_contents ("/proc/self/mounts", out mounts_txt)) {
@@ -146,9 +178,13 @@ namespace NoGit.Services {
             } catch (GLib.Error e) {
                 return null;
             }
+#endif
         }
 
         public static int compute_default_budget () {
+#if WINDOWS
+            return WINDOWS_BUDGET;
+#else
             try {
                 string contents;
                 if (GLib.FileUtils.get_contents ("/proc/sys/fs/inotify/max_user_watches", out contents)) {
@@ -162,10 +198,15 @@ namespace NoGit.Services {
                 GLib.debug ("Unable to read max_user_watches: %s", e.message);
             }
             return 8192;
+#endif
         }
 
         public int watched_dir_count () {
+#if WINDOWS
+            return watched_dirs.size;
+#else
             return dir_monitors.size;
+#endif
         }
 
         public void start () {
@@ -193,6 +234,9 @@ namespace NoGit.Services {
                 flush_source_id = 0;
             }
             clear_dir_monitors ();
+#if WINDOWS
+            stop_tree_watch ();
+#endif
             foreach (var m in exclude_monitors) {
                 m.cancel ();
             }
@@ -268,6 +312,12 @@ namespace NoGit.Services {
                     return;
                 }
 
+#if WINDOWS
+                if (!ensure_tree_watch ()) {
+                    switch_to_polling ("ReadDirectoryChangesW unavailable for the working tree");
+                    return;
+                }
+#endif
                 // Fits the budget (again): leave POLLING before attaching monitors.
                 cancel_poll_timer ();
                 update_mode (WatchMode.INOTIFY);
@@ -410,10 +460,15 @@ namespace NoGit.Services {
             if (dir_monitors.has_key (rel_dir)) {
                 return true;
             }
-            if (dir_monitors.size >= budget) {
+            if (watched_dir_count () >= budget) {
                 switch_to_polling ("watch count reached budget %d".printf (budget));
                 return false;
             }
+#if WINDOWS
+            // The recursive tree watch already sees this directory; record that its events count.
+            watched_dirs.add (rel_dir);
+            return true;
+#else
 
             var target = (rel_dir == "") ? work_tree : work_tree.resolve_relative_path (rel_dir);
             try {
@@ -427,6 +482,7 @@ namespace NoGit.Services {
                 switch_to_polling ("monitor_directory failed for '%s': %s".printf (rel_dir, e.message));
                 return false;
             }
+#endif
         }
 
         /* Collects the event; the ignore check runs once per batch in flush(). */
@@ -436,9 +492,9 @@ namespace NoGit.Services {
             }
             var candidates = new Gee.ArrayList<string> ();
             bool gitignore_touched = false;
-            collect_candidate (work_tree.get_relative_path (file), candidates, ref gitignore_touched);
+            collect_candidate (PathUtil.git_relative_path (work_tree, file), candidates, ref gitignore_touched);
             if (other_file != null) {
-                collect_candidate (work_tree.get_relative_path (other_file), candidates, ref gitignore_touched);
+                collect_candidate (PathUtil.git_relative_path (work_tree, other_file), candidates, ref gitignore_touched);
             }
             if (candidates.size == 0) {
                 return;
@@ -450,7 +506,7 @@ namespace NoGit.Services {
 
             if (ev == GLib.FileMonitorEvent.CREATED || ev == GLib.FileMonitorEvent.MOVED_IN) {
                 GLib.File check_file = (ev == GLib.FileMonitorEvent.MOVED_IN && other_file != null) ? other_file : file;
-                string? check_rel = work_tree.get_relative_path (check_file);
+                string? check_rel = PathUtil.git_relative_path (work_tree, check_file);
                 if (check_rel != null && check_rel != ".git" && !check_rel.has_prefix (".git/") &&
                     check_file.query_file_type (GLib.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null) == GLib.FileType.DIRECTORY) {
                     pending_new_dirs.add (check_rel);
@@ -645,6 +701,9 @@ namespace NoGit.Services {
             }
             GLib.debug ("DirectoryTreeMonitor falling back to POLLING: %s", reason);
             clear_dir_monitors ();
+#if WINDOWS
+            stop_tree_watch ();
+#endif
             update_mode (WatchMode.POLLING);
             restart_poll_timer ();
         }
@@ -694,6 +753,89 @@ namespace NoGit.Services {
                 m.cancel ();
             }
             dir_monitors.clear ();
+#if WINDOWS
+            watched_dirs.clear ();
+#endif
         }
+
+        /**
+         * For a change reported by a recursive tree watch (Windows): whether it counts, i.e. its
+         * directory is in `watched_dirs` (`""` is the root), and as which monitor event.
+         * `action` is a FILE_ACTION_* code (1 added, 2 removed, 3 modified, 4/5 renamed from/to).
+         * Pure, so it is tested on every platform.
+         */
+        public static bool classify_tree_event (string rel_path,
+                                                int action,
+                                                Gee.Set<string> watched_dirs,
+                                                out GLib.FileMonitorEvent ev) {
+            switch (action) {
+                case 1:
+                case 5:
+                    ev = GLib.FileMonitorEvent.CREATED;
+                    break;
+                case 2:
+                case 4:
+                    ev = GLib.FileMonitorEvent.DELETED;
+                    break;
+                default:
+                    ev = GLib.FileMonitorEvent.CHANGED;
+                    break;
+            }
+            if (rel_path == "") {
+                return false;
+            }
+            int slash = rel_path.last_index_of_char ('/');
+            string parent = (slash > 0) ? rel_path.substring (0, slash) : "";
+            return watched_dirs.contains (parent);
+        }
+
+#if WINDOWS
+        /* Starts the recursive watch on the working tree if it isn't running; false if it can't. */
+        private bool ensure_tree_watch () {
+            if (tree_watch != null) {
+                return true;
+            }
+            string? root = work_tree.get_path ();
+            if (root == null) {
+                return false;
+            }
+            tree_watch = win32_tree_watch_start (root, on_tree_watch_event);
+            return tree_watch != null;
+        }
+
+        private void stop_tree_watch () {
+            if (tree_watch != null) {
+                win32_tree_watch_stop (tree_watch);
+                tree_watch = null;
+            }
+        }
+
+        /*
+         * One change under the working tree (`/`-separated path, FILE_ACTION_* code), or a lost or
+         * failed watch. A change counts only when its directory is watched, which is what
+         * having a monitor on that directory means elsewhere.
+         */
+        private void on_tree_watch_event (string? rel_path, int action) {
+            if (stopped || mode == WatchMode.POLLING) {
+                return;
+            }
+            if (action == TREE_WATCH_FAILED) {
+                switch_to_polling ("ReadDirectoryChangesW stopped");
+                return;
+            }
+            if (action == TREE_WATCH_OVERFLOW || rel_path == null) {
+                worktree_changed ();  // events were lost: let the status refresh find them
+                return;
+            }
+            GLib.FileMonitorEvent ev;
+            if (classify_tree_event (rel_path, action, watched_dirs, out ev)) {
+                on_dir_event (work_tree.resolve_relative_path (rel_path), null, ev);
+            }
+        }
+
+        ~DirectoryTreeMonitor () {
+            stop_tree_watch ();
+        }
+#endif
     }
 }

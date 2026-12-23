@@ -66,9 +66,20 @@ namespace NoGit.App {
             return 0;
         }
 
+#if WINDOWS
+        /* win32_console.c: show command-line output in the console nogit.exe was started from. */
+        [CCode (cname = "nogit_win32_attach_console")]
+        private static extern void win32_attach_console ();
+#endif
+
         public static int main_cli (string[] args) {
+#if WINDOWS
+            if (args.length > 1) {
+                win32_attach_console ();
+            }
+#endif
             Intl.setlocale (LocaleCategory.ALL, "");
-            string locale_dir = GLib.Environment.get_variable ("NOGIT_LOCALE_DIR") ?? NoGit.Core.NOGIT_LOCALEDIR;
+            string locale_dir = GLib.Environment.get_variable ("NOGIT_LOCALE_DIR") ?? NoGit.Core.InstallPaths.locale_dir ();
             Intl.bindtextdomain (NoGit.Core.GETTEXT_DOMAIN, locale_dir);
             Intl.bind_textdomain_codeset (NoGit.Core.GETTEXT_DOMAIN, "UTF-8");
             Intl.textdomain (NoGit.Core.GETTEXT_DOMAIN);

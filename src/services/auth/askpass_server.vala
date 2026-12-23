@@ -41,7 +41,8 @@ namespace NoGit.Services {
     /**
      * Local Unix-socket server answering `nogit-askpass` requests for interactive
      * network jobs. Starts lazily on first interactive job, issues 128-bit per-job
-     * tokens, verifies 0700 directory ownership/mode, and revokes tokens on job end.
+     * tokens, verifies 0700 directory ownership/mode (an owner-only ACL on Windows), and revokes
+     * tokens on job end.
      */
     public class AskpassServer : GLib.Object {
         private class TokenEntry : GLib.Object {
@@ -77,26 +78,64 @@ namespace NoGit.Services {
             instance_seq = GLib.AtomicInt.add (ref next_instance_id, 1) + 1;
         }
 
-        public string resolve_socket_dir () {
-            string? base_dir = custom_runtime_dir;
-            if (base_dir == null || base_dir == "") {
-                unowned string? xdg = GLib.Environment.get_variable ("XDG_RUNTIME_DIR");
-                base_dir = (xdg != null && xdg != "") ? xdg : GLib.Environment.get_tmp_dir ();
+        /**
+         * Longest socket path, in bytes: sun_path holds 108, its terminating NUL included, on
+         * Linux and on Windows alike.
+         */
+        public const int MAX_SOCKET_PATH = 107;
+
+        /**
+         * Folders the socket may go in, most preferred first. A folder given to the constructor
+         * is the only one. Otherwise the runtime folder, then the temporary folder, and on
+         * Windows the profile folder last: a long user name or a redirected %TEMP% can push
+         * the path past MAX_SOCKET_PATH, and the profile is the shortest folder of the user's
+         * own.
+         */
+        private string[] socket_dir_candidates () {
+            if (custom_runtime_dir != null && custom_runtime_dir != "") {
+                return { GLib.Path.build_filename (custom_runtime_dir, "nogit") };
             }
-            return GLib.Path.build_filename (base_dir, "nogit");
+            string[] dirs = {};
+            unowned string? xdg = GLib.Environment.get_variable ("XDG_RUNTIME_DIR");
+            if (xdg != null && xdg != "") {
+                dirs += GLib.Path.build_filename (xdg, "nogit");
+            }
+            dirs += GLib.Path.build_filename (GLib.Environment.get_tmp_dir (), "nogit");
+#if WINDOWS
+            dirs += GLib.Path.build_filename (GLib.Environment.get_home_dir (), ".nogit");
+#endif
+            return dirs;
+        }
+
+        public string resolve_socket_dir () {
+            return socket_dir_candidates ()[0];
         }
 
         public void ensure_started () throws GLib.Error {
             if (service != null) {
                 return;
             }
-            string sock_dir = resolve_socket_dir ();
-            ensure_secure_dir (sock_dir);
-
             string sock_file = (instance_seq == 1)
-                ? "askpass-%d.sock".printf ((int) Posix.getpid ())
-                : "askpass-%d-%d.sock".printf ((int) Posix.getpid (), instance_seq);
-            string path = GLib.Path.build_filename (sock_dir, sock_file);
+                ? "askpass-%d.sock".printf (InstallPaths.process_id ())
+                : "askpass-%d-%d.sock".printf (InstallPaths.process_id (), instance_seq);
+            string? sock_dir = null;
+            string? path = null;
+            foreach (string candidate in socket_dir_candidates ()) {
+                string candidate_path = GLib.Path.build_filename (candidate, sock_file);
+                if (candidate_path.length <= MAX_SOCKET_PATH) {
+                    sock_dir = candidate;
+                    path = candidate_path;
+                    break;
+                }
+            }
+            if (path == null) {
+                string preferred = GLib.Path.build_filename (resolve_socket_dir (), sock_file);
+                throw new GitError.FAILED (
+                    "Askpass socket path '%s' is %d bytes, over the %d-byte limit for local sockets. Point TMP (Windows) or TMPDIR at a shorter folder.",
+                    preferred, preferred.length, MAX_SOCKET_PATH
+                );
+            }
+            ensure_secure_dir (sock_dir);
             GLib.FileUtils.unlink (path);
 
             var svc = new GLib.SocketService ();
@@ -142,6 +181,15 @@ namespace NoGit.Services {
         }
 
         private static void ensure_secure_dir (string sock_dir) throws GLib.Error {
+#if WINDOWS
+            // No unix::uid / unix::mode on Windows: an owner-only ACL plays the 0700 role. The
+            // socket file created inside inherits it.
+            try {
+                PlatformSecurity.ensure_private_dir (sock_dir);
+            } catch (GLib.Error e) {
+                throw new GitError.FAILED ("Askpass socket directory: %s", e.message);
+            }
+#else
             if (!GLib.FileUtils.test (sock_dir, GLib.FileTest.EXISTS)) {
                 if (GLib.DirUtils.create_with_parents (sock_dir, 0700) != 0) {
                     throw new GitError.FAILED ("Unable to create askpass socket directory '%s'.", sock_dir);
@@ -168,20 +216,12 @@ namespace NoGit.Services {
                     sock_dir, mode
                 );
             }
+#endif
         }
 
         private static string generate_token () {
             uint8[] bytes = new uint8[16];
-            bool filled = false;
-            try {
-                var f = GLib.File.new_for_path ("/dev/urandom");
-                var stream = f.read (null);
-                size_t bytes_read = 0;
-                filled = stream.read_all (bytes, out bytes_read, null) && bytes_read == 16;
-                stream.close (null);
-            } catch (GLib.Error e) {
-                filled = false;
-            }
+            bool filled = PlatformSecurity.random_bytes (bytes);
             if (!filled) {
                 for (int i = 0; i < 4; i++) {
                     uint32 r = GLib.Random.next_int ();

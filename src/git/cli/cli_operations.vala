@@ -1773,9 +1773,6 @@ namespace NoGit.Git {
                 return;
             }
             string prefix = PathUtil.canonical_path (raw_prefix);
-            if (!prefix.has_suffix ("/")) {
-                prefix += "/";
-            }
 
             // Inspect all worktrees via --porcelain -z so we only touch prunable entries under our prefix.
             var list_res = yield runner.run (repo_cwd (r), { "worktree", "list", "--porcelain", "-z" }, null, c);
@@ -1791,7 +1788,7 @@ namespace NoGit.Git {
                     continue;
                 }
                 string canon = PathUtil.canonical_path (wp);
-                if (canon.has_prefix (prefix) || canon + "/" == prefix) {
+                if (PathUtil.is_inside_or_same (prefix, canon)) {
                     any_under_prefix = true;
                 } else {
                     any_outside_prefix = true;
@@ -1825,11 +1822,12 @@ namespace NoGit.Git {
                     string target = "";
                     GLib.FileUtils.get_contents (gitdir_file, out target);
                     string cleaned = target.strip ();
-                    if (cleaned.has_suffix ("/.git")) {
+                    if (cleaned.has_suffix ("/.git")
+                        || (PathUtil.WINDOWS_PATHS && cleaned.has_suffix ("\\.git"))) {
                         cleaned = cleaned.substring (0, cleaned.length - 5);
                     }
                     string canon = PathUtil.canonical_path (cleaned);
-                    if ((canon.has_prefix (prefix) || canon + "/" == prefix)
+                    if (PathUtil.is_inside_or_same (prefix, canon)
                         && !GLib.FileUtils.test (cleaned, GLib.FileTest.EXISTS)) {
                         remove_dir_recursive (entry_dir);
                     }
@@ -1986,8 +1984,9 @@ namespace NoGit.Git {
             }
         }
 
+        /* For helper paths in shell commands git runs; see PathUtil.git_shell_quote_path. */
         private static string shell_quote_single (string value) {
-            return "'" + value.replace ("'", "'\\''") + "'";
+            return PathUtil.git_shell_quote_path (value);
         }
 
         private static RunOptions build_network_options (
@@ -2937,7 +2936,8 @@ namespace NoGit.Git {
             ThrottledProgressSink line_sink;
             var opts = build_network_options (env, ProgressOpKind.CLONE, progress, out line_sink, args);
             opts.ok_exit_codes = { 0 };
-            bool is_local_url = u.has_prefix ("file://") || u.has_prefix ("/");
+            bool is_local_url = u.has_prefix ("file://") || u.has_prefix ("/")
+                || (PathUtil.WINDOWS_PATHS && PathUtil.is_windows_style_local_path (u));
             if (is_local_url) {
                 args.add ("-c");
                 args.add ("protocol.file.allow=always");
@@ -3080,8 +3080,7 @@ namespace NoGit.Git {
                 // Enforce canonical containment strictly inside `<common dir>/modules/`.
                 string canon_root = PathUtil.canonical_path (modules_root_path);
                 string canon_target = PathUtil.canonical_path (module_dir_path);
-                string root_prefix = canon_root.has_suffix ("/") ? canon_root : canon_root + "/";
-                if (canon_target.has_prefix (root_prefix) && canon_target != canon_root) {
+                if (PathUtil.is_strictly_inside (canon_root, canon_target)) {
                     var mod_file = GLib.File.new_for_path (canon_target);
                     try {
                         yield mod_file.trash_async (GLib.Priority.DEFAULT, c);

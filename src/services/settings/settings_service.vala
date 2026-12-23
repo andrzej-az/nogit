@@ -152,7 +152,7 @@ namespace NoGit.Services {
             var dirs = new Gee.ArrayList<string> ();
             unowned string? installed_override = GLib.Environment.get_variable ("NOGIT_INSTALLED_SCHEMA_DIR");
             dirs.add ((installed_override != null && installed_override != "")
-                ? installed_override : NoGit.Core.SCHEMA_DIR);
+                ? installed_override : NoGit.Core.InstallPaths.schema_dir ());
             unowned string? gs_dir = GLib.Environment.get_variable ("GSETTINGS_SCHEMA_DIR");
             bool explicit_set = (explicit_dir != null && explicit_dir != "")
                 || user_schema_dirs (null).length > 0

@@ -108,6 +108,18 @@ namespace NoGit.ViewModels {
         /** Path with the home directory shortened to "~". */
         public static string display_path (string path) {
             string home = GLib.Environment.get_home_dir ();
+#if WINDOWS
+            // Either separator and any case: git reports C:/Users/me, GLib C:\Users\me.
+            string norm = PathUtil.normalize_windows_path (path);
+            string norm_home = PathUtil.normalize_windows_path (home);
+            if (PathUtil.same_path (norm, norm_home)) {
+                return "~";
+            }
+            if (PathUtil.is_strictly_inside (norm_home, norm)) {
+                return "~" + norm.substring (norm_home.length);
+            }
+            return path;
+#else
             if (path == home) {
                 return "~";
             }
@@ -115,6 +127,7 @@ namespace NoGit.ViewModels {
                 return "~" + path.substring (home.length);
             }
             return path;
+#endif
         }
 
     }

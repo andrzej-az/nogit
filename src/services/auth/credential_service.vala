@@ -20,6 +20,17 @@ namespace NoGit.Services {
      * under schema `dev.nogit.NoGit.Credential`.
      */
     public class CredentialService : GLib.Object {
+        /*
+         * Whether this build can save credentials itself (libsecret). Without it (Windows) NoGit
+         * neither stores credentials nor adds its own credential.helper, and leaves both to the
+         * user's git configuration, normally Git Credential Manager.
+         */
+#if HAVE_LIBSECRET
+        public const bool HAS_SECRET_STORE = true;
+#else
+        public const bool HAS_SECRET_STORE = false;
+#endif
+
         public AskpassServer askpass { get; private set; }
         private AskpassPromptHandler? ui_handler = null;
         private Gee.ArrayList<StoredCredential>? test_saved_override = null;
@@ -37,6 +48,7 @@ namespace NoGit.Services {
             ui_handler = handler;
         }
 
+#if HAVE_LIBSECRET
         public static Secret.Schema credential_schema () {
             var attrs = new GLib.HashTable<string, Secret.SchemaAttributeType> (GLib.str_hash, GLib.str_equal);
             attrs.insert ("protocol", Secret.SchemaAttributeType.STRING);
@@ -45,8 +57,12 @@ namespace NoGit.Services {
             attrs.insert ("username", Secret.SchemaAttributeType.STRING);
             return new Secret.Schema.newv ("dev.nogit.NoGit.Credential", Secret.SchemaFlags.NONE, attrs);
         }
+#endif
 
         public async bool is_secret_service_available () {
+#if !HAVE_LIBSECRET
+            return false;
+#else
             try {
                 var conn = yield GLib.Bus.get (GLib.BusType.SESSION, null);
                 var res = yield conn.call (
@@ -66,6 +82,7 @@ namespace NoGit.Services {
             } catch (GLib.Error e) {
                 return false;
             }
+#endif
         }
 
         public async bool store (
@@ -81,6 +98,9 @@ namespace NoGit.Services {
             attrs.insert ("host", host);
             attrs.insert ("path", path);
             attrs.insert ("username", username);
+#if !HAVE_LIBSECRET
+            return false;
+#else
             string label = "NoGit: %s://%s".printf (protocol, host);
             return yield Secret.password_storev (
                 credential_schema (),
@@ -90,6 +110,7 @@ namespace NoGit.Services {
                 password,
                 c
             );
+#endif
         }
 
         public async StoredCredential? lookup (
@@ -108,6 +129,9 @@ namespace NoGit.Services {
             if (username != null && username != "") {
                 attrs.insert ("username", username);
             }
+#if !HAVE_LIBSECRET
+            return null;
+#else
             var items = yield Secret.password_searchv (
                 credential_schema (),
                 (owned) attrs,
@@ -131,6 +155,7 @@ namespace NoGit.Services {
                 item_attrs.lookup ("username") ?? "",
                 pw
             );
+#endif
         }
 
         public async bool erase (
@@ -149,7 +174,11 @@ namespace NoGit.Services {
             if (username != null && username != "") {
                 attrs.insert ("username", username);
             }
+#if HAVE_LIBSECRET
             return yield Secret.password_clearv (credential_schema (), (owned) attrs, c);
+#else
+            return false;
+#endif
         }
 
         public NetworkEnv prepare_network_env (
@@ -164,7 +193,7 @@ namespace NoGit.Services {
                 return new NetworkEnv () {
                     interactive = false,
                     askpass_path = bin,
-                    append_credential_helper = (bin != null && bin != "")
+                    append_credential_helper = HAS_SECRET_STORE && (bin != null && bin != "")
                 };
             }
             if (bin == null) {
@@ -177,7 +206,7 @@ namespace NoGit.Services {
                 return new NetworkEnv () {
                     interactive = false,
                     askpass_path = bin,
-                    append_credential_helper = true
+                    append_credential_helper = HAS_SECRET_STORE
                 };
             }
             string tok = askpass.issue_token (repo_key, ui_handler, cancellable);
@@ -187,7 +216,7 @@ namespace NoGit.Services {
                 socket_path = askpass.socket_path,
                 token = tok,
                 askpass_path = bin,
-                append_credential_helper = true
+                append_credential_helper = HAS_SECRET_STORE
             };
         }
 
@@ -197,10 +226,10 @@ namespace NoGit.Services {
             GLib.Cancellable? c = null
         ) throws GLib.Error {
             string? bin = CredentialPrompt.resolve_askpass_binary ();
-            if (bin == null || bin == "") {
+            if (!HAS_SECRET_STORE || bin == null || bin == "") {
                 return;
             }
-            string quoted = "'" + bin.replace ("'", "'\\''") + "'";
+            string quoted = PathUtil.git_shell_quote_path (bin);
             yield ops.set_config (repo, "credential.helper", "!%s credential".printf (quoted), c);
         }
 
@@ -210,6 +239,7 @@ namespace NoGit.Services {
                 list.add_all (test_saved_override);
                 return list;
             }
+#if HAVE_LIBSECRET
             if (!(yield is_secret_service_available ())) {
                 return list;
             }
@@ -230,6 +260,7 @@ namespace NoGit.Services {
                     ""
                 ));
             }
+#endif
             return list;
         }
 

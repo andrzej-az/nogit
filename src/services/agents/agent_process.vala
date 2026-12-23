@@ -4,7 +4,8 @@ namespace NoGit.Services {
 
     /**
      * Manages one spawned agent subprocess with:
-     * - process-group isolation (setpgid 0,0) and SIGINT -> SIGTERM -> SIGKILL escalation,
+     * - process-group isolation (setpgid 0,0) and SIGINT -> SIGTERM -> SIGKILL escalation
+     *   (on Windows: a Job Object, terminated as a whole on stop),
      * - strict environment scrubbing (NOGIT_*, *_ASKPASS, GIT_*EDITOR),
      * - non-blocking async stdout NDJSON line reading (offloading >64 KiB lines to worker thread),
      * - bounded 64 KiB stderr ring buffer.
@@ -42,6 +43,17 @@ namespace NoGit.Services {
         private Gee.ArrayList<string> stdin_queue = new Gee.ArrayList<string> ();
         private bool stdin_writing = false;
         private bool stdin_close_requested = false;
+#if WINDOWS
+        /* Job Object holding the agent and everything it starts (win32_job.c); null if none. */
+        private void* job = null;
+
+        [CCode (cname = "nogit_win32_job_attach")]
+        private static extern void* win32_job_attach (int pid);
+        [CCode (cname = "nogit_win32_job_terminate")]
+        private static extern bool win32_job_terminate (void* job, uint exit_code);
+        [CCode (cname = "nogit_win32_job_close")]
+        private static extern void win32_job_close (void* job);
+#endif
 
         public AgentProcess (
             AgentProvider provider,
@@ -97,9 +109,12 @@ namespace NoGit.Services {
                 }
             }
             provider.configure_env (req, launcher);
+#if !WINDOWS
+            // Own process group, so stop_async () can signal the agent and everything it started.
             launcher.set_child_setup (() => {
                 Posix.setpgid (0, 0);
             });
+#endif
             return launcher;
         }
 
@@ -147,9 +162,20 @@ namespace NoGit.Services {
             pending_streams = 2;
             active_turns = 1;
 
-            proc = launcher.spawnv (argv);
+            proc = launcher.spawnv (WindowsLaunch.prepare_argv (argv));
             string? id_str = proc.get_identifier ();
             pid = (id_str != null) ? int.parse (id_str) : 0;
+#if WINDOWS
+            // GSubprocess can't start a process suspended, so anything the agent starts in the
+            // moment before this call stays outside the job.
+            close_job ();
+            if (pid > 0) {
+                job = win32_job_attach (pid);
+                if (job == null) {
+                    GLib.message ("Agent %d is not in a Job Object; stopping it leaves its child processes running.", pid);
+                }
+            }
+#endif
             running = true;
 
             var out_pipe = proc.get_stdout_pipe ();
@@ -265,6 +291,16 @@ namespace NoGit.Services {
                 return;
             }
 
+#if WINDOWS
+            // No graceful interrupt reaches a console-less agent on Windows: end its whole Job
+            // Object (the agent and every process it started), as SIGKILL to the group does.
+            if (job != null) {
+                win32_job_terminate (job, 1);
+            }
+            if (proc != null) {
+                proc.force_exit ();
+            }
+#else
             // First ask nicely: SIGINT to the process group
             Posix.kill (-((Posix.pid_t) pid), Posix.Signal.INT);
             yield wait_interval (stop_int_ms);
@@ -284,8 +320,10 @@ namespace NoGit.Services {
             if (proc != null) {
                 proc.force_exit ();
             }
+#endif
         }
 
+#if !WINDOWS
         private async void wait_interval (uint ms) {
             if (!running) {
                 return;
@@ -329,6 +367,7 @@ namespace NoGit.Services {
                 GLib.Source.remove (timer_id);
             }
         }
+#endif
 
         private async void read_stdout_loop () {
             try {
@@ -459,7 +498,24 @@ namespace NoGit.Services {
             running = false;
             stdin_queue.clear ();
             stdin_dos = null;
+#if WINDOWS
+            close_job ();
+#endif
             exited (exit_status, stderr_tail ());
         }
+
+#if WINDOWS
+        /* Releases the job handle; processes still in it keep running, as after a Unix exit. */
+        private void close_job () {
+            if (job != null) {
+                win32_job_close (job);
+                job = null;
+            }
+        }
+
+        ~AgentProcess () {
+            close_job ();
+        }
+#endif
     }
 }

@@ -175,6 +175,7 @@ namespace NoGit.Askpass {
         return 0;
     }
 
+#if HAVE_LIBSECRET
     private static Secret.Schema build_schema () {
         var attrs = new GLib.HashTable<string, Secret.SchemaAttributeType> (GLib.str_hash, GLib.str_equal);
         attrs.insert ("protocol", Secret.SchemaAttributeType.STRING);
@@ -183,14 +184,30 @@ namespace NoGit.Askpass {
         attrs.insert ("username", Secret.SchemaAttributeType.STRING);
         return new Secret.Schema.newv ("dev.nogit.NoGit.Credential", Secret.SchemaFlags.NONE, attrs);
     }
+#endif
+
+#if WINDOWS
+    /* MinGW has no gio-unix streams; git sends plain `key=value` lines, so C stdio suffices. */
+    private static string? read_stdin_line () throws GLib.Error {
+        return GLib.stdin.read_line ();
+    }
+#else
+    private static GLib.DataInputStream? stdin_reader = null;
+
+    private static string? read_stdin_line () throws GLib.Error {
+        if (stdin_reader == null) {
+            stdin_reader = new GLib.DataInputStream (new GLib.UnixInputStream (0, false));
+        }
+        size_t len;
+        return stdin_reader.read_line_utf8 (out len, null);
+    }
+#endif
 
     private static GLib.HashTable<string, string> read_credential_stdin () {
         var map = new GLib.HashTable<string, string> (GLib.str_hash, GLib.str_equal);
-        var dis = new GLib.DataInputStream (new GLib.UnixInputStream (0, false));
         while (true) {
             try {
-                size_t len;
-                string? line = dis.read_line_utf8 (out len, null);
+                string? line = read_stdin_line ();
                 if (line == null) {
                     break;
                 }
@@ -238,6 +255,7 @@ namespace NoGit.Askpass {
         return map;
     }
 
+#if HAVE_LIBSECRET
     private static bool should_remember_for_job (string protocol, string host, string username) {
         unowned string? socket_path = GLib.Environment.get_variable ("NOGIT_ASKPASS_SOCKET");
         unowned string? token = GLib.Environment.get_variable ("NOGIT_ASKPASS_TOKEN");
@@ -257,8 +275,10 @@ namespace NoGit.Askpass {
         }
         return resp.lookup ("remember") == "true";
     }
+#endif
 
     private static int run_credential (string action, bool read_only = false) {
+#if HAVE_LIBSECRET
         var input = read_credential_stdin ();
         string protocol = input.lookup ("protocol") ?? "";
         string host = input.lookup ("host") ?? "";
@@ -364,6 +384,12 @@ namespace NoGit.Askpass {
         }
 
         return 1;
+#else
+        // Built without a secret store (Windows): answer nothing, so git falls through to the
+        // next helper, normally Git Credential Manager.
+        read_credential_stdin ();
+        return 0;
+#endif
     }
 
     private static GLib.GenericArray<string> extract_git_todo_oids (string raw) {

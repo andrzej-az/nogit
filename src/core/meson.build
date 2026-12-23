@@ -9,6 +9,10 @@ build_cfg_data.set('VERSION', meson.project_version())
 build_cfg_data.set('VCS_TAG', vcs_tag_val)
 build_cfg_data.set('SCHEMA_DIR', get_option('prefix') / get_option('datadir') / 'glib-2.0' / 'schemas')
 build_cfg_data.set('BUILD_SCHEMA_DIR', meson.project_build_root() / 'data')
+# Windows-only C helpers and the system libraries they need (advapi32 is linked by default).
+core_win32_sources = is_windows ? files('util/win32_path.c', 'util/win32_security.c') : []
+core_win32_deps = is_windows ? [cc.find_library('bcrypt')] : []
+
 build_config_vala = configure_file(
   input: 'build_config.vala.in',
   output: 'build_config.vala',
@@ -23,6 +27,8 @@ nogit_core_lib = static_library('nogit_core',
     'git_version.vala',
     'util/async_util.vala',
     'util/path_util.vala',
+    'util/install_paths.vala',
+    'util/platform_security.vala',
     'util/lru_cache.vala',
     'util/json_store.vala',
     'util/debouncer.vala',
@@ -44,12 +50,12 @@ nogit_core_lib = static_library('nogit_core',
     'models/submodule.vala',
     'models/investigate.vala',
     'models/agent.vala',
-  ) + [build_config_vala],
-  dependencies: nogit_base_deps,
+  ) + [build_config_vala] + core_win32_sources,
+  dependencies: nogit_base_deps + core_win32_deps,
   vala_args: nogit_vala_args,
 )
 nogit_core_dep = declare_dependency(
   link_with: nogit_core_lib,
-  dependencies: nogit_base_deps,
+  dependencies: nogit_base_deps + core_win32_deps,
   include_directories: include_directories('.'),
 )

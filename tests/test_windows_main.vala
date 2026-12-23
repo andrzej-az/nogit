@@ -1506,8 +1506,14 @@ namespace NoGitTests {
                 out bad_stderr,
                 out bad_status
             );
-            int bad_rc = Process.exit_status (bad_status);
-            assert (bad_rc != 0);
+            // check_wait_status, not exit_status (POSIX WEXITSTATUS): false for any failure.
+            bool bad_ok = true;
+            try {
+                bad_ok = Process.check_wait_status (bad_status);
+            } catch (GLib.Error e) {
+                bad_ok = false;
+            }
+            assert (!bad_ok);
             assert ("Unknown screen ID" in bad_stderr);
 
             // 3. --render-all produces all 24 PNGs

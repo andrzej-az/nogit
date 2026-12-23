@@ -42,9 +42,10 @@ Current status: **0.9.5 beta** — full local, remote, conflict, submodule, hard
 ## System Requirements
 
 - Vala ≥ 0.56, Meson ≥ 0.62, a C compiler
-- GTK 4 ≥ 4.12, GLib/GIO ≥ 2.76, Cairo, Pango, `json-glib-1.0`, `gee-0.8`, `libsecret-1` ≥ 0.20
+- GTK 4 ≥ 4.12, GLib/GIO ≥ 2.76, Cairo, Pango, `json-glib-1.0`, `gee-0.8`, `libsecret-1` ≥ 0.20 (optional on Windows)
 - `git` ≥ 2.38 (runtime backend), `gettext` (`xgettext`, `msgfmt`)
 - Validation / CI tools: `xmllint`, `gtk4-builder-tool`, `desktop-file-validate`, `appstreamcli`, `weston` (headless CI)
+- Windows (MSYS2 UCRT64 + Git for Windows): port written but not yet built on Windows; `build-aux/windows/ci.sh` builds, tests, bundles and makes the installer; on Linux, `build-aux/windows/cross/docker-build.sh` cross-compiles the bundle and installer in Docker. See [docs/plans/windows-port.md](docs/plans/windows-port.md)
 
 ## Install
 
@@ -212,7 +213,7 @@ docs/       earlier design specs and implementation plans
 
 ## Helper binary (`nogit-askpass`)
 
-NoGit spawns `nogit-askpass` (resolved from `NOGIT_ASKPASS_BIN`, falling back to `<libexecdir>/nogit-askpass`) for non-interactive git helper hooks without shell scripts or editor GUIs:
+NoGit spawns `nogit-askpass` (resolved from `NOGIT_ASKPASS_BIN`, falling back to `<libexecdir>/nogit-askpass`, or `nogit-askpass.exe` next to `nogit.exe` on Windows) for non-interactive git helper hooks without shell scripts or editor GUIs:
 
 - **Askpass (`nogit-askpass <prompt>`)**: used via `GIT_ASKPASS` and `SSH_ASKPASS` (`SSH_ASKPASS_REQUIRE=force`) to relay password, token, passphrase, and SSH host-key prompts to the running `AskpassServer` over `$NOGIT_ASKPASS_SOCKET`.
 - **Credential helper (`nogit-askpass credential [--read-only] <get|store|erase>`)**: bridges git credential storage to `CredentialService` (`libsecret`). `--read-only` (or `NOGIT_CREDENTIAL_READ_ONLY=1`) prevents interactive keyring unlock during background auto-fetch.

@@ -395,9 +395,41 @@ namespace NoGitTests {
         rb.cleanup ();
     }
 
+    private static void test_watcher_tree_event_filter_and_fs_types () {
+        // Windows recursive watch: a change counts only when its directory is watched.
+        var watched = new Gee.HashSet<string> ();
+        watched.add ("");
+        watched.add ("src");
+        watched.add ("src/ui");
+        GLib.FileMonitorEvent ev;
+        assert (DirectoryTreeMonitor.classify_tree_event ("README.md", 3, watched, out ev));
+        assert (ev == GLib.FileMonitorEvent.CHANGED);
+        assert (DirectoryTreeMonitor.classify_tree_event ("src/ui/new.vala", 1, watched, out ev));
+        assert (ev == GLib.FileMonitorEvent.CREATED);
+        assert (DirectoryTreeMonitor.classify_tree_event ("src/old.vala", 2, watched, out ev));
+        assert (ev == GLib.FileMonitorEvent.DELETED);
+        assert (DirectoryTreeMonitor.classify_tree_event ("src/a.vala", 4, watched, out ev));
+        assert (ev == GLib.FileMonitorEvent.DELETED);
+        assert (DirectoryTreeMonitor.classify_tree_event ("src/b.vala", 5, watched, out ev));
+        assert (ev == GLib.FileMonitorEvent.CREATED);
+        // A new directory in a watched one counts (it then gets added); ignored trees don't.
+        assert (DirectoryTreeMonitor.classify_tree_event ("src/newdir", 1, watched, out ev));
+        assert (!DirectoryTreeMonitor.classify_tree_event ("node_modules/x/index.js", 3, watched, out ev));
+        assert (!DirectoryTreeMonitor.classify_tree_event ("src/ui/gen/out.c", 3, watched, out ev));
+        assert (!DirectoryTreeMonitor.classify_tree_event ("", 3, watched, out ev));
+
+        // "remote" is what Windows reports for network drives and UNC shares.
+        assert (DirectoryTreeMonitor.is_network_fs_type ("remote"));
+        assert (DirectoryTreeMonitor.is_network_fs_type ("cifs"));
+        assert (!DirectoryTreeMonitor.is_network_fs_type ("ntfs"));
+        assert (!DirectoryTreeMonitor.is_network_fs_type ("ext4"));
+        assert (!DirectoryTreeMonitor.is_network_fs_type (null));
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/services/watcher/file_events_and_ignore", test_watcher_file_events_and_ignore);
+        Test.add_func ("/services/watcher/tree_event_filter_and_fs_types", test_watcher_tree_event_filter_and_fs_types);
         Test.add_func ("/services/watcher/git_cli_refs_stash_conflict", test_watcher_git_cli_refs_stash_conflict);
         Test.add_func ("/services/watcher/linked_worktree_shared_refs", test_watcher_linked_worktree_shared_refs);
         Test.add_func ("/services/watcher/budget_fallback_and_suspend_resume", test_watcher_budget_fallback_and_suspend_resume);

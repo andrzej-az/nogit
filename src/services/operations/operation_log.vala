@@ -45,11 +45,15 @@ namespace NoGit.Services {
             suppress_all_errors = true;
         }
 
-        public void suppress_git_code (GitError code) {
+        /**
+         * Treats a GitError of this code (e.g. (int) GitError.CONFLICT) as expected. An int, not
+         * a GitError: Vala passes an errordomain value as a GError pointer.
+         */
+        public void suppress_git_code (int code) {
             if (suppressed_git_codes == null) {
                 suppressed_git_codes = new Gee.HashSet<int> ();
             }
-            suppressed_git_codes.add ((int) code);
+            suppressed_git_codes.add (code);
         }
 
         public bool is_error_suppressed () {

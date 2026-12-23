@@ -99,8 +99,7 @@ namespace NoGit.ViewModels {
                     var info = yield services.backend.open (GLib.File.new_for_path (path), c);
                     var root = info.work_tree ?? info.git_dir;
                     string? root_path = root.get_path ();
-                    if (root_path != null && (root_path == path
-                        || path.has_prefix (root_path == "/" ? "/" : root_path + "/"))) {
+                    if (root_path != null && PathUtil.is_inside_or_same (root_path, path)) {
                         return root_path;
                     }
                 } catch (GLib.Error e) {

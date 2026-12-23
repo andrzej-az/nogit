@@ -127,7 +127,7 @@ namespace NoGit.Git {
             if (env_bin != null && env_bin != "" && GLib.FileUtils.test (env_bin, GLib.FileTest.IS_EXECUTABLE)) {
                 return env_bin;
             }
-            string installed = GLib.Path.build_filename (NOGIT_LIBEXECDIR, "nogit-askpass");
+            string installed = GLib.Path.build_filename (InstallPaths.helper_dir (), InstallPaths.ASKPASS_NAME);
             if (GLib.FileUtils.test (installed, GLib.FileTest.IS_EXECUTABLE)) {
                 return installed;
             }

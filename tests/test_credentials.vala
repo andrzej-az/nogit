@@ -467,7 +467,65 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+    /*
+     * Socket paths are limited to MAX_SOCKET_PATH bytes. A named folder that is too deep fails
+     * with a message naming the limit, before any folder is created; a short one starts.
+     */
+    private static void test_socket_path_length_limit () {
+        string rt_dir = make_tmp_dir ("nogit-rt-len");
+        try {
+            string deep = Path.build_filename (rt_dir, string.nfill (120, 'd'));
+            var too_deep = new AskpassServer (deep);
+            string message = "";
+            try {
+                too_deep.ensure_started ();
+            } catch (GLib.Error e) {
+                message = e.message;
+            }
+            assert ("limit" in message);
+            assert (!too_deep.is_running);
+            assert (!FileUtils.test (deep, FileTest.EXISTS));
+
+            var server = new AskpassServer (rt_dir);
+            server.ensure_started ();
+            assert (server.is_running);
+            assert (server.socket_path.length <= AskpassServer.MAX_SOCKET_PATH);
+            assert (server.socket_path.has_prefix (server.resolve_socket_dir ()));
+            server.stop ();
+
+            // With no folder named, a runtime folder too deep falls back to the temporary one.
+            string? saved_xdg = Environment.get_variable ("XDG_RUNTIME_DIR");
+            Environment.set_variable ("XDG_RUNTIME_DIR", deep, true);
+            try {
+                var fallback = new AskpassServer ();
+                assert (fallback.resolve_socket_dir ().has_prefix (deep));
+                fallback.ensure_started ();
+                assert (fallback.socket_path.has_prefix (Environment.get_tmp_dir ()));
+                assert (fallback.socket_path.length <= AskpassServer.MAX_SOCKET_PATH);
+                fallback.stop ();
+            } finally {
+                if (saved_xdg != null) {
+                    Environment.set_variable ("XDG_RUNTIME_DIR", saved_xdg, true);
+                } else {
+                    Environment.unset_variable ("XDG_RUNTIME_DIR");
+                }
+            }
+        } catch (GLib.Error e) {
+            error ("askpass server: %s", e.message);
+        } finally {
+            TestHelpers.remove_tree (rt_dir);
+        }
+    }
+
+    /*
+     * Unix only: a 0755 folder is refused. Windows has no mode bits; there NoGit resets the ACL of
+     * a folder the user owns to owner-only (PlatformSecurity.ensure_private_dir).
+     */
     private static void test_socket_dir_permissions_enforced () {
+#if WINDOWS
+        Test.skip ("Unix permission bits");
+        return;
+#else
         string rt_dir = make_tmp_dir ("nogit-rt-perms");
         try {
             string sock_dir = Path.build_filename (rt_dir, "nogit");
@@ -486,6 +544,7 @@ namespace NoGitTests {
         } finally {
             TestHelpers.remove_tree (rt_dir);
         }
+#endif
     }
 
     private static void run_isolated_keyring_roundtrip () {
@@ -746,6 +805,7 @@ namespace NoGitTests {
         Test.add_func ("/credentials/real_fetch_never_leaks_secret_marker", test_real_fetch_never_leaks_secret_marker);
         Test.add_func ("/credentials/non_interactive_fetch_uses_read_only_helper", test_non_interactive_fetch_uses_read_only_helper);
         Test.add_func ("/credentials/socket_dir_permissions_enforced", test_socket_dir_permissions_enforced);
+        Test.add_func ("/credentials/socket_path_length_limit", test_socket_path_length_limit);
         Test.add_func ("/credentials/keyring_store_get_erase", test_keyring_store_get_erase);
         Test.add_func ("/credentials/sequence_editor_helper", test_sequence_editor_helper);
         return Test.run ();

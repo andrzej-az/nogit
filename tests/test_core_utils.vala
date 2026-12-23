@@ -230,6 +230,92 @@ namespace NoGitTests {
         assert (elapsed_ms < 1000);
     }
 
+    private static void test_windows_path_normalize () {
+        // Separators, drive-letter case, "." / ".." and repeated separators.
+        assert (PathUtil.normalize_windows_path ("c:/Users/me/repo") == "C:\\Users\\me\\repo");
+        assert (PathUtil.normalize_windows_path ("C:\\Users\\me\\repo\\") == "C:\\Users\\me\\repo");
+        assert (PathUtil.normalize_windows_path ("C:\\a\\.\\b\\..\\c//d") == "C:\\a\\c\\d");
+        assert (PathUtil.normalize_windows_path ("C:\\..\\..") == "C:\\");
+        assert (PathUtil.normalize_windows_path ("c:/") == "C:\\");
+        // UNC shares and extended-length prefixes.
+        assert (PathUtil.normalize_windows_path ("//srv/share/x/") == "\\\\srv\\share\\x");
+        assert (PathUtil.normalize_windows_path ("\\\\srv\\share") == "\\\\srv\\share");
+        assert (PathUtil.normalize_windows_path ("\\\\?\\C:\\x") == "C:\\x");
+        assert (PathUtil.normalize_windows_path ("\\\\?\\UNC\\srv\\share\\x") == "\\\\srv\\share\\x");
+        // Relative and drive-relative paths only get separators converted.
+        assert (PathUtil.normalize_windows_path ("a/b/../c") == "a\\b\\..\\c");
+        assert (PathUtil.normalize_windows_path ("c:foo/bar") == "C:foo\\bar");
+
+        assert (PathUtil.is_windows_absolute ("C:\\x"));
+        assert (PathUtil.is_windows_absolute ("c:/x"));
+        assert (PathUtil.is_windows_absolute ("\\\\srv\\share"));
+        assert (!PathUtil.is_windows_absolute ("C:x"));
+        assert (!PathUtil.is_windows_absolute ("/home/me"));
+        assert (!PathUtil.is_windows_absolute ("relative\\x"));
+    }
+
+    private static void test_path_containment () {
+        // Unix rules: byte comparison, "/" separator, a sibling with a shared prefix is outside.
+        assert (PathUtil.is_inside_for ("/a/b", "/a/b/c", false, false));
+        assert (!PathUtil.is_inside_for ("/a/b", "/a/b", false, false));
+        assert (PathUtil.is_inside_for ("/a/b", "/a/b", true, false));
+        assert (!PathUtil.is_inside_for ("/a/b", "/a/bc", true, false));
+        assert (!PathUtil.is_inside_for ("/a/B", "/a/b/c", true, false));
+        assert (PathUtil.is_inside_for ("/", "/x", false, false));
+        assert (PathUtil.same_path_for ("/a/b", "/a/b", false));
+        assert (!PathUtil.same_path_for ("/a/b", "/A/b", false));
+
+        // Windows rules: any separator, any case, normalized first.
+        assert (PathUtil.is_inside_for ("C:\\Repo\\.git\\modules", "c:/repo/.git/modules/sub", false, true));
+        assert (!PathUtil.is_inside_for ("C:\\Repo\\.git\\modules", "C:/repo/.git/modules/", false, true));
+        assert (PathUtil.is_inside_for ("C:\\Repo", "c:\\repo\\", true, true));
+        assert (!PathUtil.is_inside_for ("C:\\Repo", "C:\\Repository", true, true));
+        assert (PathUtil.is_inside_for ("C:\\", "C:\\x", false, true));
+        assert (PathUtil.is_inside_for ("\\\\srv\\share", "//SRV/share/x", false, true));
+        assert (PathUtil.same_path_for ("C:/Users/Me", "c:\\users\\me\\", true));
+        assert (!PathUtil.same_path_for ("C:\\a", "D:\\a", true));
+    }
+
+    private static void test_windows_local_url () {
+        assert (PathUtil.is_windows_style_local_path ("C:\\repos\\x"));
+        assert (PathUtil.is_windows_style_local_path ("C:/repos/x"));
+        assert (PathUtil.is_windows_style_local_path ("\\\\srv\\share\\x.git"));
+        assert (PathUtil.is_windows_style_local_path (".\\x"));
+        assert (PathUtil.is_windows_style_local_path ("..\\x"));
+        assert (PathUtil.is_windows_style_local_path ("\\repos\\x"));  // rooted on the current drive
+        assert (!PathUtil.is_windows_style_local_path ("git@github.com:o/r.git"));
+        assert (!PathUtil.is_windows_style_local_path ("https://host/r.git"));
+        assert (!PathUtil.is_windows_style_local_path ("host:path"));
+    }
+
+    private static void test_git_relative_path () {
+        var root = GLib.File.new_for_path ("/tmp/nogit-rel-root");
+        assert (PathUtil.git_relative_path (root, root.get_child ("a").get_child ("b.txt")) == "a/b.txt");
+        assert (PathUtil.git_relative_path (root, GLib.File.new_for_path ("/tmp/elsewhere")) == null);
+        assert (PathUtil.same_path ("/a/b", "/a/b"));
+        assert (PathUtil.is_strictly_inside ("/a", "/a/b") && !PathUtil.is_strictly_inside ("/a", "/a"));
+        assert (PathUtil.is_inside_or_same ("/a", "/a"));
+    }
+
+    private static void test_git_shell_quote_and_random () {
+        // Same POSIX single-quoting everywhere; Windows also turns separators into '/'.
+        assert (PathUtil.git_shell_quote_path_for ("/opt/no git/x", false) == "'/opt/no git/x'");
+        assert (PathUtil.git_shell_quote_path_for ("/a/it's", false) == "'/a/it'\\''s'");
+        assert (PathUtil.git_shell_quote_path_for ("a\\b", false) == "'a\\b'");
+        assert (PathUtil.git_shell_quote_path_for ("C:\\Program Files\\NoGit\\bin\\nogit-askpass.exe", true)
+                == "'C:/Program Files/NoGit/bin/nogit-askpass.exe'");
+        assert (PathUtil.git_shell_quote_path_for ("C:\\Users\\o'brien", true) == "'C:/Users/o'\\''brien'");
+
+        // CSPRNG: fills the buffer, and two draws differ.
+        uint8[] a = new uint8[16];
+        uint8[] b = new uint8[16];
+        assert (PlatformSecurity.random_bytes (a));
+        assert (PlatformSecurity.random_bytes (b));
+        assert (GLib.Memory.cmp (a, b, 16) != 0);
+        uint8[] empty = new uint8[0];
+        assert (PlatformSecurity.random_bytes (empty));
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -238,6 +324,11 @@ namespace NoGitTests {
         Test.add_func ("/core_utils/debouncer", test_debouncer);
         Test.add_func ("/core_utils/model_equality", test_model_equality);
         Test.add_func ("/core_utils/similarity", test_similarity_and_distinctive);
+        Test.add_func ("/core_utils/windows_path_normalize", test_windows_path_normalize);
+        Test.add_func ("/core_utils/path_containment", test_path_containment);
+        Test.add_func ("/core_utils/windows_local_url", test_windows_local_url);
+        Test.add_func ("/core_utils/git_relative_path", test_git_relative_path);
+        Test.add_func ("/core_utils/git_shell_quote_and_random", test_git_shell_quote_and_random);
 
         return Test.run ();
     }

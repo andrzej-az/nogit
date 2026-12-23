@@ -1476,6 +1476,11 @@ namespace NoGitTests {
     private static void wait_dock_geometry_settled (Gtk.Window win, string screen_id) {
         string last = "";
         int stable = 0;
+        // wait_window_cond blocks until the next main-loop event. An idle window can go seconds
+        // without one (under headless Weston nothing draws or moves), so the geometry would be
+        // sampled only when some unrelated event arrived. A short tick samples it every 25 ms,
+        // so "stable" means unchanged for 3 ticks and the timeout holds.
+        uint tick = GLib.Timeout.add (25, () => GLib.Source.CONTINUE);
         wait_window_cond ("dock geometry settled for %s".printf (screen_id), () => {
             drain_pending ();
             string now = dock_geometry_signature (win);
@@ -1483,6 +1488,7 @@ namespace NoGitTests {
             last = now;
             return stable >= 3;
         }, 8000000);
+        GLib.Source.remove (tick);
     }
 
     private static void test_default_main_window_dock_frames_fit_within_paned_bounds () {

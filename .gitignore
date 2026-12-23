@@ -1,6 +1,9 @@
 # Meson build output
 /build/
 /build-ci/
+/build-win/
+/build-win-ci/
+/build-win-cross/
 
 # Logs / scratch output
 /.weston-ci.log

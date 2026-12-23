@@ -3,17 +3,32 @@ using NoGit.Services;
 
 namespace NoGitTests {
 
+    /*
+     * Makes symlink `link_path` -> `target`. Windows allows that only in Developer Mode or an
+     * elevated process: there a failure returns false and the caller skips what needs the link.
+     * Elsewhere a failure ends the test.
+     */
+    private static bool try_symlink (string link_path, string target) {
+        try {
+            GLib.File.new_for_path (link_path).make_symbolic_link (target, null);
+            return true;
+        } catch (GLib.Error e) {
+#if WINDOWS
+            GLib.Test.message ("No symlink support (%s): skipping the symlink checks.", e.message);
+            return false;
+#else
+            error ("symlink failed: %s", e.message);
+#endif
+        }
+    }
+
     private static void test_registry_persistence_dedup_and_corrupt_backup () {
         string cfg_dir = TestHelpers.make_temp_dir ("nogit-reg-cfg");
         string repo_dir = TestHelpers.make_temp_dir ("nogit-reg-repo");
         string link_parent = TestHelpers.make_temp_dir ("nogit-reg-link");
         string link_path = GLib.Path.build_filename (link_parent, "repo-symlink");
 
-        try {
-            GLib.File.new_for_path (link_path).make_symbolic_link (repo_dir, null);
-        } catch (GLib.Error e) {
-            error ("symlink failed: %s", e.message);
-        }
+        bool have_link = try_symlink (link_path, repo_dir);
 
         var reg = new RepositoryRegistry (cfg_dir, 40);
         assert (reg.entries.get_n_items () == 0);
@@ -21,8 +36,10 @@ namespace NoGitTests {
         var grp = reg.create_group ("Work");
         var e1 = reg.add (repo_dir, "MyRepo", grp.id);
         // Same repository via symlink must deduplicate to the same entry.
-        var e2 = reg.add (link_path);
-        assert (e1 == e2);
+        if (have_link) {
+            var e2 = reg.add (link_path);
+            assert (e1 == e2);
+        }
         assert (reg.entries.get_n_items () == 1);
 
         reg.touch_opened (e1, "main");
@@ -131,11 +148,7 @@ namespace NoGitTests {
         string loop_dir = GLib.Path.build_filename (rb.root_tmp, "loop_host");
         GLib.DirUtils.create_with_parents (loop_dir, 0755);
         string loop_link = GLib.Path.build_filename (loop_dir, "back");
-        try {
-            GLib.File.new_for_path (loop_link).make_symbolic_link (rb.root_tmp, null);
-        } catch (GLib.Error e) {
-            error (e.message);
-        }
+        try_symlink (loop_link, rb.root_tmp);
 
         var disc = new RepositoryDiscovery ();
         var roots = new Gee.ArrayList<GLib.File> ();

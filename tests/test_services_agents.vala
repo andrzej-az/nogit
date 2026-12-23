@@ -722,6 +722,63 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_windows_launch () {
+        // npm cmd-shim (modern %dp0% and older %~dp0 forms) becomes node + script.
+        string modern = "@ECHO off\r\nGOTO start\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n"
+            + "endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  "
+            + "\"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js\" %*\r\n";
+        assert (WindowsLaunch.npm_shim_script (modern, "C:\\npm")
+                == "C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js");
+        string older = "@IF EXIST \"%~dp0\\node.exe\" (\r\n  \"%~dp0\\node.exe\"  \"%~dp0\\node_modules\\x\\bin\\x.mjs\" %*\r\n)";
+        assert (WindowsLaunch.npm_shim_script (older, "C:\\npm\\") == "C:\\npm\\node_modules\\x\\bin\\x.mjs");
+        assert (WindowsLaunch.npm_shim_script ("@echo off\r\nfoo.exe %*\r\n", "C:\\x") == null);
+        assert (WindowsLaunch.npm_shim_script ("\"%dp0%\\..\\evil.js\"", "C:\\x") == null);
+
+        try {
+            string[] argv = { "C:\\npm\\claude.cmd", "-p", "--model", "opus" };
+            string[] got = WindowsLaunch.prepare_windows_argv (argv, modern, "C:\\node\\node.exe");
+            assert (got.length == 5);
+            assert (got[0] == "C:\\node\\node.exe");
+            assert (got[1] == "C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js");
+            assert (got[2] == "-p" && got[4] == "opus");
+
+            // Not a batch file: unchanged.
+            string[] exe = { "C:\\bin\\claude.exe", "a&b" };
+            assert (WindowsLaunch.prepare_windows_argv (exe, null, null)[1] == "a&b");
+
+            // An unknown batch file with harmless arguments runs as is (spaces get quoted).
+            string[] plain = { "C:\\Program Files (x86)\\tool.CMD", "--cwd", "C:\\My Repos\\a&b", "" };
+            assert (WindowsLaunch.prepare_windows_argv (plain, "@echo off", null).length == 4);
+        } catch (GLib.Error e) {
+            error ("prepare_windows_argv: %s", e.message);
+        }
+
+        // ... but not with an argument cmd.exe would interpret.
+        string[] bad = { "C:\\tools\\agent.bat", "x&calc" };
+        bool refused = false;
+        try {
+            WindowsLaunch.prepare_windows_argv (bad, "@echo off", null);
+        } catch (GLib.Error e) {
+            refused = true;
+        }
+        assert (refused);
+
+        assert (WindowsLaunch.is_batch_file ("a.CMD") && WindowsLaunch.is_batch_file ("b.bat"));
+        assert (!WindowsLaunch.is_batch_file ("c.exe"));
+        assert (WindowsLaunch.cmd_unsafe ("100%") && WindowsLaunch.cmd_unsafe ("say \"hi\""));
+        assert (WindowsLaunch.cmd_unsafe ("a|b") && !WindowsLaunch.cmd_unsafe ("a | b"));
+        assert (!WindowsLaunch.cmd_unsafe ("--model") && !WindowsLaunch.cmd_unsafe (""));
+
+        // Elsewhere argv passes through untouched, batch file or not.
+        if (!PathUtil.WINDOWS_PATHS) {
+            try {
+                assert (WindowsLaunch.prepare_argv ({ "/usr/bin/x.cmd", "a&b" })[1] == "a&b");
+            } catch (GLib.Error e) {
+                error ("prepare_argv: %s", e.message);
+            }
+        }
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
         Test.add_func ("/agents/parsers_and_commands", test_claude_codex_parsers_and_commands);
@@ -730,6 +787,7 @@ namespace NoGitTests {
         Test.add_func ("/agents/one_shot_large_stdin_and_invalid_utf8", test_one_shot_large_stdin_and_invalid_utf8);
         Test.add_func ("/agents/large_transcript_tail_and_offthread_load", test_large_transcript_tail_and_offthread_load);
         Test.add_func ("/agents/service_lifecycle_recovery_safe_delete", test_agent_service_lifecycle_recovery_and_safe_delete);
+        Test.add_func ("/agents/windows_launch", test_windows_launch);
         return Test.run ();
     }
 }

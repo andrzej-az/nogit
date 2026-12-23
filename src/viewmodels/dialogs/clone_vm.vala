@@ -54,13 +54,16 @@ namespace NoGit.ViewModels {
 
         public static string repo_name_from_url (string raw_url) {
             string u = raw_url.strip ();
-            while (u.has_suffix ("/") && u.length > 1) {
+            while ((u.has_suffix ("/") || (PathUtil.WINDOWS_PATHS && u.has_suffix ("\\"))) && u.length > 1) {
                 u = u.substring (0, u.length - 1);
             }
             if (u.has_suffix (".git") && u.length > 4) {
                 u = u.substring (0, u.length - 4);
             }
             int sep = u.last_index_of_char ('/');
+            if (PathUtil.WINDOWS_PATHS) {
+                sep = int.max (sep, u.last_index_of_char ('\\'));
+            }
             int colon = u.last_index_of_char (':');
             int split = int.max (sep, colon);
             string tail = (split >= 0 && split < u.length - 1) ? u.substring (split + 1) : u;

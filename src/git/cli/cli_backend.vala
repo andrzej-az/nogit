@@ -1661,8 +1661,7 @@ namespace NoGit.Git {
             }
             string canon_root = PathUtil.canonical_path (Path.build_filename (common_path, "modules"));
             string canon_target = PathUtil.canonical_path (modules_dir_path);
-            string root_prefix = canon_root.has_suffix ("/") ? canon_root : canon_root + "/";
-            if (!canon_target.has_prefix (root_prefix) || canon_target == canon_root
+            if (!PathUtil.is_strictly_inside (canon_root, canon_target)
                 || !GLib.FileUtils.test (canon_target, GLib.FileTest.IS_DIR)) {
                 return unpushed.read_only_view;
             }

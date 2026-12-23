@@ -23,8 +23,9 @@ namespace NoGitTests {
             assert (!info.is_bare);
             assert (!info.is_worktree);
             assert (info.object_format == "sha1");
-            assert (info.work_tree.get_path () == "/repo");
-            assert (info.git_dir.get_path () == "/repo/.git");
+            // Compared as files: Windows spells "/repo" as "\repo".
+            assert (info.work_tree.equal (File.new_for_path ("/repo")));
+            assert (info.git_dir.equal (File.new_for_path ("/repo/.git")));
 
             var wt_info = RepoInfoParser.parse (
                 "/repo/.git/worktrees/wt1\n/repo/.git\nfalse\nsha256\n",

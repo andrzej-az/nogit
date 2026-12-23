@@ -70,7 +70,7 @@ namespace NoGit.ViewModels {
         }
 
         public async bool check_git_async (GLib.Cancellable? c = null) {
-            string bin = git_path.strip () != "" ? git_path.strip () : "git";
+            string bin = git_path.strip () != "" ? git_path.strip () : NoGit.Git.GitRunner.default_git_command ();
             try {
                 var launcher = new GLib.SubprocessLauncher (
                     GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE

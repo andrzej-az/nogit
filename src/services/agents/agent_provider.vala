@@ -105,7 +105,7 @@ namespace NoGit.Services {
                     }
                 }
                 launcher.setenv ("GIT_TERMINAL_PROMPT", "0", true);
-                var proc = launcher.spawnv ({ candidate, "--version" });
+                var proc = launcher.spawnv (WindowsLaunch.prepare_argv ({ candidate, "--version" }));
                 string? stdout_buf = null;
                 string? stderr_buf = null;
                 yield proc.communicate_utf8_async (null, c, out stdout_buf, out stderr_buf);

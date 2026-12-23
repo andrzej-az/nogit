@@ -569,6 +569,8 @@ test('advanced_workflow', t_advanced_workflow, suite: 'integration', timeout: 24
   depends: [compiled_schemas, askpass_exe],
 )
 
+# These two use posix.vapi (truncate, geteuid, getpid, sysconf), which MinGW lacks.
+if not is_windows
 t_scale_workflow = executable(
   'test-scale-workflow',
   ['support/repo_builder.vala', 'support/scale_repo.vala', 'support/test_helpers.vala', 'test_scale_workflow.vala'],
@@ -607,6 +609,7 @@ test(
   },
   depends: [compiled_schemas],
 )
+endif
 
 t_robustness_content = executable(
   'test-robustness-content',
@@ -748,6 +751,9 @@ with tempfile.TemporaryDirectory() as tmp:
   ],
 )
 
+# Linux install layout (desktop file, metainfo, libexec helper). On Windows,
+# build-aux/windows/ci.sh checks the bundle layout instead.
+if not is_windows
 meson_prog = find_program('meson', required: true)
 test(
   'install_layout',
@@ -794,10 +800,14 @@ with tempfile.TemporaryDirectory() as tmp:
   ],
   depends: [nogit_exe, askpass_exe],
 )
+endif
 
 # Visual regression against committed PNGs in tests/baseline/.
 # Refresh the baselines after an intended UI change with:
 #   meson compile -C build update-baseline
+# Visual baselines were captured with Linux fonts and rendering; on Windows every screen would
+# differ, so the suite runs only off Windows.
+if not is_windows
 t_visual_baseline = executable(
   'test-visual-baseline',
   ['test_visual_baseline.vala'],
@@ -813,6 +823,7 @@ test('visual_baseline', t_visual_baseline, suite: 'visual', timeout: 180, env: v
 update_env = visual_env
 update_env += {'NOGIT_UPDATE_BASELINE': '1'}
 run_target('update-baseline', command: [t_visual_baseline], env: update_env)
+endif
 
 t_perf_budgets = executable(
   'test-perf-budgets',

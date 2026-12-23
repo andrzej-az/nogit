@@ -9,6 +9,14 @@ i18n = import('i18n')
 cc = meson.get_compiler('c')
 add_project_arguments('-DGETTEXT_PACKAGE="nogit"', language: 'c')
 
+# Windows (MSYS2 UCRT64/MINGW64) builds compile platform branches with `#if WINDOWS` in Vala.
+is_windows = host_machine.system() == 'windows'
+if is_windows
+  add_project_arguments('--define=WINDOWS', language: 'vala')
+endif
+# posix.vapi has no MinGW counterpart: only Unix builds use it (code using it sits in `#if !WINDOWS`).
+posix_vala_args = is_windows ? [] : ['--pkg', 'posix']
+
 gtk4_dep = dependency('gtk4', version: '>= 4.12')
 gio_dep = dependency('gio-2.0')
 glib_dep = dependency('glib-2.0')
@@ -25,7 +33,12 @@ nogit_gtk_deps = [gtk4_dep, cairo_dep, pangocairo_dep, m_dep]
 nogit_vala_args = ['--target-glib=2.76']
 
 # Runtime dependencies: git CLI and libsecret.
-libsecret_dep = dependency('libsecret-1', version: '>= 0.20')          # Stage 6: credentials
+# libsecret needs a Secret Service (D-Bus), which Windows lacks: there it is optional and, when
+# absent, NoGit stores no credentials itself and leaves them to Git Credential Manager.
+libsecret_dep = dependency('libsecret-1', version: '>= 0.20', required: not is_windows)
+if libsecret_dep.found()
+  add_project_arguments('--define=HAVE_LIBSECRET', language: 'vala')
+endif
 
 # Runtime: the git backend drives the git CLI (porcelain v2, NUL-separated formats).
 git_prog = find_program('git', version: '>= 2.38')

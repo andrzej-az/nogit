@@ -1077,6 +1077,14 @@ namespace NoGitTests {
             var cli = (CliBackend) services.raw_backend;
 
             // #9: Parent file edit + STATUS-only refresh MUST NOT call CliBackend.submodules (), while updating flags!
+            // The watcher sees the test's own writes too (libA/a.txt is a submodule change, so
+            // it asks for SUBMODULES) and, when the STATUS pass runs late, its refresh merges in
+            // and reads submodules. Hold it back for the probes, after one pass that lets any
+            // refresh already under way finish, and deliver what it saw afterwards.
+            session.suspend_watcher ();
+            TestAsync.run ((done) => {
+                session.refresh_now.begin (RefreshScope.STATUS, (o, r) => { session.refresh_now.end (r); done (); });
+            });
             rb.write_text (work, "root.txt", "root-edited\n");
             int reads_before = cli.submodule_read_count;
             TestAsync.run ((done) => {
@@ -1096,6 +1104,10 @@ namespace NoGitTests {
             }
             assert (a_after_st != null && a_after_st.dirty);
             rb.git (Path.build_filename (work, "libA"), { "checkout", "--", "a.txt" });
+            session.resume_watcher (RefreshScope.NONE);
+            TestAsync.run ((done) => {
+                session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); done (); });
+            });
 
             // #2a: Recursive pull guard detects libB detached commit, keeps libB on detached commit when guarded,
             // and leaves user-moved libA untouched!

@@ -559,7 +559,7 @@ namespace NoGitTests {
 
         // A dangling symlink exists for the trash helpers and is removed itself, not its target.
         string link = GLib.Path.build_filename (repo, "dangling");
-        GLib.FileUtils.symlink (GLib.Path.build_filename (repo, "missing-target"), link);
+        NoGitTests.make_symlink (GLib.Path.build_filename (repo, "missing-target"), link);
         var link_file = GLib.File.new_for_path (link);
         assert (GioTrashService.exists_nofollow (link_file));
         var trash = new GioTrashService ();
@@ -574,7 +574,7 @@ namespace NoGitTests {
         string target_dir = GLib.Path.build_filename (repo, "keepme");
         rb.write_text (repo, "keepme/inside.txt", "keep\n");
         string dir_link = GLib.Path.build_filename (repo, "dirlink");
-        GLib.FileUtils.symlink (target_dir, dir_link);
+        NoGitTests.make_symlink (target_dir, dir_link, true);
         deleted = false;
         trash.delete_permanently.begin (GLib.File.new_for_path (dir_link), null, (o, r) => {
             try { trash.delete_permanently.end (r); } catch (GLib.Error e) { error (e.message); }

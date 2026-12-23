@@ -313,10 +313,10 @@ namespace NoGit.Services {
         }
 
         private void maybe_attach_dynamic_git_subdir (GLib.File dir) {
-            string? rel_common = info.common_dir.get_relative_path (dir);
+            string? rel_common = PathUtil.git_relative_path (info.common_dir, dir);
             if (rel_common == null) {
                 foreach (var d in embedded_git_dirs) {
-                    string? sub_rel = d.get_relative_path (dir);
+                    string? sub_rel = PathUtil.git_relative_path (d, dir);
                     if (sub_rel != null && (sub_rel == "refs" || sub_rel.has_prefix ("refs/"))) {
                         watch_refs_tree (dir);
                         return;
@@ -341,13 +341,13 @@ namespace NoGit.Services {
         }
 
         public RefreshScope classify_git_file (GLib.File file) {
-            string? rel = info.git_dir.get_relative_path (file);
+            string? rel = PathUtil.git_relative_path (info.git_dir, file);
             if (rel == null) {
-                rel = info.common_dir.get_relative_path (file);
+                rel = PathUtil.git_relative_path (info.common_dir, file);
             }
             if (rel == null) {
                 foreach (var d in embedded_git_dirs) {
-                    string? sub_rel = d.get_relative_path (file);
+                    string? sub_rel = PathUtil.git_relative_path (d, file);
                     if (sub_rel != null) {
                         return RefreshScope.for_git_path ("modules/embedded/" + sub_rel);
                     }

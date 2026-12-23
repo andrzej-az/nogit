@@ -1,5 +1,31 @@
 namespace NoGitTests {
 
+#if WINDOWS
+    [CCode (cname = "CreateSymbolicLinkW", cheader_filename = "windows.h")]
+    private extern uint8 win32_create_symbolic_link (void* link_path, void* target_path, uint32 flags);
+#endif
+
+    /**
+     * `FileUtils.symlink` on every platform: 0 on success. On Windows this needs Developer Mode
+     * (or an elevated process), as git's own symlink support does, and `directory` must say
+     * whether the target is a folder; elsewhere it is ignored.
+     */
+    public static int make_symlink (string target, string link_path, bool directory = false) {
+#if WINDOWS
+        try {
+            string16 wlink = link_path.to_utf16 ();
+            string16 wtarget = target.replace ("/", "\\").to_utf16 ();
+            // 0x2 = SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE (Developer Mode); 0x1 = directory.
+            uint32 flags = 0x2 | (directory ? 0x1 : 0x0);
+            return win32_create_symbolic_link ((void*) wlink, (void*) wtarget, flags) != 0 ? 0 : -1;
+        } catch (GLib.ConvertError e) {
+            return -1;
+        }
+#else
+        return FileUtils.symlink (target, link_path);
+#endif
+    }
+
     /**
      * Synchronous fixture repository builder using real `git` with deterministic
      * dates, author/committer identities, and isolated config.
@@ -184,7 +210,7 @@ namespace NoGitTests {
             git (r, { "mv", "rename_src.txt", "rename_dst.txt" });
 
             FileUtils.unlink (Path.build_filename (r, "type_chg.txt"));
-            if (FileUtils.symlink ("modified_wt.txt", Path.build_filename (r, "type_chg.txt")) != 0) {
+            if (make_symlink ("modified_wt.txt", Path.build_filename (r, "type_chg.txt")) != 0) {
                 error ("symlink failed");
             }
 

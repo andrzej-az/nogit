@@ -74,13 +74,16 @@ namespace NoGit.ViewModels {
 
         public static string suggest_path_for_url (string raw_url) {
             string u = raw_url.strip ();
-            while (u.has_suffix ("/")) {
+            while (u.has_suffix ("/") || (PathUtil.WINDOWS_PATHS && u.has_suffix ("\\"))) {
                 u = u.substring (0, u.length - 1);
             }
             if (u == "") {
                 return "";
             }
             int slash = u.last_index_of ("/");
+            if (PathUtil.WINDOWS_PATHS) {
+                slash = int.max (slash, u.last_index_of ("\\"));
+            }
             int colon = u.last_index_of (":");
             int sep = int.max (slash, colon);
             string base_name = (sep >= 0 && sep + 1 < u.length) ? u.substring (sep + 1) : u;
@@ -115,7 +118,9 @@ namespace NoGit.ViewModels {
             if (GLib.Path.is_absolute (p) || p.has_prefix ("-") || p == "." || p == "..") {
                 return _("Path must be a clean relative path inside the repository.");
             }
-            foreach (string seg in p.split ("/")) {
+            // git accepts either separator on Windows, so ".." is looked for after both.
+            string segs = PathUtil.WINDOWS_PATHS ? p.replace ("\\", "/") : p;
+            foreach (string seg in segs.split ("/")) {
                 if (seg == "..") {
                     return _("Path cannot contain '..'.");
                 }

@@ -532,8 +532,7 @@ namespace NoGit.ViewModels {
                 if (GLib.FileUtils.test (candidate, GLib.FileTest.EXISTS)) {
                     string canon_root = PathUtil.canonical_path (modules_root);
                     string canon_target = PathUtil.canonical_path (candidate);
-                    string root_prefix = canon_root.has_suffix ("/") ? canon_root : canon_root + "/";
-                    if (canon_target.has_prefix (root_prefix) && canon_target != canon_root) {
+                    if (PathUtil.is_strictly_inside (canon_root, canon_target)) {
                         mod_dir = canon_target;
                         bytes = measure_dir_bytes (canon_target);
                         try {
