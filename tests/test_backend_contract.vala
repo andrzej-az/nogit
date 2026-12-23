@@ -581,6 +581,76 @@ namespace NoGitTests {
         return list;
     }
 
+    /* Commit ids a log_stream with `sel` produces. */
+    private static Gee.HashSet<string> walk_of (BackendHarness h, RepoInfo repo, RefSelection sel) {
+        var q = new LogQuery ();
+        q.selection = sel;
+        var col = new ContractCommitCollector ();
+        TestAsync.run ((done) => {
+            h.backend.log_stream.begin (repo, q, col, null, null, (o, r) => {
+                try { h.backend.log_stream.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var out_set = new Gee.HashSet<string> ();
+        foreach (var cm in col.items) {
+            out_set.add (cm.oid.hex);
+        }
+        return out_set;
+    }
+
+    private static void contract_log_ref_selection (BackendHarness h) {
+        // main: c1; tag v2: c2 (only the tag reaches it); topic (HEAD): c3.
+        var repo = ContractHelpers.create_repo (h, "main");
+        Oid c1 = ContractHelpers.commit_file (h, repo, "a.txt", "1\n", "c1");
+        Oid c2 = ContractHelpers.commit_file (h, repo, "a.txt", "2\n", "c2");
+        TestAsync.run ((done) => {
+            h.ops.create_tag.begin (repo, "v2", "HEAD", null, null, (o, r) => {
+                try { h.ops.create_tag.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.reset.begin (repo, c1, ResetMode.HARD, null, (o, r) => {
+                try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.create_branch.begin (repo, "topic", "HEAD", true, null, (o, r) => {
+                try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        Oid c3 = ContractHelpers.commit_file (h, repo, "b.txt", "3\n", "c3");
+
+        var branches = new RefSelection ();
+        branches.branches = true;
+        var got = walk_of (h, repo, branches);
+        assert (got.size == 2 && got.contains (c1.hex) && got.contains (c3.hex));
+
+        var tags = new RefSelection ();
+        tags.tags = true;
+        got = walk_of (h, repo, tags);
+        assert (got.size == 2 && got.contains (c1.hex) && got.contains (c2.hex));
+
+        var one = new RefSelection ();
+        one.tips.add ("refs/heads/main");
+        got = walk_of (h, repo, one);
+        assert (got.size == 1 && got.contains (c1.hex));
+
+        var head = new RefSelection ();
+        head.head = true;
+        got = walk_of (h, repo, head);
+        assert (got.size == 2 && got.contains (c3.hex));
+
+        var by_id = new RefSelection ();
+        by_id.tips.add (c2.hex);
+        by_id.tips.add ("refs/heads/topic");
+        got = walk_of (h, repo, by_id);
+        assert (got.size == 3);
+
+        // Nothing selected: no commits at all (git log alone would walk HEAD).
+        got = walk_of (h, repo, new RefSelection ());
+        assert (got.size == 0);
+    }
+
     private static void contract_tags_and_stash (BackendHarness h) {
         var repo = ContractHelpers.create_repo (h, "main");
         Oid c1 = ContractHelpers.commit_file (h, repo, "base.txt", "line1\n", "c1");
@@ -3245,6 +3315,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/commit", () => run_fake (contract_commit_operations));
         Test.add_func ("/contract/cli/tags_and_stash", () => run_cli (contract_tags_and_stash));
         Test.add_func ("/contract/fake/tags_and_stash", () => run_fake (contract_tags_and_stash));
+        Test.add_func ("/contract/cli/log_ref_selection", () => run_cli (contract_log_ref_selection));
+        Test.add_func ("/contract/fake/log_ref_selection", () => run_fake (contract_log_ref_selection));
         Test.add_func ("/contract/cli/history", () => run_cli (contract_history));
         Test.add_func ("/contract/fake/history", () => run_fake (contract_history));
         Test.add_func ("/contract/cli/reset_keep_merge", () => run_cli (contract_reset_keep_merge));

@@ -1220,6 +1220,10 @@ namespace NoGit.UI {
             public Gtk.Image folder_icon { get; private set; }
             public Gtk.DrawingArea swatch { get; private set; }
             public Gtk.Label name_lbl { get; private set; }
+            /* A category's "(87)". */
+            public Gtk.Label count_lbl { get; private set; }
+            /* Muted text after the name: a remote's URL, HEAD's commit id, a stash's message. */
+            public Gtk.Label sub_lbl { get; private set; }
             public Gtk.Box badge_wrap { get; private set; }
             public Gtk.Label badge_lbl { get; private set; }
             public string swatch_color { get; set; default = "#888888"; }
@@ -1227,6 +1231,7 @@ namespace NoGit.UI {
             public GLib.Binding? vis_binding { get; set; default = null; }
             private GLib.Binding? mixed_binding = null;
             private BranchFolderRow? folder = null;
+            private BranchGroupRow? group = null;
             private WeakObjectRef? tree_ref = null;
             private string? badge_css = null;
 
@@ -1234,14 +1239,23 @@ namespace NoGit.UI {
                 box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
                 if (with_checkbox) {
                     chk = new Gtk.CheckButton ();
+                    chk.set_valign (Gtk.Align.CENTER);
                     box.append (chk);
-                    // A click on a folder's box shows or hides all of its branches. The binding sets
-                    // `active` to the folder's state too, and then it already matches: nothing to do.
+                    // A click on a folder's or category's box shows or hides all of it. The binding sets
+                    // `active` to the row's state too, and then it already matches: nothing to do.
                     chk.toggled.connect (() => {
-                        var f = folder;
                         var t = tree_ref != null ? (tree_ref.get_obj () as BranchTreeViewModel) : null;
-                        if (f != null && t != null && chk.active != f.all_visible) {
+                        if (t == null) {
+                            return;
+                        }
+                        var f = folder;
+                        if (f != null && chk.active != f.all_visible) {
                             t.set_folder_visible_in_graph (f, chk.active);
+                            return;
+                        }
+                        var g = group;
+                        if (g != null && chk.active != g.all_visible) {
+                            t.set_group_visible_in_graph (g, chk.active);
                         }
                     });
                 }
@@ -1261,9 +1275,15 @@ namespace NoGit.UI {
                 });
                 box.append (swatch);
 
-                name_lbl = Widgets.make_label ("", null, 0.0f, true, Pango.EllipsizeMode.MIDDLE);
+                name_lbl = Widgets.make_label ("", null, 0.0f, false, Pango.EllipsizeMode.MIDDLE);
                 name_lbl.set_max_width_chars (20);
                 box.append (name_lbl);
+                count_lbl = new Gtk.Label ("");
+                count_lbl.set_valign (Gtk.Align.CENTER);
+                box.append (count_lbl);
+                sub_lbl = Widgets.make_label ("", "sg-muted", 0.0f, true, Pango.EllipsizeMode.END);
+                sub_lbl.add_css_class ("sg-branch-group-subtitle");
+                box.append (sub_lbl);
 
                 badge_wrap = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
                 badge_wrap.set_valign (Gtk.Align.CENTER);
@@ -1274,18 +1294,34 @@ namespace NoGit.UI {
                 box.append (badge_wrap);
             }
 
+            /* Back to a plain row: no group styling, no extra labels, the box shown. */
+            private void reset_row () {
+                name_lbl.remove_css_class ("sg-muted");
+                name_lbl.remove_css_class ("sg-branch-group");
+                name_lbl.set_hexpand (true);
+                count_lbl.set_visible (false);
+                sub_lbl.set_visible (false);
+                if (chk != null) {
+                    chk.set_visible (true);
+                    chk.set_inconsistent (false);
+                }
+            }
+
             public void bind_branch (BranchRow br, bool in_tree = false) {
                 unbind ();
+                reset_row ();
                 folder_icon.set_visible (false);
-                swatch.set_visible (true);
-                swatch_color = Renderers.GRAPH_LANE_COLORS[br.color_index % Renderers.GRAPH_LANE_COLORS.length];
-                swatch_head = br.is_head;
-                swatch.queue_draw ();
-                name_lbl.remove_css_class ("sg-muted");
+                // Lane colours belong to local branches; remote branches and tags line up without one.
+                bool local = br.git_ref.kind == NoGit.Core.RefKind.LOCAL_BRANCH;
+                swatch.set_visible (local);
+                if (local) {
+                    swatch_color = Renderers.GRAPH_LANE_COLORS[br.color_index % Renderers.GRAPH_LANE_COLORS.length];
+                    swatch_head = br.is_head;
+                    swatch.queue_draw ();
+                }
                 name_lbl.set_label (in_tree ? br.tree_display_name : br.display_name);
                 box.set_tooltip_text (in_tree && br.leaf_name != br.name ? br.name : null);
                 if (chk != null) {
-                    chk.set_inconsistent (false);
                     vis_binding = br.bind_property (
                         "visible-in-graph", chk, "active",
                         GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
@@ -1302,11 +1338,11 @@ namespace NoGit.UI {
 
             public void bind_folder (BranchFolderRow f, WeakObjectRef tree) {
                 unbind ();
+                reset_row ();
                 folder = f;
                 tree_ref = tree;
                 folder_icon.set_visible (true);
                 swatch.set_visible (false);
-                name_lbl.remove_css_class ("sg-muted");
                 name_lbl.set_label (f.label);
                 box.set_tooltip_text (null);
                 set_badge (f.branch_count.to_string (), "sg-muted");
@@ -1316,23 +1352,70 @@ namespace NoGit.UI {
                 }
             }
 
-            public void bind_group (BranchGroupRow grp) {
+            public void bind_group (BranchGroupRow grp, WeakObjectRef tree) {
                 unbind ();
+                reset_row ();
+                group = grp;
+                tree_ref = tree;
                 folder_icon.set_visible (false);
                 swatch.set_visible (false);
                 badge_wrap.set_visible (false);
-                name_lbl.add_css_class ("sg-muted");
-                name_lbl.set_label (grp.label);
-                box.set_tooltip_text (null);
+                name_lbl.add_css_class ("sg-branch-group");
+                name_lbl.set_hexpand (false);
+                name_lbl.set_label (grp.name);
+                if (grp.kind == BranchGroupKind.HEAD) {
+                    // "HEAD (1fcc5ccc)": the id in brackets, muted.
+                    count_lbl.set_visible (false);
+                    sub_lbl.set_label (grp.subtitle != null && grp.subtitle != "" ? "(%s)".printf (grp.subtitle) : "");
+                    sub_lbl.set_visible (grp.subtitle != null && grp.subtitle != "");
+                } else {
+                    // "origin (942) - git@host:repo": the dash goes with the count, the URL stands alone.
+                    bool has_sub = grp.subtitle != null && grp.subtitle != "";
+                    string count_text = grp.count >= 0 ? "(%d)".printf (grp.count) : "";
+                    count_lbl.set_label (has_sub ? (count_text + " -").strip () : count_text);
+                    count_lbl.set_visible (count_text != "" || has_sub);
+                    sub_lbl.set_label (has_sub ? grp.subtitle : "");
+                    sub_lbl.set_visible (has_sub);
+                }
+                box.set_tooltip_text (grp.subtitle != null && grp.subtitle != "" ? grp.subtitle : null);
+                if (chk != null) {
+                    chk.set_visible (grp.has_graph_toggle);
+                    if (grp.has_graph_toggle) {
+                        vis_binding = grp.bind_property ("all-visible", chk, "active", GLib.BindingFlags.SYNC_CREATE);
+                        mixed_binding = grp.bind_property ("mixed-visible", chk, "inconsistent", GLib.BindingFlags.SYNC_CREATE);
+                    }
+                }
+            }
+
+            public void bind_stash (StashRow st) {
+                unbind ();
+                reset_row ();
+                folder_icon.set_visible (false);
+                swatch.set_visible (false);
+                badge_wrap.set_visible (false);
+                name_lbl.set_hexpand (false);
+                name_lbl.set_label (st.label);
+                sub_lbl.set_label (st.message);
+                sub_lbl.set_visible (st.message != "");
+                box.set_tooltip_text (st.message != "" ? st.message : null);
+                if (chk != null) {
+                    vis_binding = st.bind_property (
+                        "visible-in-graph", chk, "active",
+                        GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                    );
+                }
             }
 
             public void bind_worktree (WorktreeRow wt) {
                 unbind ();
+                reset_row ();
                 folder_icon.set_visible (false);
                 swatch.set_visible (false);
-                name_lbl.remove_css_class ("sg-muted");
                 name_lbl.set_label (wt.display_name);
                 box.set_tooltip_text (wt.path != "" ? wt.path : null);
+                if (chk != null) {
+                    chk.set_visible (false);
+                }
                 if (wt.badge_text != "") {
                     set_badge (wt.badge_text, wt.is_agent_session ? "sg-badge-ahead" : "sg-muted");
                 } else {
@@ -1350,6 +1433,7 @@ namespace NoGit.UI {
                     mixed_binding = null;
                 }
                 folder = null;
+                group = null;
                 tree_ref = null;
             }
 
@@ -1366,88 +1450,6 @@ namespace NoGit.UI {
             }
         }
 
-        private class RefRowSlot : GLib.Object {
-            public Gtk.Box box { get; private set; }
-            public Gtk.Label name_lbl { get; private set; }
-            public Gtk.Box pill_wrap { get; private set; }
-            public Gtk.Label pill_lbl { get; private set; }
-            private string? pill_css = null;
-
-            public RefRowSlot () {
-                box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-                name_lbl = Widgets.make_label ("", null, 0.0f, true, Pango.EllipsizeMode.END);
-                box.append (name_lbl);
-                pill_wrap = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-                pill_wrap.set_valign (Gtk.Align.CENTER);
-                pill_lbl = new Gtk.Label ("");
-                pill_lbl.set_valign (Gtk.Align.CENTER);
-                pill_lbl.set_halign (Gtk.Align.START);
-                pill_wrap.append (pill_lbl);
-                box.append (pill_wrap);
-            }
-
-            public void bind_item (GLib.Object obj, Gtk.ListItem item) {
-                var tg = obj as TagGroupRow;
-                if (tg != null) {
-                    item.set_selectable (false);
-                    name_lbl.add_css_class ("sg-secondary");
-                    name_lbl.set_label (tg.label);
-                    pill_wrap.set_visible (false);
-                    return;
-                }
-                var branch = (BranchRow) obj;
-                item.set_selectable (true);
-                name_lbl.remove_css_class ("sg-secondary");
-                name_lbl.set_label (branch.name);
-                string css;
-                switch (branch.git_ref.kind) {
-                    case NoGit.Core.RefKind.LOCAL_BRANCH: css = "sg-pill-local"; break;
-                    case NoGit.Core.RefKind.TAG: css = "sg-pill-tag"; break;
-                    default: css = "sg-pill-remote"; break;
-                }
-                if (pill_css != null && pill_css != css) {
-                    pill_lbl.remove_css_class (pill_css);
-                }
-                if (pill_css != css) {
-                    pill_lbl.add_css_class (css);
-                    pill_css = css;
-                }
-                pill_lbl.set_label (branch.git_ref.peeled.short_hex ());
-                pill_wrap.set_visible (true);
-            }
-        }
-
-        private class RecyclableRowSlot : GLib.Object {
-            public Gtk.Box box { get; private set; }
-            public Gtk.Label oid_lbl { get; private set; }
-            public Gtk.Box ahead_wrap { get; private set; }
-            public Gtk.Label ahead_lbl { get; private set; }
-            public Gtk.Label subject_lbl { get; private set; }
-
-            public RecyclableRowSlot () {
-                box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-                var oid_wrap = Widgets.make_pill ("", "sg-pill-remote");
-                oid_lbl = (Gtk.Label) oid_wrap.get_first_child ();
-                box.append (oid_wrap);
-                ahead_wrap = Widgets.make_pill ("", "sg-badge-ahead");
-                ahead_lbl = (Gtk.Label) ahead_wrap.get_first_child ();
-                box.append (ahead_wrap);
-                subject_lbl = Widgets.make_label ("", null, 0.0f, true, Pango.EllipsizeMode.END);
-                box.append (subject_lbl);
-            }
-
-            public void bind_tip (NoGit.Core.RecyclableTip tip) {
-                oid_lbl.set_label (tip.commit.oid.short_hex (8));
-                if (tip.commits_below > 0) {
-                    ahead_lbl.set_label ("+%d".printf (tip.commits_below));
-                    ahead_wrap.set_visible (true);
-                } else {
-                    ahead_wrap.set_visible (false);
-                }
-                subject_lbl.set_label (tip.commit.subject);
-            }
-        }
-
         /**
          * Local branches as a tree ("bugfix/login" in a "bugfix" folder) with lane swatches;
          * `with_checkboxes` adds the "show in graph" check boxes of the Log window, where a
@@ -1456,40 +1458,42 @@ namespace NoGit.UI {
          */
         public static void bind_local_branches (Gtk.ListView? list, BranchesPanelViewModel vm, bool with_checkboxes,
                                                 Gtk.SearchEntry? filter_entry = null) {
-            bind_branch_tree (list, vm, false, with_checkboxes, filter_entry);
+            bind_tree (list, vm, false, with_checkboxes, filter_entry);
         }
 
         /**
-         * The local branch tree followed by collapsible group rows ("origin (5)", "Tags (5)");
-         * a remote's branches are split into folders the same way.
+         * The Branches panel: category rows (Local Branches, one per remote, Tags, Stashes,
+         * Worktrees), each a tree. `with_checkboxes` (windows with a graph) adds the "show in
+         * graph" boxes and the HEAD and Recyclable Commits rows.
          */
-        public static void bind_branches_with_groups (Gtk.ListView? list, BranchesPanelViewModel vm,
-                                                      Gtk.SearchEntry? filter_entry = null) {
-            bind_branch_tree (list, vm, true, false, filter_entry);
+        public static void bind_branch_tree (Gtk.ListView? list, BranchesPanelViewModel vm, bool with_checkboxes,
+                                             Gtk.SearchEntry? filter_entry = null) {
+            bind_tree (list, vm, true, with_checkboxes, filter_entry);
         }
 
-        /** The tree a list bound by bind_local_branches or bind_branches_with_groups shows. */
+        /** The tree a list bound by bind_local_branches or bind_branch_tree shows. */
         public static BranchTreeViewModel? branch_tree_of (Gtk.ListView list) {
             return list.get_data<BranchTreeViewModel> ("nogit-branch-tree");
         }
 
-        private static void bind_branch_tree (Gtk.ListView? list, BranchesPanelViewModel vm, bool groups,
-                                              bool with_checkboxes, Gtk.SearchEntry? filter_entry) {
+        private static void bind_tree (Gtk.ListView? list, BranchesPanelViewModel vm, bool categories,
+                                       bool with_checkboxes, Gtk.SearchEntry? filter_entry) {
             if (list == null) {
                 return;
             }
             Widgets.disable_horizontal_scroll (list);
             list.add_css_class ("sg-branch-tree");
             list.set_single_click_activate (false);
-            var tvm = new BranchTreeViewModel (vm, groups);
+            var tvm = new BranchTreeViewModel (vm, categories, categories && with_checkboxes);
             list.set_data<BranchTreeViewModel> ("nogit-branch-tree", tvm);
             var tree = new Gtk.TreeListModel (tvm.root, false, false, (item) => {
                 var folder = item as BranchFolderRow;
                 if (folder != null) {
                     return folder.children;
                 }
+                // An empty category gets no expander.
                 var grp = item as BranchGroupRow;
-                return grp != null ? grp.children : null;
+                return (grp != null && grp.children != null && grp.children.get_n_items () > 0) ? grp.children : null;
             });
             var sel = new Gtk.SingleSelection (tree);
             sel.autoselect = false;
@@ -1525,9 +1529,13 @@ namespace NoGit.UI {
                     exp.set_indent_for_icon (true);
                     slot.bind_folder ((BranchFolderRow) data, tvm_ref);
                 } else if (data is BranchGroupRow) {
-                    exp.set_hide_expander (false);
+                    exp.set_hide_expander (!trow.is_expandable ());
                     exp.set_indent_for_icon (true);
-                    slot.bind_group ((BranchGroupRow) data);
+                    slot.bind_group ((BranchGroupRow) data, tvm_ref);
+                } else if (data is StashRow) {
+                    exp.set_hide_expander (true);
+                    exp.set_indent_for_icon (true);
+                    slot.bind_stash ((StashRow) data);
                 } else if (data is BranchRow) {
                     exp.set_hide_expander (true);
                     // Line root branches up with the names of folders next to them.
@@ -1603,7 +1611,7 @@ namespace NoGit.UI {
                     }
                 });
             }
-            wire_branch_interactions (list, sel, vm);
+            wire_branch_interactions (list, sel, vm, with_checkboxes);
         }
 
         private static void on_branch_row_expanded (Gtk.TreeListRow trow, WeakObjectRef tvm_ref, WeakObjectRef tree_ref) {
@@ -1668,57 +1676,6 @@ namespace NoGit.UI {
             sel.set_selected (Gtk.INVALID_LIST_POSITION);
         }
 
-        /** Local branches, remote branches and tags in one list, each with its commit id. */
-        public static void bind_all_refs (Gtk.ListView? list, BranchesPanelViewModel vm) {
-            if (list == null) {
-                return;
-            }
-            Widgets.disable_horizontal_scroll (list);
-            list.set_single_click_activate (false);
-            var parts = new GLib.ListStore (typeof (GLib.ListModel));
-            parts.append (vm.local_branches);
-            parts.append (vm.remote_branches);
-            parts.append (vm.tag_grouping_enabled ? (GLib.ListModel) vm.grouped_tag_rows : (GLib.ListModel) vm.tags);
-            var parts_ref = new WeakObjectRef (parts);
-            var vm_ref = new WeakObjectRef (vm);
-            vm.notify["tag-grouping-enabled"].connect (() => {
-                var p = parts_ref.get_obj () as GLib.ListStore;
-                var v = vm_ref.get_obj () as BranchesPanelViewModel;
-                if (p != null && v != null && p.get_n_items () == 3) {
-                    GLib.ListModel target = v.tag_grouping_enabled
-                        ? (GLib.ListModel) v.grouped_tag_rows
-                        : (GLib.ListModel) v.tags;
-                    GLib.Object[] repl = { target };
-                    p.splice (2, 1, repl);
-                }
-            });
-            var flat = new Gtk.FlattenListModel (parts);
-            var sel = new Gtk.SingleSelection (flat);
-            sel.autoselect = false;
-            sel.can_unselect = true;
-
-            var factory = new Gtk.SignalListItemFactory ();
-            factory.setup.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var slot = new RefRowSlot ();
-                slot.box.set_data<Gtk.ListItem> ("nogit-list-item", item);
-                slot.box.set_data<RefRowSlot> ("nogit-ref-slot", slot);
-                item.set_child (slot.box);
-            });
-            factory.bind.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var w = item.get_child ();
-                var slot = w != null ? w.get_data<RefRowSlot> ("nogit-ref-slot") : null;
-                var data = item.get_item ();
-                if (slot != null && data != null) {
-                    slot.bind_item (data, item);
-                }
-            });
-            list.set_factory (factory);
-            list.set_model (sel);
-            wire_branch_interactions (list, sel, vm);
-        }
-
         private static GLib.Object? unwrap_row_item (GLib.ListModel model, uint pos) {
             if (pos == Gtk.INVALID_LIST_POSITION || pos >= model.get_n_items ()) {
                 return null;
@@ -1728,10 +1685,12 @@ namespace NoGit.UI {
             return trow != null ? trow.get_item () : raw;
         }
 
+        /* `graph_toggles`: the list has "show in graph" boxes, so it gets Space and "Show Only This in Graph". */
         private static void wire_branch_interactions (
             Gtk.ListView list,
             GLib.ListModel model,
-            BranchesPanelViewModel? branches_vm = null
+            BranchesPanelViewModel? branches_vm = null,
+            bool graph_toggles = false
         ) {
             var list_ref = new WeakObjectRef (list);
             var model_ref = new WeakObjectRef (model);
@@ -1753,6 +1712,13 @@ namespace NoGit.UI {
                     if (!wt.is_current && wt.path != "") {
                         ((Gtk.Widget) l).activate_action_variant ("repo.open_worktree", new GLib.Variant.string (wt.path));
                     }
+                    return;
+                }
+                var st = item as StashRow;
+                if (st != null) {
+                    ((Gtk.Widget) l).activate_action_variant (
+                        "repo.show_stash_changes", new GLib.Variant.string (stash_target (st.entry))
+                    );
                     return;
                 }
                 var br = item as BranchRow;
@@ -1789,21 +1755,17 @@ namespace NoGit.UI {
                 var item = unwrap_row_item (m, pos);
                 var grp = item as BranchGroupRow;
                 if (grp != null) {
-                    if (grp.remote_name == "__worktrees__") {
-                        var sec = new GLib.Menu ();
-                        sec.append_item (make_menu_item (_("Prune Stale Worktrees"), "repo.prune_worktrees", ""));
-                        pop_menu.append_section (null, sec);
-                    } else if (grp.remote_name != null && grp.remote_name != "") {
-                        var sec = new GLib.Menu ();
-                        sec.append_item (make_menu_item (_("Fetch"), "repo.fetch_remote", grp.remote_name));
-                        sec.append_item (make_menu_item (_("Fetch with Prune"), "repo.fetch_remote_prune", grp.remote_name));
-                        pop_menu.append_section (null, sec);
-                    }
+                    populate_group_menu (pop_menu, grp);
                     return;
                 }
                 var wt = item as WorktreeRow;
                 if (wt != null) {
                     populate_worktree_menu (pop_menu, wt);
+                    return;
+                }
+                var st = item as StashRow;
+                if (st != null) {
+                    populate_stash_menu (pop_menu, st, graph_toggles);
                     return;
                 }
                 var br = item as BranchRow;
@@ -1817,7 +1779,158 @@ namespace NoGit.UI {
                     head_branch = bvm.session.head.branch;
                 }
                 populate_branch_menu (pop_menu, br, head_branch);
+                if (graph_toggles && GraphRefFilter.category_of (br.git_ref) != null) {
+                    var only = new GLib.Menu ();
+                    only.append_item (make_menu_item (_("Show Only This in Graph"), "branches.show_only", br.full_name));
+                    pop_menu.append_section (null, only);
+                }
             });
+
+            if (branches_vm != null && graph_toggles) {
+                install_graph_toggles (list, model, branches_vm);
+            }
+        }
+
+        /*
+         * "branches.show_only" (target: a full ref name or "stash:<commit id>") narrows the graph to
+         * one ref; Space flips the selected row's "show in graph" box.
+         */
+        private static void install_graph_toggles (Gtk.ListView list, GLib.ListModel model, BranchesPanelViewModel vm) {
+            var vm_ref = new WeakObjectRef (vm);
+            var list_ref = new WeakObjectRef (list);
+            var model_ref = new WeakObjectRef (model);
+            var group = new GLib.SimpleActionGroup ();
+            var show_only = new GLib.SimpleAction ("show_only", GLib.VariantType.STRING);
+            show_only.activate.connect ((a, param) => {
+                var v = vm_ref.get_obj () as BranchesPanelViewModel;
+                if (v == null || param == null) {
+                    return;
+                }
+                string key = param.get_string ();
+                var refs = new Gee.ArrayList<NoGit.Core.Ref> ();
+                var stashes = new Gee.ArrayList<NoGit.Core.StashEntry> ();
+                if (key.has_prefix ("stash:")) {
+                    for (uint i = 0; i < v.stashes.get_n_items (); i++) {
+                        var sr = (StashRow) v.stashes.get_item (i);
+                        if (GraphRefFilter.stash_key (sr.entry) == key) {
+                            stashes.add (sr.entry);
+                        }
+                    }
+                } else if (v.session.refs != null) {
+                    foreach (var r in v.session.refs) {
+                        if (r.full_name == key) {
+                            refs.add (r);
+                        }
+                    }
+                }
+                if (refs.size > 0 || stashes.size > 0) {
+                    v.graph_filter.show_only (refs, stashes);
+                }
+            });
+            group.add_action (show_only);
+            list.insert_action_group ("branches", group);
+
+            var keys = new Gtk.EventControllerKey ();
+            keys.key_pressed.connect ((ctl, keyval, keycode, state) => {
+                if (keyval != Gdk.Key.space || (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.SUPER_MASK)) != 0) {
+                    return false;
+                }
+                var l = list_ref.get_obj () as Gtk.ListView;
+                var sel = model_ref.get_obj () as Gtk.SingleSelection;
+                if (l == null || sel == null) {
+                    return false;
+                }
+                var tvm = branch_tree_of (l);
+                return toggle_graph_visibility (unwrap_row_item (sel, sel.get_selected ()), tvm);
+            });
+            list.add_controller (keys);
+        }
+
+        /* Flips one row's "show in graph" box; false when the row has none. */
+        private static bool toggle_graph_visibility (GLib.Object? item, BranchTreeViewModel? tvm) {
+            var br = item as BranchRow;
+            if (br != null) {
+                br.visible_in_graph = !br.visible_in_graph;
+                return true;
+            }
+            var st = item as StashRow;
+            if (st != null) {
+                st.visible_in_graph = !st.visible_in_graph;
+                return true;
+            }
+            if (tvm == null) {
+                return false;
+            }
+            var folder = item as BranchFolderRow;
+            if (folder != null) {
+                tvm.set_folder_visible_in_graph (folder, !folder.all_visible);
+                return true;
+            }
+            var grp = item as BranchGroupRow;
+            if (grp != null && grp.has_graph_toggle) {
+                tvm.set_group_visible_in_graph (grp, !grp.all_visible);
+                return true;
+            }
+            return false;
+        }
+
+        private static GLib.MenuItem make_plain_menu_item (string label, string action) {
+            var item = new GLib.MenuItem (label, null);
+            item.set_detailed_action (action);
+            return item;
+        }
+
+        private static void populate_group_menu (GLib.Menu menu, BranchGroupRow grp) {
+            var sec = new GLib.Menu ();
+            switch (grp.kind) {
+                case BranchGroupKind.HEAD:
+                    if (grp.subtitle != null && grp.subtitle != "") {
+                        sec.append_item (make_menu_item (_("Copy Commit ID"), "repo.copy_ref_name", grp.subtitle));
+                    }
+                    break;
+                case BranchGroupKind.LOCAL:
+                    sec.append_item (make_plain_menu_item (_("Add Branch…"), "repo.add_branch"));
+                    break;
+                case BranchGroupKind.REMOTE:
+                    if (grp.remote_name != null && grp.remote_name != "") {
+                        sec.append_item (make_menu_item (_("Fetch"), "repo.fetch_remote", grp.remote_name));
+                        sec.append_item (make_menu_item (_("Fetch with Prune"), "repo.fetch_remote_prune", grp.remote_name));
+                    }
+                    if (grp.subtitle != null && grp.subtitle != "") {
+                        sec.append_item (make_menu_item (_("Copy URL"), "repo.copy_ref_name", grp.subtitle));
+                    }
+                    break;
+                case BranchGroupKind.TAGS:
+                    sec.append_item (make_plain_menu_item (_("Add Tag…"), "repo.add_tag"));
+                    break;
+                case BranchGroupKind.STASHES:
+                    sec.append_item (make_plain_menu_item (_("Stash Changes…"), "repo.save_stash"));
+                    break;
+                case BranchGroupKind.WORKTREES:
+                    sec.append_item (make_plain_menu_item (_("Prune Stale Worktrees"), "repo.prune_worktrees"));
+                    break;
+                default:
+                    break;
+            }
+            if (sec.get_n_items () > 0) {
+                menu.append_section (null, sec);
+            }
+        }
+
+        private static void populate_stash_menu (GLib.Menu menu, StashRow st, bool with_graph) {
+            string target = stash_target (st.entry);
+            var sec1 = new GLib.Menu ();
+            sec1.append_item (make_menu_item (_("Apply"), "repo.apply_stash_index", target));
+            sec1.append_item (make_menu_item (_("Pop"), "repo.pop_stash_index", target));
+            sec1.append_item (make_menu_item (_("Drop…"), "repo.drop_stash_index", target));
+            menu.append_section (null, sec1);
+            var sec2 = new GLib.Menu ();
+            sec2.append_item (make_menu_item (_("Show Changes"), "repo.show_stash_changes", target));
+            if (with_graph) {
+                sec2.append_item (make_menu_item (_("Show Only This in Graph"), "branches.show_only",
+                                                  GraphRefFilter.stash_key (st.entry)));
+            }
+            menu.append_section (null, sec2);
         }
 
         private static void populate_worktree_menu (GLib.Menu menu, WorktreeRow wt) {
@@ -1924,80 +2037,6 @@ namespace NoGit.UI {
             }
         }
 
-        public static void bind_stashes (Gtk.ListView? list, BranchesPanelViewModel vm) {
-            if (list == null) {
-                return;
-            }
-            Widgets.disable_horizontal_scroll (list);
-            list.set_single_click_activate (false);
-            var sel = new Gtk.SingleSelection (vm.stashes);
-            sel.autoselect = false;
-            sel.can_unselect = true;
-
-            var factory = new Gtk.SignalListItemFactory ();
-            factory.setup.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var lbl = Widgets.make_label ("", null, 0.0f, false, Pango.EllipsizeMode.END);
-                lbl.set_data<Gtk.ListItem> ("nogit-list-item", item);
-                item.set_child (lbl);
-            });
-            factory.bind.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var lbl = item.get_child () as Gtk.Label;
-                var stash = item.get_item () as StashRow;
-                if (lbl != null && stash != null) {
-                    lbl.set_label ("%s: %s".printf (stash.label, stash.message));
-                }
-            });
-            list.set_factory (factory);
-            list.set_model (sel);
-
-            var list_ref = new WeakObjectRef (list);
-            var vm_ref = new WeakObjectRef (vm);
-            list.activate.connect ((pos) => {
-                var l = list_ref.get_obj () as Gtk.ListView;
-                var v = vm_ref.get_obj () as BranchesPanelViewModel;
-                if (l == null || v == null || pos >= v.stashes.get_n_items ()) {
-                    return;
-                }
-                var sr = v.stashes.get_item (pos) as StashRow;
-                if (sr != null) {
-                    ((Gtk.Widget) l).activate_action_variant (
-                        "repo.show_stash_changes", new GLib.Variant.string (stash_target (sr.entry))
-                    );
-                }
-            });
-
-            var menu = new GLib.Menu ();
-            list.set_data<GLib.Menu> ("nogit-stash-menu", menu);
-            var menu_ref = new WeakObjectRef (menu);
-            ContextMenu.attach_to_listview (list, menu, (pos) => {
-                var v = vm_ref.get_obj () as BranchesPanelViewModel;
-                var pop_menu = menu_ref.get_obj () as GLib.Menu;
-                if (v == null || pop_menu == null) {
-                    return;
-                }
-                pop_menu.remove_all ();
-                if (pos >= v.stashes.get_n_items ()) {
-                    return;
-                }
-                var sr = v.stashes.get_item (pos) as StashRow;
-                if (sr == null) {
-                    return;
-                }
-                string target = stash_target (sr.entry);
-                var sec1 = new GLib.Menu ();
-                sec1.append_item (make_menu_item (_("Apply"), "repo.apply_stash_index", target));
-                sec1.append_item (make_menu_item (_("Pop"), "repo.pop_stash_index", target));
-                sec1.append_item (make_menu_item (_("Drop…"), "repo.drop_stash_index", target));
-                pop_menu.append_section (null, sec1);
-
-                var sec2 = new GLib.Menu ();
-                sec2.append_item (make_menu_item (_("Show Changes"), "repo.show_stash_changes", target));
-                pop_menu.append_section (null, sec2);
-            });
-        }
-
         private static string stash_target (NoGit.Core.StashEntry entry) {
             return "%d|%s".printf (entry.index, entry.oid.hex);
         }
@@ -2061,63 +2100,6 @@ namespace NoGit.UI {
                     return;
                 }
                 append_safe_commit_menu (pop, rr.entry.new_oid.hex, rr.selector, v.reflog_ref);
-            });
-        }
-
-        public static void bind_recyclable_tips (Gtk.ListView? list, ReflogListViewModel vm) {
-            if (list == null) {
-                return;
-            }
-            Widgets.disable_horizontal_scroll (list);
-            list.set_single_click_activate (false);
-            var sel = new Gtk.SingleSelection (vm.recyclable_tips);
-            sel.autoselect = false;
-            sel.can_unselect = true;
-
-            var factory = new Gtk.SignalListItemFactory ();
-            factory.setup.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var slot = new RecyclableRowSlot ();
-                slot.box.set_data<Gtk.ListItem> ("nogit-list-item", item);
-                slot.box.set_data<RecyclableRowSlot> ("nogit-recyclable-slot", slot);
-                item.set_child (slot.box);
-            });
-            factory.bind.connect ((f, obj) => {
-                var item = (Gtk.ListItem) obj;
-                var box = item.get_child ();
-                var slot = box != null ? box.get_data<RecyclableRowSlot> ("nogit-recyclable-slot") : null;
-                var tip = item.get_item () as NoGit.Core.RecyclableTip;
-                if (slot != null && tip != null) {
-                    slot.bind_tip (tip);
-                }
-            });
-            list.set_factory (factory);
-            list.set_model (sel);
-
-            var vm_ref = new WeakObjectRef (vm);
-            var menu = new GLib.Menu ();
-            list.set_data<GLib.Menu> ("nogit-recyclable-menu", menu);
-            var menu_ref = new WeakObjectRef (menu);
-            ContextMenu.attach_to_listview (list, menu, (pos) => {
-                var v = vm_ref.get_obj () as ReflogListViewModel;
-                var pop = menu_ref.get_obj () as GLib.Menu;
-                if (v == null || pop == null) {
-                    return;
-                }
-                pop.remove_all ();
-                if (pos >= v.recyclable_tips.get_n_items ()) {
-                    return;
-                }
-                var tip = v.recyclable_tips.get_item (pos) as NoGit.Core.RecyclableTip;
-                if (tip == null) {
-                    return;
-                }
-                append_safe_commit_menu (
-                    pop,
-                    tip.commit.oid.hex,
-                    tip.reflog_selector ?? tip.commit.oid.short_hex (8),
-                    v.reflog_ref
-                );
             });
         }
 

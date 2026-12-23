@@ -755,7 +755,7 @@ namespace NoGitTests {
             wait_cond ("R12 worktrees group loaded", () => {
                 for (uint i = 0; i < wv.branches_vm.group_summaries.get_n_items (); i++) {
                     var g = (BranchGroupRow) wv.branches_vm.group_summaries.get_item (i);
-                    if (g.remote_name == "__worktrees__") {
+                    if (g.kind == BranchGroupKind.WORKTREES) {
                         return g.children != null && g.children.get_n_items () == 2;
                     }
                 }
@@ -899,7 +899,7 @@ namespace NoGitTests {
 
             int64 b0 = GLib.get_monotonic_time ();
             var lv = new Gtk.ListView (null, null);
-            PanelRows.bind_branches_with_groups (lv, bvm);
+            PanelRows.bind_branch_tree (lv, bvm, true);
             int64 build_ms = (GLib.get_monotonic_time () - b0) / 1000;
             assert (build_ms <= 500);
 

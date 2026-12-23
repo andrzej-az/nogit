@@ -40,29 +40,4 @@ namespace NoGit.Core {
             );
         }
     }
-
-    /**
-     * A tip of orphaned commits reachable via reflog but not reachable from
-     * any branch or tag.
-     */
-    public class RecyclableTip : GLib.Object {
-        public Commit commit { get; construct; }
-        public string? reflog_selector { get; construct; }
-        public string? reflog_message { get; construct; }
-        public int commits_below { get; construct; }
-
-        public RecyclableTip (
-            Commit commit,
-            string? reflog_selector,
-            string? reflog_message,
-            int commits_below
-        ) {
-            Object (
-                commit: commit,
-                reflog_selector: reflog_selector,
-                reflog_message: reflog_message,
-                commits_below: commits_below
-            );
-        }
-    }
 }

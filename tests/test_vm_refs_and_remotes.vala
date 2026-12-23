@@ -21,14 +21,15 @@ namespace NoGitTests {
         assert (vm.remote_branches.get_n_items () == 5);
         assert (vm.tags.get_n_items () == 5);
         assert (vm.stashes.get_n_items () == 2);
-        assert (vm.group_summaries.get_n_items () == 2);
+        assert (vm.group_summaries.get_n_items () == 3);
         assert (((BranchGroupRow) vm.group_summaries.get_item (0)).label == "origin (5)");
         assert (((BranchGroupRow) vm.group_summaries.get_item (1)).label == "Tags (5)");
+        assert (((BranchGroupRow) vm.group_summaries.get_item (2)).label == "Stashes (2)");
 
         int visibility_changes = 0;
         vm.graph_visibility_changed.connect (() => { visibility_changes++; });
         develop.visible_in_graph = false;
-        assert (visibility_changes == 1 && vm.hidden_branches ().contains ("refs/heads/develop"));
+        assert (visibility_changes == 1 && vm.graph_filter.exception_map ().has_key ("refs/heads/develop"));
         // Hidden state survives a rebuild (refs refreshed).
         session.request_refresh (RefreshScope.REFS);
         bool refreshed = false;
@@ -46,6 +47,179 @@ namespace NoGitTests {
         return new BranchRow (new Ref ("refs/heads/" + name, name, RefKind.LOCAL_BRANCH, oid, oid, head), i, (int) i);
     }
 
+    private static Ref make_ref (string full, RefKind kind, string? remote = null, string? symref = null) {
+        var oid = Oid ("0123456789abcdef0123456789abcdef01234567");
+        string short_name = full.substring (full.index_of_char ('/', 5) + 1);
+        return new Ref (full, short_name, kind, oid, oid, false, symref, null, remote);
+    }
+
+    private static void test_graph_ref_filter () {
+        var main = make_ref ("refs/heads/main", RefKind.LOCAL_BRANCH);
+        var dev = make_ref ("refs/heads/dev", RefKind.LOCAL_BRANCH);
+        var o_main = make_ref ("refs/remotes/origin/main", RefKind.REMOTE_BRANCH, "origin");
+        var o_head = make_ref ("refs/remotes/origin/HEAD", RefKind.REMOTE_BRANCH, "origin", "refs/remotes/origin/main");
+        var u_main = make_ref ("refs/remotes/upstream/main", RefKind.REMOTE_BRANCH, "upstream");
+        var v1 = make_ref ("refs/tags/v1", RefKind.TAG);
+        var v2 = make_ref ("refs/tags/v2", RefKind.TAG);
+        var refs = new Gee.ArrayList<Ref> ();
+        refs.add_all_array ({ main, dev, o_main, o_head, u_main, v1, v2 });
+        var st0 = new StashEntry (0, Oid ("1111111111111111111111111111111111111111"), "wip", new GLib.DateTime.now_utc ());
+        var st1 = new StashEntry (1, Oid ("2222222222222222222222222222222222222222"), "old", new GLib.DateTime.now_utc ());
+        var stashes = new Gee.ArrayList<StashEntry> ();
+        stashes.add_all_array ({ st0, st1 });
+
+        var f = new GraphRefFilter ();
+        int changes = 0;
+        f.changed.connect (() => { changes++; });
+
+        // Defaults: HEAD, locals and remotes whole; tags and stashes off.
+        var sel = f.selection_for (refs, stashes);
+        assert (sel != null && sel.head && sel.branches && !sel.tags);
+        assert (sel.remotes.size == 2 && sel.remotes.contains ("origin") && sel.remotes.contains ("upstream"));
+        assert (sel.tips.size == 0);
+        assert (!f.is_visible (v1) && f.is_visible (dev) && !f.is_stash_visible (st0));
+
+        // One hidden local: locals are listed one by one; tri-state counts follow.
+        f.set_ref_visible (dev, false);
+        assert (changes == 1);
+        f.set_ref_visible (dev, false);
+        assert (changes == 1);
+        sel = f.selection_for (refs, stashes);
+        assert (!sel.branches && sel.tips.size == 1 && sel.tips.get (0) == "refs/heads/main");
+        assert (f.visible_count (GraphRefFilter.LOCAL, 2) == 1);
+
+        // One tag and one stash on: listed, the stash by commit id.
+        f.set_ref_visible (v2, true);
+        f.set_stash_visible (st1, true);
+        sel = f.selection_for (refs, stashes);
+        assert (sel.tips.contains ("refs/tags/v2") && !sel.tips.contains ("refs/tags/v1"));
+        assert (sel.tips.contains (st1.oid.hex) && !sel.tips.contains (st0.oid.hex));
+        assert (f.visible_count (GraphRefFilter.TAG, 2) == 1);
+
+        // A remote off: its branches leave; the other remote stays whole.
+        changes = 0;
+        f.set_category_visible (GraphRefFilter.remote_category ("upstream"), false);
+        assert (changes == 1);
+        sel = f.selection_for (refs, stashes);
+        assert (sel.remotes.size == 1 && sel.remotes.get (0) == "origin");
+        assert (!sel.tips.contains ("refs/remotes/upstream/main"));
+
+        // A whole category on drops its exceptions, in one change.
+        changes = 0;
+        f.set_category_visible (GraphRefFilter.TAG, true);
+        assert (changes == 1 && f.exception_count (GraphRefFilter.TAG) == 0);
+        assert (f.selection_for (refs, stashes).tags);
+
+        // Batches emit once; prune drops refs and stashes that are gone, each kind on its own.
+        changes = 0;
+        f.begin_batch ();
+        f.set_ref_visible (main, false);
+        f.set_ref_visible (o_main, false);
+        f.end_batch ();
+        assert (changes == 1);
+        var live = new Gee.HashSet<string> ();
+        live.add ("refs/heads/main");
+        f.prune (live, false);
+        assert (f.exception_map ().has_key ("refs/heads/main") && !f.exception_map ().has_key ("refs/heads/dev"));
+        assert (f.exception_map ().has_key (GraphRefFilter.stash_key (st1)));
+        f.prune (new Gee.HashSet<string> (), true);
+        assert (!f.exception_map ().has_key (GraphRefFilter.stash_key (st1)));
+
+        // HEAD walked through its branch even with the HEAD box off.
+        var on_dev = new HeadInfo ("dev", main.target, false, false);
+        f.head_visible = false;
+        assert (f.walks_head (on_dev));
+        f.set_ref_visible (dev, false);
+        assert (!f.walks_head (on_dev));
+
+        // Show only: just those refs, nothing else, HEAD off.
+        var only = new Gee.ArrayList<Ref> ();
+        only.add (v1);
+        f.show_only (only);
+        sel = f.selection_for (refs, stashes);
+        assert (!sel.head && !sel.branches && !sel.tags && sel.remotes.size == 0);
+        assert (sel.tips.size == 1 && sel.tips.get (0) == "refs/tags/v1");
+
+        // Nothing changed from git's usual walk: no selection at all.
+        var usual = new GraphRefFilter ();
+        usual.tags_default = true;
+        assert (usual.selection_for (refs, stashes) == null);
+    }
+
+    /* The check boxes are saved per repository and shared by every window of it. */
+    private static void test_graph_filter_store () {
+        string dir;
+        try {
+            dir = GLib.DirUtils.make_tmp ("nogit-gfs-XXXXXX");
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+        var store = new GraphFilterStore (dir, false, 10);
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var a = new BranchesPanelViewModel (session, store);
+        var b = new BranchesPanelViewModel (session, store);
+        string key = GraphFilterStore.key_for (session.info);
+        assert (key != "" && store.load (key) == null);
+
+        // A change in one window is saved and shown in the other window at once.
+        var develop = (BranchRow) a.local_branches.get_item (1);
+        develop.visible_in_graph = false;
+        a.graph_filter.set_category_visible (GraphRefFilter.TAG, true);
+        a.graph_filter.recyclable_visible = true;
+        assert (!((BranchRow) b.local_branches.get_item (1)).visible_in_graph);
+        assert (b.graph_filter.tags_default && b.graph_filter.recyclable_visible);
+
+        // Written to disk after the delay; a fresh store (next start) reads the same state.
+        store.flush ();
+        assert (GLib.FileUtils.test (store.path_for (key), GLib.FileTest.EXISTS));
+        var store2 = new GraphFilterStore (dir, false, 10);
+        var c = new BranchesPanelViewModel (session, store2);
+        assert (c.graph_filter.tags_default && c.graph_filter.recyclable_visible && c.graph_filter.head_visible);
+        assert (!((BranchRow) c.local_branches.get_item (1)).visible_in_graph);
+        assert (((BranchRow) c.local_branches.get_item (0)).visible_in_graph);
+
+        // A corrupt file is set aside: the defaults apply.
+        try {
+            GLib.FileUtils.set_contents (store.path_for (key), "{ not json");
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+        var store3 = new GraphFilterStore (dir, false, 10);
+        assert (store3.load (key) == null);
+        var d = new BranchesPanelViewModel (session, store3);
+        assert (!d.graph_filter.tags_default && d.graph_filter.exception_map ().size == 0);
+
+        // A view model without a store keeps its boxes to itself.
+        var lone = new BranchesPanelViewModel (session);
+        assert (((BranchRow) lone.local_branches.get_item (1)).visible_in_graph);
+
+        // JSON round trip keeps stashes by commit id and remote defaults.
+        var f = new GraphRefFilter ();
+        f.set_category_visible (GraphRefFilter.remote_category ("origin"), false);
+        f.set_stash_visible ((StashEntry) ((StashRow) a.stashes.get_item (1)).entry, true);
+        var g = new GraphRefFilter ();
+        g.apply_json (f.to_json ());
+        assert (!g.category_default (GraphRefFilter.remote_category ("origin")));
+        assert (g.is_stash_visible (((StashRow) a.stashes.get_item (1)).entry));
+        assert (!g.is_stash_visible (((StashRow) a.stashes.get_item (0)).entry));
+
+        foreach (var vm in new BranchesPanelViewModel[] { a, b, c, d, lone }) {
+            vm.dispose_vm ();
+        }
+        services.shutdown ();
+        try {
+            var en = GLib.File.new_for_path (store.dir).enumerate_children ("standard::name", 0);
+            GLib.FileInfo? info;
+            while ((info = en.next_file ()) != null) {
+                GLib.FileUtils.unlink (GLib.Path.build_filename (store.dir, info.get_name ()));
+            }
+        } catch (GLib.Error e) {
+        }
+        GLib.DirUtils.remove (store.dir);
+        GLib.DirUtils.remove (dir);
+    }
+
     private static string tree_outline (GLib.ListModel items, string indent = "") {
         var sb = new GLib.StringBuilder ();
         for (uint i = 0; i < items.get_n_items (); i++) {
@@ -59,7 +233,11 @@ namespace NoGitTests {
             } else if (item is BranchGroupRow) {
                 var grp = (BranchGroupRow) item;
                 sb.append_printf ("%s[%s]\n", indent, grp.label);
-                sb.append (tree_outline (grp.children, indent + "  "));
+                if (grp.children != null) {
+                    sb.append (tree_outline (grp.children, indent + "  "));
+                }
+            } else if (item is StashRow) {
+                sb.append_printf ("%s%s\n", indent, ((StashRow) item).label);
             } else if (item is WorktreeRow) {
                 sb.append_printf ("%s%s\n", indent, ((WorktreeRow) item).display_name);
             }
@@ -121,23 +299,35 @@ namespace NoGitTests {
     }
 
     /* A list's tree over the demo branches: head folder opened, groups kept, filter, expansion memory, folder graph toggles. */
+    /* A list's tree over the demo branches: categories, head folder opened, filter, expansion memory, graph boxes. */
     private static void test_branch_tree_view_model () {
         var services = demo_like_services ();
         var session = open_demo_session (services);
         var vm = new BranchesPanelViewModel (session);
-        var tree = new BranchTreeViewModel (vm, true);
+        var tree = new BranchTreeViewModel (vm, true, true);
+        var no_graph = new BranchTreeViewModel (vm, true, false);
         var plain = new BranchTreeViewModel (vm, false);
-        // Locals: feature/2284-… (head), develop, docs/thermal-readiness, release/4.2.0; then origin and tags.
-        assert (tree.root.get_n_items () == 6 && plain.root.get_n_items () == 4);
-        assert (tree.has_expandable_roots && tree.match_count == 14);
-        var feature = (BranchFolderRow) tree.root.get_item (1);
-        assert (((BranchFolderRow) tree.root.get_item (0)).label == "docs" && feature.label == "feature");
-        assert (((BranchRow) tree.root.get_item (3)).name == "develop");
-        // The checked-out branch's folder starts open; groups start closed.
-        assert (tree.is_expanded ("local:feature") && !tree.is_expanded ("local:docs"));
-        var origin = (BranchGroupRow) tree.root.get_item (4);
+        // HEAD, Local Branches, origin, Tags, Stashes, Recyclable Commits; without a graph, no HEAD / Recyclable.
+        assert (tree.root.get_n_items () == 6 && no_graph.root.get_n_items () == 4 && plain.root.get_n_items () == 4);
+        assert (tree.has_expandable_roots && tree.match_count == 16);
+        var head = (BranchGroupRow) tree.root.get_item (0);
+        assert (head.kind == BranchGroupKind.HEAD && head.children == null && head.subtitle == vm.head_short_id);
+        assert (head.subtitle.length == 8 && head.label == "HEAD");
+        var local = (BranchGroupRow) tree.root.get_item (1);
+        assert (local.kind == BranchGroupKind.LOCAL && local.label == "Local Branches (4)");
+        // Locals: docs/, feature/ (head), release/, develop.
+        var feature = (BranchFolderRow) local.children.get_item (1);
+        assert (((BranchFolderRow) local.children.get_item (0)).label == "docs" && feature.label == "feature");
+        assert (((BranchRow) local.children.get_item (3)).name == "develop");
+        // Local Branches and the checked-out branch's folder start open; other categories start closed.
+        assert (tree.is_expanded (local.key) && tree.is_expanded ("local:feature") && !tree.is_expanded ("local:docs"));
+        var origin = (BranchGroupRow) tree.root.get_item (2);
         assert (origin.label == "origin (5)" && !tree.is_expanded (origin.key));
-        assert (((BranchGroupRow) tree.root.get_item (5)).label == "Tags (5)");
+        assert (origin.subtitle == vm.remote_url ("origin"));
+        assert (((BranchGroupRow) tree.root.get_item (3)).label == "Tags (5)");
+        assert (((BranchGroupRow) tree.root.get_item (4)).label == "Stashes (2)");
+        var recyclable = (BranchGroupRow) tree.root.get_item (5);
+        assert (recyclable.kind == BranchGroupKind.RECYCLABLE && recyclable.label == "Recyclable Commits");
         // A remote's branches are folders too, without the "origin/" prefix.
         bool remote_has_folder = false;
         for (uint i = 0; i < origin.children.get_n_items (); i++) {
@@ -156,39 +346,72 @@ namespace NoGitTests {
         vm.lists_rebuilt ();
         assert (tree.is_expanded ("local:docs") && !tree.is_expanded ("local:feature") && tree.is_expanded ("group:origin"));
 
-        // Filtering: only matches, every folder open; one list's filter leaves the other list alone.
+        // Filtering: only matches, every folder open, empty categories gone (HEAD / Recyclable stay);
+        // one list's filter leaves the other lists alone.
         int rebuilds = 0;
         tree.rebuilt.connect (() => { rebuilds++; });
         tree.filter_text = "  THERMAL ";
         assert (rebuilds == 1 && tree.filter_active && tree.match_count == 2);
-        assert (plain.root.get_n_items () == 4);
+        assert (plain.root.get_n_items () == 4 && no_graph.root.get_n_items () == 4);
         assert_cmpstr (tree_outline (tree.root), GLib.CompareOperator.EQ,
-            "docs/ (1)\n  thermal-readiness\n[origin (1)]\n  docs/ (1)\n    thermal-readiness\n");
-        assert (tree.is_expanded ("local:feature"));
+            "[HEAD]\n[Local Branches (1)]\n  docs/ (1)\n    thermal-readiness\n" +
+            "[origin (1)]\n  docs/ (1)\n    thermal-readiness\n[Recyclable Commits]\n");
+        assert (tree.is_expanded ("local:feature") && tree.is_expanded ("group:__tags__"));
         // Closing a folder while filtering lasts until the filter changes, and does not touch the saved state.
         tree.set_expanded ("local:docs", false);
         assert (!tree.is_expanded ("local:docs"));
         tree.filter_text = "thermal-";
         assert (tree.is_expanded ("local:docs"));
         tree.filter_text = "no-such-branch";
-        assert (tree.root.get_n_items () == 0 && tree.match_count == 0);
+        assert (tree.root.get_n_items () == 2 && tree.match_count == 0);
+        // Stashes match on their message too.
+        tree.filter_text = "stash@{1}";
+        assert (tree.match_count == 1);
         tree.filter_text = "";
         assert (tree.root.get_n_items () == 6);
         assert (tree.is_expanded ("local:docs") && !tree.is_expanded ("local:feature"));
 
-        // A folder's box shows or hides all its branches, with one graph redraw.
+        // Category boxes: locals and remotes on, tags and stashes off by default; HEAD on, Recyclable off.
+        local = (BranchGroupRow) tree.root.get_item (1);
+        var tags = (BranchGroupRow) tree.root.get_item (3);
+        var stashes = (BranchGroupRow) tree.root.get_item (4);
+        recyclable = (BranchGroupRow) tree.root.get_item (5);
+        assert (((BranchGroupRow) tree.root.get_item (0)).all_visible);
+        assert (local.all_visible && !local.mixed_visible && !tags.all_visible && !tags.mixed_visible);
+        assert (!stashes.all_visible && !recyclable.all_visible);
+
+        // A folder's box shows or hides all its branches, with one graph redraw; the category turns mixed.
         var plain_docs = (BranchFolderRow) plain.root.get_item (0);
         assert (plain_docs.all_visible && !plain_docs.mixed_visible);
         int redraws = 0;
         vm.graph_visibility_changed.connect (() => { redraws++; });
         plain.set_folder_visible_in_graph (plain_docs, false);
         assert (redraws == 1 && !plain_docs.all_visible && !plain_docs.mixed_visible);
-        assert (vm.hidden_branches ().contains ("refs/heads/docs/thermal-readiness"));
+        assert (vm.graph_filter.exception_map ().has_key ("refs/heads/docs/thermal-readiness"));
+        assert (!local.all_visible && local.mixed_visible);
         plain.set_folder_visible_in_graph (plain_docs, false);
         assert (redraws == 1);
         plain.set_folder_visible_in_graph (plain_docs, true);
-        assert (redraws == 2 && plain_docs.all_visible && vm.hidden_branches ().size == 0);
+        assert (redraws == 2 && plain_docs.all_visible && vm.graph_filter.exception_count (GraphRefFilter.LOCAL) == 0);
+        assert (local.all_visible && !local.mixed_visible);
+
+        // A category's box covers the whole category and every row in it, with one redraw.
+        tree.set_group_visible_in_graph (tags, true);
+        assert (redraws == 3 && tags.all_visible && vm.graph_filter.tags_default);
+        for (uint i = 0; i < vm.tags.get_n_items (); i++) {
+            assert (((BranchRow) vm.tags.get_item (i)).visible_in_graph);
+        }
+        ((BranchRow) vm.tags.get_item (0)).visible_in_graph = false;
+        assert (redraws == 4 && tags.mixed_visible && !tags.all_visible);
+        tree.set_group_visible_in_graph (stashes, true);
+        assert (stashes.all_visible && ((StashRow) vm.stashes.get_item (0)).visible_in_graph);
+        // HEAD and Recyclable Commits switch the filter's own flags.
+        tree.set_group_visible_in_graph (recyclable, true);
+        assert (vm.graph_filter.recyclable_visible && recyclable.all_visible);
+        tree.set_group_visible_in_graph ((BranchGroupRow) tree.root.get_item (0), false);
+        assert (!vm.graph_filter.head_visible && !((BranchGroupRow) tree.root.get_item (0)).all_visible);
         tree = null;
+        no_graph = null;
         plain = null;
         vm.dispose_vm ();
         services.shutdown ();
@@ -1986,6 +2209,8 @@ namespace NoGitTests {
         Test.init (ref args);
 
         Test.add_func ("/viewmodels/branches_panel", test_branches_panel);
+        Test.add_func ("/viewmodels/graph_ref_filter", test_graph_ref_filter);
+        Test.add_func ("/viewmodels/graph_filter_store", test_graph_filter_store);
         Test.add_func ("/viewmodels/branch_tree_folders", test_branch_tree_folders);
         Test.add_func ("/viewmodels/branch_tree_view_model", test_branch_tree_view_model);
         Test.add_func ("/viewmodels/repositories_panel", test_repositories_panel);

@@ -389,7 +389,7 @@ namespace NoGitTests {
 
                 int64 b0 = GLib.get_monotonic_time ();
                 var lv = new Gtk.ListView (null, null);
-                PanelRows.bind_branches_with_groups (lv, bvm);
+                PanelRows.bind_branch_tree (lv, bvm, true);
                 build_samples[i] = GLib.get_monotonic_time () - b0;
 
                 var filter_exp = new Gtk.PropertyExpression (typeof (BranchRow), null, "name");
@@ -1001,11 +1001,12 @@ namespace NoGitTests {
 
             PerfBudget.check ("advanced_recyclable_5k", 300 * 1000, () => {
                 int64 t0 = GLib.get_monotonic_time ();
-                var rlm = new ReflogListViewModel (r5k_sess);
-                wait_perf ("5k recyclable tips", () => !rlm.loading && rlm.recyclable_tips.get_n_items () >= 1);
-                int64 dt = GLib.get_monotonic_time () - t0;
-                rlm.dispose_vm ();
-                return dt;
+                Gee.Set<string>? rec = null;
+                r5k_sess.backend.recyclable_commits.begin (r5k_sess.info, null, (o, r) => {
+                    try { rec = r5k_sess.backend.recyclable_commits.end (r); } catch (GLib.Error e) { error (e.message); }
+                });
+                wait_perf ("5k recyclable commits", () => rec != null && rec.size >= 1);
+                return GLib.get_monotonic_time () - t0;
             }, runs);
 
             // 3. 1,000 agent events through open Agent window

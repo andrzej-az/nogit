@@ -22,6 +22,8 @@ namespace NoGit.Services {
         public AgentService agents { get; private set; }
         public SessionManager sessions { get; private set; }
         public RepositoryRegistry registry { get; private set; }
+        /** Which refs each repository's graph shows (the Branches panel's check boxes). */
+        public GraphFilterStore graph_filters { get; private set; }
         public RepositorySummaryCache summary_cache { get; private set; }
         public string? cached_git_version { get; private set; default = null; }
 
@@ -92,6 +94,7 @@ namespace NoGit.Services {
                 RepositoryRegistry.DEFAULT_SAVE_DEBOUNCE_MS,
                 !persistent_registry
             );
+            this.graph_filters = new GraphFilterStore (config_dir, !persistent_registry);
             this.summary_cache = new RepositorySummaryCache (this.backend);
         }
 
@@ -140,6 +143,7 @@ namespace NoGit.Services {
             }
             agents.stop_all_async.begin ();
             registry.flush_save ();
+            graph_filters.flush ();
             auto_fetch.shutdown ();
             summary_cache.dispose_cache ();
             jobs.cancel_all ();

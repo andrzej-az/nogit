@@ -963,17 +963,13 @@ namespace NoGit.UI {
 
         // ---- Shared helpers & carried navigation state -------------------------------------------
 
-        /** Branches unchecked in the branches panel are filtered out of the graph. */
+        /** The branches panel's check boxes choose what the graph walks; Recyclable follows Ctrl+R both ways. */
         internal static void link_branch_visibility (BranchesPanelViewModel branches, GraphPanelViewModel graph) {
-            var b_ref = new WeakObjectRef (branches);
-            var g_ref = new WeakObjectRef (graph);
-            branches.graph_visibility_changed.connect (() => {
-                var b = b_ref.get_obj () as BranchesPanelViewModel;
-                var g = g_ref.get_obj () as GraphPanelViewModel;
-                if (b != null && g != null) {
-                    g.set_hidden_branches (b.hidden_branches ());
-                }
-            });
+            graph.set_ref_filter (branches.graph_filter);
+            branches.graph_filter.bind_property (
+                "recyclable-visible", graph, "show-recyclable",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+            );
         }
 
         public override bool has_unsaved_edits () {

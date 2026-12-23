@@ -148,14 +148,19 @@ namespace NoGitTests {
             assert (lf_right != null && lf_right.orientation == Gtk.Orientation.VERTICAL);
             assert (Math.fabs (lf_right.ratio - 0.56) < 1e-6);
 
-            // standard_history: vertical 0.56, left horizontal 0.15, mid horizontal 0.67,
-            // right vertical 0.42
+            // standard_history: vertical 0.56, left horizontal 0.15 (Branches over History, vertical
+            // 0.65), mid horizontal 0.67, right vertical 0.42
             var sh_root = Docking.STANDARD_HISTORY_PROFILE.default_root_factory () as SplitNode;
             assert (sh_root != null && sh_root.orientation == Gtk.Orientation.VERTICAL);
             assert (Math.fabs (sh_root.ratio - 0.56) < 1e-6);
             var sh_top = sh_root.first as SplitNode;
             assert (sh_top != null && sh_top.orientation == Gtk.Orientation.HORIZONTAL);
             assert (Math.fabs (sh_top.ratio - 0.15) < 1e-6);
+            var sh_left = sh_top.first as SplitNode;
+            assert (sh_left != null && sh_left.orientation == Gtk.Orientation.VERTICAL);
+            assert (Math.fabs (sh_left.ratio - 0.65) < 1e-6);
+            assert ("branches" in ((TabGroupNode) sh_left.first).panel_ids);
+            assert ("sidebar" in ((TabGroupNode) sh_left.second).panel_ids);
             var sh_mid = sh_top.second as SplitNode;
             assert (sh_mid != null && sh_mid.orientation == Gtk.Orientation.HORIZONTAL);
             assert (Math.fabs (sh_mid.ratio - 0.67) < 1e-6);
@@ -973,7 +978,7 @@ namespace NoGitTests {
         );
         check_profile_layout (
             Docking.STANDARD_HISTORY_PROFILE,
-            { "sidebar", "graph", "commit", "files", "changes" }
+            { "branches", "graph", "sidebar", "commit", "files", "changes" }
         );
         check_profile_layout (
             Docking.STANDARD_LOCAL_FILES_PROFILE,
@@ -983,6 +988,70 @@ namespace NoGitTests {
             Docking.STANDARD_AGENTS_PROFILE,
             { "sessions", "conversation", "composer" }
         );
+    }
+
+    /* A History layout saved before the Branches panel existed gets it above the sidebar, wherever the sidebar is. */
+    private static void test_standard_history_layout_gains_branches_panel () {
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
+        try {
+            var profile = Docking.STANDARD_HISTORY_PROFILE;
+            // The user had moved the History sidebar to the right of the graph.
+            var old_root = new SplitNode (
+                Gtk.Orientation.VERTICAL, 0.6,
+                new SplitNode (
+                    Gtk.Orientation.HORIZONTAL, 0.7,
+                    new TabGroupNode.from_array ({ "graph" }, "graph"),
+                    new SplitNode (
+                        Gtk.Orientation.VERTICAL, 0.5,
+                        new TabGroupNode.from_array ({ "sidebar", "commit" }, "sidebar"),
+                        new TabGroupNode.from_array ({ "files" }, "files")
+                    )
+                ),
+                new TabGroupNode.from_array ({ "changes" }, "changes")
+            );
+            var old_state = new DockLayoutState (old_root, null, 1, profile);
+            string path = Docking.resolve_layout_path (profile);
+            assert (Docking.save_layout (old_state, path) == path);
+            // Drop "branches" from the saved file as an older version would have written it.
+            string json;
+            FileUtils.get_contents (path, out json);
+            assert (!("\"branches\"" in json));
+
+            var loaded = Docking.load_layout (path, profile);
+            assert (loaded.is_visible ("branches"));
+            assert (!(("branches") in loaded.hidden_ids));
+            var grp = loaded.find_tab_group ("sidebar");
+            assert (grp != null && !("branches" in grp.panel_ids));
+            var bgrp = loaded.find_tab_group ("branches");
+            assert (bgrp != null && bgrp.panel_ids.size == 1);
+            // Its split sits where the sidebar's group was, Branches first.
+            var right = ((SplitNode) ((SplitNode) loaded.root).first).second as SplitNode;
+            var placed = right.first as SplitNode;
+            assert (placed != null && placed.orientation == Gtk.Orientation.VERTICAL);
+            assert (Math.fabs (placed.ratio - 0.65) < 1e-6);
+            assert (placed.first == bgrp && placed.second == grp);
+
+            // A layout where the user hid the sidebar: Branches starts hidden too, nothing else moves.
+            var no_sidebar = new DockLayoutState (new SplitNode (
+                Gtk.Orientation.VERTICAL, 0.6,
+                new TabGroupNode.from_array ({ "graph", "commit", "files" }, "graph"),
+                new TabGroupNode.from_array ({ "changes" }, "changes")
+            ), null, 1, profile);
+            no_sidebar.hidden_ids.add ("sidebar");
+            assert (Docking.save_layout (no_sidebar, path) == path);
+            var loaded2 = Docking.load_layout (path, profile);
+            assert (!loaded2.is_visible ("branches"));
+            assert ("branches" in loaded2.hidden_ids);
+
+            // Once saved with Branches, a later load keeps the user's choice (hidden stays hidden).
+            assert (Docking.save_layout (loaded2, path) == path);
+            var loaded3 = Docking.load_layout (path, profile);
+            assert ("branches" in loaded3.hidden_ids);
+        } catch (GLib.FileError e) {
+            error (e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
     }
 
     private static void test_dock_workspace_install_and_uninstall_window_actions () {
@@ -1578,6 +1647,10 @@ Test.add_func ("/docking/close_without_edits_skips_save_and_pending_edit_flushes
 Test.add_func (
             "/docking/main_windows/profiles_default_layouts_moves_hide_restore_and_persistence",
             test_profiles_default_layouts_moves_hide_restore_and_persistence
+        );
+        Test.add_func (
+            "/docking/main_windows/standard_history_layout_gains_branches_panel",
+            test_standard_history_layout_gains_branches_panel
         );
 Test.add_func (
             "/docking/main_windows/dock_workspace_install_and_uninstall_window_actions",

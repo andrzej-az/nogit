@@ -218,6 +218,15 @@ checkbutton check:checked {
     padding: 0;
 }
 
+/* Category rows of the Branches panel ("Local Branches (87)", "origin (942) - url"). */
+.sg-branch-group {
+    font-weight: bold;
+}
+
+.sg-branch-group-subtitle {
+    font-size: 0.92em;
+}
+
 checkbutton radio {
     background-color: @sg_bg_recessed;
     border: 1px solid @sg_border_control;

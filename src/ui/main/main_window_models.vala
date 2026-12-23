@@ -71,8 +71,8 @@ namespace NoGit.UI {
                 return;
             }
             _repositories_vm = new RepositoriesPanelViewModel (_context.services, s);
-            _branches_vm = new BranchesPanelViewModel (s);
-            _graph_vm = new GraphPanelViewModel (s, _context.services.settings);
+            _branches_vm = new BranchesPanelViewModel (s, _context.services.graph_filters);
+            _graph_vm = new GraphPanelViewModel (s, _context.services.settings, null, null, _branches_vm.graph_filter);
             _details_vm = new CommitDetailsViewModel (s);
             _files_vm = new FilesPanelViewModel ();
             _history_changes_vm = new ChangesPanelViewModel (s, _context.services.settings);
@@ -93,7 +93,7 @@ namespace NoGit.UI {
                 return;
             }
             _repositories_vm = new RepositoriesPanelViewModel (_context.services, s);
-            _branches_vm = new BranchesPanelViewModel (s);
+            _branches_vm = new BranchesPanelViewModel (s, _context.services.graph_filters);
             _working_tree_vm = new WorkingTreeViewModel (s);
             _local_changes_vm = new ChangesPanelViewModel (s, _context.services.settings);
             _context.services.settings.bind_property (
@@ -115,9 +115,9 @@ namespace NoGit.UI {
             }
             _repo_switcher_vm = new RepositorySwitcherViewModel (_context.services, s);
             _window_vm = new StandardWindowViewModel (s);
-            _branches_vm = new BranchesPanelViewModel (s);
+            _branches_vm = new BranchesPanelViewModel (s, _context.services.graph_filters);
             _reflog_vm = new ReflogListViewModel (s);
-            _graph_vm = new GraphPanelViewModel (s, _context.services.settings);
+            _graph_vm = new GraphPanelViewModel (s, _context.services.settings, null, null, _branches_vm.graph_filter);
             _details_vm = new CommitDetailsViewModel (s);
             _files_vm = new FilesPanelViewModel ();
             _history_changes_vm = new ChangesPanelViewModel (s, _context.services.settings);
@@ -137,6 +137,7 @@ namespace NoGit.UI {
             _banner_vm = new OperationBannerViewModel (s);
             _sync_banner_vm = new SubmoduleSyncBannerViewModel (s, _context.services.settings);
             _agents_tab_vm = new AgentRepoTabViewModel (s, _context.services.agents, _context.services.settings);
+            link_branch_visibility ();
             link_commit_selection ();
         }
 
@@ -148,20 +149,12 @@ namespace NoGit.UI {
             CommitPanels.bind_links (_graph_vm, _details_vm, _files_vm, _history_changes_vm, initial_override);
         }
 
-        /** Links branch visibility checkboxes in the Branches panel to Graph filtering. */
+        /** The Branches panel's check boxes choose what the graph walks; Recyclable follows Ctrl+R both ways. */
         public void link_branch_visibility () {
             if (_branches_vm == null || _graph_vm == null) {
                 return;
             }
-            var b_ref = new WeakObjectRef (_branches_vm);
-            var g_ref = new WeakObjectRef (_graph_vm);
-            _branches_vm.graph_visibility_changed.connect (() => {
-                var b = b_ref.get_obj () as BranchesPanelViewModel;
-                var g = g_ref.get_obj () as GraphPanelViewModel;
-                if (b != null && g != null) {
-                    g.set_hidden_branches (b.hidden_branches ());
-                }
-            });
+            MainWindowView.link_branch_visibility (_branches_vm, _graph_vm);
         }
 
         /** Populates only the VMs required by the given DockProfile onto `ctx`. */

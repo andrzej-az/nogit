@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 16:20+0100\n"
+"POT-Creation-Date: 2026-12-23 09:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -415,8 +415,8 @@ msgstr ""
 msgid "NoGit Credential Helper"
 msgstr ""
 
-#: src/app/screen_registry.vala:159 src/ui/docking.vala:1584
-#: src/ui/docking.vala:1641 src/ui/docking.vala:1686 src/ui/docking.vala:1744
+#: src/app/screen_registry.vala:159 src/ui/docking.vala:1601
+#: src/ui/docking.vala:1658 src/ui/docking.vala:1704 src/ui/docking.vala:1769
 #: src/viewmodels/toolbar/toolbar_layout.vala:58 ui/dialogs_workflow.ui:3171
 #: ui/dialogs_workflow.ui:3183 ui/dialogs_workflow.ui:3637
 #: ui/panels/commit_box.ui:118 ui/tool_blame_window.ui:349
@@ -469,61 +469,61 @@ msgid "Configure Toolbar"
 msgstr ""
 
 #. TRANSLATORS: %s is the dock panel title.
-#: src/ui/docking.vala:760
+#: src/ui/docking.vala:777
 #, c-format
 msgid "Hide %s"
 msgstr ""
 
-#: src/ui/docking.vala:1232
+#: src/ui/docking.vala:1249
 #, c-format
 msgid "All panels are hidden"
 msgstr ""
 
-#: src/ui/docking.vala:1236
+#: src/ui/docking.vala:1253
 #, c-format
 msgid "Restore Default Layout"
 msgstr ""
 
-#: src/ui/docking.vala:1581 src/ui/docking.vala:1638
+#: src/ui/docking.vala:1598 src/ui/docking.vala:1655
 #, c-format
 msgid "Repositories"
 msgstr ""
 
-#: src/ui/docking.vala:1582 src/ui/docking.vala:1639
+#: src/ui/docking.vala:1599 src/ui/docking.vala:1656 src/ui/docking.vala:1701
 #: ui/tool_scoped_git_log.ui:184
 #, c-format
 msgid "Branches"
 msgstr ""
 
-#: src/ui/docking.vala:1583 src/ui/docking.vala:1685 ui/panels/graph.ui:18
+#: src/ui/docking.vala:1600 src/ui/docking.vala:1703 ui/panels/graph.ui:18
 #: ui/tool_scoped_git_log.ui:220
 #, c-format
 msgid "Graph"
 msgstr ""
 
-#: src/ui/docking.vala:1585 src/ui/docking.vala:1640
+#: src/ui/docking.vala:1602 src/ui/docking.vala:1657
 #: ui/tool_scoped_git_log.ui:335
 #, c-format
 msgid "Files"
 msgstr ""
 
-#: src/ui/docking.vala:1586
+#: src/ui/docking.vala:1603
 #, c-format
 msgid "Comments"
 msgstr ""
 
-#: src/ui/docking.vala:1587 src/ui/docking.vala:1642 src/ui/docking.vala:1688
-#: src/ui/docking.vala:1746 ui/panels/changes.ui:17
+#: src/ui/docking.vala:1604 src/ui/docking.vala:1659 src/ui/docking.vala:1706
+#: src/ui/docking.vala:1771 ui/panels/changes.ui:17
 #, c-format
 msgid "Changes"
 msgstr ""
 
-#: src/ui/docking.vala:1643 ui/panels/journal.ui:17
+#: src/ui/docking.vala:1660 ui/panels/journal.ui:17
 #, c-format
 msgid "Journal"
 msgstr ""
 
-#: src/ui/docking.vala:1684 src/ui/shortcut_registry.vala:142
+#: src/ui/docking.vala:1702 src/ui/shortcut_registry.vala:142
 #: src/ui/shortcut_registry.vala:143 src/ui/shortcut_registry.vala:144
 #: src/ui/shortcut_registry.vala:145 src/ui/main/main_window_view.vala:740
 #: src/ui/main/main_window_view.vala:886
@@ -534,33 +534,33 @@ msgstr ""
 msgid "History"
 msgstr ""
 
-#: src/ui/docking.vala:1687 src/ui/docking.vala:1743
+#: src/ui/docking.vala:1705 src/ui/docking.vala:1768
 #, c-format
 msgid "Changed files"
 msgstr ""
 
-#: src/ui/docking.vala:1742 ui/panels/directories.ui:12
+#: src/ui/docking.vala:1767 ui/panels/directories.ui:12
 #, c-format
 msgid "Directories"
 msgstr ""
 
-#: src/ui/docking.vala:1745
+#: src/ui/docking.vala:1770
 #, c-format
 msgid "Recent Commits"
 msgstr ""
 
-#: src/ui/docking.vala:1794 src/ui/factories/agent_pane_binder.vala:120
+#: src/ui/docking.vala:1819 src/ui/factories/agent_pane_binder.vala:120
 #: ui/panels/agent_sessions.ui:48
 #, c-format
 msgid "Sessions"
 msgstr ""
 
-#: src/ui/docking.vala:1795
+#: src/ui/docking.vala:1820
 #, c-format
 msgid "Conversation"
 msgstr ""
 
-#: src/ui/docking.vala:1796
+#: src/ui/docking.vala:1821
 #, c-format
 msgid "Prompt Composer"
 msgstr ""
@@ -684,7 +684,7 @@ msgid "Merge Back…"
 msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:152
-#: src/ui/factories/panel_rows.vala:1826 ui/panels/agent_conversation.ui:21
+#: src/ui/factories/panel_rows.vala:1939 ui/panels/agent_conversation.ui:21
 #: ui/tool_agent_window.ui:217
 #, c-format
 msgid "Open Worktree"
@@ -2233,151 +2233,186 @@ msgid ""
 "absorbgitdirs`)"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1794 src/ui/factories/panel_rows.vala:1834
+#: src/ui/factories/panel_rows.vala:1784 src/ui/factories/panel_rows.vala:1930
 #, c-format
-msgid "Prune Stale Worktrees"
+msgid "Show Only This in Graph"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1798 src/ui/shortcut_registry.vala:102
+#: src/ui/factories/panel_rows.vala:1888
+#, c-format
+msgid "Copy Commit ID"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1892 src/ui/shortcut_registry.vala:104
+#: src/viewmodels/panels/commit_menu.vala:186
+#: src/viewmodels/panels/commit_menu.vala:247
+#, c-format
+msgid "Add Branch…"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1896 src/ui/shortcut_registry.vala:102
 #: src/viewmodels/toolbar/toolbar_layout.vala:55 ui/dialogs_workflow.ui:2727
 #, c-format
 msgid "Fetch"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1799
+#: src/ui/factories/panel_rows.vala:1897
 #, c-format
 msgid "Fetch with Prune"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1827
+#: src/ui/factories/panel_rows.vala:1900
+#, c-format
+msgid "Copy URL"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1904 src/ui/shortcut_registry.vala:105
+#: src/viewmodels/panels/commit_menu.vala:183
+#: src/viewmodels/panels/commit_menu.vala:188
+#: src/viewmodels/panels/commit_menu.vala:248
+#, c-format
+msgid "Add Tag…"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1907
+#, c-format
+msgid "Stash Changes…"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1910 src/ui/factories/panel_rows.vala:1947
+#, c-format
+msgid "Prune Stale Worktrees"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1923
+#: src/viewmodels/toolbar/toolbar_layout.vala:66
+#, c-format
+msgid "Apply"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1924
+#, c-format
+msgid "Pop"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1925
+#, c-format
+msgid "Drop…"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1928
+#: src/viewmodels/panels/files_menu.vala:66
+#: src/viewmodels/panels/files_menu.vala:129
+#, c-format
+msgid "Show Changes"
+msgstr ""
+
+#: src/ui/factories/panel_rows.vala:1940
 #, c-format
 msgid "Reveal in File Manager"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1832
+#: src/ui/factories/panel_rows.vala:1945
 #, c-format
 msgid "Remove Worktree…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1853
+#: src/ui/factories/panel_rows.vala:1966
 #: src/viewmodels/dialogs/input_dialog_vm.vala:139
 #, c-format
 msgid "Switch"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1855 src/ui/shortcut_registry.vala:108
+#: src/ui/factories/panel_rows.vala:1968 src/ui/shortcut_registry.vala:108
 #, c-format
 msgid "Interactive Rebase…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1857 src/ui/factories/panel_rows.vala:1876
+#: src/ui/factories/panel_rows.vala:1970 src/ui/factories/panel_rows.vala:1989
 #, c-format
 msgid "Merge into %s…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1859 src/ui/factories/panel_rows.vala:1878
+#: src/ui/factories/panel_rows.vala:1972 src/ui/factories/panel_rows.vala:1991
 #, c-format
 msgid "Rebase %s onto this…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1860
+#: src/ui/factories/panel_rows.vala:1973
 #, c-format
 msgid "Interactive Rebase Onto This…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1863 src/ui/factories/panel_rows.vala:1881
-#: src/ui/factories/panel_rows.vala:1912
+#: src/ui/factories/panel_rows.vala:1976 src/ui/factories/panel_rows.vala:1994
+#: src/ui/factories/panel_rows.vala:2025
 #, c-format
 msgid "Create Branch Here…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1864 src/ui/factories/panel_rows.vala:1882
+#: src/ui/factories/panel_rows.vala:1977 src/ui/factories/panel_rows.vala:1995
 #, c-format
 msgid "Create Tag Here…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1865 src/ui/factories/panel_rows.vala:1883
+#: src/ui/factories/panel_rows.vala:1978 src/ui/factories/panel_rows.vala:1996
 #, c-format
 msgid "Show Reflog…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1866
+#: src/ui/factories/panel_rows.vala:1979
 #: src/viewmodels/panels/files_menu.vala:79
 #: src/viewmodels/panels/files_menu.vala:142
 #, c-format
 msgid "Rename…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1867 src/ui/factories/panel_rows.vala:1885
-#: src/ui/factories/panel_rows.vala:1898
+#: src/ui/factories/panel_rows.vala:1980 src/ui/factories/panel_rows.vala:1998
+#: src/ui/factories/panel_rows.vala:2011
 #: src/viewmodels/panels/files_menu.vala:98
 #: src/viewmodels/panels/files_menu.vala:152
 #, c-format
 msgid "Delete…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1868 src/ui/factories/panel_rows.vala:1905
-#: src/ui/factories/panel_rows.vala:1917
+#: src/ui/factories/panel_rows.vala:1981 src/ui/factories/panel_rows.vala:2018
+#: src/ui/factories/panel_rows.vala:2030
 #: src/viewmodels/panels/files_menu.vala:101
 #: src/viewmodels/panels/files_menu.vala:155
 #, c-format
 msgid "Copy Name"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1874
+#: src/ui/factories/panel_rows.vala:1987
 #, c-format
 msgid "Switch / Create Local Branch…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1911
+#: src/ui/factories/panel_rows.vala:2024
 #: src/viewmodels/panels/commit_menu.vala:185
 #: src/viewmodels/panels/commit_menu.vala:246
 #, c-format
 msgid "Check Out…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1913
+#: src/ui/factories/panel_rows.vala:2026
 #: src/ui/factories/remote_actions.vala:347
 #, c-format
 msgid "Push Tag"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1914
+#: src/ui/factories/panel_rows.vala:2027
 #, c-format
 msgid "Rename Tag…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1915
+#: src/ui/factories/panel_rows.vala:2028
 #, c-format
 msgid "Delete Tag…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1916
+#: src/ui/factories/panel_rows.vala:2029
 #, c-format
 msgid "Delete on Remote…"
-msgstr ""
-
-#: src/ui/factories/panel_rows.vala:1990
-#: src/viewmodels/toolbar/toolbar_layout.vala:66
-#, c-format
-msgid "Apply"
-msgstr ""
-
-#: src/ui/factories/panel_rows.vala:1991
-#, c-format
-msgid "Pop"
-msgstr ""
-
-#: src/ui/factories/panel_rows.vala:1992
-#, c-format
-msgid "Drop…"
-msgstr ""
-
-#: src/ui/factories/panel_rows.vala:1996
-#: src/viewmodels/panels/files_menu.vala:66
-#: src/viewmodels/panels/files_menu.vala:129
-#, c-format
-msgid "Show Changes"
 msgstr ""
 
 #: src/ui/factories/repository_switch.vala:50
@@ -3164,19 +3199,6 @@ msgstr ""
 msgid "Sync (Pull + Push)"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:104 src/viewmodels/panels/commit_menu.vala:186
-#: src/viewmodels/panels/commit_menu.vala:247
-#, c-format
-msgid "Add Branch…"
-msgstr ""
-
-#: src/ui/shortcut_registry.vala:105 src/viewmodels/panels/commit_menu.vala:183
-#: src/viewmodels/panels/commit_menu.vala:188
-#: src/viewmodels/panels/commit_menu.vala:248
-#, c-format
-msgid "Add Tag…"
-msgstr ""
-
 #: src/ui/shortcut_registry.vala:106 src/viewmodels/panels/commit_menu.vala:193
 #: src/viewmodels/panels/commit_menu.vala:251
 #, c-format
@@ -3471,7 +3493,7 @@ msgstr ""
 #: src/ui/main/main_window_view.vala:893
 #: src/viewmodels/toolbar/toolbar_layout.vala:79 ui/main_chrome_standard.ui:149
 #: ui/main_chrome_standard.ui:528 ui/main_menu.ui:44
-#: ui/panels/history_sidebar.ui:114
+#: ui/panels/history_sidebar.ui:45
 #, c-format
 msgid "Agents"
 msgstr ""
@@ -3898,7 +3920,7 @@ msgstr ""
 
 #. TRANSLATORS: First %d is filtered match count, second %d is loaded commit count before pause.
 #: src/ui/main/main_window_view.vala:371
-#: src/viewmodels/panels/graph_panel_vm.vala:395
+#: src/viewmodels/panels/graph_panel_vm.vala:422
 #, c-format
 msgid "%d match in the first %d commits"
 msgid_plural "%d matches in the first %d commits"
@@ -7032,17 +7054,34 @@ msgid_plural "%u changed files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/panels/branches_panel_vm.vala:371
-#: src/viewmodels/panels/branches_panel_vm.vala:688
+#. TRANSLATORS: category row of the Branches panel; a count follows in brackets.
+#: src/viewmodels/panels/branches_panel_vm.vala:425
 #, c-format
-msgid "Worktrees (%u)"
+msgid "Local Branches"
 msgstr ""
 
-#. TRANSLATORS: %d is the tag count in the branches panel group header.
-#: src/viewmodels/panels/branches_panel_vm.vala:391
-#: src/viewmodels/panels/branches_panel_vm.vala:626
+#. TRANSLATORS: switch row of the Branches panel: show unreachable commits in the graph.
+#: src/viewmodels/panels/branches_panel_vm.vala:437
 #, c-format
-msgid "Tags (%d)"
+msgid "Recyclable Commits"
+msgstr ""
+
+#. TRANSLATORS: category row of the Branches panel; a count follows in brackets.
+#: src/viewmodels/panels/branches_panel_vm.vala:893
+#, c-format
+msgid "Tags"
+msgstr ""
+
+#. TRANSLATORS: category row of the Branches panel; a count follows in brackets.
+#: src/viewmodels/panels/branches_panel_vm.vala:952
+#, c-format
+msgid "Stashes"
+msgstr ""
+
+#. TRANSLATORS: category row of the Branches panel; a count follows in brackets.
+#: src/viewmodels/panels/branches_panel_vm.vala:955
+#, c-format
+msgid "Worktrees"
 msgstr ""
 
 #: src/viewmodels/panels/changes_panel_vm.vala:499
@@ -7484,26 +7523,26 @@ msgid "Copy Relative Path"
 msgstr ""
 
 #. TRANSLATORS: %d is loaded commit count scanned so far while searching filtered history.
-#: src/viewmodels/panels/graph_panel_vm.vala:347
-#: src/viewmodels/panels/graph_panel_vm.vala:417
-#: src/viewmodels/panels/graph_panel_vm.vala:1384
-#: src/viewmodels/panels/graph_panel_vm.vala:1465
+#: src/viewmodels/panels/graph_panel_vm.vala:374
+#: src/viewmodels/panels/graph_panel_vm.vala:444
+#: src/viewmodels/panels/graph_panel_vm.vala:1469
+#: src/viewmodels/panels/graph_panel_vm.vala:1550
 #, c-format
 msgid "Searching… (%d commits scanned)"
 msgstr ""
 
 #. TRANSLATORS: %s is short commit OID, %d is loaded commit count while searching.
-#: src/viewmodels/panels/graph_panel_vm.vala:516
+#: src/viewmodels/panels/graph_panel_vm.vala:547
 #, c-format
 msgid "Finding %s… (%d commits loaded)"
 msgstr ""
 
-#: src/viewmodels/panels/graph_panel_vm.vala:1062
+#: src/viewmodels/panels/graph_panel_vm.vala:1120
 #, c-format
 msgid "Working Tree/Index (%u changed)"
 msgstr ""
 
-#: src/viewmodels/panels/graph_panel_vm.vala:1374
+#: src/viewmodels/panels/graph_panel_vm.vala:1459
 #, c-format
 msgid "Finding commit… (%d commits scanned)"
 msgstr ""
@@ -9673,28 +9712,12 @@ msgstr ""
 msgid "Jump to HEAD"
 msgstr ""
 
-#: ui/panels/history_sidebar.ui:17
-msgid "My History"
-msgstr ""
-
-#: ui/panels/history_sidebar.ui:37
-msgid "All Branches + Tags"
-msgstr ""
-
-#: ui/panels/history_sidebar.ui:53
-msgid "Stashes"
-msgstr ""
-
-#: ui/panels/history_sidebar.ui:69
+#: ui/panels/history_sidebar.ui:14
 msgid "Reflog"
 msgstr ""
 
-#: ui/panels/history_sidebar.ui:86
+#: ui/panels/history_sidebar.ui:33
 msgid "Show all…"
-msgstr ""
-
-#: ui/panels/history_sidebar.ui:98
-msgid "Recyclable Commits"
 msgstr ""
 
 #: ui/panels/repositories.ui:10

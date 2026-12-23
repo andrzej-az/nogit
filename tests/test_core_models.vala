@@ -231,9 +231,6 @@ namespace NoGitTests {
         assert (hit.start_line == 10 && hit.end_line == 20);
         assert (hit.similarity > 0.8 && hit.kind == InvestigateMatchKind.SEARCH_SIMILAR);
 
-        var tip = new RecyclableTip (cm, "HEAD@{3}", "rebase: reset", 4);
-        assert (tip.commits_below == 4);
-
         var sess = new AgentSession ("sess-1");
         sess.provider = AgentProviderId.CODEX;
         sess.provider_session_id = "prov-99";

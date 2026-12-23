@@ -1279,6 +1279,24 @@ namespace NoGit.Fixtures {
             return false;
         }
 
+        /* The refs a RefSelection stands for, as revisions select_revisions understands. */
+        private static Gee.ArrayList<string> selection_tips (FakeRepoState st, RefSelection sel) {
+            var tips = new Gee.ArrayList<string> ();
+            foreach (var rf in st.refs) {
+                bool take = (sel.branches && rf.kind == RefKind.LOCAL_BRANCH)
+                    || (sel.tags && rf.kind == RefKind.TAG)
+                    || (rf.kind == RefKind.REMOTE_BRANCH && rf.remote_name != null && sel.remotes.contains (rf.remote_name));
+                if (take) {
+                    tips.add (rf.full_name);
+                }
+            }
+            if (sel.head && st.head != null && !st.head.unborn && st.head.oid != null) {
+                tips.add (st.head.oid.hex);
+            }
+            tips.add_all (sel.tips);
+            return tips;
+        }
+
         private Gee.ArrayList<Commit> query_log_commits (FakeRepoState st, LogQuery q) {
             if (q.walk_reflogs) {
                 var rlist = new Gee.ArrayList<Commit> ();
@@ -1344,6 +1362,16 @@ namespace NoGit.Fixtures {
                     if (resolved != null) selected.add (resolved.hex);
                     else selected.add (rev);
                 }
+            } else if (q.revisions.size == 0 && q.selection != null) {
+                var combined = selection_tips (st, q.selection);
+                combined.add_all (q.extra_revisions);
+                if (q.include_reflog) {
+                    combined.add_all (compute_recyclable (st));
+                }
+                selected = (combined.size > 0) ? select_revisions (st, combined) : new Gee.HashSet<string> ();
+                if (selected == null) {
+                    selected = new Gee.HashSet<string> ();
+                }
             } else if (q.revisions.size > 0) {
                 var combined = new Gee.ArrayList<string> ();
                 combined.add_all (q.revisions);
@@ -1354,7 +1382,7 @@ namespace NoGit.Fixtures {
                 selected = select_revisions (st, combined);
             }
             Gee.Set<string>? hide_recyclable = null;
-            if (q.revisions.size == 0 && !q.include_reflog) {
+            if (q.revisions.size == 0 && q.selection == null && !q.include_reflog) {
                 hide_recyclable = compute_recyclable (st);
                 if (q.extra_revisions.size > 0) {
                     var extra = select_revisions (st, q.extra_revisions);

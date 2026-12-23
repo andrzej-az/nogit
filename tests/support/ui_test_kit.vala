@@ -225,8 +225,8 @@ namespace NoGitTests {
     }
 
     /**
-     * Position of a branch row in a branch tree list (by its full short name), opening the
-     * folders on its way; -1 when it is not in the list.
+     * Position of a branch, tag or stash row in a branch tree list (by its full short name, or
+     * "stash@{n}"), opening the categories and folders on its way; -1 when it is not in the list.
      */
     public static int branch_list_position (Gtk.ListView lv, string name) {
         var m = lv.get_model ();
@@ -236,22 +236,41 @@ namespace NoGitTests {
         for (uint i = 0; i < m.get_n_items (); i++) {
             var trow = m.get_item (i) as Gtk.TreeListRow;
             var item = trow != null ? trow.get_item () : m.get_item (i);
-            var br = item as NoGit.ViewModels.BranchRow;
-            if (br != null && br.name == name) {
+            if (tree_item_is (item, name)) {
                 return (int) i;
             }
-            var folder = item as NoGit.ViewModels.BranchFolderRow;
-            if (folder != null && trow != null && !trow.get_expanded ()) {
-                var inside = new Gee.ArrayList<NoGit.ViewModels.BranchRow> ();
-                folder.collect_branches (inside);
-                foreach (var b in inside) {
-                    if (b.name == name) {
-                        trow.set_expanded (true);
-                        break;
-                    }
-                }
+            if (trow != null && !trow.get_expanded () && trow.is_expandable () && tree_item_holds (item, name)) {
+                trow.set_expanded (true);
             }
         }
         return -1;
+    }
+
+    private static bool tree_item_is (GLib.Object? item, string name) {
+        var br = item as NoGit.ViewModels.BranchRow;
+        if (br != null) {
+            return br.name == name;
+        }
+        var st = item as NoGit.ViewModels.StashRow;
+        return st != null && st.label == name;
+    }
+
+    private static bool tree_item_holds (GLib.Object? item, string name) {
+        GLib.ListModel? children = null;
+        if (item is NoGit.ViewModels.BranchFolderRow) {
+            children = ((NoGit.ViewModels.BranchFolderRow) item).children;
+        } else if (item is NoGit.ViewModels.BranchGroupRow) {
+            children = ((NoGit.ViewModels.BranchGroupRow) item).children;
+        }
+        if (children == null) {
+            return false;
+        }
+        for (uint i = 0; i < children.get_n_items (); i++) {
+            var child = children.get_item (i);
+            if (tree_item_is (child, name) || tree_item_holds (child, name)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

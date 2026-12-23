@@ -324,6 +324,17 @@ namespace NoGit.Git {
 
             Gee.ArrayList<string> extras = new Gee.ArrayList<string> ();
             extras.add_all (q.extra_revisions);
+            var sel = (q.revisions.size == 0 && !q.no_walk && !q.walk_reflogs) ? q.selection : null;
+            bool sel_head = false;
+            if (sel != null) {
+                extras.add_all (sel.tips);
+                if (sel.head) {
+                    var hopts = new RunOptions ();
+                    hopts.ok_exit_codes = { 0, 1 };
+                    var hchk = yield runner.run (cwd, { "rev-parse", "-q", "--verify", "HEAD^{commit}" }, hopts, c);
+                    sel_head = (hchk.exit_status == 0);
+                }
+            }
             if (q.include_reflog) {
                 var rec = yield recyclable_commits (r, c);
                 foreach (string hex in rec) {
@@ -344,7 +355,24 @@ namespace NoGit.Git {
                 stream_opts = new RunOptions ();
                 stream_opts.stdin_bytes = new GLib.Bytes (sb.str.data);
             }
-            if (q.revisions.size > 0) {
+            if (sel != null) {
+                if (!sel_head && !sel.branches && !sel.tags && sel.remotes.size == 0 && extras.size == 0) {
+                    return;   // nothing selected: git log would fall back to HEAD
+                }
+                if (sel.branches) {
+                    args.add ("--branches");
+                }
+                foreach (string remote in sel.remotes) {
+                    args.add ("--remotes=" + remote);
+                }
+                if (sel.tags) {
+                    args.add ("--tags");
+                }
+                if (sel_head) {
+                    args.add ("--end-of-options");
+                    args.add ("HEAD");
+                }
+            } else if (q.revisions.size > 0) {
                 // Revisions may come from user input: never let one be parsed as an option.
                 args.add ("--end-of-options");
                 foreach (string rev in q.revisions) {

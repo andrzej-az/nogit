@@ -83,7 +83,12 @@ namespace NoGit.ViewModels {
         private Gee.ArrayList<int>? filtered = null;
         private GraphLayout layout = new GraphLayout ();
         private RefPills ref_pills = new RefPills ();
-        private Gee.Set<string> hidden_branches = new Gee.HashSet<string> ();
+        /* Which refs the walk starts from; null walks everything (git's usual walk). */
+        private GraphRefFilter? ref_filter = null;
+        /* Commit ids of the stashes this walk starts from: drawn with their base commit as only parent. */
+        private Gee.HashSet<string> stash_tips = new Gee.HashSet<string> ();
+        /* The "index on …" and "untracked files on …" commits of those stashes: left out of the rows. */
+        private Gee.HashSet<string> stash_helpers = new Gee.HashSet<string> ();
         private Gee.Set<string> recyclable_oids = new Gee.HashSet<string> ();
         private GLib.Cancellable? load_cancel = null;
         private LogStream? log_stream = null;
@@ -132,17 +137,22 @@ namespace NoGit.ViewModels {
             }
         }
 
+        /** The ref filter of the first walk (set_ref_filter replaces it), so the graph loads once. */
+        public GraphRefFilter? initial_ref_filter { get; construct; default = null; }
+
         public GraphPanelViewModel (
             RepositorySession session,
             SettingsService settings,
             string? scope_path = null,
-            string? reflog_ref = null
+            string? reflog_ref = null,
+            GraphRefFilter? ref_filter = null
         ) {
             Object (
                 session: session,
                 settings: settings,
                 scope_path: scope_path,
-                reflog_ref: reflog_ref
+                reflog_ref: reflog_ref,
+                initial_ref_filter: ref_filter
             );
         }
 
@@ -159,6 +169,11 @@ namespace NoGit.ViewModels {
             rows_changed.connect (update_selection_flags);
             recompute_status_counts ();
             index_refs ();
+            if (initial_ref_filter != null) {
+                ref_filter = initial_ref_filter;
+                ref_filter.changed.connect (on_ref_filter_changed);
+                show_recyclable = ref_filter.recyclable_visible;
+            }
             reload ();
         }
 
@@ -330,7 +345,19 @@ namespace NoGit.ViewModels {
             }
             resolve_waiters (load_all_waiters);
             resolve_waiters (search_waiters);
+            if (ref_filter != null) {
+                ref_filter.changed.disconnect (on_ref_filter_changed);
+                ref_filter = null;
+            }
             base.dispose_vm ();
+        }
+
+        protected override void on_stashes_changed () {
+            // Shown stashes are tips of the walk: a new or dropped stash changes the graph.
+            if (ref_filter != null
+                && (ref_filter.stashes_default || ref_filter.exception_count (GraphRefFilter.STASH) > 0)) {
+                schedule_reload ();
+            }
         }
 
         // ---- backpressure & streaming ----------------------------------------------------------
@@ -484,8 +511,12 @@ namespace NoGit.ViewModels {
             }
 
             try {
+                string[]? tips = active_walk_tips ();
+                if (tips == null) {
+                    return GoToCommitOutcome.NOT_IN_HISTORY;
+                }
                 bool reachable = yield session.backend.is_ancestor_of_any (
-                    session.info, oid, active_walk_tips (), c
+                    session.info, oid, tips, c
                 );
                 if (!reachable) {
                     return GoToCommitOutcome.NOT_IN_HISTORY;
@@ -553,13 +584,28 @@ namespace NoGit.ViewModels {
             return GoToCommitOutcome.NOT_IN_HISTORY;
         }
 
-        private string[] active_walk_tips () {
-            if (hidden_branches.size == 0 || session.refs == null) {
-                return {};
-            }
+        /* The walk's tips, {} for every ref, null when nothing is walked. */
+        private string[]? active_walk_tips () {
             var q = new LogQuery ();
             build_revisions (q);
-            return q.revisions.to_array ();
+            var sel = q.selection;
+            if (sel == null || session.refs == null) {
+                return {};
+            }
+            var tips = new Gee.ArrayList<string> ();
+            foreach (var r in session.refs) {
+                bool take = (sel.branches && r.kind == RefKind.LOCAL_BRANCH)
+                    || (sel.tags && r.kind == RefKind.TAG)
+                    || (r.kind == RefKind.REMOTE_BRANCH && r.remote_name != null && sel.remotes.contains (r.remote_name));
+                if (take) {
+                    tips.add (r.full_name);
+                }
+            }
+            if (sel.head && session.head != null && session.head.oid != null && !session.head.unborn) {
+                tips.add (session.head.oid.hex);
+            }
+            tips.add_all (sel.tips);
+            return tips.size > 0 ? tips.to_array () : null;
         }
 
         private static void resolve_waiters (Gee.ArrayList<AsyncWaiter> list) {
@@ -983,10 +1029,22 @@ namespace NoGit.ViewModels {
             return false;
         }
 
-        /** Local branches (full names) to leave out of the walk; reloads the graph. */
-        public void set_hidden_branches (Gee.Set<string> hidden) {
-            hidden_branches = new Gee.HashSet<string> ();
-            hidden_branches.add_all (hidden);
+        /** Which refs the graph walks (null: all of them); the graph reloads when it changes. */
+        public void set_ref_filter (GraphRefFilter? filter) {
+            if (ref_filter == filter) {
+                return;
+            }
+            if (ref_filter != null) {
+                ref_filter.changed.disconnect (on_ref_filter_changed);
+            }
+            ref_filter = filter;
+            if (ref_filter != null) {
+                ref_filter.changed.connect (on_ref_filter_changed);
+            }
+            schedule_reload ();
+        }
+
+        private void on_ref_filter_changed () {
             schedule_reload ();
         }
 
@@ -1073,13 +1131,7 @@ namespace NoGit.ViewModels {
         }
 
         private bool is_head_branch_hidden () {
-            if (hidden_branches.size == 0 || session.head == null || session.head.unborn || session.head.detached) {
-                return false;
-            }
-            if (session.head.branch != null) {
-                return hidden_branches.contains ("refs/heads/" + session.head.branch);
-            }
-            return false;
+            return ref_filter != null && !ref_filter.walks_head (session.head);
         }
 
         private async Oid? resolve_working_tree_parent (GLib.Cancellable cancel) throws GLib.Error {
@@ -1214,6 +1266,15 @@ namespace NoGit.ViewModels {
                 q.revisions.add (reflog_ref);
             } else {
                 build_revisions (q);
+                stash_tips.clear ();
+                stash_helpers.clear ();
+                if (q.selection != null && session.stashes != null) {
+                    foreach (var st in session.stashes) {
+                        if (q.selection.tips.contains (st.oid.hex)) {
+                            stash_tips.add (st.oid.hex);
+                        }
+                    }
+                }
                 if (scope_path != null) {
                     q.paths.add (scope_path);
                     q.follow = follow;
@@ -1258,22 +1319,12 @@ namespace NoGit.ViewModels {
             }
         }
 
-        /* Default walk (all branches, remotes, tags, HEAD) unless some local branches are hidden. */
+        /* git's usual walk (all branches, remotes, tags, HEAD) unless the ref filter narrows it. */
         private void build_revisions (LogQuery q) {
-            if (hidden_branches.size == 0 || session.refs == null) {
+            if (ref_filter == null || session.refs == null) {
                 return;
             }
-            foreach (var r in session.refs) {
-                if (r.kind == RefKind.LOCAL_BRANCH && hidden_branches.contains (r.full_name)) {
-                    continue;
-                }
-                if (r.kind == RefKind.LOCAL_BRANCH || r.kind == RefKind.REMOTE_BRANCH || r.kind == RefKind.TAG) {
-                    q.revisions.add (r.full_name);
-                }
-            }
-            if (session.head != null && session.head.detached && session.head.oid != null) {
-                q.revisions.add (session.head.oid.hex);
-            }
+            q.selection = ref_filter.selection_for (session.refs, session.stashes);
         }
 
         /** RawCommitSink fast path: consumes raw NUL fields straight into CommitStore + GraphRowStore. */
@@ -1283,7 +1334,11 @@ namespace NoGit.ViewModels {
             }
             bool is_reflog = (reflog_ref != null && reflog_ref != "");
             int prev_count = store.count;
+            bool stashes = !is_reflog && stash_tips.size > 0;
             for (int pos = start; pos < start + count; pos += stride) {
+                if (stashes && stash_helpers.contains (records[pos])) {
+                    continue;
+                }
                 int c_idx = store.append_raw_fields (records, pos, stride);
                 if (is_reflog) {
                     graph_rows.append_raw (0, 0, 1, false, true, {}, 0);
@@ -1294,6 +1349,13 @@ namespace NoGit.ViewModels {
                     }
                     for (int p = 0; p < n_p; p++) {
                         tmp_parent_hexes[p] = store.parent_hex_at (c_idx, p);
+                    }
+                    // A stash joins its base commit only; its helper commits (topo order: they come later) are skipped.
+                    if (stashes && n_p > 1 && stash_tips.contains (records[pos])) {
+                        for (int p = 1; p < n_p; p++) {
+                            stash_helpers.add (tmp_parent_hexes[p]);
+                        }
+                        n_p = 1;
                     }
                     int lane;
                     int col;
@@ -1316,11 +1378,12 @@ namespace NoGit.ViewModels {
         }
 
         /** CommitSink: one streamed batch from the backend / tests. */
-        public void commits (Gee.List<Commit> batch) {
+        public void commits (Gee.List<Commit> in_batch) {
             if (load_cancel == null || load_cancel.is_cancelled ()) {
                 return;
             }
             bool is_reflog = (reflog_ref != null && reflog_ref != "");
+            Gee.List<Commit> batch = (!is_reflog && stash_tips.size > 0) ? without_stash_helpers (in_batch) : in_batch;
             Gee.List<GraphRow>? rows = is_reflog ? null : layout.add (batch);
             int prev_count = store.count;
             for (int i = 0; i < batch.size; i++) {
@@ -1337,6 +1400,28 @@ namespace NoGit.ViewModels {
                 }
             }
             on_commits_appended (prev_count);
+        }
+
+        /* The batch with stash helper commits left out and stashes reduced to their base parent. */
+        private Gee.List<Commit> without_stash_helpers (Gee.List<Commit> batch) {
+            var out_list = new Gee.ArrayList<Commit> ();
+            foreach (var c in batch) {
+                if (stash_helpers.contains (c.oid.hex)) {
+                    continue;
+                }
+                if (c.parents.size > 1 && stash_tips.contains (c.oid.hex)) {
+                    var first = new Gee.ArrayList<Oid?> ();
+                    first.add (c.parents.get (0));
+                    for (int p = 1; p < c.parents.size; p++) {
+                        stash_helpers.add (c.parents.get (p).hex);
+                    }
+                    out_list.add (new Commit (c.oid, first, c.author, c.committer, c.subject,
+                                              c.reflog_selector, c.reflog_message));
+                    continue;
+                }
+                out_list.add (c);
+            }
+            return out_list;
         }
 
         private int64 last_ui_notify_us = 0;

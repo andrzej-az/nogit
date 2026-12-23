@@ -62,6 +62,21 @@ namespace NoGit.UI {
         }
     }
 
+    /**
+     * Where a panel added to a profile goes in a layout saved before it existed: next to
+     * `anchor`, splitting the anchor's tab group (`before`: the new panel first).
+     */
+    public class PanelPlacement : GLib.Object {
+        public string anchor { get; construct; }
+        public Gtk.Orientation orientation { get; construct; }
+        public double ratio { get; construct; }
+        public bool before { get; construct; }
+
+        public PanelPlacement (string anchor, Gtk.Orientation orientation, double ratio, bool before) {
+            Object (anchor: anchor, orientation: orientation, ratio: ratio, before: before);
+        }
+    }
+
     public class DockProfile : GLib.Object {
         private string[] _panel_order;
         public unowned string[] panel_order {
@@ -77,6 +92,8 @@ namespace NoGit.UI {
         public Gee.Set<string> panel_set { get; private set; }
         public string id_prefix { get; private set; }
         public Gee.Map<string, PanelRef> panel_kinds { get; private set; }
+        /** Panels added after layouts were saved: how to place them in an older saved layout. */
+        public Gee.Map<string, PanelPlacement> new_panel_placements { get; set; default = new Gee.HashMap<string, PanelPlacement> (); }
 
         public DockProfile (
             string screen_id,
@@ -1679,8 +1696,9 @@ namespace NoGit.UI {
         public static DockProfile STANDARD_HISTORY_PROFILE {
             get {
                 if (_standard_history_profile == null) {
-                    string[] order = { "sidebar", "graph", "commit", "files", "changes" };
+                    string[] order = { "branches", "sidebar", "graph", "commit", "files", "changes" };
                     var titles = new Gee.HashMap<string, string> ();
+                    titles.set ("branches", _("Branches"));
                     titles.set ("sidebar", _("History"));
                     titles.set ("graph", _("Graph"));
                     titles.set ("commit", _("Commit"));
@@ -1688,6 +1706,7 @@ namespace NoGit.UI {
                     titles.set ("changes", _("Changes"));
 
                     var sides = new Gee.HashMap<string, DropZone> ();
+                    sides.set ("branches", DropZone.LEFT);
                     sides.set ("sidebar", DropZone.LEFT);
                     sides.set ("graph", DropZone.LEFT);
                     sides.set ("commit", DropZone.RIGHT);
@@ -1699,7 +1718,9 @@ namespace NoGit.UI {
 
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     foreach (string pid in order) {
-                        if (pid == "sidebar") {
+                        if (pid == "branches") {
+                            kinds.set (pid, new PanelRef.branches (true));
+                        } else if (pid == "sidebar") {
                             kinds.set (pid, new PanelRef (PanelKind.HISTORY_SIDEBAR));
                         } else if (pid == "graph") {
                             kinds.set (pid, new PanelRef (PanelKind.GRAPH));
@@ -1722,6 +1743,10 @@ namespace NoGit.UI {
                         "standard_history_layout.json",
                         "std_history",
                         kinds
+                    );
+                    // Layouts saved before the Branches panel joined History: put it above the sidebar.
+                    _standard_history_profile.new_panel_placements.set (
+                        "branches", new PanelPlacement ("sidebar", Gtk.Orientation.VERTICAL, 0.65, true)
                     );
                 }
                 return _standard_history_profile;
@@ -1914,7 +1939,12 @@ namespace NoGit.UI {
                 new SplitNode (
                     Gtk.Orientation.HORIZONTAL,
                     0.15,
-                    new TabGroupNode.from_array ({ "sidebar" }, "sidebar"),
+                    new SplitNode (
+                        Gtk.Orientation.VERTICAL,
+                        0.65,
+                        new TabGroupNode.from_array ({ "branches" }, "branches"),
+                        new TabGroupNode.from_array ({ "sidebar" }, "sidebar")
+                    ),
                     new SplitNode (
                         Gtk.Orientation.HORIZONTAL,
                         0.67,
@@ -2279,7 +2309,15 @@ namespace NoGit.UI {
                 foreach (string pid in profile.panel_order) {
                     if (!(pid in seen)) {
                         seen.add (pid);
-                        hidden.add (pid);
+                        // A panel newer than the saved layout goes next to its anchor, else it starts hidden.
+                        var placement = profile.new_panel_placements.get (pid);
+                        DockNode? placed = (placement != null && parsed_root != null)
+                            ? place_new_panel (parsed_root, pid, placement) : null;
+                        if (placed != null) {
+                            parsed_root = placed;
+                        } else {
+                            hidden.add (pid);
+                        }
                     }
                 }
 
@@ -2305,6 +2343,34 @@ namespace NoGit.UI {
                 GLib.debug ("Invalid %s layout data (%s); falling back to default.", profile.screen_id, e.message);
                 return default_layout_state (profile);
             }
+        }
+
+        /* `root` with `pid` split off next to the tab group holding `p.anchor`; null when the anchor is absent. */
+        private static DockNode? place_new_panel (DockNode root, string pid, PanelPlacement p) {
+            var tab = root as TabGroupNode;
+            if (tab != null) {
+                if (!(p.anchor in tab.panel_ids)) {
+                    return null;
+                }
+                var fresh = new TabGroupNode.from_array ({ pid }, pid);
+                return p.before ? new SplitNode (p.orientation, p.ratio, fresh, tab)
+                                : new SplitNode (p.orientation, p.ratio, tab, fresh);
+            }
+            var split = root as SplitNode;
+            if (split == null) {
+                return null;
+            }
+            var first = place_new_panel (split.first, pid, p);
+            if (first != null) {
+                split.first = first;
+                return split;
+            }
+            var second = place_new_panel (split.second, pid, p);
+            if (second != null) {
+                split.second = second;
+                return split;
+            }
+            return null;
         }
 
         public static DockLayoutState load_layout (string? path, DockProfile profile) {

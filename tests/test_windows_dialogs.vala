@@ -1363,25 +1363,15 @@ namespace NoGitTests {
                 () => session.head.branch == "created/renamed" && !std_view.branches_vm.has_local_branch ("created/at-c1"));
             InputDialogView.set_test_handler (null);
 
-            // 4. Switch remote branch via All Refs list double-click, then prompt when local exists
-            var exp_all = b.get_object ("std_history_expander_all_refs") as Gtk.Expander;
-            if (exp_all != null) {
-                exp_all.set_expanded (true);
+            // 4. Switch remote branch via a double-click in the Branches panel's origin category,
+            // then prompt when local exists
+            int rem_pos = branch_list_position (br_list, "origin/srv-fix");
+            if (rem_pos < 0) {
                 drain_window (win);
-            }
-            var all_refs = b.get_object ("std_history_all_refs_list") as Gtk.ListView;
-            assert (all_refs != null);
-            uint n_local = std_view.branches_vm.local_branches.get_n_items ();
-            int rem_pos = -1;
-            for (uint i = 0; i < std_view.branches_vm.remote_branches.get_n_items (); i++) {
-                var br = std_view.branches_vm.remote_branches.get_item (i) as NoGit.ViewModels.BranchRow;
-                if (br != null && br.name == "origin/srv-fix") {
-                    rem_pos = (int) (n_local + i);
-                    break;
-                }
+                rem_pos = branch_list_position (br_list, "origin/srv-fix");
             }
             assert (rem_pos >= 0);
-            all_refs.activate ((uint) rem_pos);
+            br_list.activate ((uint) rem_pos);
             wait_window_cond ("remote tracking branch created & switched",
                 () => session.head.branch == "srv-fix" && !session.operations.busy);
 
@@ -1474,7 +1464,6 @@ namespace NoGitTests {
             b = null;
             std_view = null;
             br_list = null;
-            all_refs = null;
             drain_pending ();
         } catch (GLib.Error e) {
             error ("Step 5.6 window test failed: %s", e.message);
@@ -1833,19 +1822,21 @@ namespace NoGitTests {
             assert (!save_act.get_enabled ());
             assert (!FileUtils.test (Path.build_filename (tmp, "untr57.txt"), FileTest.EXISTS));
 
-            // 3. Stashes list double-click / "Show Changes" loads real commit & includes -u untracked files (Findings 5 & 6)
-            var exp_st = b.get_object ("std_history_expander_stashes") as Gtk.Expander;
-            if (exp_st != null) {
-                exp_st.set_expanded (true);
+            // 3. A double-click on a stash in the Branches panel / "Show Changes" loads the real commit
+            // and includes -u untracked files (Findings 5 & 6)
+            var stash_list = b.get_object ("std_history_branches_list") as Gtk.ListView;
+            assert (stash_list != null);
+            int stash_pos = branch_list_position (stash_list, "stash@{0}");
+            if (stash_pos < 0) {
                 drain_window (win);
+                stash_pos = branch_list_position (stash_list, "stash@{0}");
             }
-            var stash_list = b.get_object ("std_history_stashes_list") as Gtk.ListView;
-            assert (stash_list != null && count_listview_items (stash_list) >= 1);
+            assert (stash_pos >= 0);
             Gtk.Window? opened_log = null;
             View.set_open_window_hook (win, (child) => {
                 opened_log = child;
             });
-            stash_list.activate (0);
+            stash_list.activate ((uint) stash_pos);
             wait_window_cond ("log window opened for stash changes", () => opened_log != null);
             var log_v = View.for_window (opened_log) as MainWindowView;
             assert (log_v != null && log_v.details_vm != null && log_v.files_vm != null);

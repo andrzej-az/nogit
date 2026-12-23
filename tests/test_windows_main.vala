@@ -959,8 +959,12 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_repos_top_drop".printf (prefix), typeof (Gtk.Box)),
                 ExpectedWidgetSpec ("%s_repos_list".printf (prefix), typeof (Gtk.ListView))
             });
+        }
+        // One Branches panel in every window that shows branches.
+        foreach (string prefix in new string[] { "log", "wt", "std_history" }) {
             check_panel_specs ("branches.ui", prefix, {
                 ExpectedWidgetSpec ("%s_panel_branches".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_branches_filter".printf (prefix), typeof (Gtk.SearchEntry)),
                 ExpectedWidgetSpec ("%s_branches_list".printf (prefix), typeof (Gtk.ListView))
             });
         }
@@ -1067,17 +1071,9 @@ namespace NoGitTests {
 
         check_panel_specs ("history_sidebar.ui", "std_history", {
             ExpectedWidgetSpec ("std_history_panel_sidebar", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("std_history_expander_my_history", typeof (Gtk.Expander)),
-            ExpectedWidgetSpec ("std_history_branches_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("std_history_expander_all_refs", typeof (Gtk.Expander)),
-            ExpectedWidgetSpec ("std_history_all_refs_list", typeof (Gtk.ListView)),
-            ExpectedWidgetSpec ("std_history_expander_stashes", typeof (Gtk.Expander)),
-            ExpectedWidgetSpec ("std_history_stashes_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("std_history_expander_reflog", typeof (Gtk.Expander)),
             ExpectedWidgetSpec ("std_history_reflog_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("std_history_reflog_show_all_btn", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("std_history_expander_recyclable", typeof (Gtk.Expander)),
-            ExpectedWidgetSpec ("std_history_recyclable_list", typeof (Gtk.ListView)),
             ExpectedWidgetSpec ("std_history_expander_agents", typeof (Gtk.Expander)),
             ExpectedWidgetSpec ("std_history_agents_list", typeof (Gtk.ListBox))
         });
@@ -1664,38 +1660,42 @@ namespace NoGitTests {
             assert (tree != null);
             var model = list.get_model ();
             var sel = (Gtk.SingleSelection) model;
-            // docs/, feature/ (open), ▶ 2284-…, develop, release/, origin (5), Tags (5); the checked-out branch selected.
-            assert (model.get_n_items () == 7);
-            var docs_row = (Gtk.TreeListRow) model.get_item (0);
+            // Local Branches (open): docs/, feature/ (open), ▶ 2284-…, develop, release/; then origin (5),
+            // Tags (5), Stashes (2); the checked-out branch selected.
+            assert (model.get_n_items () == 9);
+            var local_row = (Gtk.TreeListRow) model.get_item (0);
+            assert (((NoGit.ViewModels.BranchGroupRow) local_row.get_item ()).kind == NoGit.ViewModels.BranchGroupKind.LOCAL);
+            assert (local_row.get_expanded ());
+            var docs_row = (Gtk.TreeListRow) model.get_item (1);
             assert (((NoGit.ViewModels.BranchFolderRow) docs_row.get_item ()).label == "docs" && !docs_row.get_expanded ());
-            var head_row = (Gtk.TreeListRow) model.get_item (2);
+            var head_row = (Gtk.TreeListRow) model.get_item (3);
             var head = (NoGit.ViewModels.BranchRow) head_row.get_item ();
             assert (head.is_head && head.tree_display_name == "▶ 2284-keyboard-command-shortcuts");
-            assert (head_row.get_depth () == 1 && sel.get_selected () == 2);
+            assert (head_row.get_depth () == 2 && sel.get_selected () == 3);
 
             // Opening a folder is remembered when the rows are rebuilt (a refresh with changed refs).
             docs_row.set_expanded (true);
             drain_pending ();
-            assert (tree.is_expanded ("local:docs") && model.get_n_items () == 8);
+            assert (tree.is_expanded ("local:docs") && model.get_n_items () == 10);
             view.branches_vm.lists_rebuilt ();
             drain_pending ();
-            assert (model.get_n_items () == 8);
-            assert (((Gtk.TreeListRow) model.get_item (0)).get_expanded ());
-            assert (((Gtk.TreeListRow) model.get_item (2)).get_expanded ());
+            assert (model.get_n_items () == 10);
+            assert (((Gtk.TreeListRow) model.get_item (1)).get_expanded ());
+            assert (((Gtk.TreeListRow) model.get_item (3)).get_expanded ());
 
             // The filter: matches only, their folders open, the first match selected.
             filter.set_text ("release");
             wait_window_cond ("branches filtered", () => tree.filter_active);
             drain_pending ();
-            // release/ → 4.2.0, origin (1) → release/ → 4.2.0
-            assert (model.get_n_items () == 5);
+            // Local Branches → release/ → 4.2.0, origin → release/ → 4.2.0
+            assert (model.get_n_items () == 6);
             var sel_item = ((Gtk.TreeListRow) model.get_item (sel.get_selected ())).get_item ();
             assert (((NoGit.ViewModels.BranchRow) sel_item).name == "release/4.2.0");
             // Escape clears it and the tree is back as it was.
             filter.stop_search ();
             wait_window_cond ("filter cleared", () => !tree.filter_active);
             drain_pending ();
-            assert (model.get_n_items () == 8 && sel.get_selected () == 3);
+            assert (model.get_n_items () == 10 && sel.get_selected () == 4);
             win.close ();
             drain_pending ();
         } catch (GLib.Error e) {
@@ -1723,9 +1723,10 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("wt_journal_tracking_label")).get_label () == "+5 ahead · 1 incoming");
             assert (((Gtk.Label) b.get_object ("wt_changes_title_label")).get_label ()
                     == "Index vs. Working Tree — console/web/templates/propulsion.html");
-            // Branches as a tree: docs/, feature/ (open: it holds the checked-out branch) with its
-            // branch, develop, release/, then "origin (5)" and "Tags (5)".
-            assert (count_listview_items (b.get_object ("wt_branches_list") as Gtk.ListView) == 7);
+            // Branches by category: Local Branches (open: docs/, feature/ open on the checked-out
+            // branch, develop, release/), then "origin (5)", "Tags (5)" and "Stashes (2)". No HEAD or
+            // Recyclable Commits rows: this window has no graph.
+            assert (count_listview_items (b.get_object ("wt_branches_list") as Gtk.ListView) == 9);
 
             // Selecting a staged file moves the single selection and the diff.
             Widgets.select_listview_item (staged, 0);
@@ -1762,11 +1763,10 @@ namespace NoGitTests {
             assert (((Gtk.Label) b.get_object ("std_history_push_badge")).get_label () == "5");
             assert (((Gtk.Label) b.get_object ("standard_status_right_label")).get_label ()
                     .has_suffix ("HEAD 4e1167f1 · 5 ahead, 1 behind"));
-            // History: branches, all refs (4 local + 5 remote + 5 tags), stashes, reflog, graph, files.
-            // (the branches tree: docs/, feature/ open on the checked-out branch, develop, release/)
-            assert (count_listview_items (b.get_object ("std_history_branches_list") as Gtk.ListView) == 5);
-            assert (count_listview_items (b.get_object ("std_history_all_refs_list") as Gtk.ListView) == 14);
-            assert (count_listview_items (b.get_object ("std_history_stashes_list") as Gtk.ListView) == 2);
+            // History: the Branches panel, reflog, graph, files. The branches tree: HEAD, Local Branches
+            // (open: docs/, feature/ open on the checked-out branch, release/, develop), origin, Tags,
+            // Stashes, Recyclable Commits.
+            assert (count_listview_items (b.get_object ("std_history_branches_list") as Gtk.ListView) == 11);
             assert (count_listview_items (b.get_object ("std_history_reflog_list") as Gtk.ListView) == 3);
             assert (view.graph_vm.row_count > 0 && view.details_vm.has_commit);
             var files = b.get_object ("std_history_files_list") as Gtk.ListView;

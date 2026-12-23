@@ -349,18 +349,16 @@ namespace NoGitTests {
 
             wait_adv ("watcher reflects reset in both windows", () => {
                 if (fx.session.head == null || fx.session.head.oid == null || fx.session.head.oid.hex != fx.base_oid) return false;
-                if (fx.std_view.reflog_vm.recyclable_tips.get_n_items () == 0) return false;
                 if (fx.log_view.graph_vm.loading || fx.log_view.graph_vm.row_count == 0) return false;
+                int dropped_row = fx.log_view.graph_vm.row_of_oid (dropped_tip);
+                if (dropped_row < 0 || !fx.log_view.graph_vm.is_recyclable_at (dropped_row)) return false;
                 for (uint i = 0; i < fx.std_view.reflog_vm.rows.get_n_items (); i++) {
                     var rr = (ReflogRow) fx.std_view.reflog_vm.rows.get_item (i);
                     if ("reset" in rr.entry.message) return true;
                 }
                 return false;
             });
-            var tip = (RecyclableTip) fx.std_view.reflog_vm.recyclable_tips.get_item (0);
-            assert (tip.commit.oid.hex == dropped_tip);
-
-            var ab_vm = new AddBranchViewModel (fx.session, tip.commit.oid);
+            var ab_vm = new AddBranchViewModel (fx.session, Oid (dropped_tip));
             ab_vm.branch_name = "restored-work";
             OpOutcome? restore_out = null;
             ab_vm.create.begin (false, false, (o, r) => { restore_out = ab_vm.create.end (r); });
@@ -780,10 +778,12 @@ namespace NoGitTests {
             wait_adv ("5k reflog repo ready", () => r5k_sess != null && !r5k_sess.is_refreshing);
 
             int64 t_rec0 = GLib.get_monotonic_time ();
-            var rlm5k = new ReflogListViewModel (r5k_sess);
-            wait_adv ("5k recyclable tips loaded", () => !rlm5k.loading && rlm5k.recyclable_tips.get_n_items () >= 1);
+            Gee.Set<string>? rec5k = null;
+            r5k_sess.backend.recyclable_commits.begin (r5k_sess.info, null, (o, r) => {
+                try { rec5k = r5k_sess.backend.recyclable_commits.end (r); } catch (GLib.Error e) { error (e.message); }
+            });
+            wait_adv ("5k recyclable commits loaded", () => rec5k != null && rec5k.size >= 1);
             int64 rec_ms = (GLib.get_monotonic_time () - t_rec0) / 1000;
-            rlm5k.dispose_vm ();
             GLib.Test.message ("5k-entry Recyclable Commits: %s ms", rec_ms.to_string ());
             // 10x sanity guard; tight 300 ms budget runs in tests/test_perf_budgets.vala (/perf/advanced_targets_and_agent_stream).
             assert (rec_ms < 3000);

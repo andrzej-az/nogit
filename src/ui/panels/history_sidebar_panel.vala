@@ -3,35 +3,16 @@ using NoGit.ViewModels;
 namespace NoGit.UI {
 
     /**
-     * Binds the History accordion sidebar (My History branches, All Branches + Tags, Stashes,
-     * Reflog, Recyclable Commits, and Agents session shortcuts).
+     * Binds the History sidebar: the Reflog and the Agents session shortcuts. Branches, tags,
+     * stashes and recyclable commits are in the Branches panel next to it.
      */
     internal class HistorySidebarPanel : GLib.Object {
 
         public static void bind (PanelContext ctx) {
             string p = ctx.prefix;
-            if (ctx.branches_vm != null) {
-                PanelRows.bind_local_branches (
-                    ctx.builder.get_object ("%s_branches_list".printf (p)) as Gtk.ListView,
-                    ctx.branches_vm,
-                    false
-                );
-                PanelRows.bind_all_refs (
-                    ctx.builder.get_object ("%s_all_refs_list".printf (p)) as Gtk.ListView,
-                    ctx.branches_vm
-                );
-                PanelRows.bind_stashes (
-                    ctx.builder.get_object ("%s_stashes_list".printf (p)) as Gtk.ListView,
-                    ctx.branches_vm
-                );
-            }
             if (ctx.reflog_vm != null) {
                 PanelRows.bind_reflog (
                     ctx.builder.get_object ("%s_reflog_list".printf (p)) as Gtk.ListView,
-                    ctx.reflog_vm
-                );
-                PanelRows.bind_recyclable_tips (
-                    ctx.builder.get_object ("%s_recyclable_list".printf (p)) as Gtk.ListView,
                     ctx.reflog_vm
                 );
             }

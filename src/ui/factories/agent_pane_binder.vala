@@ -1078,7 +1078,8 @@ namespace NoGit.UI {
             string? keep_a = svm.session.base_branch;
             string? keep_b = svm.session.branch_name;
             Oid? target_oid = null;
-            var hide = new Gee.HashSet<string> ();
+            // Only the two branches being compared; the Branches panel's boxes show the same.
+            var keep = new Gee.ArrayList<Ref> ();
             var local = lv.branches_vm.local_branches;
             for (uint i = 0; i < local.get_n_items (); i++) {
                 var r = local.get_item (i) as BranchRow;
@@ -1086,12 +1087,12 @@ namespace NoGit.UI {
                     if (r.name == keep_b) {
                         target_oid = r.git_ref.target;
                     }
-                    if (r.name != keep_a && r.name != keep_b) {
-                        hide.add (r.name);
+                    if (r.name == keep_a || r.name == keep_b) {
+                        keep.add (r.git_ref);
                     }
                 }
             }
-            lv.graph_vm.set_hidden_branches (hide);
+            lv.branches_vm.graph_filter.show_only (keep);
             if (target_oid != null) {
                 lv.graph_vm.select_oid (target_oid);
             }

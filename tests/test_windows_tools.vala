@@ -426,7 +426,7 @@ namespace NoGitTests {
         var std_b = View.builder_of (std_win);
         assert (std_view != null && std_view.reflog_vm != null && std_b != null);
         wait_window_cond ("reflog and recyclable loaded",
-            () => !std_view.reflog_vm.loading && std_view.reflog_vm.recyclable_tips.get_n_items () == 1);
+            () => !std_view.reflog_vm.loading && std_view.reflog_vm.rows.get_n_items () > 0);
 
         Gtk.Window? reflog_win = null;
         View.set_open_window_hook (std_win, (child) => { reflog_win = child; });

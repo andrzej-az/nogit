@@ -287,6 +287,20 @@ namespace NoGitTests {
     }
 
 
+    /* git's usual walk (tags included) minus one ref. */
+    private static GraphRefFilter filter_hiding (RepositorySession session, string full_name) {
+        var f = new GraphRefFilter ();
+        f.begin_batch ();
+        f.tags_default = true;
+        foreach (var r in session.refs) {
+            if (r.full_name == full_name) {
+                f.set_ref_visible (r, false);
+            }
+        }
+        f.end_batch ();
+        return f;
+    }
+
     private static void test_graph_panel () {
         var services = demo_like_services ();
         var session = open_demo_session (services);
@@ -355,9 +369,7 @@ namespace NoGitTests {
 
         // Hiding a branch reloads the walk; refs changes reload too and keep the selection.
         int calls = fake.log_calls;
-        var hidden = new Gee.HashSet<string> ();
-        hidden.add ("refs/heads/develop");
-        vm.set_hidden_branches (hidden);
+        vm.set_ref_filter (filter_hiding (session, "refs/heads/develop"));
         pump_until (() => fake.log_calls > calls && !vm.loading);
         assert (fake.log_calls == calls + 1);
         assert (vm.selected_commit != null && vm.selected_commit.oid.hex == kept);
@@ -399,6 +411,50 @@ namespace NoGitTests {
         services.shutdown ();
     }
 
+
+    /* Shown stashes are walked, without their "index on …" / "untracked files on …" helper commits. */
+    private static void test_graph_stash_tips () {
+        var rb = new RepoBuilder ();
+        string repo = rb.build_stash ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (GLib.File.new_for_path (repo), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (WatchHelpers.wait_until (() => session.refs != null && session.stashes != null
+                                         && session.stashes.size == 3, 3000));
+
+        var graph = new GraphPanelViewModel (session, settings);
+        var filter = new GraphRefFilter ();
+        graph.set_ref_filter (filter);
+        pump_until (() => !graph.loading && graph.commit_count > 0);
+        // Stashes off by default: only the base commit.
+        assert (graph.commit_count == 1);
+
+        filter.set_category_visible (GraphRefFilter.STASH, true);
+        pump_until (() => !graph.loading && graph.commit_count > 1);
+        pump_until (() => !graph.loading);
+        // Base + three stashes; no helper commits (two "index on", one "untracked files on").
+        assert (graph.commit_count == 4);
+        for (int i = 0; i < graph.row_count; i++) {
+            var c = graph.commit_at (i);
+            if (c != null) {
+                assert (!c.subject.has_prefix ("index on ") && !c.subject.has_prefix ("untracked files on "));
+            }
+        }
+        // One stash only: base + that stash.
+        filter.set_category_visible (GraphRefFilter.STASH, false);
+        filter.set_stash_visible (session.stashes.get (1), true);
+        pump_until (() => !graph.loading && graph.commit_count == 2);
+        assert (graph.commit_count == 2);
+
+        graph.dispose_vm ();
+        services.shutdown ();
+        rb.cleanup ();
+    }
 
     private static void test_graph_working_tree_node () {
         var rb = new RepoBuilder ();
@@ -521,9 +577,9 @@ namespace NoGitTests {
         scoped_file.dispose_vm ();
 
         // Hiding the current branch drops WT parent so there is no dangling lane.
-        var hide_main = new Gee.HashSet<string> ();
-        hide_main.add ("refs/heads/main");
-        graph.set_hidden_branches (hide_main);
+        var hide_main = filter_hiding (session, "refs/heads/main");
+        hide_main.head_visible = false;
+        graph.set_ref_filter (hide_main);
         pump_until (() => graph.working_tree_parent_oid == null && !graph.loading);
         assert (graph.has_working_tree_row);
         assert (graph.working_tree_target_row () == -1);
@@ -766,11 +822,13 @@ namespace NoGitTests {
 
             var rlm = new ReflogListViewModel (sess);
             assert (WatchHelpers.wait_until (() => !rlm.loading && rlm.rows.get_n_items () >= 4, 5000));
-            assert (rlm.recyclable_total == 2);
-            assert (rlm.recyclable_tips.get_n_items () == 1);
-            var tip = (RecyclableTip) rlm.recyclable_tips.get_item (0);
-            assert (tip.commit.oid.hex == orphan_tip);
-            assert (tip.commits_below == 1);
+            // Recyclable commits show in the graph (the Branches panel's Recyclable Commits box).
+            var rec_graph = new GraphPanelViewModel (sess, settings);
+            rec_graph.show_recyclable = true;
+            assert (WatchHelpers.wait_until (() => !rec_graph.loading && rec_graph.row_of_oid (orphan_tip) >= 0, 5000));
+            assert (rec_graph.is_recyclable_at (rec_graph.row_of_oid (orphan_tip)));
+            assert (rec_graph.commit_count == 3);
+            rec_graph.dispose_vm ();
 
             // GraphPanelViewModel reflog mode walks 5,000 reflog entries under 300 ms.
             string dir5k = rb.new_dir ("reflog-5k");
@@ -824,6 +882,7 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/journal_panel", test_journal_panel);
         Test.add_func ("/viewmodels/graph_panel", test_graph_panel);
         Test.add_func ("/viewmodels/commit_menu_rules", test_commit_menu_rules);
+        Test.add_func ("/viewmodels/graph_stash_tips", test_graph_stash_tips);
         Test.add_func ("/viewmodels/graph_working_tree_node", test_graph_working_tree_node);
         Test.add_func ("/viewmodels/commit_store_and_graph_row_store",
             test_commit_store_and_graph_row_store);

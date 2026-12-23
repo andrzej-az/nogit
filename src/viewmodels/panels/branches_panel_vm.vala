@@ -29,7 +29,7 @@ namespace NoGit.ViewModels {
         public string ahead_behind { get; construct; }
         /** "= origin" when in sync with its upstream, "gone" when the upstream was deleted, else "". */
         public string tracking_text { get; construct; }
-        /** Shown in the graph (Log window checkboxes; used by the graph filter). */
+        /** Shown in the graph (the Branches panel's check boxes; mirrors GraphRefFilter). */
         public bool visible_in_graph { get; set; default = true; }
 
         public BranchRow (Ref git_ref, uint position, int color_index) {
@@ -61,17 +61,75 @@ namespace NoGit.ViewModels {
         }
     }
 
-    /** A collapsed group shown after the local branches: "origin (5)", "Tags (5)". */
+    /** The categories a branch tree shows at its root. */
+    public enum BranchGroupKind {
+        HEAD,
+        LOCAL,
+        REMOTE,
+        TAGS,
+        STASHES,
+        RECYCLABLE,
+        WORKTREES
+    }
+
+    /**
+     * A category row of a branch tree: "HEAD (1fcc5ccc)", "Local Branches (87)", "origin (942)",
+     * "Tags (3436)", "Stashes (24)", "Recyclable Commits", "Worktrees (3)". HEAD and Recyclable
+     * Commits have no children; their box is a plain switch of the graph walk.
+     */
     public class BranchGroupRow : GLib.Object {
-        public string label { get; construct; }
-        public string? remote_name { get; construct; }
+        public BranchGroupKind kind { get; construct; }
+        /** The bare name: "Local Branches", "origin", "Tags". */
+        public string name { get; construct; }
+        /** Items below the row (the matches while a filter is set); -1 shows no count. */
+        public int count { get; construct; default = -1; }
+        /** Muted text after the name: a remote's URL, HEAD's short commit id. */
+        public string? subtitle { get; construct; default = null; }
+        public string? remote_name { get; construct; default = null; }
         public GLib.ListModel? children { get; construct; default = null; }
+        /** Everything in the category is shown in the graph (HEAD / Recyclable: the switch is on). */
+        public bool all_visible { get; set; default = true; }
+        /** Some, but not all, of the category is shown in the graph. */
+        public bool mixed_visible { get; set; default = false; }
 
-        /** Stable across rebuilds, so a branch tree can keep the group expanded: "group:origin", "group:__tags__". */
-        public string key { owned get { return "group:" + (remote_name ?? "__tags__"); } }
+        /** "origin (5)", "Tags (5)", "Recyclable Commits". */
+        public string label { owned get { return count >= 0 ? "%s (%d)".printf (name, count) : name; } }
 
-        public BranchGroupRow (string label, string? remote_name = null, GLib.ListModel? children = null) {
-            Object (label: label, remote_name: remote_name, children: children);
+        /** Stable across rebuilds, so a branch tree can keep the row expanded: "group:origin", "group:__tags__". */
+        public string key {
+            owned get {
+                switch (kind) {
+                    case BranchGroupKind.HEAD: return "group:__head__";
+                    case BranchGroupKind.LOCAL: return "group:__local__";
+                    case BranchGroupKind.TAGS: return "group:__tags__";
+                    case BranchGroupKind.STASHES: return "group:__stashes__";
+                    case BranchGroupKind.RECYCLABLE: return "group:__recyclable__";
+                    case BranchGroupKind.WORKTREES: return "group:__worktrees__";
+                    default: return "group:" + (remote_name ?? "");
+                }
+            }
+        }
+
+        /** The GraphRefFilter category the row's box covers; null for HEAD, Recyclable and Worktrees. */
+        public string? filter_category {
+            owned get {
+                switch (kind) {
+                    case BranchGroupKind.LOCAL: return GraphRefFilter.LOCAL;
+                    case BranchGroupKind.TAGS: return GraphRefFilter.TAG;
+                    case BranchGroupKind.STASHES: return GraphRefFilter.STASH;
+                    case BranchGroupKind.REMOTE: return GraphRefFilter.remote_category (remote_name ?? "");
+                    default: return null;
+                }
+            }
+        }
+
+        /** The row has a "show in graph" box (every kind but Worktrees). */
+        public bool has_graph_toggle { get { return kind != BranchGroupKind.WORKTREES; } }
+
+        public BranchGroupRow (BranchGroupKind kind, string name, int count = -1, GLib.ListModel? children = null,
+                               string? remote_name = null, string? subtitle = null) {
+            Object (kind: kind, name: name, count: count, children: children,
+                    remote_name: remote_name, subtitle: subtitle);
         }
     }
 
@@ -157,21 +215,26 @@ namespace NoGit.ViewModels {
 
     /**
      * One list's view of the branches as a tree: "bugfix/login" goes into a "bugfix" folder.
-     * Each list gets its own, so filtering one list leaves the others alone. Keeps which folders
-     * and groups are expanded across rebuilds; while a filter is set, every folder is expanded.
+     * With `categories` the root holds category rows (Local Branches, one per remote, Tags,
+     * Stashes, Worktrees; with `graph_rows` also HEAD first and Recyclable Commits); without, it
+     * holds the local branch tree alone. Each list gets its own, so filtering one list leaves the
+     * others alone. Keeps which folders and groups are expanded across rebuilds; while a filter
+     * is set, every folder is expanded.
      */
     public class BranchTreeViewModel : GLib.Object {
         public BranchesPanelViewModel source { get; construct; }
-        /** Add the remote, tag and worktree groups after the local branches. */
-        public bool include_groups { get; construct; }
-        /** BranchFolderRow, BranchRow and (with include_groups) BranchGroupRow items. */
+        /** Category rows at the root (else only the local branch tree). */
+        public bool categories { get; construct; }
+        /** With categories: add the HEAD and Recyclable Commits rows, which only switch the graph walk. */
+        public bool graph_rows { get; construct; }
+        /** BranchGroupRow items (with categories), else BranchFolderRow and BranchRow items. */
         public GLib.ListStore root { get; private set; }
-        /** Case-insensitive part of a branch name; "" shows every branch. */
+        /** Case-insensitive part of a name; "" shows everything. */
         public string filter_text { get; set; default = ""; }
         public bool filter_active { get { return filter_text.strip () != ""; } }
         /** The root holds a folder or group, so leaves at the root need an indent to line up. */
         public bool has_expandable_roots { get; private set; default = false; }
-        /** Branches shown (all of them without a filter). */
+        /** Branches, tags, stashes and worktrees shown (all of them without a filter). */
         public int match_count { get; private set; default = 0; }
 
         /** The root and its folders were replaced: expansion has to be applied again. */
@@ -184,14 +247,17 @@ namespace NoGit.ViewModels {
         /* Replacing the root makes GTK report the old rows as collapsed: that is no user choice. */
         private bool replacing_rows = false;
 
-        public BranchTreeViewModel (BranchesPanelViewModel source, bool include_groups) {
-            Object (source: source, include_groups: include_groups);
+        public BranchTreeViewModel (BranchesPanelViewModel source, bool categories, bool graph_rows = false) {
+            Object (source: source, categories: categories, graph_rows: graph_rows);
         }
 
         construct {
             root = new GLib.ListStore (typeof (GLib.Object));
+            // Local Branches starts open; every other category starts closed.
+            expanded_keys.add ("group:__local__");
             source.lists_rebuilt.connect (on_source_rebuilt);
             source.graph_visibility_changed.connect (refresh_visibility);
+            source.graph_filter.notify["recyclable-visible"].connect (on_recyclable_changed);
             notify["filter-text"].connect (on_filter_changed);
             rebuild ();
         }
@@ -221,22 +287,41 @@ namespace NoGit.ViewModels {
             }
         }
 
-        /** The expansion key of a folder or group row, null for a branch or worktree. */
+        /** The expansion key of a folder or group row with children, null for anything else. */
         public static string? key_of (GLib.Object? item) {
             if (item is BranchFolderRow) {
                 return ((BranchFolderRow) item).key;
             }
-            if (item is BranchGroupRow) {
+            if (item is BranchGroupRow && ((BranchGroupRow) item).children != null) {
                 return ((BranchGroupRow) item).key;
             }
             return null;
         }
 
-        /** Shows or hides every branch of a folder in the graph. */
+        /** Shows or hides every branch or tag of a folder in the graph. */
         public void set_folder_visible_in_graph (BranchFolderRow folder, bool visible) {
             var rows = new Gee.ArrayList<BranchRow> ();
             folder.collect_branches (rows);
             source.set_visible_in_graph (rows, visible);
+        }
+
+        /** Shows or hides a whole category in the graph, or switches HEAD / recyclable commits. */
+        public void set_group_visible_in_graph (BranchGroupRow grp, bool visible) {
+            var f = source.graph_filter;
+            switch (grp.kind) {
+                case BranchGroupKind.HEAD:
+                    f.head_visible = visible;
+                    break;
+                case BranchGroupKind.RECYCLABLE:
+                    f.recyclable_visible = visible;
+                    break;
+                default:
+                    string? cat = grp.filter_category;
+                    if (cat != null) {
+                        f.set_category_visible (cat, visible);
+                    }
+                    break;
+            }
         }
 
         /**
@@ -297,6 +382,10 @@ namespace NoGit.ViewModels {
             rebuild ();
         }
 
+        private void on_recyclable_changed () {
+            refresh_visibility ();
+        }
+
         private void rebuild () {
             string needle = filter_text.strip ().casefold ();
             var locals = new Gee.ArrayList<BranchRow> ();
@@ -321,18 +410,31 @@ namespace NoGit.ViewModels {
 
             int matched;
             var items = new Gee.ArrayList<GLib.Object> ();
-            items.add_all_array (build_tree (locals, "local:", "", needle, out matched));
+            var local_items = build_tree (locals, "local:", "", needle, out matched);
             int total_matched = matched;
-            if (include_groups) {
+            if (!categories) {
+                items.add_all_array (local_items);
+            } else {
+                if (graph_rows) {
+                    items.add (new BranchGroupRow (BranchGroupKind.HEAD, "HEAD", -1, null, null, source.head_short_id));
+                }
+                if (needle == "" || matched > 0) {
+                    var store = new GLib.ListStore (typeof (GLib.Object));
+                    store.splice (0, 0, local_items);
+                    /* TRANSLATORS: category row of the Branches panel; a count follows in brackets. */
+                    items.add (new BranchGroupRow (BranchGroupKind.LOCAL, _("Local Branches"), matched, store));
+                }
                 for (uint i = 0; i < source.group_summaries.get_n_items (); i++) {
                     int n;
-                    var grp = group_for (
-                        (BranchGroupRow) source.group_summaries.get_item (i), needle, out n
-                    );
+                    var grp = group_for ((BranchGroupRow) source.group_summaries.get_item (i), needle, out n);
                     if (grp != null) {
                         items.add (grp);
                         total_matched += n;
                     }
+                }
+                if (graph_rows) {
+                    /* TRANSLATORS: switch row of the Branches panel: show unreachable commits in the graph. */
+                    items.add (new BranchGroupRow (BranchGroupKind.RECYCLABLE, _("Recyclable Commits")));
                 }
             }
             bool expandable = false;
@@ -351,7 +453,7 @@ namespace NoGit.ViewModels {
             rebuilt ();
         }
 
-        /* The group as this tree shows it: remotes as folders, tags and worktrees flat; null when the filter leaves it empty. */
+        /* The category as this tree shows it (remotes and grouped tags as folders); null when the filter leaves it empty. */
         private BranchGroupRow? group_for (BranchGroupRow grp, string needle, out int matched) {
             matched = 0;
             var children = grp.children;
@@ -359,50 +461,125 @@ namespace NoGit.ViewModels {
                 return grp;
             }
             var store = new GLib.ListStore (typeof (GLib.Object));
-            string label;
-            if (grp.remote_name == "__worktrees__") {
-                for (uint i = 0; i < children.get_n_items (); i++) {
-                    var wt = children.get_item (i) as WorktreeRow;
-                    if (wt != null && (needle == "" || wt.display_name.casefold ().contains (needle))) {
-                        store.append (wt);
-                        matched++;
-                    }
-                }
-                label = _("Worktrees (%u)").printf ((uint) matched);
-            } else {
-                var rows = new Gee.ArrayList<BranchRow> ();
-                for (uint i = 0; i < children.get_n_items (); i++) {
-                    var br = children.get_item (i) as BranchRow;
-                    if (br != null) {
-                        rows.add (br);
-                    }
-                }
-                if (grp.remote_name != null) {
-                    store.splice (0, 0, build_tree (rows, "remote:%s:".printf (grp.remote_name),
-                                                    grp.remote_name + "/", needle, out matched));
-                    label = "%s (%d)".printf (grp.remote_name, matched);
-                } else {
-                    foreach (var br in rows) {
-                        if (needle == "" || br.name.casefold ().contains (needle)) {
-                            store.append (br);
+            switch (grp.kind) {
+                case BranchGroupKind.WORKTREES:
+                    for (uint i = 0; i < children.get_n_items (); i++) {
+                        var wt = children.get_item (i) as WorktreeRow;
+                        if (wt != null && (needle == "" || wt.display_name.casefold ().contains (needle))) {
+                            store.append (wt);
                             matched++;
                         }
                     }
-                    label = _("Tags (%d)").printf (matched);
-                }
+                    break;
+                case BranchGroupKind.STASHES:
+                    for (uint i = 0; i < children.get_n_items (); i++) {
+                        var st = children.get_item (i) as StashRow;
+                        if (st != null && (needle == "" || st.label.casefold ().contains (needle)
+                                           || st.message.casefold ().contains (needle))) {
+                            store.append (st);
+                            matched++;
+                        }
+                    }
+                    break;
+                case BranchGroupKind.TAGS:
+                    if (source.tag_grouping_enabled && source.tag_groups.get_n_items () > 0) {
+                        for (uint i = 0; i < source.tag_groups.get_n_items (); i++) {
+                            var tg = (TagGroupRow) source.tag_groups.get_item (i);
+                            var sub = new GLib.ListStore (typeof (GLib.Object));
+                            int n = 0;
+                            foreach (var br in tg.items) {
+                                if (needle == "" || br.name.casefold ().contains (needle)) {
+                                    sub.append (br);
+                                    n++;
+                                }
+                            }
+                            if (n > 0) {
+                                store.append (new BranchFolderRow (tg.name, "tag:" + tg.name, sub, n));
+                                matched += n;
+                            }
+                        }
+                    } else {
+                        for (uint i = 0; i < children.get_n_items (); i++) {
+                            var br = children.get_item (i) as BranchRow;
+                            if (br != null && (needle == "" || br.name.casefold ().contains (needle))) {
+                                store.append (br);
+                                matched++;
+                            }
+                        }
+                    }
+                    break;
+                default:
+                    var rows = new Gee.ArrayList<BranchRow> ();
+                    for (uint i = 0; i < children.get_n_items (); i++) {
+                        var br = children.get_item (i) as BranchRow;
+                        if (br != null) {
+                            rows.add (br);
+                        }
+                    }
+                    store.splice (0, 0, build_tree (rows, "remote:%s:".printf (grp.remote_name),
+                                                    grp.remote_name + "/", needle, out matched));
+                    break;
             }
             if (needle != "" && matched == 0) {
                 return null;
             }
-            return new BranchGroupRow (label, grp.remote_name, store);
+            string? subtitle = grp.kind == BranchGroupKind.REMOTE ? source.remote_url (grp.remote_name) : grp.subtitle;
+            return new BranchGroupRow (grp.kind, grp.name, matched, store, grp.remote_name, subtitle);
         }
 
+        /* Category boxes from the filter, folder boxes from their rows. */
         private void refresh_visibility () {
+            var f = source.graph_filter;
             for (uint i = 0; i < root.get_n_items (); i++) {
-                var f = root.get_item (i) as BranchFolderRow;
-                if (f != null) {
+                var item = root.get_item (i);
+                var folder = item as BranchFolderRow;
+                if (folder != null) {
                     int v, t;
-                    f.refresh_visibility (out v, out t);
+                    folder.refresh_visibility (out v, out t);
+                    continue;
+                }
+                var grp = item as BranchGroupRow;
+                if (grp == null) {
+                    continue;
+                }
+                bool all;
+                bool mixed;
+                switch (grp.kind) {
+                    case BranchGroupKind.HEAD:
+                        all = f.head_visible;
+                        mixed = false;
+                        break;
+                    case BranchGroupKind.RECYCLABLE:
+                        all = f.recyclable_visible;
+                        mixed = false;
+                        break;
+                    case BranchGroupKind.WORKTREES:
+                        all = false;
+                        mixed = false;
+                        break;
+                    default:
+                        string cat = grp.filter_category;
+                        int total = source.category_total (grp.kind, grp.remote_name);
+                        int visible = f.visible_count (cat, total);
+                        // An empty category shows its default.
+                        all = total == 0 ? f.category_default (cat) : visible == total;
+                        mixed = visible > 0 && visible < total;
+                        break;
+                }
+                if (grp.all_visible != all) {
+                    grp.all_visible = all;
+                }
+                if (grp.mixed_visible != mixed) {
+                    grp.mixed_visible = mixed;
+                }
+                if (grp.children != null) {
+                    for (uint j = 0; j < grp.children.get_n_items (); j++) {
+                        var sub = grp.children.get_item (j) as BranchFolderRow;
+                        if (sub != null) {
+                            int v, t;
+                            sub.refresh_visibility (out v, out t);
+                        }
+                    }
                 }
             }
         }
@@ -413,6 +590,8 @@ namespace NoGit.ViewModels {
         public StashEntry entry { get; construct; }
         public string label { owned get { return "stash@{%d}".printf (entry.index); } }
         public string message { owned get { return entry.message; } }
+        /** Shown in the graph. */
+        public bool visible_in_graph { get; set; default = false; }
 
         public StashRow (StashEntry entry) {
             Object (entry: entry);
@@ -421,12 +600,15 @@ namespace NoGit.ViewModels {
 
     /** Classified tag group for Tag-Grouping display. */
     public class TagGroupRow : GLib.Object {
-        public string label { get; construct; }
+        /** "Release", "Milestone", the fallback name. */
+        public string name { get; construct; }
         public int count { get; construct; }
+        /** "Release (3)". */
+        public string label { owned get { return "%s (%d)".printf (name, count); } }
         public Gee.ArrayList<BranchRow> items { get; private set; default = new Gee.ArrayList<BranchRow> (); }
 
-        public TagGroupRow (string label, Gee.List<BranchRow> tags) {
-            Object (label: label, count: tags.size);
+        public TagGroupRow (string name, Gee.List<BranchRow> tags) {
+            Object (name: name, count: tags.size);
             items.add_all (tags);
         }
     }
@@ -469,31 +651,41 @@ namespace NoGit.ViewModels {
         public GLib.ListStore remote_branches { get; private set; }
         public GLib.ListStore tags { get; private set; }
         public GLib.ListStore tag_groups { get; private set; }
-        public GLib.ListStore grouped_tag_rows { get; private set; }
         public bool tag_grouping_enabled { get; private set; default = false; }
         public GLib.ListStore stashes { get; private set; }
         public GLib.ListStore worktrees { get; private set; }
-        /** One BranchGroupRow per remote, then tags, then worktrees (for windows that show them collapsed). */
+        /** One BranchGroupRow per remote, then Tags, Stashes and (with more than one) Worktrees. */
         public GLib.ListStore group_summaries { get; private set; }
+        /** HEAD's commit id, 8 characters ("" when unborn). */
+        public string head_short_id { get; private set; default = ""; }
         /** Position of the checked-out branch in local_branches (-1 when detached / unborn). */
         public int head_position { get; private set; default = -1; }
         public bool has_stashes { get; private set; default = false; }
         public bool has_local_changes { get; private set; default = false; }
 
-        /** A local branch was shown or hidden in the graph. */
+        /** Which refs the graph shows; the rows' visible_in_graph mirror it. */
+        public GraphRefFilter graph_filter { get; private set; }
+        /** Where graph_filter is saved per repository; null keeps it for this view model only. */
+        public GraphFilterStore? filter_store { get; construct; default = null; }
+        /** graph_filter changed: the walk is different. */
         public signal void graph_visibility_changed ();
         /** local_branches or group_summaries were replaced. */
         public signal void lists_rebuilt ();
 
-        private Gee.HashSet<string> hidden_in_graph = new Gee.HashSet<string> ();
-        private bool batching_visibility = false;
+        /* Rows are being set from graph_filter: their notify must not write back. */
+        private bool syncing_rows = false;
+        /* graph_filter is being loaded from filter_store: nothing to save. */
+        private bool loading_filter = false;
+        private string filter_key = "";
         private string last_signature = "";
         private uint wt_idle_id = 0;
         private GLib.Cancellable? wt_cancel = null;
         private Gee.ArrayList<BranchGroupRow> cached_remote_tag_groups = new Gee.ArrayList<BranchGroupRow> ();
+        private Gee.HashMap<string, string> remote_urls = new Gee.HashMap<string, string> ();
+        private Gee.HashMap<string, int> remote_counts = new Gee.HashMap<string, int> ();
 
-        public BranchesPanelViewModel (RepositorySession session) {
-            Object (session: session);
+        public BranchesPanelViewModel (RepositorySession session, GraphFilterStore? filter_store = null) {
+            Object (session: session, filter_store: filter_store);
         }
 
         construct {
@@ -501,16 +693,19 @@ namespace NoGit.ViewModels {
             remote_branches = new GLib.ListStore (typeof (BranchRow));
             tags = new GLib.ListStore (typeof (BranchRow));
             tag_groups = new GLib.ListStore (typeof (TagGroupRow));
-            grouped_tag_rows = new GLib.ListStore (typeof (GLib.Object));
             stashes = new GLib.ListStore (typeof (StashRow));
             worktrees = new GLib.ListStore (typeof (WorktreeRow));
             group_summaries = new GLib.ListStore (typeof (BranchGroupRow));
+            graph_filter = new GraphRefFilter ();
+            if (filter_store != null) {
+                filter_key = GraphFilterStore.key_for (session.info);
+                load_saved_filter ();
+                graph_filter.changed.connect (save_filter);
+                graph_filter.notify["recyclable-visible"].connect (save_filter);
+                filter_store.state_changed.connect (on_store_changed);
+            }
+            graph_filter.changed.connect (on_filter_changed);
             sync_from_session ();
-        }
-
-        /** Full names of local branches currently hidden in the graph. */
-        public Gee.Set<string> hidden_branches () {
-            return hidden_in_graph.read_only_view;
         }
 
         protected override void on_refs_changed () {
@@ -519,10 +714,62 @@ namespace NoGit.ViewModels {
 
         protected override void on_head_changed () {
             rebuild ();
+            string id = (session.head != null && session.head.oid != null && !session.head.unborn)
+                ? session.head.oid.short_hex (8) : "";
+            if (id != head_short_id) {
+                head_short_id = id;
+                lists_rebuilt ();
+            }
         }
 
         protected override void on_config_changed () {
             rebuild_tag_groups ();
+            if (read_remote_urls ()) {
+                lists_rebuilt ();
+            }
+        }
+
+        /** The URL of a remote ("remote.<name>.url"), or null. */
+        public string? remote_url (string? remote_name) {
+            return remote_name != null ? remote_urls.get (remote_name) : null;
+        }
+
+        /** Refs (or stashes) in a category, ignoring any filter; for the category's tri-state box. */
+        public int category_total (BranchGroupKind kind, string? remote_name = null) {
+            switch (kind) {
+                case BranchGroupKind.LOCAL: return (int) local_branches.get_n_items ();
+                case BranchGroupKind.TAGS: return (int) tags.get_n_items ();
+                case BranchGroupKind.STASHES: return (int) stashes.get_n_items ();
+                case BranchGroupKind.REMOTE:
+                    return (remote_name != null && remote_counts.has_key (remote_name)) ? remote_counts.get (remote_name) : 0;
+                default: return 0;
+            }
+        }
+
+        /* Re-reads remote.*.url; true when a URL changed. */
+        private bool read_remote_urls () {
+            var fresh = new Gee.HashMap<string, string> ();
+            var cfg = session.config;
+            if (cfg != null) {
+                foreach (var e in cfg.entries) {
+                    if (e.key.has_prefix ("remote.") && e.key.has_suffix (".url")
+                        && e.key.length > "remote..url".length) {
+                        string name = e.key.substring ("remote.".length, e.key.length - "remote.".length - ".url".length);
+                        fresh.set (name, e.value);
+                    }
+                }
+            }
+            bool changed = fresh.size != remote_urls.size;
+            if (!changed) {
+                foreach (var e in fresh.entries) {
+                    if (remote_urls.get (e.key) != e.value) {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            remote_urls = fresh;
+            return changed;
         }
 
         protected override void on_status_changed () {
@@ -531,13 +778,24 @@ namespace NoGit.ViewModels {
 
         protected override void on_stashes_changed () {
             var items = new Gee.ArrayList<GLib.Object> ();
+            var live = new Gee.HashSet<string> ();
+            for (uint i = 0; i < stashes.get_n_items (); i++) {
+                ((StashRow) stashes.get_item (i)).notify["visible-in-graph"].disconnect (on_stash_visibility);
+            }
             if (session.stashes != null) {
                 foreach (var st in session.stashes) {
-                    items.add (new StashRow (st));
+                    var row = new StashRow (st);
+                    row.visible_in_graph = graph_filter.is_stash_visible (st);
+                    row.notify["visible-in-graph"].connect (on_stash_visibility);
+                    items.add (row);
+                    live.add (GraphRefFilter.stash_key (st));
                 }
+                graph_filter.prune (live, true);
             }
             stashes.splice (0, stashes.get_n_items (), items.to_array ());
             has_stashes = (items.size > 0);
+            rebuild_group_summaries ();
+            lists_rebuilt ();
         }
 
         public StashEntry? stash_at (int index) {
@@ -584,11 +842,18 @@ namespace NoGit.ViewModels {
             });
 
             disconnect_rows (local_branches);
+            disconnect_rows (remote_branches);
+            disconnect_rows (tags);
+            var live = new Gee.HashSet<string> ();
+            foreach (var r in session.refs) {
+                live.add (r.full_name);
+            }
+            graph_filter.prune (live, false);
             var local_rows = new Gee.ArrayList<GLib.Object> ();
             head_position = -1;
             for (int i = 0; i < local.size; i++) {
                 var row = new BranchRow (local.get (i), (uint) i, i);
-                row.visible_in_graph = !hidden_in_graph.contains (row.full_name);
+                row.visible_in_graph = graph_filter.is_visible (row.git_ref);
                 row.notify["visible-in-graph"].connect (on_row_visibility);
                 if (row.is_head) {
                     head_position = i;
@@ -616,18 +881,19 @@ namespace NoGit.ViewModels {
                 list.add (br);
             }
             var groups = new Gee.ArrayList<BranchGroupRow> ();
+            remote_counts.clear ();
             foreach (var entry in per_remote.entries) {
                 var store = new GLib.ListStore (typeof (BranchRow));
                 store.splice (0, 0, entry.value.to_array ());
-                groups.add (new BranchGroupRow ("%s (%d)".printf (entry.key, entry.value.size), entry.key, store));
+                remote_counts.set (entry.key, entry.value.size);
+                groups.add (new BranchGroupRow (BranchGroupKind.REMOTE, entry.key, entry.value.size, store,
+                                                entry.key, remote_url (entry.key)));
             }
-            if (tag_refs.size > 0) {
-                /* TRANSLATORS: %d is the tag count in the branches panel group header. */
-                groups.add (new BranchGroupRow (_("Tags (%d)").printf (tag_refs.size), null, tags));
-            }
+            /* TRANSLATORS: category row of the Branches panel; a count follows in brackets. */
+            groups.add (new BranchGroupRow (BranchGroupKind.TAGS, _("Tags"), tag_refs.size, tags));
             cached_remote_tag_groups = groups;
             rebuild_group_summaries ();
-            if (tag_refs.size > 0 || tag_groups.get_n_items () > 0 || grouped_tag_rows.get_n_items () > 0) {
+            if (tag_refs.size > 0 || tag_groups.get_n_items () > 0) {
                 rebuild_tag_groups ();
             }
             lists_rebuilt ();
@@ -682,13 +948,12 @@ namespace NoGit.ViewModels {
             foreach (var grp in cached_remote_tag_groups) {
                 all_groups.add (grp);
             }
+            /* TRANSLATORS: category row of the Branches panel; a count follows in brackets. */
+            all_groups.add (new BranchGroupRow (BranchGroupKind.STASHES, _("Stashes"), (int) stashes.get_n_items (), stashes));
             if (worktrees.get_n_items () > 1) {
-                /* TRANSLATORS: %u is the worktree count in the branches panel group header. */
-                all_groups.add (new BranchGroupRow (
-                    _("Worktrees (%u)").printf (worktrees.get_n_items ()),
-                    "__worktrees__",
-                    worktrees
-                ));
+                /* TRANSLATORS: category row of the Branches panel; a count follows in brackets. */
+                all_groups.add (new BranchGroupRow (BranchGroupKind.WORKTREES, _("Worktrees"),
+                                                    (int) worktrees.get_n_items (), worktrees));
             }
             group_summaries.splice (0, group_summaries.get_n_items (), all_groups.to_array ());
         }
@@ -700,7 +965,6 @@ namespace NoGit.ViewModels {
             tag_grouping_enabled = enabled;
             if (!enabled) {
                 tag_groups.remove_all ();
-                grouped_tag_rows.remove_all ();
                 return;
             }
             string rel_pat = (cfg != null ? cfg.get_string ("nogit.tagGroup.release") : null) ?? "v*";
@@ -711,14 +975,6 @@ namespace NoGit.ViewModels {
             }
             var grouped = compute_tag_groups (tags, rel_pat, mil_pat, fallback);
             tag_groups.splice (0, tag_groups.get_n_items (), grouped.to_array ());
-            var flat = new Gee.ArrayList<GLib.Object> ();
-            foreach (var grp in grouped) {
-                flat.add (grp);
-                foreach (var tr in grp.items) {
-                    flat.add (tr);
-                }
-            }
-            grouped_tag_rows.splice (0, grouped_tag_rows.get_n_items (), flat.to_array ());
         }
 
         public static Gee.ArrayList<TagGroupRow> compute_tag_groups (
@@ -750,14 +1006,14 @@ namespace NoGit.ViewModels {
 
             var out_groups = new Gee.ArrayList<TagGroupRow> ();
             if (rel_list.size > 0) {
-                out_groups.add (new TagGroupRow ("Release (%d)".printf (rel_list.size), rel_list));
+                out_groups.add (new TagGroupRow ("Release", rel_list));
             }
             if (mil_list.size > 0) {
-                out_groups.add (new TagGroupRow ("Milestone (%d)".printf (mil_list.size), mil_list));
+                out_groups.add (new TagGroupRow ("Milestone", mil_list));
             }
             if (oth_list.size > 0) {
                 string fb = fallback_name.strip () != "" ? fallback_name.strip () : "Other";
-                out_groups.add (new TagGroupRow ("%s (%d)".printf (fb, oth_list.size), oth_list));
+                out_groups.add (new TagGroupRow (fb, oth_list));
             }
             return out_groups;
         }
@@ -775,10 +1031,13 @@ namespace NoGit.ViewModels {
             return sb.str;
         }
 
-        private static GLib.Object[] rows_of (Gee.List<Ref> refs) {
+        private GLib.Object[] rows_of (Gee.List<Ref> refs) {
             var items = new GLib.Object[refs.size];
             for (int i = 0; i < refs.size; i++) {
-                items[i] = new BranchRow (refs.get (i), (uint) i, i);
+                var row = new BranchRow (refs.get (i), (uint) i, i);
+                row.visible_in_graph = graph_filter.is_visible (row.git_ref);
+                row.notify["visible-in-graph"].connect (on_row_visibility);
+                items[i] = row;
             }
             return items;
         }
@@ -790,31 +1049,75 @@ namespace NoGit.ViewModels {
         }
 
         private void on_row_visibility (GLib.Object obj, GLib.ParamSpec pspec) {
-            var row = (BranchRow) obj;
-            if (row.visible_in_graph) {
-                hidden_in_graph.remove (row.full_name);
-            } else {
-                hidden_in_graph.add (row.full_name);
+            if (syncing_rows) {
+                return;
             }
-            if (!batching_visibility) {
-                graph_visibility_changed ();
+            var row = (BranchRow) obj;
+            graph_filter.set_ref_visible (row.git_ref, row.visible_in_graph);
+        }
+
+        private void on_stash_visibility (GLib.Object obj, GLib.ParamSpec pspec) {
+            if (syncing_rows) {
+                return;
+            }
+            var row = (StashRow) obj;
+            graph_filter.set_stash_visible (row.entry, row.visible_in_graph);
+        }
+
+        /* The filter changed (perhaps a whole category): bring every row's box in line. */
+        private void on_filter_changed () {
+            syncing_rows = true;
+            foreach (var store in new GLib.ListStore[] { local_branches, remote_branches, tags }) {
+                for (uint i = 0; i < store.get_n_items (); i++) {
+                    var row = (BranchRow) store.get_item (i);
+                    bool v = graph_filter.is_visible (row.git_ref);
+                    if (row.visible_in_graph != v) {
+                        row.visible_in_graph = v;
+                    }
+                }
+            }
+            for (uint i = 0; i < stashes.get_n_items (); i++) {
+                var row = (StashRow) stashes.get_item (i);
+                bool v = graph_filter.is_stash_visible (row.entry);
+                if (row.visible_in_graph != v) {
+                    row.visible_in_graph = v;
+                }
+            }
+            syncing_rows = false;
+            graph_visibility_changed ();
+        }
+
+        private void load_saved_filter () {
+            var saved = filter_store.load (filter_key);
+            if (saved != null) {
+                loading_filter = true;
+                graph_filter.apply_json (saved);
+                loading_filter = false;
             }
         }
 
-        /** Shows or hides several local branches in the graph, redrawing it once. */
+        private void save_filter () {
+            if (!loading_filter && filter_store != null) {
+                filter_store.save (filter_key, graph_filter.to_json (), this);
+            }
+        }
+
+        /* Another window of this repository changed the boxes: show the same. */
+        private void on_store_changed (string key, GLib.Object? origin) {
+            if (key == filter_key && origin != this) {
+                load_saved_filter ();
+            }
+        }
+
+        /** Shows or hides several branches or tags in the graph, redrawing it once. */
         public void set_visible_in_graph (Gee.List<BranchRow> rows, bool visible) {
-            bool changed = false;
-            batching_visibility = true;
+            graph_filter.begin_batch ();
             foreach (var row in rows) {
                 if (row.visible_in_graph != visible) {
                     row.visible_in_graph = visible;
-                    changed = true;
                 }
             }
-            batching_visibility = false;
-            if (changed) {
-                graph_visibility_changed ();
-            }
+            graph_filter.end_batch ();
         }
 
         public bool has_local_branch (string short_name) {
@@ -845,6 +1148,14 @@ namespace NoGit.ViewModels {
                 wt_cancel = null;
             }
             disconnect_rows (local_branches);
+            disconnect_rows (remote_branches);
+            disconnect_rows (tags);
+            graph_filter.changed.disconnect (on_filter_changed);
+            if (filter_store != null) {
+                graph_filter.changed.disconnect (save_filter);
+                graph_filter.notify["recyclable-visible"].disconnect (save_filter);
+                filter_store.state_changed.disconnect (on_store_changed);
+            }
             base.dispose_vm ();
         }
     }

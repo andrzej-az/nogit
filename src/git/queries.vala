@@ -7,8 +7,32 @@ namespace NoGit.Git {
         DATE
     }
 
+    /**
+     * Where a graph walk starts, by category, in place of the default `--branches --remotes
+     * --tags HEAD`. A whole category is one flag; single refs and commit ids go in `tips`,
+     * which travel over stdin so thousands of them cannot overflow argv.
+     */
+    public class RefSelection : GLib.Object {
+        /** Every local branch (`--branches`). */
+        public bool branches { get; set; default = false; }
+        /** Every tag (`--tags`). */
+        public bool tags { get; set; default = false; }
+        /** HEAD, when it resolves to a commit. */
+        public bool head { get; set; default = false; }
+        /** Remotes whose branches are all walked (`--remotes=<name>`). */
+        public Gee.ArrayList<string> remotes { get; set; default = new Gee.ArrayList<string> (); }
+        /** Further full ref names or commit ids. */
+        public Gee.ArrayList<string> tips { get; set; default = new Gee.ArrayList<string> (); }
+
+        public bool is_empty {
+            get { return !branches && !tags && !head && remotes.size == 0 && tips.size == 0; }
+        }
+    }
+
     public class LogQuery : GLib.Object {
         public Gee.ArrayList<string> revisions { get; set; default = new Gee.ArrayList<string> (); }
+        /** When set (and `revisions` is empty), the walk starts only from these refs. */
+        public RefSelection? selection { get; set; default = null; }
         public Gee.ArrayList<string> extra_revisions { get; set; default = new Gee.ArrayList<string> (); }
         public Gee.ArrayList<string> paths { get; set; default = new Gee.ArrayList<string> (); }
         public int max_count { get; set; default = -1; }
