@@ -1000,8 +1000,8 @@ namespace NoGit.UI {
                     exp.set_indent_for_icon (true);
                     icon.set_visible (false);
                     name_lbl.remove_css_class ("sg-repo-dirty");
-                    name_lbl.remove_css_class ("sg-repo-current");
                     name_lbl.add_css_class ("sg-repo-sublabel");
+                    set_current_flag (false);
                     name_lbl.set_label (row.name);
                     sub_lbl.set_visible (false);
                     sync_lbl.set_visible (false);
@@ -1057,8 +1057,7 @@ namespace NoGit.UI {
 
                 name_lbl.set_label (row.name);
                 set_css_flag (name_lbl, "sg-repo-dirty", row.bold);
-                set_css_flag (name_lbl, "sg-repo-current", row.is_current);
-                set_css_flag (box, "sg-repo-current-row", row.is_current);
+                set_current_flag (row.is_current);
                 dirty_lbl.set_visible (row.bold);
                 AccessibilityHelper.set_accessible_description (box, row.accessible_description);
                 set_css_flag (name_lbl, "sg-repo-stale", row.stale);
@@ -1140,6 +1139,20 @@ namespace NoGit.UI {
                 }
             }
 
+            /**
+             * Marks the window's own repository. The class goes on the slot box (accent icon) and on
+             * the list's row widget, so the tint and the edge bar span the whole row rather than
+             * starting after the tree indent. List rows are recycled: unbind clears it again.
+             */
+            private void set_current_flag (bool on) {
+                set_css_flag (box, "sg-repo-current-row", on);
+                var e = exp_weak != null ? (exp_weak.get_obj () as Gtk.TreeExpander) : null;
+                var list_row = e != null ? e.get_parent () : null;
+                if (list_row != null) {
+                    set_css_flag (list_row, "sg-repo-current", on);
+                }
+            }
+
             private static void set_css_flag (Gtk.Widget w, string cls, bool on) {
                 if (on) {
                     w.add_css_class (cls);
@@ -1180,6 +1193,7 @@ namespace NoGit.UI {
                         e.remove_css_class ("sg-repo-drop-target");
                     }
                 }
+                set_current_flag (false);
                 bound_row = null;
                 bound_trow = null;
                 row_weak = null;

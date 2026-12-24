@@ -1063,9 +1063,30 @@ button.sg-dock-tab-close:hover {
     opacity: 0.65;
 }
 
-/* Current repository (Stage 11.6): heavier name and an accent bar; the bar is light on a selected row. */
-.sg-repo-current {
-    font-weight: 800;
+/* Current repository: an accent-tinted row with a bar at the panel edge and an accent icon. The
+ * weight stays normal, so bold (with the dot) only ever means uncommitted changes. The class sits on
+ * the list's row widget, so the tint covers the full row, indent included. On a selected row the
+ * selection colour replaces the tint; the bar and icon turn light so the row stays marked. */
+.sg-repo-tree > row.sg-repo-current {
+    background-color: alpha(@sg_accent_primary, 0.20);
+    box-shadow: inset 3px 0 @sg_accent_border;
+}
+
+.sg-repo-tree > row.sg-repo-current:hover {
+    background-color: alpha(@sg_accent_primary, 0.28);
+}
+
+.sg-repo-tree > row.sg-repo-current:selected {
+    background-color: #15539e;
+    box-shadow: inset 3px 0 @sg_text_primary;
+}
+
+.sg-repo-current-row > image {
+    color: #6ea3ec;
+}
+
+row:selected .sg-repo-current-row > image {
+    color: #dbe7fa;
 }
 
 /* Repositories tree: a row without children gets an indent where others have the expander arrow,
@@ -1083,14 +1104,6 @@ button.sg-dock-tab-close:hover {
     margin: 0;
     padding: 0;
     border: none;
-}
-
-.sg-repo-current-row {
-    box-shadow: inset 3px 0 @sg_accent_border;
-}
-
-row:selected .sg-repo-current-row {
-    box-shadow: inset 3px 0 @sg_text_primary;
 }
 
 /* Uncommitted changes, shown with the bold name as a dot (not only by weight). */
