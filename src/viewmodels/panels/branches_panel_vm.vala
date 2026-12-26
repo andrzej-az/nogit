@@ -983,8 +983,15 @@ namespace NoGit.ViewModels {
             string milestone_pattern,
             string fallback_name
         ) {
-            var rel_spec = (release_pattern.strip () != "") ? new GLib.PatternSpec (release_pattern.strip ()) : null;
-            var mil_spec = (milestone_pattern.strip () != "") ? new GLib.PatternSpec (milestone_pattern.strip ()) : null;
+            // Plain ifs, not ?: — valac before 0.56.19 rejects copying a PatternSpec out of one.
+            GLib.PatternSpec? rel_spec = null;
+            if (release_pattern.strip () != "") {
+                rel_spec = new GLib.PatternSpec (release_pattern.strip ());
+            }
+            GLib.PatternSpec? mil_spec = null;
+            if (milestone_pattern.strip () != "") {
+                mil_spec = new GLib.PatternSpec (milestone_pattern.strip ());
+            }
 
             var rel_list = new Gee.ArrayList<BranchRow> ();
             var mil_list = new Gee.ArrayList<BranchRow> ();

@@ -600,7 +600,7 @@
                                     <property name="row-spacing">10</property>
                                     <property name="column-spacing">12</property>
                                     <child>
-                                      <object class="GtkLabel">
+                                      <object class="GtkLabel" id="repo_settings_user_name_label">
                                         <property name="label" translatable="yes">User Name:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
@@ -621,7 +621,7 @@
                                       </object>
                                     </child>
                                     <child>
-                                      <object class="GtkLabel">
+                                      <object class="GtkLabel" id="repo_settings_user_email_label">
                                         <property name="label" translatable="yes">User Email:</property>
                                         <property name="xalign">0</property>
                                         <property name="valign">center</property>
@@ -655,6 +655,64 @@
                                 </child>
                                 <child>
                                   <object class="GtkLabel" id="repo_settings_identity_error_label">
+                                    <property name="visible">false</property>
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                    <style>
+                                      <class name="sg-error-text"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label" translatable="yes">SSH (.git/config)</property>
+                                    <property name="xalign">0</property>
+                                    <property name="margin-top">8</property>
+                                    <style>
+                                      <class name="sg-secondary"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkGrid">
+                                    <property name="row-spacing">10</property>
+                                    <property name="column-spacing">12</property>
+                                    <child>
+                                      <object class="GtkLabel" id="repo_settings_ssh_command_label">
+                                        <property name="label" translatable="yes">SSH Command:</property>
+                                        <property name="xalign">0</property>
+                                        <property name="valign">center</property>
+                                        <layout>
+                                          <property name="column">0</property>
+                                          <property name="row">0</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkEntry" id="repo_settings_ssh_command_entry">
+                                        <property name="placeholder-text" translatable="yes">e.g. ssh -i ~/.ssh/id_ed25519 (core.sshCommand)</property>
+                                        <property name="tooltip-text" translatable="yes">The command git runs instead of ssh for fetch, pull and push in this repository (core.sshCommand)</property>
+                                        <property name="hexpand">true</property>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">0</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="repo_settings_ssh_hint_label">
+                                    <property name="label" translatable="yes">Leave empty to run ssh, which reads ~/.ssh/config.</property>
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                    <style>
+                                      <class name="sg-muted"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="repo_settings_ssh_error_label">
                                     <property name="visible">false</property>
                                     <property name="xalign">0</property>
                                     <property name="wrap">true</property>

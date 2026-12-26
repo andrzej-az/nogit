@@ -6,7 +6,8 @@ namespace NoGit.UI {
 
     /**
      * Repository Settings dialog (`repo_settings` in `dialogs_workflow.ui`) bound to
-     * {@link RepoSettingsViewModel} for local Identity (`user.name`, `user.email`) and Remotes.
+     * {@link RepoSettingsViewModel} for local Identity (`user.name`, `user.email`), the SSH command
+     * (`core.sshCommand`) and Remotes.
      * Credential Helper and Tag-Grouping stay disabled sample placeholders for Stages 6 and 8.
      */
     public class RepoSettingsView : View {
@@ -229,6 +230,33 @@ namespace NoGit.UI {
             }
             if (err_lbl != null) {
                 bind_optional_error_label (err_lbl, vm, "identity-error");
+            }
+
+            // The identity and SSH rows sit in separate grids: one label width lines their fields up.
+            var label_width = new Gtk.SizeGroup (Gtk.SizeGroupMode.HORIZONTAL);
+            foreach (string id in new string[] {
+                "repo_settings_user_name_label", "repo_settings_user_email_label", "repo_settings_ssh_command_label"
+            }) {
+                var lbl = builder.get_object (id) as Gtk.Widget;
+                if (lbl != null) {
+                    label_width.add_widget (lbl);
+                }
+            }
+
+            var ssh_entry = builder.get_object ("repo_settings_ssh_command_entry") as Gtk.Entry;
+            var ssh_hint_lbl = builder.get_object ("repo_settings_ssh_hint_label") as Gtk.Label;
+            var ssh_err_lbl = builder.get_object ("repo_settings_ssh_error_label") as Gtk.Label;
+            if (ssh_entry != null) {
+                vm.bind_property (
+                    "ssh-command", ssh_entry, "text",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
+            }
+            if (ssh_hint_lbl != null) {
+                vm.bind_property ("effective-ssh-hint", ssh_hint_lbl, "label", GLib.BindingFlags.SYNC_CREATE);
+            }
+            if (ssh_err_lbl != null) {
+                bind_optional_error_label (ssh_err_lbl, vm, "ssh-command-error");
             }
         }
 

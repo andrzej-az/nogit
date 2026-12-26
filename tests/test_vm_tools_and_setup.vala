@@ -833,6 +833,30 @@ namespace NoGitTests {
         pump_until (() => id_cleared);
         assert (session.config.get_string ("user.name") == "Stuart Corrans");
 
+        // SSH command: saved trimmed to the local core.sshCommand, removed again by an empty field
+        assert (vm.ssh_command == "");
+        assert (vm.effective_ssh_hint != "");
+        vm.ssh_command = "  ssh -i ~/.ssh/id_ed25519_test  ";
+        bool ssh_saved = false;
+        vm.save_ssh_command.begin ((o, r) => { ssh_saved = vm.save_ssh_command.end (r); });
+        pump_until (() => ssh_saved && session.config.get_string ("core.sshCommand") != null);
+        assert (session.config.get_string ("core.sshCommand") == "ssh -i ~/.ssh/id_ed25519_test");
+        assert (vm.ssh_command_error == null);
+        // A config refresh after the save keeps the field in step with .git/config
+        pump_until (() => !session.is_refreshing);
+        assert (vm.ssh_command == "ssh -i ~/.ssh/id_ed25519_test");
+
+        vm.ssh_command = "";
+        bool ssh_cleared = false;
+        vm.save_ssh_command.begin ((o, r) => { ssh_cleared = vm.save_ssh_command.end (r); });
+        pump_until (() => ssh_cleared && session.config.get_string ("core.sshCommand") == null);
+
+        // The hint names an inherited value and warns when GIT_SSH_COMMAND overrides the setting
+        assert ("ssh -i ~/.ssh/global" in RepoSettingsViewModel.ssh_hint_text ("ssh -i ~/.ssh/global", null));
+        assert (!("GIT_SSH_COMMAND" in RepoSettingsViewModel.ssh_hint_text ("", null)));
+        assert (!("GIT_SSH_COMMAND" in RepoSettingsViewModel.ssh_hint_text ("", "  ")));
+        assert ("GIT_SSH_COMMAND" in RepoSettingsViewModel.ssh_hint_text ("", "ssh -v"));
+
         // Syntactic URL validation + add / rename / set-url / remove
         assert (NoGit.Git.RefNameRules.validate_remote_url ("https://example.com/org/repo.git") == null);
         assert (NoGit.Git.RefNameRules.validate_remote_url ("git@github.com:org/repo.git") == null);

@@ -56,7 +56,7 @@ namespace NoGit.ViewModels {
 
     /**
      * ViewModel for Repository Settings: manages local `user.name` / `user.email` overrides,
-     * credential.helper, `nogit.tagGroup.*` tag grouping, read-only Git LFS inspection,
+     * the local `core.sshCommand`, credential.helper, `nogit.tagGroup.*` tag grouping, read-only Git LFS inspection,
      * and git remotes (`add`, `rename`, `remove`, `set-url`) backed by {@link RepositorySession}.
      */
     public class RepoSettingsViewModel : RepositoryViewModel {
@@ -68,6 +68,14 @@ namespace NoGit.ViewModels {
         public string user_email { get; set; default = ""; }
         public string effective_identity_hint { get; private set; default = ""; }
         public string? identity_error { get; private set; default = null; }
+
+        // SSH command (Git Config tab): the repository's own core.sshCommand
+        public string ssh_command { get; set; default = ""; }
+        public string effective_ssh_hint { get; private set; default = ""; }
+        public string? ssh_command_error { get; private set; default = null; }
+        private string loaded_ssh_command = "";
+        private bool ssh_dirty = false;
+        private bool syncing_ssh = false;
 
         public GLib.ListStore remotes { get; private set; }
         public RemoteConfigRow? selected_remote { get; set; default = null; }
@@ -139,6 +147,7 @@ namespace NoGit.ViewModels {
             }
             notify["user-name"].connect (on_identity_edited);
             notify["user-email"].connect (on_identity_edited);
+            notify["ssh-command"].connect (on_ssh_command_edited);
             notify["selected-remote"].connect (on_selected_remote_changed);
             notify["remote-form-adding"].connect (on_remote_form_mode_changed);
             notify["remote-name-input"].connect (validate_remote_form);
@@ -177,6 +186,13 @@ namespace NoGit.ViewModels {
             if (!syncing_identity) {
                 identity_dirty = true;
                 identity_error = null;
+            }
+        }
+
+        private void on_ssh_command_edited () {
+            if (!syncing_ssh) {
+                ssh_dirty = true;
+                ssh_command_error = null;
             }
         }
 
@@ -261,6 +277,9 @@ namespace NoGit.ViewModels {
 
         public async bool save_all_async () {
             if (!(yield save_identity ())) {
+                return false;
+            }
+            if (!(yield save_ssh_command ())) {
                 return false;
             }
             if (ops == null) {
@@ -352,6 +371,45 @@ namespace NoGit.ViewModels {
             }
             identity_dirty = false;
             return true;
+        }
+
+        /** Writes `core.sshCommand` to .git/config; an empty field removes the repository's own value. */
+        public async bool save_ssh_command () {
+            if (ops == null) {
+                ssh_command_error = "Repository operations unavailable.";
+                return false;
+            }
+            ssh_command_error = null;
+            string next = ssh_command.strip ();
+            if (next != loaded_ssh_command) {
+                var outcome = yield ops.set_config ("core.sshCommand", next != "" ? next : null);
+                if (!outcome.ok) {
+                    ssh_command_error = (outcome.error != null) ? outcome.error.message : "Failed to save core.sshCommand.";
+                    return false;
+                }
+                loaded_ssh_command = next;
+            }
+            // The config refresh the save triggers arrives while the field is still dirty, so show
+            // the saved (trimmed) value here.
+            syncing_ssh = true;
+            ssh_command = next;
+            syncing_ssh = false;
+            ssh_dirty = false;
+            return true;
+        }
+
+        /**
+         * The hint under the SSH command field: what git uses when the field is empty, and a
+         * warning when GIT_SSH_COMMAND (which git prefers over core.sshCommand) is set.
+         */
+        public static string ssh_hint_text (string inherited, string? env_command) {
+            string hint = inherited != ""
+                ? _("Inherited global/system default: %s").printf (inherited)
+                : _("Leave empty to run ssh, which reads ~/.ssh/config.");
+            if (env_command != null && env_command.strip () != "") {
+                hint += "\n" + _("GIT_SSH_COMMAND is set in NoGit's environment and takes precedence over this setting.");
+            }
+            return hint;
         }
 
         public async bool apply_remote_form () {
@@ -474,11 +532,19 @@ namespace NoGit.ViewModels {
             string local_email = "";
             string inherited_name = "";
             string inherited_email = "";
+            string local_ssh = "";
+            string inherited_ssh = "";
 
             if (cfg != null) {
                 foreach (var e in cfg.entries) {
                     string lower_key = e.key.ascii_down ();
-                    if (lower_key == "user.name" && e.value != null) {
+                    if (lower_key == "core.sshcommand" && e.value != null) {
+                        if (e.scope == ConfigScope.LOCAL) {
+                            local_ssh = e.value;
+                        } else if (e.scope == ConfigScope.GLOBAL || e.scope == ConfigScope.SYSTEM) {
+                            inherited_ssh = e.value;
+                        }
+                    } else if (lower_key == "user.name" && e.value != null) {
                         if (e.scope == ConfigScope.LOCAL) {
                             local_name = e.value;
                         } else if (e.scope == ConfigScope.GLOBAL || e.scope == ConfigScope.SYSTEM) {
@@ -511,6 +577,14 @@ namespace NoGit.ViewModels {
             } else {
                 effective_identity_hint = _("No global/system user.name or user.email set — fill in local overrides below.");
             }
+
+            loaded_ssh_command = local_ssh;
+            if (!ssh_dirty) {
+                syncing_ssh = true;
+                ssh_command = local_ssh;
+                syncing_ssh = false;
+            }
+            effective_ssh_hint = ssh_hint_text (inherited_ssh, GLib.Environment.get_variable ("GIT_SSH_COMMAND"));
 
             // Remotes
             string? target_sel = keep_remote_name ?? (selected_remote != null ? selected_remote.name : null);
