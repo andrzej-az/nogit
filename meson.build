@@ -68,49 +68,53 @@ subdir('src/ui')
 subdir('src/app')
 subdir('po')
 
-xmllint = find_program('xmllint', required: true)
-gtk4_builder_tool = find_program('gtk4-builder-tool', required: true)
+# Test suites and UI file validation. Packages configure with -Dtests=false: they install
+# none of it, and the ~80 test programs dominate the build (with LTO, by far).
+if get_option('tests')
+  xmllint = find_program('xmllint', required: true)
+  gtk4_builder_tool = find_program('gtk4-builder-tool', required: true)
 
-ui_files = [
-  'ui/dialogs_workflow.ui',
-  'ui/main_chrome_classic.ui',
-  'ui/main_chrome_standard.ui',
-  'ui/main_menu.ui',
-  'ui/menus/toolbar_menus.ui',
-  'ui/prefs_window.ui',
-  'ui/panels/agent_composer.ui',
-  'ui/panels/agent_conversation.ui',
-  'ui/panels/agent_sessions.ui',
-  'ui/panels/branches.ui',
-  'ui/panels/changes.ui',
-  'ui/panels/comments.ui',
-  'ui/panels/commit_box.ui',
-  'ui/panels/commit_details.ui',
-  'ui/panels/commit_files.ui',
-  'ui/panels/directories.ui',
-  'ui/panels/graph.ui',
-  'ui/panels/history_sidebar.ui',
-  'ui/panels/journal.ui',
-  'ui/panels/repositories.ui',
-  'ui/panels/working_files.ui',
-  'ui/tool_agent_window.ui',
-  'ui/tool_blame_window.ui',
-  'ui/tool_compare_editor.ui',
-  'ui/tool_conflict_solver.ui',
-  'ui/tool_index_editor.ui',
-  'ui/tool_investigate.ui',
-  'ui/tool_scoped_git_log.ui',
-  'ui/welcome_wizard.ui',
-]
+  ui_files = [
+    'ui/dialogs_workflow.ui',
+    'ui/main_chrome_classic.ui',
+    'ui/main_chrome_standard.ui',
+    'ui/main_menu.ui',
+    'ui/menus/toolbar_menus.ui',
+    'ui/prefs_window.ui',
+    'ui/panels/agent_composer.ui',
+    'ui/panels/agent_conversation.ui',
+    'ui/panels/agent_sessions.ui',
+    'ui/panels/branches.ui',
+    'ui/panels/changes.ui',
+    'ui/panels/comments.ui',
+    'ui/panels/commit_box.ui',
+    'ui/panels/commit_details.ui',
+    'ui/panels/commit_files.ui',
+    'ui/panels/directories.ui',
+    'ui/panels/graph.ui',
+    'ui/panels/history_sidebar.ui',
+    'ui/panels/journal.ui',
+    'ui/panels/repositories.ui',
+    'ui/panels/working_files.ui',
+    'ui/tool_agent_window.ui',
+    'ui/tool_blame_window.ui',
+    'ui/tool_compare_editor.ui',
+    'ui/tool_conflict_solver.ui',
+    'ui/tool_index_editor.ui',
+    'ui/tool_investigate.ui',
+    'ui/tool_scoped_git_log.ui',
+    'ui/welcome_wizard.ui',
+  ]
 
-foreach ui_rel : ui_files
-  ui_abs = meson.project_source_root() / ui_rel
-  slug = ui_rel.underscorify()
-  test('xmllint_' + slug, xmllint, args: ['--noout', ui_abs], suite: 'ui')
-  test('gtk4_builder_' + slug, gtk4_builder_tool, args: ['validate', ui_abs], suite: 'ui')
-endforeach
+  foreach ui_rel : ui_files
+    ui_abs = meson.project_source_root() / ui_rel
+    slug = ui_rel.underscorify()
+    test('xmllint_' + slug, xmllint, args: ['--noout', ui_abs], suite: 'ui')
+    test('gtk4_builder_' + slug, gtk4_builder_tool, args: ['validate', ui_abs], suite: 'ui')
+  endforeach
 
-subdir('tests')
+  subdir('tests')
+endif
 
 makepkg_prog = find_program('makepkg', required: false)
 if makepkg_prog.found()

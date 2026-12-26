@@ -1,0 +1,34 @@
+Source: nogit
+Section: vcs
+Priority: optional
+Maintainer: NoGit Contributors <nogit@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               meson (>= 0.62),
+               ninja-build,
+               valac,
+               pkgconf,
+               libgtk-4-dev (>= 4.12),
+               libglib2.0-dev (>= 2.76),
+               libglib2.0-dev-bin,
+               libgee-0.8-dev,
+               libjson-glib-dev,
+               libsecret-1-dev (>= 0.20),
+               gettext,
+               git (>= 1:2.38),
+               python3,
+               desktop-file-utils,
+Standards-Version: 4.7.0
+Homepage: https://github.com/nogit-dev/nogit
+Rules-Requires-Root: no
+
+Package: nogit
+Architecture: any
+Depends: git (>= 1:2.38),
+         hicolor-icon-theme,
+         ${misc:Depends},
+         ${shlibs:Depends},
+Recommends: gnome-keyring | org.freedesktop.secrets,
+Description: Native GTK 4 Git client
+ NoGit is a fast native GTK 4 desktop client for Git repositories, with a
+ virtualized commit graph, a three-way conflict solver, compare, index and
+ blame tools, and integrated Claude Code and Codex CLI workflows.

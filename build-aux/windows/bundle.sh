@@ -45,9 +45,9 @@ if [[ -n "${CROSS_PREFIX}" ]]; then
   meson install -C "${BUILD}" --skip-subprojects --destdir "${OUT}"
 else
   if [[ ! -f "${BUILD}/build.ninja" ]]; then
-    meson setup "${BUILD}" "${SRC}" --buildtype=release --prefix="$(cygpath -m "${OUT}")"
+    meson setup "${BUILD}" "${SRC}" --buildtype=release -Dtests=false --prefix="$(cygpath -m "${OUT}")"
   else
-    meson configure "${BUILD}" --buildtype=release --prefix="$(cygpath -m "${OUT}")"
+    meson configure "${BUILD}" --buildtype=release -Dtests=false --prefix="$(cygpath -m "${OUT}")"
   fi
   meson compile -C "${BUILD}"
   meson install -C "${BUILD}" --skip-subprojects

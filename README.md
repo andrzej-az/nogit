@@ -60,6 +60,7 @@ sudo meson install -C build-rel
 ### Distribution packages & Flatpak
 
 - **Distribution package:** install `nogit`, `nogit-askpass`, GSettings schema (`dev.nogit.NoGit`), desktop entry (`dev.nogit.NoGit.desktop`), AppStream metainfo, and icons from your distribution package when available.
+- **Release packages:** the [Packages workflow](.github/workflows/packages.yml) (run on a `v*` tag or by hand) builds a Windows installer, `.deb` packages for Debian 13 and Ubuntu 24.04, a Fedora `.rpm` and an Arch/Manjaro `.pkg.tar.zst`, and attaches them to the tag's GitHub release. The scripts it runs (`build-aux/debian/build-deb.sh`, `build-aux/rpm/build-rpm.sh`, `build-aux/manjaro/ci-build.sh`) also build each package locally in a container; their headers show the `docker run` line. Packages configure with `-Dtests=false`, which skips building the test suites.
 - **Flatpak:** build locally from the bundled manifest ([build-aux/flatpak/dev.nogit.NoGit.json](build-aux/flatpak/dev.nogit.NoGit.json)):
   ```bash
   flatpak-builder --user --install --force-clean build-flatpak build-aux/flatpak/dev.nogit.NoGit.json

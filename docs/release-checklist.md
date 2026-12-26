@@ -51,3 +51,4 @@ Use this checklist before cutting a versioned NoGit release.
   ```bash
   git tag -s v0.9.0 -m "NoGit 0.9.0"
   ```
+- [ ] Push the tag (`git push origin v0.9.0`). The [Packages workflow](../.github/workflows/packages.yml) checks that the tag matches the `meson.build` version, builds the Windows installer, the `.deb` (Debian 13, Ubuntu 24.04), `.rpm` (Fedora) and Arch/Manjaro packages, and attaches them with a `SHA256SUMS` file to the tag's GitHub release. Edit the generated release notes once it finishes.

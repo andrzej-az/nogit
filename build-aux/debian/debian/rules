@@ -1,0 +1,14 @@
+#!/usr/bin/make -f
+# Debian packaging for NoGit. build-aux/debian/build-deb.sh copies this folder into an
+# unpacked source tree as debian/ and writes debian/changelog for the version it builds.
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@ --buildsystem=meson
+
+override_dh_auto_configure:
+	dh_auto_configure -- --buildtype=release -Dtests=false
+
+# Built without the test suites (-Dtests=false); ci.sh runs them.
+override_dh_auto_test:

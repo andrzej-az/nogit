@@ -2,3 +2,7 @@ option('fatal_vala_warnings',
   type: 'boolean',
   value: false,
   description: 'Treat Vala compiler warnings as errors (enabled by ci.sh)')
+option('tests',
+  type: 'boolean',
+  value: true,
+  description: 'Build the test suites and UI validation tests (packages turn this off)')

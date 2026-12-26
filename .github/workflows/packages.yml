@@ -1,0 +1,212 @@
+# Builds the NoGit installers and packages:
+#   Windows   Inno Setup installer of the MSYS2 UCRT64 build (build-aux/windows/)
+#   Debian    .deb for Debian 13 and Ubuntu 24.04 (build-aux/debian/)
+#   Fedora    .rpm (build-aux/rpm/)
+#   Arch      .pkg.tar.zst for Arch Linux and Manjaro (build-aux/manjaro/)
+# Each one is uploaded as a workflow artifact; a pushed v* tag also attaches them, with a
+# SHA256SUMS file, to the GitHub release of that tag (created if it doesn't exist yet).
+name: Packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version from meson.build
+        id: version
+        run: |
+          version="$(sed -n "s/^[[:space:]]*version: '\([^']*\)',.*/\1/p" meson.build | head -n1)"
+          [[ -n "$version" ]] || { echo "::error::no version in meson.build"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "NoGit $version"
+      - name: Check the tag matches it
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # v0.9.5 and pre-release tags such as v0.9.5-rc1 build meson version 0.9.5.
+          tag_version="${TAG#v}"
+          if [[ "$tag_version" != "$VERSION" && "$tag_version" != "$VERSION"-* ]]; then
+            echo "::error::tag $TAG does not match meson.build version $VERSION"
+            exit 1
+          fi
+
+  windows:
+    name: Windows installer
+    needs: meta
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      # The runner's git checks out with CRLF line endings, which breaks the bash scripts.
+      - name: Keep LF line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          # meson.build needs git >= 2.38 at configure time.
+          install: git
+          pacboy: >-
+            toolchain:p meson:p ninja:p vala:p pkgconf:p python:p
+            gtk4:p libgee:p json-glib:p gettext-runtime:p gettext-tools:p libxml2:p
+            librsvg:p adwaita-icon-theme:p
+      - name: Build and bundle
+        run: build-aux/windows/bundle.sh build-win build-win/bundle
+      - name: Check the bundle
+        run: |
+          bundle=build-win/bundle
+          missing=0
+          for rel in \
+            bin/nogit.exe bin/nogit-askpass.exe bin/gdbus.exe \
+            bin/libgtk-4-1.dll bin/libglib-2.0-0.dll bin/librsvg-2-2.dll \
+            lib/gdk-pixbuf-2.0/2.10.0/loaders.cache \
+            share/glib-2.0/schemas/gschemas.compiled \
+            share/glib-2.0/schemas/dev.nogit.NoGit.gschema.xml \
+            share/icons/Adwaita/index.theme \
+            share/icons/hicolor/scalable/apps/dev.nogit.NoGit.svg; do
+            [[ -e "$bundle/$rel" ]] || { echo "::error::missing from bundle: $rel"; missing=1; }
+          done
+          [[ "$missing" == 0 ]]
+          # Without MSYS2 on PATH: every DLL the app loads must come from the bundle.
+          sysroot="${SYSTEMROOT:-C:\\Windows}"
+          win_path="$(cygpath -u "$sysroot")/System32:$(cygpath -u "$sysroot")"
+          env -i PATH="$win_path" SYSTEMROOT="$sysroot" "$bundle/bin/nogit.exe" --version
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          )
+          if (-not $iscc) { $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "Inno Setup (ISCC.exe) not found" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & $iscc /Q "/DVersion=$env:VERSION" "/DBundleDir=$PWD\build-win\bundle" "/DOutputDir=$PWD\dist" build-aux\windows\nogit.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nogit-windows
+          path: dist/nogit-*-setup.exe
+          if-no-files-found: error
+
+  deb:
+    name: .deb (${{ matrix.name }})
+    needs: meta
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian13
+            image: debian:trixie
+          - name: ubuntu24.04
+            image: ubuntu:24.04
+    steps:
+      - name: Install git
+        run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates
+      - uses: actions/checkout@v7
+      - name: Build the package
+        run: build-aux/debian/build-deb.sh --deps dist
+      - name: Install it
+        run: DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./dist/*.deb && test -x /usr/bin/nogit
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nogit-deb-${{ matrix.name }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: .rpm (Fedora)
+    needs: meta
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install git
+        run: dnf -y -q install git-core
+      - uses: actions/checkout@v7
+      - name: Build the package
+        run: build-aux/rpm/build-rpm.sh --deps dist
+      - name: Install it
+        run: dnf -y -q install ./dist/*.rpm && test -x /usr/bin/nogit
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nogit-rpm-fedora
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  arch:
+    name: Arch / Manjaro package
+    needs: meta
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install git
+        run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v7
+      - name: Build the package (makepkg as a non-root user)
+        run: build-aux/manjaro/ci-build.sh dist
+      - name: Install it
+        run: pacman -U --noconfirm dist/*.pkg.tar.zst && test -x /usr/bin/nogit
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nogit-arch
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [meta, windows, deb, rpm, arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nogit-*
+          path: dist
+          merge-multiple: true
+      - name: Attach the packages to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            flags=()
+            [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+            gh release create "$TAG" dist/* --verify-tag --title "NoGit ${TAG#v}" --generate-notes "${flags[@]}"
+          fi

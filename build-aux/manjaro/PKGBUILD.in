@@ -23,6 +23,7 @@ makedepends=(
   'meson'
   'ninja'
   'pkgconf'
+  'python'
   'vala'
 )
 source=()
@@ -34,7 +35,8 @@ build() {
   rm -rf "$srcdir/build"
   meson setup "$srcdir/build" "$_src_root" \
     --prefix=/usr \
-    --buildtype=release
+    --buildtype=release \
+    -Dtests=false
   meson compile -C "$srcdir/build"
 }
 
