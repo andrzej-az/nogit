@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 20:05+0100\n"
+"POT-Creation-Date: 2026-12-26 21:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -78,36 +78,45 @@ msgstr ""
 
 #: data/dev.nogit.NoGit.metainfo.xml.in:26
 msgid ""
+"NoGit runs on Windows, and each release now ships a Windows installer and "
+"Debian, Ubuntu, Fedora and Arch packages. Repository Settings can set the "
+"SSH command for a repository, the branches view is reorganized, the push "
+"dialog asks for confirmation, and the commit graph and commit details are "
+"improved."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:31
+msgid ""
 "Tags can be renamed from the tags list and from tag labels in the commit "
 "graph."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:31
+#: data/dev.nogit.NoGit.metainfo.xml.in:36
 msgid ""
 "The Conflict Solver highlights merge conflicts, the files view shows staged "
 "changes, and editing changes in Compare works correctly."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:36
+#: data/dev.nogit.NoGit.metainfo.xml.in:41
 msgid ""
 "NoGit reopens the main window you closed last, in the same type, size and "
 "maximized state."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:41
+#: data/dev.nogit.NoGit.metainfo.xml.in:46
 msgid ""
 "Submodules opened explicitly from the repositories list open correctly, and "
 "context menus no longer scroll."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:46
+#: data/dev.nogit.NoGit.metainfo.xml.in:51
 msgid ""
 "Configurable toolbars with a new Fetch button, repository folders in the "
 "repositories list, compact diff folding, branch switching from graph pills, "
 "and rollback in the editor."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:51
+#: data/dev.nogit.NoGit.metainfo.xml.in:56
 msgid ""
 "First beta release with full repository, working tree, diff/merge, remote, "
 "credential, and AI agent workflows."
@@ -200,9 +209,9 @@ msgstr ""
 #: src/ui/factories/working_tree_actions.vala:561
 #: src/ui/factories/working_tree_actions.vala:605
 #: src/ui/views/dialogs/push_dialog_view.vala:235
-#: src/ui/views/dialogs/repo_settings_view.vala:425
-#: src/ui/views/dialogs/repo_settings_view.vala:453
-#: src/ui/views/dialogs/repo_settings_view.vala:473
+#: src/ui/views/dialogs/repo_settings_view.vala:436
+#: src/ui/views/dialogs/repo_settings_view.vala:464
+#: src/ui/views/dialogs/repo_settings_view.vala:484
 #: src/ui/views/dialogs/workflow_dialog_view.vala:816
 #: src/ui/views/setup/prefs_view.vala:277
 #: src/ui/views/setup/prefs_view.vala:640
@@ -1346,7 +1355,7 @@ msgstr ""
 
 #: src/ui/factories/error_presenter.vala:175
 #: src/ui/factories/error_presenter.vala:295
-#: src/ui/views/dialogs/repo_settings_view.vala:661
+#: src/ui/views/dialogs/repo_settings_view.vala:672
 #, c-format
 msgid "Sync URLs"
 msgstr ""
@@ -2145,7 +2154,7 @@ msgid "Open in New Window"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:585
-#: src/ui/views/dialogs/repo_settings_view.vala:618
+#: src/ui/views/dialogs/repo_settings_view.vala:629
 #, c-format
 msgid "Add Submodule…"
 msgstr ""
@@ -2280,7 +2289,7 @@ msgid "Restore submodule (`git submodule update -- %s`)"
 msgstr ""
 
 #: src/ui/factories/panel_rows.vala:1107
-#: src/ui/views/dialogs/repo_settings_view.vala:784
+#: src/ui/views/dialogs/repo_settings_view.vala:795
 #, c-format
 msgid "Absorb .git…"
 msgstr ""
@@ -2542,7 +2551,7 @@ msgid "Open Repository…"
 msgstr ""
 
 #: src/ui/factories/repo_switcher.vala:114
-#: src/viewmodels/dialogs/repo_settings_vm.vala:897
+#: src/viewmodels/dialogs/repo_settings_vm.vala:902
 #: src/viewmodels/panels/repositories_panel_vm.vala:73
 #, c-format
 msgid "Missing"
@@ -2941,7 +2950,7 @@ msgid "Also delete the local files (their changes are lost)"
 msgstr ""
 
 #: src/ui/factories/working_tree_actions.vala:292
-#: src/ui/views/dialogs/repo_settings_view.vala:424
+#: src/ui/views/dialogs/repo_settings_view.vala:435
 #: src/ui/views/setup/prefs_view.vala:511 ui/dialogs_workflow.ui:926
 #, c-format
 msgid "Remove"
@@ -3684,38 +3693,38 @@ msgid "Performance"
 msgstr ""
 
 #: src/ui/views/dialogs/repo_settings_view.vala:20
-#: src/ui/views/dialogs/repo_settings_view.vala:603
+#: src/ui/views/dialogs/repo_settings_view.vala:614
 #: src/viewmodels/toolbar/toolbar_layout.vala:77 ui/main_menu.ui:16
 #, c-format
 msgid "Submodules"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:335
+#: src/ui/views/dialogs/repo_settings_view.vala:346
 #, c-format
 msgid "Add Remote"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:335 ui/dialogs_workflow.ui:1041
+#: src/ui/views/dialogs/repo_settings_view.vala:346 ui/dialogs_workflow.ui:1041
 #, c-format
 msgid "Save Remote"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:347
+#: src/ui/views/dialogs/repo_settings_view.vala:358
 #, c-format
 msgid "Add New Remote"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:347 ui/dialogs_workflow.ui:956
+#: src/ui/views/dialogs/repo_settings_view.vala:358 ui/dialogs_workflow.ui:956
 #, c-format
 msgid "Selected Remote"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:422
+#: src/ui/views/dialogs/repo_settings_view.vala:433
 #, c-format
 msgid "Remove Remote '%s'?"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:423
+#: src/ui/views/dialogs/repo_settings_view.vala:434
 #, c-format
 msgid ""
 "Remove remote '%s' and all its remote-tracking branches from local "
@@ -3725,13 +3734,13 @@ msgid ""
 "configuration."
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:449
-#: src/ui/views/dialogs/repo_settings_view.vala:471
+#: src/ui/views/dialogs/repo_settings_view.vala:460
+#: src/ui/views/dialogs/repo_settings_view.vala:482
 #, c-format
 msgid "Unapplied Remote Edits"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:450
+#: src/ui/views/dialogs/repo_settings_view.vala:461
 #, c-format
 msgid ""
 "The Remotes form has unapplied changes (%s).\n"
@@ -3739,23 +3748,23 @@ msgid ""
 "Apply them before saving identity settings and closing?"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:453
+#: src/ui/views/dialogs/repo_settings_view.vala:464
 #, c-format
 msgid "Apply & Close"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:453
-#: src/ui/views/dialogs/repo_settings_view.vala:473
+#: src/ui/views/dialogs/repo_settings_view.vala:464
+#: src/ui/views/dialogs/repo_settings_view.vala:484
 #, c-format
 msgid "Discard Remote Edits"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:468
+#: src/ui/views/dialogs/repo_settings_view.vala:479
 #, c-format
 msgid "Remote name and URL must both be filled in."
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:472
+#: src/ui/views/dialogs/repo_settings_view.vala:483
 #, c-format
 msgid ""
 "The Remotes form has incomplete or invalid changes (%s).\n"
@@ -3763,69 +3772,69 @@ msgid ""
 "Discard remote edits and continue?"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:619
+#: src/ui/views/dialogs/repo_settings_view.vala:630
 #, c-format
 msgid "Clone and register a new submodule"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:639
+#: src/ui/views/dialogs/repo_settings_view.vala:650
 #, c-format
 msgid "Initialise All"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:640
+#: src/ui/views/dialogs/repo_settings_view.vala:651
 #, c-format
 msgid ""
 "Initialise and update all submodules (`git submodule update --init --"
 "recursive`)"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:662
+#: src/ui/views/dialogs/repo_settings_view.vala:673
 #, c-format
 msgid "Copy URLs from .gitmodules into .git/config (`git submodule sync`)"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:689
+#: src/ui/views/dialogs/repo_settings_view.vala:700
 #, c-format
 msgid "URLs out of sync"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:697
+#: src/ui/views/dialogs/repo_settings_view.vala:708
 #, c-format
 msgid ".gitmodules URL"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:700
+#: src/ui/views/dialogs/repo_settings_view.vala:711
 #, c-format
 msgid "Set URL"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:701
+#: src/ui/views/dialogs/repo_settings_view.vala:712
 #, c-format
 msgid "Update submodule URL in .gitmodules and sync"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:713
+#: src/ui/views/dialogs/repo_settings_view.vala:724
 #, c-format
 msgid "Active URL (.git/config): %s"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:722
+#: src/ui/views/dialogs/repo_settings_view.vala:733
 #, c-format
 msgid "Tracked branch (leave blank for pinned commit)"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:725
+#: src/ui/views/dialogs/repo_settings_view.vala:736
 #, c-format
 msgid "Set Branch"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:726
+#: src/ui/views/dialogs/repo_settings_view.vala:737
 #, c-format
 msgid "Set or clear `branch` in .gitmodules"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:737
+#: src/ui/views/dialogs/repo_settings_view.vala:748
 #: src/ui/widgets/submodule_sync_banner.vala:59
 #: src/viewmodels/main/submodule_sync_banner_vm.vala:17
 #: src/viewmodels/main/submodule_sync_banner_vm.vala:235
@@ -3833,39 +3842,39 @@ msgstr ""
 msgid "Update"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:738
+#: src/ui/views/dialogs/repo_settings_view.vala:749
 #, c-format
 msgid "Check out the commit recorded by the parent"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:760
+#: src/ui/views/dialogs/repo_settings_view.vala:771
 #, c-format
 msgid "Update Remote"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:761
+#: src/ui/views/dialogs/repo_settings_view.vala:772
 #, c-format
 msgid "Fetch and update submodule to its tracked remote branch (`--remote`)"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:785
+#: src/ui/views/dialogs/repo_settings_view.vala:796
 #, c-format
 msgid "Move embedded .git directory into parent .git/modules/"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:797
+#: src/ui/views/dialogs/repo_settings_view.vala:808
 #: src/viewmodels/panels/files_menu.vala:97
 #: src/viewmodels/panels/files_menu.vala:151
 #, c-format
 msgid "Remove…"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:798
+#: src/ui/views/dialogs/repo_settings_view.vala:809
 #, c-format
 msgid "Deinitialise and remove this submodule"
 msgstr ""
 
-#: src/ui/views/dialogs/repo_settings_view.vala:824
+#: src/ui/views/dialogs/repo_settings_view.vala:835
 #, c-format
 msgid ""
 "Git stores submodule repositories under .git/modules/ in the parent so "
@@ -6244,144 +6253,144 @@ msgstr ""
 msgid "git-lfs unavailable (%s)"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:402
+#: src/viewmodels/dialogs/repo_settings_vm.vala:407
 #, c-format
 msgid "Inherited global/system default: %s"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:403 ui/dialogs_workflow.ui:706
+#: src/viewmodels/dialogs/repo_settings_vm.vala:408 ui/dialogs_workflow.ui:706
 #, c-format
 msgid "Leave empty to run ssh, which reads ~/.ssh/config."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:405
+#: src/viewmodels/dialogs/repo_settings_vm.vala:410
 #, c-format
 msgid ""
 "GIT_SSH_COMMAND is set in NoGit's environment and takes precedence over this "
 "setting."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:568
+#: src/viewmodels/dialogs/repo_settings_vm.vala:573
 #, c-format
 msgid "Inherited global/system default: %s <%s>"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:569
+#: src/viewmodels/dialogs/repo_settings_vm.vala:574
 #, c-format
 msgid "(unset)"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:570
+#: src/viewmodels/dialogs/repo_settings_vm.vala:575
 #, c-format
 msgid "unset"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:573
+#: src/viewmodels/dialogs/repo_settings_vm.vala:578
 #, c-format
 msgid ""
 "No global/system user.name or user.email set — fill in local overrides below."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:615
+#: src/viewmodels/dialogs/repo_settings_vm.vala:620
 #, c-format
 msgid "(reset/disabled)"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:634 ui/dialogs_workflow.ui:778
+#: src/viewmodels/dialogs/repo_settings_vm.vala:639 ui/dialogs_workflow.ui:778
 #, c-format
 msgid "(No credential.helper configured at any scope)"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:770
+#: src/viewmodels/dialogs/repo_settings_vm.vala:775
 #, c-format
 msgid "Commit-graph index is present (objects/info/commit-graph)."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:771
+#: src/viewmodels/dialogs/repo_settings_vm.vala:776
 #, c-format
 msgid ""
 "No commit-graph index found. Writing one speeds up history loading on large "
 "repositories."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:793
-#: src/viewmodels/dialogs/repo_settings_vm.vala:817
+#: src/viewmodels/dialogs/repo_settings_vm.vala:798
+#: src/viewmodels/dialogs/repo_settings_vm.vala:822
 #, c-format
 msgid "Untracked cache is enabled (core.untrackedCache = true)."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:794
-#: src/viewmodels/dialogs/repo_settings_vm.vala:818
+#: src/viewmodels/dialogs/repo_settings_vm.vala:799
+#: src/viewmodels/dialogs/repo_settings_vm.vala:823
 #, c-format
 msgid ""
 "Untracked cache is off. Speeds up git status in repositories with many "
 "directories."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:806
+#: src/viewmodels/dialogs/repo_settings_vm.vala:811
 #, c-format
 msgid ""
 "This filesystem does not reliably preserve directory mtimes for "
 "core.untrackedCache."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:812
+#: src/viewmodels/dialogs/repo_settings_vm.vala:817
 #, c-format
 msgid "Failed to update core.untrackedCache."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:819
+#: src/viewmodels/dialogs/repo_settings_vm.vala:824
 #, c-format
 msgid "Untracked cache enabled."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:819
+#: src/viewmodels/dialogs/repo_settings_vm.vala:824
 #, c-format
 msgid "Untracked cache disabled."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:830
+#: src/viewmodels/dialogs/repo_settings_vm.vala:835
 #, c-format
 msgid "Failed to update core.fsmonitor."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:834
+#: src/viewmodels/dialogs/repo_settings_vm.vala:839
 #, c-format
 msgid "Built-in filesystem monitor enabled (core.fsmonitor)."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:834
+#: src/viewmodels/dialogs/repo_settings_vm.vala:839
 #, c-format
 msgid "Filesystem monitor disabled."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:845
+#: src/viewmodels/dialogs/repo_settings_vm.vala:850
 #, c-format
 msgid "Failed to write commit-graph."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:850
+#: src/viewmodels/dialogs/repo_settings_vm.vala:855
 #, c-format
 msgid "Commit-graph written."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:865
+#: src/viewmodels/dialogs/repo_settings_vm.vala:870
 #, c-format
 msgid "Background git maintenance started."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:899
+#: src/viewmodels/dialogs/repo_settings_vm.vala:904
 #: src/viewmodels/panels/repositories_panel_vm.vala:76
 #, c-format
 msgid "Not initialised"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:901
+#: src/viewmodels/dialogs/repo_settings_vm.vala:906
 #, c-format
 msgid "Out of date"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:903
+#: src/viewmodels/dialogs/repo_settings_vm.vala:908
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:37
 #: src/viewmodels/main/working_tree_vm.vala:67
 #: src/viewmodels/panels/files_panel_vm.vala:624
@@ -6391,7 +6400,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:905
+#: src/viewmodels/dialogs/repo_settings_vm.vala:910
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:29
 #: src/viewmodels/main/operation_banner_vm.vala:23
 #: src/viewmodels/main/working_tree_vm.vala:38
@@ -6400,47 +6409,47 @@ msgstr ""
 msgid "Conflict"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:907
+#: src/viewmodels/dialogs/repo_settings_vm.vala:912
 #, c-format
 msgid "Sparse-excluded"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:910
+#: src/viewmodels/dialogs/repo_settings_vm.vala:915
 #, c-format
 msgid "Embedded .git"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:910
+#: src/viewmodels/dialogs/repo_settings_vm.vala:915
 #, c-format
 msgid "In sync"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:923
+#: src/viewmodels/dialogs/repo_settings_vm.vala:928
 #, c-format
 msgid "Synced submodule URLs."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:936
+#: src/viewmodels/dialogs/repo_settings_vm.vala:941
 #, c-format
 msgid "Updated submodule URL for %s."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:945
+#: src/viewmodels/dialogs/repo_settings_vm.vala:950
 #, c-format
 msgid "Failed to set submodule branch."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:950
+#: src/viewmodels/dialogs/repo_settings_vm.vala:955
 #, c-format
 msgid "Set branch '%s' for %s."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:951
+#: src/viewmodels/dialogs/repo_settings_vm.vala:956
 #, c-format
 msgid "Cleared branch tracking for %s (tracks recorded commit)."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:964
+#: src/viewmodels/dialogs/repo_settings_vm.vala:969
 #, c-format
 msgid "Absorbed submodule .git directory."
 msgstr ""
