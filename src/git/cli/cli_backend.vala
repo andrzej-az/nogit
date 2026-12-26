@@ -489,6 +489,23 @@ namespace NoGit.Git {
             return false;
         }
 
+        public async Gee.List<string> refs_containing (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws Error {
+            var res = yield runner.run (
+                repo_cwd (r),
+                { "for-each-ref", "--format=%(refname)", "--contains=" + commit.hex, "refs/heads/", "refs/remotes/" },
+                null,
+                c
+            );
+            var names = new Gee.ArrayList<string> ();
+            foreach (unowned string line in res.stdout_text.split ("\n")) {
+                string rn = line.strip ();
+                if (rn != "") {
+                    names.add (rn);
+                }
+            }
+            return names;
+        }
+
         public async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws Error {
             var cwd = repo_cwd (r);
             var res = yield runner.run (cwd, { "rev-list", "--count", "--end-of-options", range }, null, c);

@@ -29,6 +29,7 @@ namespace NoGit.UI {
             var f_ref = new WeakObjectRef (files);
             var c_ref = new WeakObjectRef (changes);
 
+            details.graph = graph;
             if (initial_override != null && graph.selected_index < 0) {
                 details.set_data<bool> ("nogit-keep-override", true);
             }
@@ -118,6 +119,7 @@ namespace NoGit.UI {
             if (header == null) {
                 return;
             }
+            CommitHeader.install_actions (header);
             var header_ref = new WeakObjectRef (header);
             var d_ref = new WeakObjectRef (details);
             details.header_changed.connect (() => {
@@ -197,10 +199,7 @@ namespace NoGit.UI {
                 Widgets.clear_box (box);
                 return;
             }
-            /* TRANSLATORS: %s is a short commit SHA. */
-            Widgets.populate_commit_header_values (box, d.initials, _("Commit %s").printf (d.short_id),
-                                                   "by %s · %s".printf (d.author, d.date_text),
-                                                   d.parents_text, d.message);
+            CommitHeader.render (box, d);
         }
 
         private static void bind_files_list (Gtk.ListView list, FilesPanelViewModel files, bool with_state) {

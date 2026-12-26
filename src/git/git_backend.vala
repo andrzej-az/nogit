@@ -81,6 +81,8 @@ namespace NoGit.Git {
         public abstract async void log (RepoInfo r, LogQuery q, CommitSink sink, GLib.Cancellable? c = null) throws Error;
         public abstract async void log_stream (RepoInfo r, LogQuery q, CommitSink sink, LogStream? stream_ctl, GLib.Cancellable? c = null) throws Error;
         public abstract async bool is_ancestor_of_any (RepoInfo r, Oid commit, string[] tips, GLib.Cancellable? c = null) throws Error;
+        /** Full names of the local and remote-tracking branches whose history contains `commit`. */
+        public abstract async Gee.List<string> refs_containing (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws Error;
         public abstract async CommitDetails commit_details (RepoInfo r, Oid id, GLib.Cancellable? c = null) throws Error;
         public abstract async Gee.List<FileDiff> diff (RepoInfo r, DiffSpec spec, GLib.Cancellable? c = null) throws Error;
         public abstract async BlameResult blame (RepoInfo r, BlameQuery q, GLib.Cancellable? c = null) throws Error;

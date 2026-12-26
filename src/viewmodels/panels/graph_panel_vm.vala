@@ -773,6 +773,26 @@ namespace NoGit.ViewModels {
             return row_of_model (model_of_store (idx));
         }
 
+        /**
+         * Loaded commits that have `oid` as a parent, newest first. The store keeps children
+         * before their parents, so only the rows above `oid` are scanned. Children outside the
+         * walked refs (a ref filter) are not known here.
+         */
+        public Gee.List<Oid?> children_of (Oid oid) {
+            var list = new Gee.ArrayList<Oid?> ((Gee.EqualDataFunc<Oid?>) Oid.equal);
+            int target = store.index_of_hex (oid.hex);
+            for (int i = 0; i < target; i++) {
+                int n = store.parent_count_at (i);
+                for (int p = 0; p < n; p++) {
+                    if (store.parent_index_at (i, p) == target) {
+                        list.add (store.oid_at (i));
+                        break;
+                    }
+                }
+            }
+            return list;
+        }
+
         /** Ref pills of a row as (label, kind) pairs; see RefPills. */
         public void pills_at (int row, out string[] labels, out string[] kinds) {
             if (is_working_tree_at (row)) {

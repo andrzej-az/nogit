@@ -887,6 +887,19 @@ scrollbar slider:hover {
     color: @sg_text_secondary;
 }
 
+/* Commit panel header: SHA and branch links, bold subject. */
+label.sg-link-label > link {
+    color: #6cb8c9;
+}
+
+label.sg-link-label > link:hover {
+    color: #93d0dd;
+}
+
+.sg-commit-subject {
+    font-weight: bold;
+}
+
 .sg-card,
 button.sg-card {
     background-color: @sg_bg_toolbar;

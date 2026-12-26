@@ -1176,6 +1176,20 @@ namespace NoGit.Fixtures {
             );
         }
 
+        public async Gee.List<string> refs_containing (RepoInfo r, Oid commit, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("refs_containing", c);
+            var st = state_for (r);
+            var names = new Gee.ArrayList<string> ();
+            foreach (var rf in st.refs) {
+                if ((rf.kind == RefKind.LOCAL_BRANCH || rf.kind == RefKind.REMOTE_BRANCH)
+                    && rf.symref_target == null && rf.peeled.hex != null && rf.peeled.hex != ""
+                    && reachable (st, rf.peeled.hex).contains (commit.hex)) {
+                    names.add (rf.full_name);
+                }
+            }
+            return names;
+        }
+
         public async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws Error {
             yield async_hop ("count_range", c);
             var st = state_for (r);

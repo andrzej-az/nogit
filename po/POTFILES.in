@@ -12,6 +12,7 @@ src/ui/panels/working_files_panel.vala
 src/ui/factories/agent_pane_binder.vala
 src/ui/factories/branch_actions.vala
 src/ui/factories/commit_box_binder.vala
+src/ui/factories/commit_header.vala
 src/ui/factories/commit_panels.vala
 src/ui/factories/editor_helpers.vala
 src/ui/factories/error_presenter.vala

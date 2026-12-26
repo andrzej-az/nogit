@@ -1756,6 +1756,130 @@ namespace NoGitTests {
 
 
     /* Stage 4.7: Standard window modes bound to their view models (demo data). */
+    private static void collect_link_labels (Gtk.Widget w, Gee.List<Gtk.Label> out_list) {
+        var lbl = w as Gtk.Label;
+        if (lbl != null && lbl.has_css_class ("sg-link-label")) {
+            out_list.add (lbl);
+        }
+        for (var c = w.get_first_child (); c != null; c = c.get_next_sibling ()) {
+            collect_link_labels (c, out_list);
+        }
+    }
+
+    /* Center of the byte at `index` in a label's text, in widget coordinates. */
+    private static void label_point_at (Gtk.Label lbl, int index, out double x, out double y) {
+        int ox;
+        int oy;
+        lbl.get_layout_offsets (out ox, out oy);
+        Pango.Rectangle r = lbl.get_layout ().index_to_pos (index);
+        x = ox + (r.x + r.width / 2.0) / Pango.SCALE;
+        y = oy + (r.y + r.height / 2.0) / Pango.SCALE;
+    }
+
+    private static void test_commit_header_links () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("standard_history", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            assert (view != null && view.details_vm.has_commit && view.details_vm.parent_oids.size >= 1);
+            var header = View.builder_of (win).get_object ("std_history_commit_header") as Gtk.Box;
+            var labels = new Gee.ArrayList<Gtk.Label> ();
+            collect_link_labels (header, labels);
+            Gtk.Label? title = null;
+            Gtk.Label? parents = null;
+            foreach (var l in labels) {
+                if (l.get_text ().has_prefix ("Commit ")) {
+                    title = l;
+                } else if (l.get_text ().has_prefix ("parent")) {
+                    parents = l;
+                }
+            }
+            assert (title != null && title.get_text () == "Commit " + view.details_vm.short_id);
+            assert (parents != null);
+
+            // Right-click hit test: the SHA is a commit link, the "parent" prefix is not.
+            var parent = view.details_vm.parent_oids.get (0);
+            int at = parents.get_text ().index_of (parent.short_hex ());
+            assert (at > 0);
+            double x;
+            double y;
+            label_point_at (parents, at + 1, out x, out y);
+            string? uri = CommitHeader.link_uri_at (parents, x, y);
+            assert (uri == "commit:" + parent.hex);
+            label_point_at (parents, 0, out x, out y);
+            assert (CommitHeader.link_uri_at (parents, x, y) == null);
+
+            // Its menu copies the short or the full SHA.
+            var menu = CommitHeader.menu_for (uri);
+            assert (menu != null && menu.get_n_items () == 2);
+            string? label0 = null;
+            string? label1 = null;
+            menu.get_item_attribute (0, "label", "s", out label0);
+            menu.get_item_attribute (1, "label", "s", out label1);
+            assert (label0 == "Copy SHA" && label1 == "Copy Full SHA");
+            var t0 = menu.get_item_attribute_value (0, "target", GLib.VariantType.STRING);
+            var t1 = menu.get_item_attribute_value (1, "target", GLib.VariantType.STRING);
+            assert (t0.get_string () == parent.short_hex () && t1.get_string () == parent.hex);
+            assert (CommitHeader.menu_for ("ref:refs/heads/develop") == null);
+
+            assert (header.activate_action_variant ("commitheader.copy_text", new GLib.Variant.string (parent.hex)));
+            string? copied = null;
+            header.get_clipboard ().read_text_async.begin (null, (o, r) => {
+                try {
+                    copied = header.get_clipboard ().read_text_async.end (r);
+                } catch (GLib.Error e) {
+                    copied = "";
+                }
+            });
+            int64 deadline = GLib.get_monotonic_time () + 3000000;
+            while (copied == null && GLib.get_monotonic_time () < deadline) {
+                GLib.MainContext.default ().iteration (false);
+            }
+            assert (copied == parent.hex);
+
+            // The branch line is selectable text: Ctrl+C copies the selection.
+            Gtk.Label? branch_line = null;
+            for (var c = header.get_last_child (); c != null && branch_line == null; c = c.get_prev_sibling ()) {
+                for (var l = c.get_first_child (); l != null; l = l.get_next_sibling ()) {
+                    var lbl = l as Gtk.Label;
+                    if (lbl != null && lbl.get_text ().has_prefix ("branch ")) {
+                        branch_line = lbl;
+                        break;
+                    }
+                }
+            }
+            assert (branch_line != null && branch_line.get_selectable ());
+            string branch_name = branch_line.get_text ().substring ("branch ".length);
+            branch_line.select_region ("branch ".length, -1);
+            branch_line.copy_clipboard ();
+            copied = null;
+            header.get_clipboard ().read_text_async.begin (null, (o, r) => {
+                try {
+                    copied = header.get_clipboard ().read_text_async.end (r);
+                } catch (GLib.Error e) {
+                    copied = "";
+                }
+            });
+            deadline = GLib.get_monotonic_time () + 3000000;
+            while (copied == null && GLib.get_monotonic_time () < deadline) {
+                GLib.MainContext.default ().iteration (false);
+            }
+            assert (copied == branch_name);
+
+            // Following the link selects the parent in the graph.
+            parents.activate_link (uri);
+            drain_pending ();
+            assert (view.graph_vm.selected_commit != null && NoGit.Core.Oid.equal (view.graph_vm.selected_commit.oid, parent));
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("commit header links test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
     private static void test_standard_window_bindings () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -3928,6 +4052,7 @@ namespace NoGitTests {
         Test.add_func ("/windows/working_tree_bindings", test_working_tree_bindings);
         Test.add_func ("/windows/branches_panel_tree_and_filter", test_branches_panel_tree_and_filter);
         Test.add_func ("/windows/standard_window_bindings", test_standard_window_bindings);
+        Test.add_func ("/windows/commit_header_links", test_commit_header_links);
         Test.add_func ("/windows/tool_windows_open_for_selection", test_tool_windows_open_for_selection);
         Test.add_func ("/windows/operation_feedback_confirm_and_action_state",
             test_operation_feedback_confirm_and_action_state);

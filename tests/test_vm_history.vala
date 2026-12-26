@@ -6,6 +6,50 @@ using NoGit.ViewModels;
 
 namespace NoGitTests {
 
+    private static void test_commit_details_links_and_refs () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var graph = new GraphPanelViewModel (session, services.settings);
+        pump_until (() => !graph.loading && graph.row_count > 0);
+        var head = graph.commit_at (graph.head_row ());
+        assert (head.parents.size >= 1);
+        var parent = graph.commit_at (graph.row_of_oid (head.parents.get (0).hex));
+        assert (parent != null);
+
+        var details = new CommitDetailsViewModel (session);
+        details.graph = graph;
+
+        // HEAD: full SHA, absolute date, its branch, and the parent as a link target.
+        bool loaded = false;
+        details.load_now.begin (head, (o, r) => { details.load_now.end (r); loaded = true; });
+        pump_until (() => loaded);
+        assert (details.full_id == head.oid.hex);
+        assert (details.date_full.length == "2026-02-02 10:22".length);
+        assert (details.parent_oids.size == head.parents.size);
+        assert (Oid.equal (details.parent_oids.get (0), head.parents.get (0)));
+        assert (session.head.branch != null && details.branch_names.contains (session.head.branch));
+        foreach (var r in details.containing_branches) {
+            assert (!Oid.equal (r.peeled, head.oid));
+        }
+
+        // Its parent: HEAD is a child, and HEAD's branch contains it.
+        loaded = false;
+        details.load_now.begin (parent, (o, r) => { details.load_now.end (r); loaded = true; });
+        pump_until (() => loaded);
+        assert (details.child_oids.contains (head.oid));
+        bool on_head_branch = false;
+        foreach (var r in details.containing_branches) {
+            if (r.kind == RefKind.LOCAL_BRANCH && r.short_name == session.head.branch) {
+                on_head_branch = true;
+            }
+        }
+        assert (on_head_branch);
+        assert (!details.branch_names.contains (session.head.branch));
+
+        details.dispose_vm ();
+        graph.dispose_vm ();
+    }
+
     private static void test_commit_files_changes () {
         var services = demo_like_services ();
         var session = open_demo_session (services);
@@ -881,6 +925,7 @@ namespace NoGitTests {
         Test.init (ref args);
 
         Test.add_func ("/viewmodels/commit_files_changes", test_commit_files_changes);
+        Test.add_func ("/viewmodels/commit_details_links_and_refs", test_commit_details_links_and_refs);
         Test.add_func ("/viewmodels/journal_panel", test_journal_panel);
         Test.add_func ("/viewmodels/graph_panel", test_graph_panel);
         Test.add_func ("/viewmodels/commit_menu_rules", test_commit_menu_rules);

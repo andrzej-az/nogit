@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 09:28+0100\n"
+"POT-Creation-Date: 2026-12-26 10:03+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -415,8 +415,10 @@ msgstr ""
 msgid "NoGit Credential Helper"
 msgstr ""
 
+#. TRANSLATORS: followed by a short commit SHA, e.g. "Commit 86fd61a8".
 #: src/app/screen_registry.vala:159 src/ui/docking.vala:1601
 #: src/ui/docking.vala:1658 src/ui/docking.vala:1704 src/ui/docking.vala:1769
+#: src/ui/factories/commit_header.vala:48
 #: src/viewmodels/toolbar/toolbar_layout.vala:60 ui/dialogs_workflow.ui:3171
 #: ui/dialogs_workflow.ui:3183 ui/dialogs_workflow.ui:3637
 #: ui/panels/commit_box.ui:118 ui/tool_blame_window.ui:349
@@ -1042,23 +1044,71 @@ msgstr ""
 msgid "Don't ask again for this preset"
 msgstr ""
 
-#. TRANSLATORS: %s is a short commit SHA.
-#: src/ui/factories/commit_panels.vala:201
-#: src/ui/factories/commit_actions.vala:370
-#: src/viewmodels/tools/blame_vm.vala:357
-#: src/viewmodels/tools/compare_vm.vala:312
+#. TRANSLATORS: "by <author name>, <date>".
+#: src/ui/factories/commit_header.vala:53
 #, c-format
-msgid "Commit %s"
+msgid "by %s, %s"
 msgstr ""
 
-#: src/ui/factories/commit_panels.vala:602
+#: src/ui/factories/commit_header.vala:62
+#: src/viewmodels/panels/commit_details_vm.vala:288
+#, c-format
+msgid "root commit"
+msgstr ""
+
+#: src/ui/factories/commit_header.vala:64
+#, c-format
+msgid "parent"
+msgid_plural "parents"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/factories/commit_header.vala:67
+#, c-format
+msgid "child"
+msgid_plural "children"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/factories/commit_header.vala:90
+#, c-format
+msgid "branch"
+msgid_plural "branches"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/factories/commit_header.vala:93
+#, c-format
+msgid "tag"
+msgid_plural "tags"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/factories/commit_header.vala:97
+#, c-format
+msgid "on branch"
+msgid_plural "on branches"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/factories/commit_header.vala:183
+#, c-format
+msgid "Copy SHA"
+msgstr ""
+
+#: src/ui/factories/commit_header.vala:186
+#, c-format
+msgid "Copy Full SHA"
+msgstr ""
+
+#: src/ui/factories/commit_panels.vala:601
 #: src/ui/views/tools/index_editor_view.vala:172 ui/panels/commit_files.ui:125
 #: ui/panels/working_files.ui:161
 #, c-format
 msgid "Index (Staged)"
 msgstr ""
 
-#: src/ui/factories/commit_panels.vala:602 src/ui/shortcut_registry.vala:130
+#: src/ui/factories/commit_panels.vala:601 src/ui/shortcut_registry.vala:130
 #: src/ui/shortcut_registry.vala:131 src/ui/shortcut_registry.vala:132
 #: src/ui/shortcut_registry.vala:133 src/ui/shortcut_registry.vala:134
 #: src/ui/shortcut_registry.vala:135 src/ui/shortcut_registry.vala:136
@@ -1073,7 +1123,7 @@ msgstr ""
 msgid "Working Tree"
 msgstr ""
 
-#: src/ui/factories/commit_panels.vala:795
+#: src/ui/factories/commit_panels.vala:794
 #: src/ui/main/main_window_view.vala:392
 #, c-format
 msgid "%u file"
@@ -1473,6 +1523,13 @@ msgstr ""
 #: src/ui/factories/commit_actions.vala:369
 #, c-format
 msgid "Edit Commit Message"
+msgstr ""
+
+#: src/ui/factories/commit_actions.vala:370
+#: src/viewmodels/tools/blame_vm.vala:357
+#: src/viewmodels/tools/compare_vm.vala:312
+#, c-format
+msgid "Commit %s"
 msgstr ""
 
 #: src/ui/factories/commit_actions.vala:373
@@ -7251,42 +7308,37 @@ msgstr ""
 msgid "Save Failed"
 msgstr ""
 
-#: src/viewmodels/panels/commit_details_vm.vala:138
+#: src/viewmodels/panels/commit_details_vm.vala:233
 #, c-format
 msgid "on branch %s"
 msgstr ""
 
-#: src/viewmodels/panels/commit_details_vm.vala:139
+#: src/viewmodels/panels/commit_details_vm.vala:234
 #, c-format
 msgid "on %s"
 msgstr ""
 
-#: src/viewmodels/panels/commit_details_vm.vala:139
+#: src/viewmodels/panels/commit_details_vm.vala:234
 #, c-format
 msgid "unborn HEAD"
 msgstr ""
 
-#: src/viewmodels/panels/commit_details_vm.vala:161
+#: src/viewmodels/panels/commit_details_vm.vala:256
 #, c-format
 msgid "Working Tree / Index"
 msgstr ""
 
-#: src/viewmodels/panels/commit_details_vm.vala:162
+#: src/viewmodels/panels/commit_details_vm.vala:257
 #, c-format
 msgid "%u changed (%u unstaged, %u staged)"
 msgstr ""
 
-#: src/viewmodels/panels/commit_details_vm.vala:185
-#, c-format
-msgid "root commit"
-msgstr ""
-
-#: src/viewmodels/panels/commit_details_vm.vala:187
+#: src/viewmodels/panels/commit_details_vm.vala:290
 #, c-format
 msgid "parent "
 msgstr ""
 
-#: src/viewmodels/panels/commit_details_vm.vala:187
+#: src/viewmodels/panels/commit_details_vm.vala:290
 #, c-format
 msgid "parents "
 msgstr ""
@@ -7541,8 +7593,8 @@ msgstr ""
 #. TRANSLATORS: %d is loaded commit count scanned so far while searching filtered history.
 #: src/viewmodels/panels/graph_panel_vm.vala:385
 #: src/viewmodels/panels/graph_panel_vm.vala:455
-#: src/viewmodels/panels/graph_panel_vm.vala:1533
-#: src/viewmodels/panels/graph_panel_vm.vala:1617
+#: src/viewmodels/panels/graph_panel_vm.vala:1553
+#: src/viewmodels/panels/graph_panel_vm.vala:1637
 #, c-format
 msgid "Searching… (%d commits scanned)"
 msgstr ""
@@ -7553,12 +7605,12 @@ msgstr ""
 msgid "Finding %s… (%d commits loaded)"
 msgstr ""
 
-#: src/viewmodels/panels/graph_panel_vm.vala:1160
+#: src/viewmodels/panels/graph_panel_vm.vala:1180
 #, c-format
 msgid "Working Tree/Index (%u changed)"
 msgstr ""
 
-#: src/viewmodels/panels/graph_panel_vm.vala:1523
+#: src/viewmodels/panels/graph_panel_vm.vala:1543
 #, c-format
 msgid "Finding commit… (%d commits scanned)"
 msgstr ""

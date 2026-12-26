@@ -45,6 +45,12 @@ namespace NoGit.ViewModels {
             return _("%s %d").printf (day_month, w.get_year ());
         }
 
+        /** "2026-02-02 10:22", in the same time zone as relative_date (). */
+        public static string full_date (GLib.DateTime when) {
+            var zone = fixed_now != null ? fixed_now.get_timezone () : new GLib.TimeZone.local ();
+            return when.to_timezone (zone).format ("%Y-%m-%d %H:%M") ?? "";
+        }
+
         private static int days_between (GLib.DateTime earlier, GLib.DateTime later, GLib.TimeZone zone) {
             var a = new GLib.DateTime (zone, earlier.get_year (), earlier.get_month (), earlier.get_day_of_month (), 0, 0, 0);
             var b = new GLib.DateTime (zone, later.get_year (), later.get_month (), later.get_day_of_month (), 0, 0, 0);
