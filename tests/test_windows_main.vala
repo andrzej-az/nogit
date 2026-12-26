@@ -916,7 +916,9 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("chrome_toolbar_box", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("chrome_pull_btn", typeof (Gtk.MenuButton)),
             ExpectedWidgetSpec ("chrome_sync_btn", typeof (Gtk.MenuButton)),
-            ExpectedWidgetSpec ("chrome_push_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_push_btn", typeof (Gtk.Box)),
+            ExpectedWidgetSpec ("chrome_push_main_btn", typeof (Gtk.Button)),
+            ExpectedWidgetSpec ("chrome_push_menu_btn", typeof (Gtk.MenuButton)),
             ExpectedWidgetSpec ("chrome_btn_stage", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("chrome_btn_index_editor", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("chrome_btn_unstage", typeof (Gtk.Button)),
@@ -2054,7 +2056,7 @@ namespace NoGitTests {
             c1 = Confirm.ask.end (r);
             c1_done = true;
         });
-        Confirm.ask_with_option.begin (win, "Discard?", "a.txt", "Also staged", false, "Discard", "Cancel", (o, r) => {
+        Confirm.ask_with_option.begin (win, "Discard?", "a.txt", "Also staged", false, "Discard", "Cancel", true, (o, r) => {
             c2 = Confirm.ask_with_option.end (r);
             c2_done = true;
         });
@@ -2079,7 +2081,7 @@ namespace NoGitTests {
         // The real dialog (no test handler).
         ConfirmResult? res = null;
         Confirm.ask_with_option.begin (null, "Discard changes?", "2 files", "Also discard staged changes", false,
-                                       "Discard", "Cancel", (o, r) => { res = Confirm.ask_with_option.end (r); });
+                                       "Discard", "Cancel", true, (o, r) => { res = Confirm.ask_with_option.end (r); });
         drain_pending ();
         Gtk.Window? dlg = null;
         var tops = Gtk.Window.get_toplevels ();
@@ -3512,7 +3514,7 @@ namespace NoGitTests {
 
             // Toolbar dropdown menu buttons bound across all 3 windows
             foreach (unowned string btn_id in new string[] {
-                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_gitflow_btn"
+                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_menu_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_gitflow_btn"
             }) {
                 var mb = log_b.get_object (btn_id) as Gtk.MenuButton;
                 assert (mb != null && mb.get_menu_model () != null);
@@ -3520,10 +3522,19 @@ namespace NoGitTests {
             var log_only_log_btn = log_b.get_object ("chrome_log_btn") as Gtk.MenuButton;
             assert (log_only_log_btn != null && !log_only_log_btn.get_visible ());
             foreach (unowned string btn_id in new string[] {
-                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_log_btn", "chrome_gitflow_btn"
+                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_menu_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_log_btn", "chrome_gitflow_btn"
             }) {
                 var mb = wt_b.get_object (btn_id) as Gtk.MenuButton;
                 assert (mb != null && mb.get_menu_model () != null);
+            }
+            // The Push button itself asks before pushing; its arrow holds the push menu.
+            foreach (var b in new Gtk.Builder[] { log_b, wt_b }) {
+                var push_main = b.get_object ("chrome_push_main_btn") as Gtk.Button;
+                assert (push_main != null && push_main.get_action_name () == "repo.push_confirm");
+            }
+            foreach (unowned string btn_id in new string[] { "std_history_push_btn", "std_local_push_btn" }) {
+                var pb = std_b.get_object (btn_id) as Gtk.Button;
+                assert (pb != null && pb.get_action_name () == "repo.push_confirm");
             }
             var wt_log_btn = wt_b.get_object ("chrome_log_btn") as Gtk.MenuButton;
             assert (wt_log_btn != null && wt_log_btn.get_visible ());
@@ -3632,6 +3643,8 @@ namespace NoGitTests {
                     assert (w == b.get_object (slots.get (id)));
                 } else if (item.kind == NoGit.ViewModels.ToolbarItemKind.MENU) {
                     assert (w is Gtk.MenuButton);
+                } else if (item.kind == NoGit.ViewModels.ToolbarItemKind.SPLIT) {
+                    assert (w is Gtk.Box && w.get_last_child () is Gtk.MenuButton);
                 } else {
                     assert (w is Gtk.Button);
                 }

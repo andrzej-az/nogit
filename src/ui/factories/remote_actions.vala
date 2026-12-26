@@ -7,7 +7,7 @@ namespace NoGit.UI {
 
     /**
      * Installs repository-level remote actions (`repo.fetch`, `repo.fetch_all`,
-     * `repo.fetch_remote`, `repo.fetch_remote_prune`, `repo.push`, `repo.push_to`,
+     * `repo.fetch_remote`, `repo.fetch_remote_prune`, `repo.push`, `repo.push_confirm`, `repo.push_to`,
      * `repo.push_tag`, `repo.delete_remote_tag`, `repo.delete_remote_branch`) on main windows.
      */
     public class RemoteActions : GLib.Object {
@@ -56,6 +56,15 @@ namespace NoGit.UI {
                 var s = sess_ref.get_obj () as RepositorySession;
                 if (s != null) {
                     run_push_default.begin (w, s, null);
+                }
+            });
+
+            // The toolbar Push button: same as `repo.push`, but asks first (unless suppressed).
+            ActionRegistry.add (group, "push_confirm", null, (param) => {
+                var w = win_ref.get_window ();
+                var s = sess_ref.get_obj () as RepositorySession;
+                if (s != null) {
+                    run_push_default.begin (w, s, null, settings);
                 }
             });
 
@@ -283,7 +292,8 @@ namespace NoGit.UI {
         private static async void run_push_default (
             Gtk.Window? win,
             RepositorySession session,
-            string? post_commit_note
+            string? post_commit_note,
+            SettingsService? confirm_settings = null
         ) {
             var plan = RemoteCommands.plan_push (session);
             switch (plan.kind) {
@@ -313,6 +323,9 @@ namespace NoGit.UI {
                     }
                     return;
                 case PushPlanKind.READY:
+                    if (confirm_settings != null && !(yield confirm_push (win, plan, confirm_settings))) {
+                        return;
+                    }
                     bool push_ok = yield confirm_unpushed_submodules (win, session);
                     if (!push_ok) {
                         return;
@@ -322,6 +335,38 @@ namespace NoGit.UI {
                     );
                     return;
             }
+        }
+
+        /** Confirmation id under `suppressed-confirmations` for the toolbar Push button. */
+        public const string PUSH_CONFIRMATION_ID = "push";
+
+        /** Asks "Do you want to push branch …?" with a "Don't show again" option. */
+        private static async bool confirm_push (
+            Gtk.Window? win,
+            PushPlan plan,
+            SettingsService settings
+        ) {
+            if (win == null || settings.is_confirmation_suppressed (PUSH_CONFIRMATION_ID)) {
+                return true;
+            }
+            string branch = (plan.local_branch != null && plan.local_branch != "")
+                ? plan.local_branch : "HEAD";
+            string remote = (plan.remote != null && plan.remote != "") ? plan.remote : "origin";
+            var res = yield Confirm.ask_with_option (
+                win,
+                _("Push"),
+                /* TRANSLATORS: first %s is a branch name, second %s is a remote name. */
+                _("Do you want to push branch '%s'?\n\n1 branch will be pushed to '%s'.").printf (branch, remote),
+                _("Don't show again"),
+                false,
+                _("Push"),
+                null,
+                false
+            );
+            if (res.confirmed && res.option_checked) {
+                settings.suppress_confirmation (PUSH_CONFIRMATION_ID);
+            }
+            return res.confirmed;
         }
 
         private static string? pick_remote_for_tag (RepositorySession session) {

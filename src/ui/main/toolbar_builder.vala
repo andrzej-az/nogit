@@ -138,6 +138,28 @@ namespace NoGit.UI {
             inner.append (img);
             inner.append (lbl);
 
+            if (item.kind == ToolbarItemKind.SPLIT) {
+                var split = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+                split.add_css_class ("linked");
+                var main_btn = new Gtk.Button ();
+                main_btn.set_child (inner);
+                if (item.action != null) {
+                    main_btn.set_action_name (item.action);
+                }
+                split.append (main_btn);
+                var arrow = new Gtk.MenuButton ();
+                if (item.menu_id != null) {
+                    MainMenus.ensure_loaded (builder);
+                    var model = builder.get_object (item.menu_id) as GLib.MenuModel;
+                    if (model != null) {
+                        arrow.set_menu_model (model);
+                    }
+                }
+                split.append (arrow);
+                split.set_tooltip_text (_(item.label));
+                return split;
+            }
+
             if (item.kind == ToolbarItemKind.MENU) {
                 var btn = new Gtk.MenuButton ();
                 btn.set_child (inner);

@@ -230,6 +230,7 @@
                         </child>
                         <child>
                           <object class="GtkButton" id="std_history_push_btn">
+                            <property name="action-name">repo.push_confirm</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
@@ -384,6 +385,7 @@
                         </child>
                         <child>
                           <object class="GtkButton" id="std_local_push_btn">
+                            <property name="action-name">repo.push_confirm</property>
                             <property name="child">
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>

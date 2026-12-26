@@ -339,7 +339,29 @@ namespace NoGitTests {
             fx.main_row = find_branch_in (fx.wt_view.branches_vm.local_branches, "main");
             assert (fx.main_row != null && fx.main_row.ahead_behind == "+1");
 
-            fx.log_win.activate_action ("repo.push", null);
+            // The toolbar Push button asks first; Cancel leaves the commit unpushed.
+            fx.settings.reset_suppressed_confirmations ();
+            int prompts = 0;
+            string prompt_body = "";
+            bool answer = false;
+            Confirm.set_test_handler ((t, b, d, opt_l, ref opt_c) => {
+                prompts++;
+                prompt_body = b;
+                assert (opt_l == "Don't show again" && d == "Push");
+                opt_c = true;
+                return answer;
+            });
+            fx.log_win.activate_action ("repo.push_confirm", null);
+            wait_rw ("push prompt shown", () => prompts == 1);
+            drain_rw ();
+            assert ("push branch 'main'" in prompt_body && "to 'origin'" in prompt_body);
+            assert (!fx.session.operations.network_busy);
+            assert (!fx.settings.is_confirmation_suppressed (RemoteActions.PUSH_CONFIRMATION_ID));
+            assert (find_branch_in (fx.log_view.branches_vm.local_branches, "main").ahead_behind == "+1");
+
+            // Push with "Don't show again" ticked: pushes and stops asking.
+            answer = true;
+            fx.log_win.activate_action ("repo.push_confirm", null);
             wait_rw ("step 2 push finished",
                 () => !fx.session.operations.network_busy
                    && !fx.session.operations.busy
@@ -347,6 +369,10 @@ namespace NoGitTests {
             assert ("Pushed" in fx.wt_view.status_vm.activity_text);
             assert ("Pushed" in fx.log_view.status_vm.activity_text);
             assert (fx.log_view.graph_vm.commit_at (fx.log_view.graph_vm.head_row ()).subject == "Clone1 step 2 commit");
+            Confirm.set_test_handler (null);
+            assert (prompts == 2);
+            assert (fx.settings.is_confirmation_suppressed (RemoteActions.PUSH_CONFIRMATION_ID));
+            fx.settings.reset_suppressed_confirmations ();
 
         fx_done_rw (fx, 2);
     }

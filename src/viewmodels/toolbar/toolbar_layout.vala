@@ -5,6 +5,8 @@ namespace NoGit.ViewModels {
     public enum ToolbarItemKind {
         BUTTON,
         MENU,
+        /** A button running `action`, with a ▾ arrow beside it that opens `menu_id`. */
+        SPLIT,
         SEPARATOR,
         SPACER
     }
@@ -54,7 +56,7 @@ namespace NoGit.ViewModels {
                 new ToolbarCatalogItem ("pull", N_ ("Pull"), "sg-pull-symbolic", ToolbarItemKind.MENU, null, "pull_menu"),
                 new ToolbarCatalogItem ("fetch", N_ ("Fetch"), "sg-fetch-symbolic", ToolbarItemKind.BUTTON, "repo.fetch", null),
                 new ToolbarCatalogItem ("sync", N_ ("Sync"), "sg-sync-symbolic", ToolbarItemKind.MENU, null, "sync_menu"),
-                new ToolbarCatalogItem ("push", N_ ("Push"), "sg-push-symbolic", ToolbarItemKind.MENU, null, "push_menu"),
+                new ToolbarCatalogItem ("push", N_ ("Push"), "sg-push-symbolic", ToolbarItemKind.SPLIT, "repo.push_confirm", "push_menu"),
                 new ToolbarCatalogItem ("commit", N_ ("Commit"), "sg-commit-dialog-symbolic", ToolbarItemKind.BUTTON, "repo.commit", null),
                 new ToolbarCatalogItem ("branch", N_ ("Add Branch"), "sg-branch-symbolic", ToolbarItemKind.BUTTON, "repo.add_branch", null),
                 new ToolbarCatalogItem ("tag", N_ ("Add Tag"), "sg-tag-symbolic", ToolbarItemKind.BUTTON, "repo.add_tag", null),

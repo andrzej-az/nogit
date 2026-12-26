@@ -155,7 +155,8 @@ namespace NoGit.UI {
             string option_label,
             bool option_default = false,
             string? destructive_label = null,
-            string? cancel_label = null
+            string? cancel_label = null,
+            bool destructive = true
         ) {
             string ok_lbl = destructive_label ?? _("Delete");
             string cancel_lbl = cancel_label ?? _("Cancel");
@@ -165,7 +166,7 @@ namespace NoGit.UI {
                 return new ConfirmResult (ok, opt);
             }
             var waiter = new OptionDialogWaiter (
-                parent, title, body, option_label, option_default, ok_lbl, cancel_lbl
+                parent, title, body, option_label, option_default, ok_lbl, cancel_lbl, destructive
             );
             return yield waiter.run ();
         }
@@ -184,7 +185,8 @@ namespace NoGit.UI {
                 string option_label,
                 bool option_default,
                 string destructive_label,
-                string cancel_label
+                string cancel_label,
+                bool destructive
             ) {
                 win = new Gtk.Window ();
                 win.set_title (title);
@@ -224,7 +226,7 @@ namespace NoGit.UI {
 
                 var cancel_btn = new Gtk.Button.with_label (cancel_label);
                 var ok_btn = new Gtk.Button.with_label (destructive_label);
-                ok_btn.add_css_class ("destructive-action");
+                ok_btn.add_css_class (destructive ? "destructive-action" : "suggested-action");
 
                 cancel_btn.clicked.connect (() => {
                     confirmed = false;
@@ -245,7 +247,8 @@ namespace NoGit.UI {
                 root.append (btn_row);
 
                 win.set_child (root);
-                win.set_default_widget (cancel_btn);
+                // A destructive prompt defaults to Cancel; a routine one (push) to its action.
+                win.set_default_widget (destructive ? cancel_btn : ok_btn);
                 Escape.close_on_escape (win);
             }
 

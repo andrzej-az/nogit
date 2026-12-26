@@ -16,7 +16,7 @@ namespace NoGit.UI {
             { "std_local_pull_btn", "pull_menu" },
             { "chrome_pull_btn", "pull_menu" },
             { "chrome_sync_btn", "sync_menu" },
-            { "chrome_push_btn", "push_menu" },
+            { "chrome_push_menu_btn", "push_menu" },
             { "chrome_stash_btn", "stash_menu" },
             { "chrome_apply_btn", "apply_menu" },
             { "chrome_log_btn", "wt_log_menu" },
