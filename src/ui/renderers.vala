@@ -823,19 +823,20 @@ namespace NoGit.UI {
             cr.rectangle (0.0, 0.0, graph_col_w, h);
             cr.clip ();
             if (show_lanes) {
-                int wt_lane = vm.has_working_tree_row ? vm.working_tree_lane : -1;
+                int wt_row = vm.working_tree_row ();
+                int wt_lane = wt_row >= 0 ? vm.working_tree_lane : -1;
                 int wt_target = vm.working_tree_target_row ();
                 string wt_color = pal ("status_conflict", "#d94a38");
                 for (int i = first; i <= last; i++) {
                     double ry = i * row_h - scroll_y;
                     var g = vm.graph_at (i);
-                    bool in_wt_span = (wt_lane >= 0 && wt_target >= 0 && i <= wt_target);
+                    bool in_wt_span = (wt_lane >= 0 && wt_target > wt_row && i >= wt_row && i <= wt_target);
                     foreach (var e in g.edges) {
                         double x_from = left_pad + e.from_lane * lane_step;
                         double x_to = left_pad + e.to_lane * lane_step;
                         bool is_wt_edge = in_wt_span && (
-                            (i == 0 && e.kind == EdgeKind.FROM_NODE && e.from_lane == wt_lane)
-                            || (i > 0 && i < wt_target && e.kind == EdgeKind.PASS_THROUGH
+                            (i == wt_row && e.kind == EdgeKind.FROM_NODE && e.from_lane == wt_lane)
+                            || (i > wt_row && i < wt_target && e.kind == EdgeKind.PASS_THROUGH
                                 && e.from_lane == wt_lane && e.to_lane == wt_lane)
                             || (i == wt_target && e.kind == EdgeKind.INTO_NODE && e.from_lane == wt_lane)
                         );

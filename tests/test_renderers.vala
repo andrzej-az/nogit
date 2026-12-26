@@ -465,15 +465,17 @@ namespace NoGitTests {
             uint8 tg = (uint8) (rgba.green * 255.0 + 0.5);
             uint8 tb = (uint8) (rgba.blue * 255.0 + 0.5);
 
+            // The Working Tree row sits right above HEAD (row 1), below the newer commit on `other`.
+            assert (graph.working_tree_row () == 1 && graph.is_working_tree_at (1));
+            assert (graph.commit_at (0).subject == "Newer on other branch");
             int lane_x = (int) Math.round (16.0 + graph.working_tree_lane * 15.0);
-            // Row 0 hollow red ring (left side of circle)
-            assert (has_conflict_red_pixel_near (buf, stride, lane_x - 4, 13, tr, tg, tb));
-            // Row 0->1 FROM_NODE red edge
-            assert (has_conflict_red_pixel_near (buf, stride, lane_x, 22, tr, tg, tb));
-            // Row 1 PASS_THROUGH red edge across newer branch commit
-            assert (has_conflict_red_pixel_near (buf, stride, lane_x, 39, tr, tg, tb));
-            // Row 2 INTO_NODE red edge into HEAD at y=65
-            assert (has_conflict_red_pixel_near (buf, stride, lane_x, 54, tr, tg, tb));
+            int head_x = (int) Math.round (16.0 + graph.graph_at (2).lane * 15.0);
+            // Row 1 hollow red ring (left side of circle)
+            assert (has_conflict_red_pixel_near (buf, stride, lane_x - 4, 39, tr, tg, tb));
+            // Row 1->2 FROM_NODE red edge towards HEAD's lane (middle of the curve)
+            assert (has_conflict_red_pixel_near (buf, stride, (lane_x + head_x) / 2, 45, tr, tg, tb));
+            // No red at row 0: the newer branch commit is not part of the Working Tree edge.
+            assert (!has_conflict_red_pixel_near (buf, stride, lane_x, 22, tr, tg, tb));
 
             graph.dispose_vm ();
 

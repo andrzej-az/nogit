@@ -493,6 +493,8 @@ namespace NoGitTests {
         assert (graph.is_working_tree_at (0));
         assert (graph.working_tree_changed_count == 1);
         assert ("Working Tree/Index (1 changed)" == graph.working_tree_label);
+        // The Working Tree row sits directly above HEAD, whatever newer commits other branches have.
+        assert (graph.working_tree_row () == graph.head_row () - 1);
         // HEAD selection shifted by +1 cleanly, and GraphLayout kept a continuous edge from lane 0 to HEAD.
         assert (graph.selected_index == graph.head_row ());
         assert (graph.graph_at (0).edges.size == 1);

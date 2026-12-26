@@ -40,6 +40,11 @@ namespace NoGit.Git {
             return rows;
         }
 
+        /** Lays out one commit (the next in the stream). */
+        public GraphRow add_one (Commit c) {
+            return process_commit (c);
+        }
+
         private GraphEdge[] edge_buf = new GraphEdge[32];
 
         public void process_raw (

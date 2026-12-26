@@ -363,7 +363,7 @@ namespace NoGit.UI {
             if (label == null || graph == null) {
                 return;
             }
-            int shown_commits = int.max (0, graph.row_count - (graph.has_working_tree_row ? 1 : 0));
+            int shown_commits = int.max (0, graph.row_count - (graph.working_tree_row () >= 0 ? 1 : 0));
             string shown;
             if (graph.filter_active) {
                 if (graph.stream_paused && !graph.stream_completed) {

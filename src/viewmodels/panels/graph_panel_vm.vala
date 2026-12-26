@@ -103,6 +103,16 @@ namespace NoGit.ViewModels {
         private Gee.ArrayList<AsyncWaiter> load_all_waiters = new Gee.ArrayList<AsyncWaiter> ();
         private Gee.ArrayList<AsyncWaiter> search_waiters = new Gee.ArrayList<AsyncWaiter> ();
 
+        /*
+         * The Working Tree row sits right above its parent commit (HEAD, or the newest scoped
+         * commit), so it is clear which branch a commit goes to. It is laid out in the stream
+         * just before that commit arrives: wt_model is its model index once placed (-1 before),
+         * wt_pending says it still waits for its parent, wt_filtered that `filtered` holds it.
+         */
+        private int wt_model = -1;
+        private bool wt_pending = false;
+        private bool wt_filtered = false;
+
         private string? keep_selected_oid = null;
         private bool keep_selected_is_wt = false;
         private bool needs_selection_restore = false;
@@ -270,8 +280,9 @@ namespace NoGit.ViewModels {
                 select_single (row);
                 return;
             }
-            if (is_working_tree_at (0)) {
-                selected_row_set.remove (0);
+            int wt_row = working_tree_row ();
+            if (wt_row >= 0) {
+                selected_row_set.remove (wt_row);
             }
             keep_multi_set = true;
             if (selected_row_set.contains (row)) {
@@ -382,7 +393,7 @@ namespace NoGit.ViewModels {
         }
 
         private bool should_read_more () {
-            if (load_all_requested || searching_unloaded || target_oid_hex != null) {
+            if (load_all_requested || searching_unloaded || target_oid_hex != null || wt_pending) {
                 return true;
             }
             if (filter_active) {
@@ -416,7 +427,7 @@ namespace NoGit.ViewModels {
                 can_search_all = false;
                 can_cancel_search = true;
             } else if (filter_active && stream_paused && !stream_completed) {
-                int matches = (filtered != null) ? int.max (0, filtered.size - wt_offset ()) : 0;
+                int matches = (filtered != null) ? int.max (0, filtered.size - (wt_filtered ? 1 : 0)) : 0;
                 /* TRANSLATORS: First %d is matching commits found so far; second %d is loaded commits scanned before pausing. */
                 search_status_text = ngettext (
                     "%d match in the first %d commits",
@@ -622,15 +633,50 @@ namespace NoGit.ViewModels {
 
         // ---- rows ------------------------------------------------------------------------------
 
-        private int wt_offset () {
-            return (has_working_tree_row && graph_rows.count > 0) ? 1 : 0;
+        /* Store index of the commit at model index `m` (not the Working Tree row's). */
+        private int store_of_model (int m) {
+            return (wt_model >= 0 && m > wt_model) ? m - 1 : m;
+        }
+
+        private int model_of_store (int idx) {
+            return (wt_model >= 0 && idx >= wt_model) ? idx + 1 : idx;
+        }
+
+        /* Row showing model index `m`, or -1 when the filter hides it. */
+        private int row_of_model (int m) {
+            if (filtered == null) {
+                return m;
+            }
+            int lo = 0;
+            int hi = filtered.size - 1;
+            while (lo <= hi) {
+                int mid = (lo + hi) / 2;
+                int v = filtered.get (mid);
+                if (v == m) {
+                    return mid;
+                } else if (v < m) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            return -1;
         }
 
         public bool is_working_tree_at (int row) {
-            if (!has_working_tree_row || graph_rows.count == 0 || row < 0 || row >= row_count) {
+            if (wt_model < 0 || row < 0 || row >= row_count) {
                 return false;
             }
-            return model_index (row) == 0;
+            return model_index (row) == wt_model;
+        }
+
+        /** Row of the Working Tree node (right above its parent commit), or -1 while it is not shown. */
+        public int working_tree_row () {
+            if (wt_model < 0) {
+                return -1;
+            }
+            int row = row_of_model (wt_model);
+            return (row >= 0 && row < row_count) ? row : -1;
         }
 
         /** Row of the Working Tree node's parent commit (HEAD, or newest scoped commit), or -1. */
@@ -659,7 +705,7 @@ namespace NoGit.ViewModels {
             if (is_working_tree_at (row)) {
                 return null;
             }
-            int idx = model_index (row) - wt_offset ();
+            int idx = store_of_model (model_index (row));
             if (idx < 0 || idx >= store.count) {
                 return null;
             }
@@ -679,13 +725,11 @@ namespace NoGit.ViewModels {
             if (graph_cache_idx[slot] == m && graph_cache[slot] != null) {
                 return graph_cache[slot];
             }
-            int off = wt_offset ();
             GraphRow g;
-            if (off > 0 && m == 0) {
-                g = graph_rows.row_at (0, Oid (working_tree_oid_hex));
+            if (wt_model >= 0 && m == wt_model) {
+                g = graph_rows.row_at (m, Oid (working_tree_oid_hex));
             } else {
-                int c_idx = m - off;
-                g = graph_rows.row_at (m, store.oid_at (c_idx));
+                g = graph_rows.row_at (m, store.oid_at (store_of_model (m)));
             }
             graph_cache_idx[slot] = m;
             graph_cache[slot] = g;
@@ -696,7 +740,7 @@ namespace NoGit.ViewModels {
             if (!show_recyclable || row < 0 || row >= row_count || is_working_tree_at (row)) {
                 return false;
             }
-            int c_idx = model_index (row) - wt_offset ();
+            int c_idx = store_of_model (model_index (row));
             if (c_idx < 0 || c_idx >= store.count) {
                 return false;
             }
@@ -726,11 +770,7 @@ namespace NoGit.ViewModels {
             if (idx < 0) {
                 return -1;
             }
-            int model_idx = idx + wt_offset ();
-            if (filtered == null) {
-                return model_idx;
-            }
-            return filtered.index_of (model_idx);
+            return row_of_model (model_of_store (idx));
         }
 
         /** Ref pills of a row as (label, kind) pairs; see RefPills. */
@@ -740,7 +780,7 @@ namespace NoGit.ViewModels {
                 kinds = {};
                 return;
             }
-            int idx = model_index (row) - wt_offset ();
+            int idx = store_of_model (model_index (row));
             if (idx < 0 || idx >= store.count) {
                 labels = {};
                 kinds = {};
@@ -771,7 +811,7 @@ namespace NoGit.ViewModels {
             if (is_working_tree_at (row)) {
                 return null;
             }
-            int idx = model_index (row) - wt_offset ();
+            int idx = store_of_model (model_index (row));
             if (idx < 0 || idx >= store.count) {
                 return null;
             }
@@ -800,7 +840,7 @@ namespace NoGit.ViewModels {
             if (is_working_tree_at (row)) {
                 return false;
             }
-            int idx = model_index (row) - wt_offset ();
+            int idx = store_of_model (model_index (row));
             if (idx < 0 || idx >= store.count) {
                 return false;
             }
@@ -839,7 +879,7 @@ namespace NoGit.ViewModels {
             if (row < 0 || row >= row_count || is_working_tree_at (row)) {
                 return -1;
             }
-            int idx = model_index (row) - wt_offset ();
+            int idx = store_of_model (model_index (row));
             return (idx >= 0 && idx < store.count) ? idx : -1;
         }
 
@@ -1007,7 +1047,7 @@ namespace NoGit.ViewModels {
             if (is_working_tree_at (row)) {
                 return "";
             }
-            int idx = model_index (row) - wt_offset ();
+            int idx = store_of_model (model_index (row));
             if (idx < 0 || idx >= store.count) {
                 return "";
             }
@@ -1060,7 +1100,7 @@ namespace NoGit.ViewModels {
         }
 
         protected override void on_status_changed () {
-            // Capture selection BEFORE recompute_status_counts () flips has_working_tree_row / wt_offset ().
+            // Capture selection BEFORE recompute_status_counts () flips has_working_tree_row.
             bool prev_is_wt = selected_is_working_tree;
             string? prev_oid = (!prev_is_wt && selected_commit != null) ? selected_commit.oid.hex : null;
 
@@ -1152,24 +1192,40 @@ namespace NoGit.ViewModels {
             return sink.first_oid;
         }
 
-        private void prepend_working_tree_placeholder (Oid? parent) {
+        /*
+         * Sets up the Working Tree row before the walk: with no parent it goes at the top now,
+         * else it waits for its parent commit and is placed right above it (place_working_tree).
+         */
+        private void queue_working_tree (Oid? parent) {
             working_tree_parent_oid = parent;
+            if (parent == null) {
+                place_working_tree ();
+            } else {
+                wt_pending = true;
+            }
+        }
+
+        /* Lays out the Working Tree row as the next row of the stream. */
+        private void place_working_tree () {
+            wt_pending = false;
             var parents = new Gee.ArrayList<Oid?> ();
-            if (parent != null) {
-                parents.add (parent);
+            if (working_tree_parent_oid != null) {
+                parents.add (working_tree_parent_oid);
             }
             var sig = new Signature ("Working Tree", "", new GLib.DateTime.now_utc ());
             var placeholder = new Commit (Oid (working_tree_oid_hex), parents, sig, sig, working_tree_label);
-            var wt_batch = new Gee.ArrayList<Commit> ();
-            wt_batch.add (placeholder);
-            var wt_rows = layout.add (wt_batch);
-            if (wt_rows.size > 0) {
-                var g = wt_rows.get (0);
-                graph_rows.append_graph_row (g);
-                working_tree_lane = g.lane;
-                if (g.lane_count > max_lanes) {
-                    max_lanes = g.lane_count;
-                }
+            var g = layout.add_one (placeholder);
+            wt_model = graph_rows.count;
+            graph_rows.append_graph_row (g);
+            working_tree_lane = g.lane;
+            if (g.lane_count > max_lanes) {
+                max_lanes = g.lane_count;
+            }
+        }
+
+        private inline void maybe_place_working_tree (string oid_hex) {
+            if (wt_pending && oid_hex == working_tree_parent_oid.hex) {
+                place_working_tree ();
             }
         }
 
@@ -1243,6 +1299,8 @@ namespace NoGit.ViewModels {
             commit_count = 0;
             working_tree_lane = 0;
             working_tree_parent_oid = null;
+            wt_model = -1;
+            wt_pending = false;
             if (has_working_tree_row && scope_path == null) {
                 Oid? wt_parent = (
                     session.head != null
@@ -1250,7 +1308,7 @@ namespace NoGit.ViewModels {
                     && !session.head.unborn
                     && !is_head_branch_hidden ()
                 ) ? session.head.oid : null;
-                prepend_working_tree_placeholder (wt_parent);
+                queue_working_tree (wt_parent);
             }
             apply_filter ();
             needs_selection_restore = true;
@@ -1286,7 +1344,7 @@ namespace NoGit.ViewModels {
                     if (cancel.is_cancelled ()) {
                         return;
                     }
-                    prepend_working_tree_placeholder (wt_parent);
+                    queue_working_tree (wt_parent);
                     apply_filter ();
                 }
                 if (show_recyclable && reflog_ref == null) {
@@ -1305,6 +1363,12 @@ namespace NoGit.ViewModels {
                 }
             }
             if (!cancel.is_cancelled ()) {
+                if (wt_pending) {
+                    // The parent never came: show the row at the end rather than not at all.
+                    working_tree_parent_oid = null;
+                    place_working_tree ();
+                    apply_filter ();
+                }
                 loading = false;
                 stream_paused = false;
                 stream_completed = true;
@@ -1338,6 +1402,9 @@ namespace NoGit.ViewModels {
             for (int pos = start; pos < start + count; pos += stride) {
                 if (stashes && stash_helpers.contains (records[pos])) {
                     continue;
+                }
+                if (wt_pending) {
+                    maybe_place_working_tree (records[pos]);
                 }
                 int c_idx = store.append_raw_fields (records, pos, stride);
                 if (is_reflog) {
@@ -1384,13 +1451,15 @@ namespace NoGit.ViewModels {
             }
             bool is_reflog = (reflog_ref != null && reflog_ref != "");
             Gee.List<Commit> batch = (!is_reflog && stash_tips.size > 0) ? without_stash_helpers (in_batch) : in_batch;
-            Gee.List<GraphRow>? rows = is_reflog ? null : layout.add (batch);
             int prev_count = store.count;
             for (int i = 0; i < batch.size; i++) {
                 var c = batch.get (i);
+                if (wt_pending) {
+                    maybe_place_working_tree (c.oid.hex);
+                }
                 store.append_commit (c);
-                if (rows != null) {
-                    var g = rows.get (i);
+                if (!is_reflog) {
+                    var g = layout.add_one (c);
                     graph_rows.append_graph_row (g);
                     if (g.lane_count > max_lanes) {
                         max_lanes = g.lane_count;
@@ -1429,19 +1498,14 @@ namespace NoGit.ViewModels {
 
         private void on_commits_appended (int prev_count) {
             commit_count = store.count;
-            int off = wt_offset ();
             bool found_match_now = false;
             if (filtered != null) {
                 int before_filtered = filtered.size;
-                for (int i = prev_count; i < store.count; i++) {
-                    if (store.matches_filter (i, needle, needle_is_ascii)) {
-                        filtered.add (i + off);
-                    }
-                }
+                filter_store_range (prev_count);
                 row_count = filtered.size;
                 found_match_now = (filtered.size > before_filtered);
             } else {
-                row_count = off + store.count;
+                row_count = unfiltered_row_count ();
             }
 
             int64 now = GLib.get_monotonic_time ();
@@ -1460,7 +1524,7 @@ namespace NoGit.ViewModels {
                     update_search_banner ();
                 }
             } else if (searching_unloaded) {
-                int match_goal = (filter_scroll_target >= 0) ? filter_scroll_target : off;
+                int match_goal = (filter_scroll_target >= 0) ? filter_scroll_target : (wt_filtered ? 1 : 0);
                 if (!load_all_requested && filtered != null && filtered.size > match_goal) {
                     searching_unloaded = false;
                     filter_scroll_target = -1;
@@ -1487,7 +1551,10 @@ namespace NoGit.ViewModels {
         private void restore_selection () {
             int row = -1;
             if (keep_selected_is_wt && has_working_tree_row) {
-                row = 0;
+                row = working_tree_row ();
+                if (row < 0 && wt_pending && loading) {
+                    return;   // placed once its parent commit streams in
+                }
             } else if (keep_selected_oid != null) {
                 row = row_of_oid (keep_selected_oid);
             }
@@ -1535,8 +1602,8 @@ namespace NoGit.ViewModels {
             bool keep_wt = selected_is_working_tree;
             string? keep = selected_commit != null ? selected_commit.oid.hex : null;
             apply_filter ();
-            if (keep_wt && has_working_tree_row) {
-                selected_index = 0;
+            if (keep_wt && working_tree_row () >= 0) {
+                selected_index = working_tree_row ();
             } else {
                 selected_index = keep != null ? row_of_oid (keep) : -1;
             }
@@ -1544,7 +1611,7 @@ namespace NoGit.ViewModels {
                 selected_index = 0;
             }
             filter_scroll_target = -1;
-            if (filter_active && filtered != null && filtered.size <= wt_offset () && stream_paused) {
+            if (filter_active && filtered != null && filtered.size <= (wt_filtered ? 1 : 0) && stream_paused) {
                 searching_unloaded = true;
                 filter_scroll_target = filtered.size;
                 search_status_text = _("Searching… (%d commits scanned)").printf (commit_count);
@@ -1564,22 +1631,40 @@ namespace NoGit.ViewModels {
             needle = filter_text.strip ().casefold ();
             needle_is_ascii = is_ascii_str (needle);
             filter_active = needle != "";
+            wt_filtered = false;
             if (!filter_active) {
                 filtered = null;
-                row_count = wt_offset () + store.count;
+                row_count = unfiltered_row_count ();
                 return;
             }
             filtered = new Gee.ArrayList<int> ();
-            int off = wt_offset ();
-            if (off > 0) {
-                filtered.add (0);
-            }
-            for (int i = 0; i < store.count; i++) {
+            filter_store_range (0);
+            row_count = filtered.size;
+        }
+
+        private int unfiltered_row_count () {
+            return store.count + (wt_model >= 0 ? 1 : 0);
+        }
+
+        /*
+         * Adds the filter matches among store commits `from`.. to `filtered`, in model order.
+         * The Working Tree row always matches and goes in once, before the first commit below it.
+         */
+        private void filter_store_range (int from) {
+            for (int i = from; i < store.count; i++) {
+                int m = model_of_store (i);
+                if (!wt_filtered && wt_model >= 0 && wt_model < m) {
+                    filtered.add (wt_model);
+                    wt_filtered = true;
+                }
                 if (store.matches_filter (i, needle, needle_is_ascii)) {
-                    filtered.add (i + off);
+                    filtered.add (m);
                 }
             }
-            row_count = filtered.size;
+            if (!wt_filtered && wt_model >= 0) {
+                filtered.add (wt_model);
+                wt_filtered = true;
+            }
         }
     }
 }
