@@ -1042,7 +1042,14 @@ namespace NoGit.UI {
             if (span <= 40 || span != last_span) {
                 return;
             }
-            node.ratio = Docking.clamp_ratio ((double) paned.get_position () / (double) span);
+            // GTK holds the divider at a limit when a child's minimum size does not fit the
+            // saved ratio (e.g. larger fonts). That is not the user's choice: keep the ratio.
+            int pos = paned.get_position ();
+            int wanted = (int) Math.round (node.ratio * span);
+            if ((pos == paned.max_position && wanted > pos) || (pos == paned.min_position && wanted < pos)) {
+                return;
+            }
+            node.ratio = Docking.clamp_ratio ((double) pos / (double) span);
             workspace.schedule_save ();
         }
     }

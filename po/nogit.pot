@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 10:03+0100\n"
+"POT-Creation-Date: 2026-12-26 11:32+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -418,7 +418,7 @@ msgstr ""
 #. TRANSLATORS: followed by a short commit SHA, e.g. "Commit 86fd61a8".
 #: src/app/screen_registry.vala:159 src/ui/docking.vala:1601
 #: src/ui/docking.vala:1658 src/ui/docking.vala:1704 src/ui/docking.vala:1769
-#: src/ui/factories/commit_header.vala:48
+#: src/ui/factories/commit_header.vala:56
 #: src/viewmodels/toolbar/toolbar_layout.vala:60 ui/dialogs_workflow.ui:3171
 #: ui/dialogs_workflow.ui:3183 ui/dialogs_workflow.ui:3637
 #: ui/panels/commit_box.ui:118 ui/tool_blame_window.ui:349
@@ -584,7 +584,7 @@ msgstr ""
 #: src/ui/views/tools/conflict_solver_view.vala:1556
 #: src/ui/views/tools/index_editor_view.vala:447
 #: src/ui/widgets/diff_panes.vala:626
-#: src/viewmodels/toolbar/toolbar_layout.vala:71 ui/main_chrome_classic.ui:131
+#: src/viewmodels/toolbar/toolbar_layout.vala:71 ui/main_chrome_classic.ui:119
 #: ui/main_chrome_standard.ui:467
 #, c-format
 msgid "Discard"
@@ -1045,58 +1045,58 @@ msgid "Don't ask again for this preset"
 msgstr ""
 
 #. TRANSLATORS: "by <author name>, <date>".
-#: src/ui/factories/commit_header.vala:53
+#: src/ui/factories/commit_header.vala:61
 #, c-format
 msgid "by %s, %s"
 msgstr ""
 
-#: src/ui/factories/commit_header.vala:62
+#: src/ui/factories/commit_header.vala:70
 #: src/viewmodels/panels/commit_details_vm.vala:288
 #, c-format
 msgid "root commit"
 msgstr ""
 
-#: src/ui/factories/commit_header.vala:64
+#: src/ui/factories/commit_header.vala:72
 #, c-format
 msgid "parent"
 msgid_plural "parents"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/factories/commit_header.vala:67
+#: src/ui/factories/commit_header.vala:75
 #, c-format
 msgid "child"
 msgid_plural "children"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/factories/commit_header.vala:90
+#: src/ui/factories/commit_header.vala:98
 #, c-format
 msgid "branch"
 msgid_plural "branches"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/factories/commit_header.vala:93
+#: src/ui/factories/commit_header.vala:101
 #, c-format
 msgid "tag"
 msgid_plural "tags"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/factories/commit_header.vala:97
+#: src/ui/factories/commit_header.vala:105
 #, c-format
 msgid "on branch"
 msgid_plural "on branches"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/factories/commit_header.vala:183
+#: src/ui/factories/commit_header.vala:221
 #, c-format
 msgid "Copy SHA"
 msgstr ""
 
-#: src/ui/factories/commit_header.vala:186
+#: src/ui/factories/commit_header.vala:224
 #, c-format
 msgid "Copy Full SHA"
 msgstr ""
@@ -1481,8 +1481,8 @@ msgstr ""
 #: src/ui/factories/remote_actions.vala:357
 #: src/ui/factories/remote_actions.vala:362
 #: src/viewmodels/toolbar/toolbar_layout.vala:59 ui/dialogs_workflow.ui:2654
-#: ui/main_chrome_classic.ui:75 ui/main_chrome_standard.ui:247
-#: ui/main_chrome_standard.ui:402 ui/panels/commit_box.ui:107
+#: ui/main_chrome_standard.ui:247 ui/main_chrome_standard.ui:402
+#: ui/panels/commit_box.ui:107
 #, c-format
 msgid "Push"
 msgstr ""
@@ -1716,7 +1716,7 @@ msgstr ""
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:83
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:227
 #: src/viewmodels/toolbar/toolbar_layout.vala:63 ui/dialogs_workflow.ui:2262
-#: ui/dialogs_workflow.ui:2817 ui/main_chrome_classic.ui:215
+#: ui/dialogs_workflow.ui:2817 ui/main_chrome_classic.ui:203
 #: ui/main_chrome_standard.ui:287
 #, c-format
 msgid "Merge"
@@ -1883,7 +1883,7 @@ msgstr ""
 #: src/ui/views/setup/prefs_view.vala:377
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:239
 #: src/viewmodels/toolbar/toolbar_layout.vala:64 ui/dialogs_workflow.ui:2065
-#: ui/dialogs_workflow.ui:2818 ui/main_chrome_classic.ui:227
+#: ui/dialogs_workflow.ui:2818 ui/main_chrome_classic.ui:215
 #: ui/main_chrome_standard.ui:300
 #, c-format
 msgid "Rebase"
@@ -2043,7 +2043,7 @@ msgstr ""
 #: src/viewmodels/main/operation_banner_vm.vala:338
 #: src/viewmodels/main/operation_banner_vm.vala:393
 #: src/viewmodels/main/operation_banner_vm.vala:524 ui/dialogs_workflow.ui:2346
-#: ui/main_chrome_classic.ui:262 ui/main_chrome_standard.ui:566
+#: ui/main_chrome_classic.ui:250 ui/main_chrome_standard.ui:566
 #, c-format
 msgid "Abort"
 msgstr ""
@@ -3942,7 +3942,12 @@ msgstr ""
 msgid "Cannot Start Interactive Rebase"
 msgstr ""
 
-#: src/ui/main/main_menus.vala:86 src/ui/main/main_menus.vala:90
+#: src/ui/main/main_menus.vala:64 src/ui/main/toolbar_builder.vala:156
+#, c-format
+msgid "More options"
+msgstr ""
+
+#: src/ui/main/main_menus.vala:92 src/ui/main/main_menus.vala:96
 #: ui/tool_agent_window.ui:27 ui/tool_blame_window.ui:35
 #: ui/tool_compare_editor.ui:34 ui/tool_conflict_solver.ui:42
 #: ui/tool_index_editor.ui:40 ui/tool_investigate.ui:34
@@ -3951,7 +3956,7 @@ msgstr ""
 msgid "Standard Window"
 msgstr ""
 
-#: src/ui/main/main_menus.vala:87 src/ui/main/main_menus.vala:95
+#: src/ui/main/main_menus.vala:93 src/ui/main/main_menus.vala:101
 #: src/ui/main/main_window_view.vala:426
 #: src/viewmodels/panels/commit_menu.vala:79 ui/tool_agent_window.ui:29
 #: ui/tool_blame_window.ui:37 ui/tool_compare_editor.ui:36
@@ -3961,7 +3966,7 @@ msgstr ""
 msgid "Working Tree Window"
 msgstr ""
 
-#: src/ui/main/main_menus.vala:91 src/ui/main/main_menus.vala:94
+#: src/ui/main/main_menus.vala:97 src/ui/main/main_menus.vala:100
 #: ui/tool_agent_window.ui:28 ui/tool_blame_window.ui:36
 #: ui/tool_compare_editor.ui:35 ui/tool_conflict_solver.ui:43
 #: ui/tool_index_editor.ui:41 ui/tool_investigate.ui:35
@@ -4750,7 +4755,7 @@ msgstr ""
 #: src/viewmodels/panels/files_menu.vala:69
 #: src/viewmodels/panels/files_menu.vala:132
 #: src/viewmodels/tools/investigate_vm.vala:113
-#: src/viewmodels/toolbar/toolbar_layout.vala:75 ui/main_chrome_classic.ui:191
+#: src/viewmodels/toolbar/toolbar_layout.vala:75 ui/main_chrome_classic.ui:179
 #: ui/tool_blame_window.ui:188 ui/tool_investigate.ui:27
 #: ui/tool_scoped_git_log.ui:117
 #, c-format
@@ -5917,7 +5922,7 @@ msgstr[1] ""
 #: src/viewmodels/tools/conflict_solver_vm.vala:117
 #: src/viewmodels/tools/conflict_solver_vm.vala:974
 #: src/viewmodels/tools/investigate_vm.vala:117
-#: src/viewmodels/tools/investigate_vm.vala:393 ui/main_chrome_classic.ui:261
+#: src/viewmodels/tools/investigate_vm.vala:393 ui/main_chrome_classic.ui:249
 #: ui/main_chrome_standard.ui:561 ui/tool_agent_window.ui:474
 #: ui/tool_blame_window.ui:434 ui/tool_compare_editor.ui:544
 #: ui/tool_conflict_solver.ui:580 ui/tool_index_editor.ui:491
@@ -7512,7 +7517,7 @@ msgstr ""
 #: src/viewmodels/tools/investigate_vm.vala:16
 #: src/viewmodels/tools/investigate_vm.vala:114
 #: src/viewmodels/tools/investigate_vm.vala:511
-#: src/viewmodels/toolbar/toolbar_layout.vala:74 ui/main_chrome_classic.ui:179
+#: src/viewmodels/toolbar/toolbar_layout.vala:74 ui/main_chrome_classic.ui:167
 #: ui/tool_investigate.ui:20 ui/tool_investigate.ui:142
 #: ui/tool_scoped_git_log.ui:105
 #, c-format
@@ -7528,7 +7533,7 @@ msgstr ""
 #: src/viewmodels/panels/files_menu.vala:76
 #: src/viewmodels/panels/files_menu.vala:139
 #: src/viewmodels/toolbar/toolbar_layout.vala:69 ui/dialogs_workflow.ui:1420
-#: ui/main_chrome_classic.ui:95 ui/main_chrome_standard.ui:428
+#: ui/main_chrome_classic.ui:83 ui/main_chrome_standard.ui:428
 #: ui/main_menu.ui:72
 #, c-format
 msgid "Stage"
@@ -7536,7 +7541,7 @@ msgstr ""
 
 #: src/viewmodels/panels/files_menu.vala:77
 #: src/viewmodels/panels/files_menu.vala:140
-#: src/viewmodels/toolbar/toolbar_layout.vala:70 ui/main_chrome_classic.ui:119
+#: src/viewmodels/toolbar/toolbar_layout.vala:70 ui/main_chrome_classic.ui:107
 #: ui/main_chrome_standard.ui:454 ui/main_menu.ui:79
 #, c-format
 msgid "Unstage"
@@ -7545,7 +7550,7 @@ msgstr ""
 #: src/viewmodels/panels/files_menu.vala:78
 #: src/viewmodels/panels/files_menu.vala:141
 #: src/viewmodels/tools/index_editor_vm.vala:110
-#: src/viewmodels/toolbar/toolbar_layout.vala:73 ui/main_chrome_classic.ui:107
+#: src/viewmodels/toolbar/toolbar_layout.vala:73 ui/main_chrome_classic.ui:95
 #: ui/main_chrome_standard.ui:441
 #, c-format
 msgid "Index Editor"
@@ -8531,7 +8536,7 @@ msgstr ""
 msgid "Git-Flow"
 msgstr ""
 
-#: src/viewmodels/toolbar/toolbar_layout.vala:83 ui/main_chrome_classic.ui:239
+#: src/viewmodels/toolbar/toolbar_layout.vala:83 ui/main_chrome_classic.ui:227
 #: ui/main_chrome_standard.ui:339 ui/main_chrome_standard.ui:506
 #, c-format
 msgid "Discover"
@@ -9198,23 +9203,23 @@ msgstr ""
 msgid "Sync ▾"
 msgstr ""
 
-#: ui/main_chrome_classic.ui:82
-msgid "More push options"
+#: ui/main_chrome_classic.ui:70
+msgid "Push ▾"
 msgstr ""
 
-#: ui/main_chrome_classic.ui:143
+#: ui/main_chrome_classic.ui:131
 msgid "Save Stash ▾"
 msgstr ""
 
-#: ui/main_chrome_classic.ui:154
+#: ui/main_chrome_classic.ui:142
 msgid "Apply ▾"
 msgstr ""
 
-#: ui/main_chrome_classic.ui:167
+#: ui/main_chrome_classic.ui:155
 msgid "Log ▾"
 msgstr ""
 
-#: ui/main_chrome_classic.ui:202
+#: ui/main_chrome_classic.ui:190
 msgid "Git-Flow ▾"
 msgstr ""
 

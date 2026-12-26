@@ -231,23 +231,24 @@ namespace NoGitTests {
         multi_incoming.add (new JournalGraphRow ("common", false, "HR", "Yesterday", "Common base", {}));
 
         int w = 320;
-        int h = 150;
+        int h = 5 * (int) Renderers.GRAPH_ROW_HEIGHT;
         var s1 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
         Renderers.draw_journal_graph (null, new Cairo.Context (s1), w, h, multi_incoming);
         uint8[] buf1 = render_to_bytes (s1);
         int stride1 = s1.get_stride ();
 
         uint8 r, g, b;
-        // Ahead orange trunk runs vertically down x=20 passing row 2 at y=65
-        pixel_rgb (buf1, stride1, 20, 65, out r, out g, out b);
+        // Row i is centered at cy (i) (rows are Renderers.GRAPH_ROW_HEIGHT tall).
+        // Ahead orange trunk runs vertically down x=20 passing row 2
+        pixel_rgb (buf1, stride1, 20, journal_cy (2), out r, out g, out b);
         assert (r > g && g > b);
 
-        // Incoming green rail runs vertically down x=38 at y=52
-        pixel_rgb (buf1, stride1, 38, 52, out r, out g, out b);
+        // Incoming green rail runs vertically down x=38 between incoming rows 1 and 2
+        pixel_rgb (buf1, stride1, 38, (journal_cy (1) + journal_cy (2)) / 2, out r, out g, out b);
         assert (g > r && g > b);
 
-        // S-curve connects last incoming row (row 3, cy=91, x=38) to common row (row 4, cy=117, x=20)
-        pixel_rgb (buf1, stride1, 29, 104, out r, out g, out b);
+        // S-curve connects last incoming row (row 3, x=38) to common row (row 4, x=20)
+        pixel_rgb (buf1, stride1, 29, (journal_cy (3) + journal_cy (4)) / 2, out r, out g, out b);
         assert (g > r && g > b);
 
         // Zero-ahead case: starts directly with >= 2 incoming commits above common ancestor
@@ -256,16 +257,21 @@ namespace NoGitTests {
         zero_ahead.add (new JournalGraphRow ("incoming", false, "CL", "Today", "Incoming 2", {}));
         zero_ahead.add (new JournalGraphRow ("common", false, "HR", "Yesterday", "Common base", {}));
 
-        var s2 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, 120);
-        Renderers.draw_journal_graph (null, new Cairo.Context (s2), w, 120, zero_ahead);
+        var s2 = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, 4 * (int) Renderers.GRAPH_ROW_HEIGHT);
+        Renderers.draw_journal_graph (null, new Cairo.Context (s2), w, 4 * (int) Renderers.GRAPH_ROW_HEIGHT, zero_ahead);
         uint8[] buf2 = render_to_bytes (s2);
         int stride2 = s2.get_stride ();
 
-        pixel_rgb (buf2, stride2, 38, 26, out r, out g, out b);
+        pixel_rgb (buf2, stride2, 38, (journal_cy (0) + journal_cy (1)) / 2, out r, out g, out b);
         assert (g > r && g > b);
 
-        pixel_rgb (buf2, stride2, 29, 52, out r, out g, out b);
+        pixel_rgb (buf2, stride2, 29, (journal_cy (1) + journal_cy (2)) / 2, out r, out g, out b);
         assert (g > r && g > b);
+    }
+
+    /* Center y of journal row `i`. */
+    private static int journal_cy (int i) {
+        return (int) (i * Renderers.GRAPH_ROW_HEIGHT + Renderers.GRAPH_ROW_HEIGHT * 0.5);
     }
 
     private static void test_commit_graph_many_lanes_avoids_metadata_overlap () {
@@ -295,22 +301,24 @@ namespace NoGitTests {
             "Base"
         ));
 
-        // At 360px width with lane 11: cursor_x = 16 + 12*15 + 14 + 6 = 216
-        var s360 = new Cairo.ImageSurface (Cairo.Format.ARGB32, 360, 80);
+        // At 440px width with lane 11: cursor_x = 16 + 12*15 + 14 + 6 = 216; the subject is
+        // truncated to leave room for the initials badge and timestamp at the right.
+        var s360 = new Cairo.ImageSurface (Cairo.Format.ARGB32, 440, 80);
         var cr360 = new Cairo.Context (s360);
-        Renderers.draw_commit_graph (null, cr360, 360, 80, commits);
+        Renderers.draw_commit_graph (null, cr360, 440, 80, commits);
         assert (s360.status () == Cairo.Status.SUCCESS);
         assert (cr360.status () == Cairo.Status.SUCCESS);
         uint8[] buf360 = render_to_bytes (s360);
         int stride360 = s360.get_stride ();
 
-        // Node at lane 11 (x = 16 + 11 * 15 = 181, y = 13) must be painted (not bg_app 30,30,33)
+        // Node at lane 11 (x = 16 + 11 * 15 = 181, row 0's center) must be painted (not bg_app 30,30,33)
         uint8 r, g, b;
-        pixel_rgb (buf360, stride360, 181, 13, out r, out g, out b);
+        int row0_cy = (int) (Renderers.GRAPH_ROW_HEIGHT * 0.5);
+        pixel_rgb (buf360, stride360, 181, row0_cy, out r, out g, out b);
         assert (!(r == 30 && g == 30 && b == 33));
 
         // Gap between truncated subject and right-aligned metadata stays clean (bg_app)
-        pixel_rgb (buf360, stride360, 276, 13, out r, out g, out b);
+        pixel_rgb (buf360, stride360, 317, row0_cy, out r, out g, out b);
         assert (r == 30 && g == 30 && b == 33);
 
         // UTF-8 multi-byte ref pill and subject truncation must not emit Pango/GLib warnings
@@ -352,9 +360,10 @@ namespace NoGitTests {
         Renderers.draw_commit_graph (null, new Cairo.Context (s340), 340, 80, commits14);
         uint8[] buf340 = render_to_bytes (s340);
         int stride340 = s340.get_stride ();
-        int[] check_xs = { 16, 250, 295, 320 };
+        // Left of the lanes, between node and subject, and right of "Short" where metadata would go.
+        int[] check_xs = { 16, 250, 310, 330 };
         foreach (int cx in check_xs) {
-            pixel_rgb (buf340, stride340, cx, 13, out r, out g, out b);
+            pixel_rgb (buf340, stride340, cx, row0_cy, out r, out g, out b);
             assert (r == 30 && g == 30 && b == 33);
         }
 
@@ -396,6 +405,11 @@ namespace NoGitTests {
             assert (cr.status () == Cairo.Status.SUCCESS);
             assert (has_non_zero_bytes (render_to_bytes (surf)));
         }
+    }
+
+    /* Canvas y of a position given in graph rows. */
+    private static int row_y (double rows) {
+        return (int) Math.round (rows * Renderers.GRAPH_ROW_HEIGHT);
     }
 
     private static bool has_conflict_red_pixel_near (
@@ -451,7 +465,7 @@ namespace NoGitTests {
             assert (graph.has_working_tree_row && graph.head_row () == 2);
 
             int w = 520;
-            int h = 110;
+            int h = 4 * (int) Renderers.GRAPH_ROW_HEIGHT;
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
             Renderers.draw_graph_rows (cr, w, h, graph, 0.0);
@@ -470,12 +484,13 @@ namespace NoGitTests {
             assert (graph.commit_at (0).subject == "Newer on other branch");
             int lane_x = (int) Math.round (16.0 + graph.working_tree_lane * 15.0);
             int head_x = (int) Math.round (16.0 + graph.graph_at (2).lane * 15.0);
+            // y positions are in rows (row i spans i..i+1, its center is i + 0.5).
             // Row 1 hollow red ring (left side of circle)
-            assert (has_conflict_red_pixel_near (buf, stride, lane_x - 4, 39, tr, tg, tb));
+            assert (has_conflict_red_pixel_near (buf, stride, lane_x - 4, row_y (1.5), tr, tg, tb));
             // Row 1->2 FROM_NODE red edge towards HEAD's lane (middle of the curve)
-            assert (has_conflict_red_pixel_near (buf, stride, (lane_x + head_x) / 2, 45, tr, tg, tb));
+            assert (has_conflict_red_pixel_near (buf, stride, (lane_x + head_x) / 2, row_y (1.73), tr, tg, tb));
             // No red at row 0: the newer branch commit is not part of the Working Tree edge.
-            assert (!has_conflict_red_pixel_near (buf, stride, lane_x, 22, tr, tg, tb));
+            assert (!has_conflict_red_pixel_near (buf, stride, lane_x, row_y (0.85), tr, tg, tb));
 
             graph.dispose_vm ();
 
@@ -513,8 +528,8 @@ namespace NoGitTests {
             Renderers.draw_graph_rows (s_cr, w, h, scoped, 0.0);
             uint8[] s_buf = render_to_bytes (s_surf);
             int s_stride = s_surf.get_stride ();
-            assert (has_conflict_red_pixel_near (s_buf, s_stride, 16, 22, tr, tg, tb));
-            assert (has_conflict_red_pixel_near (s_buf, s_stride, 16, 30, tr, tg, tb));
+            assert (has_conflict_red_pixel_near (s_buf, s_stride, 16, row_y (0.85), tr, tg, tb));
+            assert (has_conflict_red_pixel_near (s_buf, s_stride, 16, row_y (1.15), tr, tg, tb));
 
             scoped.dispose_vm ();
         } finally {

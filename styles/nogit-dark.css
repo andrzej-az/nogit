@@ -39,14 +39,14 @@ dialog {
     background-color: @sg_bg_app;
     color: @sg_text_primary;
     font-family: "Noto Sans", sans-serif;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 /* Popovers (context menus, menubar menus, dropdowns) are their own surfaces and don't inherit the
    window font: without this they fall back to the system font (Noto Sans 11pt ~ 14.7px). */
 popover {
     font-family: "Noto Sans", sans-serif;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 headerbar,
@@ -63,7 +63,7 @@ headerbar title,
 headerbar .title {
     color: @sg_text_primary;
     font-weight: 600;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 headerbar windowcontrols button {
@@ -97,7 +97,7 @@ togglebutton {
     border-radius: 3px;
     padding: 4px 10px;
     min-height: 26px;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 button:hover,
@@ -252,7 +252,7 @@ menubar.sg-menubar {
     border-bottom: 1px solid @sg_border_subtle;
     padding: 1px 6px;
     min-height: 26px;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 .sg-menubar > item,
@@ -288,7 +288,17 @@ menubar.sg-menubar > item:selected {
     border-radius: 3px;
     padding: 3px 7px;
     min-height: 28px;
-    font-size: 11px;
+    font-size: 14px;
+}
+
+/* Split button (Push ▾): the "▾" opens the menu; it lights up while the pointer is over it. */
+.sg-toolbar .sg-split-arrow {
+    border-radius: 2px;
+}
+
+.sg-toolbar .sg-split-arrow.sg-split-hot {
+    color: @sg_text_primary;
+    background-color: alpha(@sg_text_primary, 0.16);
 }
 
 .sg-toolbar button:hover,
@@ -327,7 +337,7 @@ menubar.sg-menubar > item:selected {
     border-radius: 3px;
     padding: 4px 10px;
     min-height: 26px;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 .sg-toolbar.sg-action-bar button:hover,
@@ -353,7 +363,7 @@ menubar.sg-menubar > item:selected {
     border-radius: 4px 4px 0 0;
     padding: 4px 10px;
     min-height: 26px;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 /* The Standard window's repository button: its inner button takes the tab's padding, so the strip keeps its height. */
@@ -397,7 +407,7 @@ togglebutton.sg-mode-tab,
     padding: 6px 12px;
     min-height: 30px;
     font-weight: 600;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 .sg-mode-tab:hover,
@@ -537,7 +547,7 @@ button.destructive-action:disabled {
     padding: 4px 8px;
     min-height: 26px;
     font-weight: 600;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 .sg-panel-header.active {
@@ -578,7 +588,7 @@ separator {
     border-top: 1px solid @sg_border_subtle;
     padding: 3px 8px;
     min-height: 24px;
-    font-size: 11px;
+    font-size: 14px;
 }
 
 /* Code, Diff & Blame Text Views (after base textview) */
@@ -587,7 +597,7 @@ textview.sg-code-view {
     background-color: @sg_bg_app;
     color: @sg_text_primary;
     font-family: "JetBrains Mono", "Noto Sans Mono", monospace;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 .sg-code-view text,
@@ -595,7 +605,7 @@ textview.sg-code-view text {
     background-color: @sg_bg_app;
     color: @sg_text_primary;
     font-family: "JetBrains Mono", "Noto Sans Mono", monospace;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 .sg-gutter {
@@ -603,7 +613,7 @@ textview.sg-code-view text {
     color: @sg_text_muted;
     border-right: 1px solid @sg_border_subtle;
     font-family: "JetBrains Mono", "Noto Sans Mono", monospace;
-    font-size: 11px;
+    font-size: 14px;
 }
 
 /* Diff Highlight Blocks */
@@ -637,13 +647,13 @@ textview.sg-code-view text {
     border-top: 1px solid @sg_border_subtle;
     border-bottom: 1px solid @sg_border_subtle;
     padding: 0 8px;
-    font-size: 11px;
+    font-size: 14px;
 }
 
 .sg-diff-fold-btn {
     min-height: 18px;
     padding: 0 6px;
-    font-size: 11px;
+    font-size: 14px;
     color: @sg_accent_primary;
 }
 
@@ -658,7 +668,7 @@ textview.sg-code-view text {
     border: 1px solid #d1704d;
     border-radius: 3px;
     padding: 1px 6px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -668,7 +678,7 @@ textview.sg-code-view text {
     border: 1px solid #536994;
     border-radius: 3px;
     padding: 1px 6px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -678,7 +688,7 @@ textview.sg-code-view text {
     border: 1px solid @sg_border_control;
     border-radius: 3px;
     padding: 1px 6px;
-    font-size: 11px;
+    font-size: 14px;
 }
 
 .sg-pill-tag {
@@ -687,7 +697,7 @@ textview.sg-code-view text {
     border: 1px solid #6b664b;
     border-radius: 3px;
     padding: 1px 6px;
-    font-size: 11px;
+    font-size: 14px;
 }
 
 .sg-badge-pass {
@@ -696,7 +706,7 @@ textview.sg-code-view text {
     border: 1px solid @sg_status_incoming;
     border-radius: 3px;
     padding: 1px 5px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -706,7 +716,7 @@ textview.sg-code-view text {
     border: 1px solid @sg_status_ahead;
     border-radius: 3px;
     padding: 1px 5px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -716,7 +726,7 @@ textview.sg-code-view text {
     border: 1px solid @sg_status_conflict;
     border-radius: 3px;
     padding: 1px 5px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -728,7 +738,7 @@ textview.sg-code-view text {
     min-width: 24px;
     min-height: 24px;
     padding: 2px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 700;
 }
 
@@ -860,7 +870,7 @@ tooltip.background {
     border: 1px solid @sg_border_control;
     border-radius: 3px;
     padding: 4px 8px;
-    font-size: 11px;
+    font-size: 14px;
 }
 
 scrollbar {
@@ -967,7 +977,7 @@ frame > border {
     border-bottom: 2px solid transparent;
     padding: 2px 6px 2px 10px;
     min-height: 26px;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 .sg-dock-tab:hover {
@@ -1021,7 +1031,7 @@ button.sg-dock-tab-close:hover {
 /* Workflow Modal Dialogs (Commit & Add Branch) */
 .sg-dialog-banner-title {
     font-weight: 700;
-    font-size: 13px;
+    font-size: 16px;
     color: @sg_text_primary;
 }
 

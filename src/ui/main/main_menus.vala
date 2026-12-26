@@ -9,18 +9,20 @@ namespace NoGit.UI {
         private struct ToolbarMenuBinding {
             public string widget_id;
             public string menu_id;
+            /* Run by a click beside the "▾" (null: the whole button opens the menu). */
+            public string? primary_action;
         }
 
         private const ToolbarMenuBinding[] TOOLBAR_BINDINGS = {
-            { "std_history_pull_btn", "pull_menu" },
-            { "std_local_pull_btn", "pull_menu" },
-            { "chrome_pull_btn", "pull_menu" },
-            { "chrome_sync_btn", "sync_menu" },
-            { "chrome_push_menu_btn", "push_menu" },
-            { "chrome_stash_btn", "stash_menu" },
-            { "chrome_apply_btn", "apply_menu" },
-            { "chrome_log_btn", "wt_log_menu" },
-            { "chrome_gitflow_btn", "gitflow_menu" }
+            { "std_history_pull_btn", "pull_menu", "repo.pull" },
+            { "std_local_pull_btn", "pull_menu", "repo.pull" },
+            { "chrome_pull_btn", "pull_menu", "repo.pull" },
+            { "chrome_sync_btn", "sync_menu", "repo.sync" },
+            { "chrome_push_btn", "push_menu", "repo.push_confirm" },
+            { "chrome_stash_btn", "stash_menu", "repo.save_stash" },
+            { "chrome_apply_btn", "apply_menu", "repo.apply_stash" },
+            { "chrome_log_btn", "wt_log_menu", "app.open_log" },
+            { "chrome_gitflow_btn", "gitflow_menu", null }
         };
 
         /** Ensures unified menu resources are loaded into `builder`. */
@@ -56,6 +58,10 @@ namespace NoGit.UI {
                     var model = builder.get_object (binding.menu_id) as GLib.MenuModel;
                     if (model != null) {
                         btn.set_menu_model (model);
+                    }
+                    // Split button: its "▾" opens the menu, the rest runs the menu's main command.
+                    if (binding.primary_action != null) {
+                        SplitMenuButton.convert (btn, binding.primary_action, _("More options"));
                     }
                 }
             }

@@ -916,9 +916,7 @@ namespace NoGitTests {
             ExpectedWidgetSpec ("chrome_toolbar_box", typeof (Gtk.Box)),
             ExpectedWidgetSpec ("chrome_pull_btn", typeof (Gtk.MenuButton)),
             ExpectedWidgetSpec ("chrome_sync_btn", typeof (Gtk.MenuButton)),
-            ExpectedWidgetSpec ("chrome_push_btn", typeof (Gtk.Box)),
-            ExpectedWidgetSpec ("chrome_push_main_btn", typeof (Gtk.Button)),
-            ExpectedWidgetSpec ("chrome_push_menu_btn", typeof (Gtk.MenuButton)),
+            ExpectedWidgetSpec ("chrome_push_btn", typeof (Gtk.MenuButton)),
             ExpectedWidgetSpec ("chrome_btn_stage", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("chrome_btn_index_editor", typeof (Gtk.Button)),
             ExpectedWidgetSpec ("chrome_btn_unstage", typeof (Gtk.Button)),
@@ -1316,7 +1314,8 @@ namespace NoGitTests {
             var log_b = View.builder_of (log_win);
             var log_paned = find_vertical_paned_containing (req_widget (log_b, "log_graph_canvas"));
             assert (log_paned != null);
-            assert (log_paned.get_start_child ().get_height () >= 380);
+            // The graph half keeps most of the height left by the menubar, toolbar and banner.
+            assert (log_paned.get_start_child ().get_height () >= 370);
             assert (req_widget (log_b, "log_graph_canvas").get_height () >= 300);
             assert (log_paned.get_end_child ().get_height () >= 180);
             log_win.close ();
@@ -3638,7 +3637,7 @@ namespace NoGitTests {
 
             // Toolbar dropdown menu buttons bound across all 3 windows
             foreach (unowned string btn_id in new string[] {
-                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_menu_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_gitflow_btn"
+                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_gitflow_btn"
             }) {
                 var mb = log_b.get_object (btn_id) as Gtk.MenuButton;
                 assert (mb != null && mb.get_menu_model () != null);
@@ -3646,15 +3645,35 @@ namespace NoGitTests {
             var log_only_log_btn = log_b.get_object ("chrome_log_btn") as Gtk.MenuButton;
             assert (log_only_log_btn != null && !log_only_log_btn.get_visible ());
             foreach (unowned string btn_id in new string[] {
-                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_menu_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_log_btn", "chrome_gitflow_btn"
+                "chrome_pull_btn", "chrome_sync_btn", "chrome_push_btn", "chrome_stash_btn", "chrome_apply_btn", "chrome_log_btn", "chrome_gitflow_btn"
             }) {
                 var mb = wt_b.get_object (btn_id) as Gtk.MenuButton;
                 assert (mb != null && mb.get_menu_model () != null);
             }
-            // The Push button itself asks before pushing; its arrow holds the push menu.
-            foreach (var b in new Gtk.Builder[] { log_b, wt_b }) {
-                var push_main = b.get_object ("chrome_push_main_btn") as Gtk.Button;
-                assert (push_main != null && push_main.get_action_name () == "repo.push_confirm");
+            // Split buttons: the "▾" strip opens the menu, the rest runs the main command.
+            // Git-Flow has no main command: the whole button opens its menu.
+            foreach (var b in new Gtk.Builder[] { log_b, wt_b, std_b }) {
+                foreach (unowned string btn_id in new string[] {
+                    "chrome_pull_btn", "chrome_sync_btn", "chrome_push_btn", "chrome_stash_btn",
+                    "chrome_apply_btn", "chrome_log_btn", "std_history_pull_btn", "std_local_pull_btn"
+                }) {
+                    var mb = b.get_object (btn_id) as Gtk.MenuButton;
+                    if (mb == null) {
+                        continue;
+                    }
+                    var arrow = SplitMenuButton.arrow_of (mb);
+                    assert (arrow != null && ((Gtk.Label) arrow).get_label () == " ▾");
+                    assert (!mb.get_tooltip_text ().has_suffix ("▾"));
+                    if (mb.get_width () > 0 && arrow.get_visible ()) {
+                        Graphene.Point at = Graphene.Point () { x = 0.0f, y = 0.0f };
+                        assert (arrow.compute_point (mb, Graphene.Point () { x = 0.0f, y = 0.0f }, out at));
+                        assert (SplitMenuButton.in_arrow (mb, arrow, at.x + 1.0));
+                        assert (SplitMenuButton.in_arrow (mb, arrow, mb.get_width () - 1.0));
+                        assert (!SplitMenuButton.in_arrow (mb, arrow, 2.0));
+                    }
+                }
+                var gf = b.get_object ("chrome_gitflow_btn") as Gtk.MenuButton;
+                assert (gf == null || SplitMenuButton.arrow_of (gf) == null);
             }
             foreach (unowned string btn_id in new string[] { "std_history_push_btn", "std_local_push_btn" }) {
                 var pb = std_b.get_object (btn_id) as Gtk.Button;
@@ -3768,7 +3787,7 @@ namespace NoGitTests {
                 } else if (item.kind == NoGit.ViewModels.ToolbarItemKind.MENU) {
                     assert (w is Gtk.MenuButton);
                 } else if (item.kind == NoGit.ViewModels.ToolbarItemKind.SPLIT) {
-                    assert (w is Gtk.Box && w.get_last_child () is Gtk.MenuButton);
+                    assert (w is Gtk.MenuButton && ((Gtk.MenuButton) w).get_menu_model () != null);
                 } else {
                     assert (w is Gtk.Button);
                 }

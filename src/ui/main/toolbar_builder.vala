@@ -138,29 +138,10 @@ namespace NoGit.UI {
             inner.append (img);
             inner.append (lbl);
 
-            if (item.kind == ToolbarItemKind.SPLIT) {
-                var split = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-                split.add_css_class ("linked");
-                var main_btn = new Gtk.Button ();
-                main_btn.set_child (inner);
-                if (item.action != null) {
-                    main_btn.set_action_name (item.action);
-                }
-                split.append (main_btn);
-                var arrow = new Gtk.MenuButton ();
-                if (item.menu_id != null) {
-                    MainMenus.ensure_loaded (builder);
-                    var model = builder.get_object (item.menu_id) as GLib.MenuModel;
-                    if (model != null) {
-                        arrow.set_menu_model (model);
-                    }
-                }
-                split.append (arrow);
-                split.set_tooltip_text (_(item.label));
-                return split;
-            }
-
-            if (item.kind == ToolbarItemKind.MENU) {
+            if (item.kind == ToolbarItemKind.SPLIT || item.kind == ToolbarItemKind.MENU) {
+                // "Label ▾", as in the classic toolbar. SPLIT: the "▾" opens the menu, the rest
+                // runs the action; MENU: the whole button opens it.
+                lbl.set_label (_(item.label) + " ▾");
                 var btn = new Gtk.MenuButton ();
                 btn.set_child (inner);
                 if (item.menu_id != null) {
@@ -171,6 +152,9 @@ namespace NoGit.UI {
                     }
                 }
                 btn.set_tooltip_text (_(item.label));
+                if (item.kind == ToolbarItemKind.SPLIT && item.action != null) {
+                    SplitMenuButton.convert (btn, item.action, _("More options"));
+                }
                 return btn;
             }
 

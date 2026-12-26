@@ -62,26 +62,14 @@
               </object>
             </child>
             <child>
-              <object class="GtkBox" id="chrome_push_btn">
-                <property name="orientation">horizontal</property>
-                <style><class name="linked"/></style>
-                <child>
-                  <object class="GtkButton" id="chrome_push_main_btn">
-                    <property name="action-name">repo.push_confirm</property>
-                    <property name="child">
-                      <object class="GtkBox">
-                        <property name="orientation">vertical</property><property name="spacing">2</property>
-                        <child><object class="GtkImage"><property name="icon-name">sg-push-symbolic</property><property name="pixel-size">16</property></object></child>
-                        <child><object class="GtkLabel"><property name="label" translatable="yes">Push</property></object></child>
-                      </object>
-                    </property>
+              <object class="GtkMenuButton" id="chrome_push_btn">
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property><property name="spacing">2</property>
+                    <child><object class="GtkImage"><property name="icon-name">sg-push-symbolic</property><property name="pixel-size">16</property></object></child>
+                    <child><object class="GtkLabel"><property name="label" translatable="yes">Push ▾</property></object></child>
                   </object>
-                </child>
-                <child>
-                  <object class="GtkMenuButton" id="chrome_push_menu_btn">
-                    <property name="tooltip-text" translatable="yes">More push options</property>
-                  </object>
-                </child>
+                </property>
               </object>
             </child>
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>

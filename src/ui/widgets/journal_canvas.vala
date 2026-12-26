@@ -10,7 +10,7 @@ namespace NoGit.UI {
      */
     public class JournalCanvas : GLib.Object {
         private const string DATA_KEY = "nogit-journal-canvas";
-        private const int ROW_HEIGHT = 26;
+        private const int ROW_HEIGHT = (int) Renderers.GRAPH_ROW_HEIGHT;
 
         private GLib.WeakRef da_ref;
         private GLib.WeakRef vm_ref;

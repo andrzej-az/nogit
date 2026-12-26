@@ -53,9 +53,9 @@ namespace NoGit.ViewModels {
             _by_id = new Gee.HashMap<string, ToolbarCatalogItem> ();
 
             ToolbarCatalogItem[] defs = {
-                new ToolbarCatalogItem ("pull", N_ ("Pull"), "sg-pull-symbolic", ToolbarItemKind.MENU, null, "pull_menu"),
+                new ToolbarCatalogItem ("pull", N_ ("Pull"), "sg-pull-symbolic", ToolbarItemKind.SPLIT, "repo.pull", "pull_menu"),
                 new ToolbarCatalogItem ("fetch", N_ ("Fetch"), "sg-fetch-symbolic", ToolbarItemKind.BUTTON, "repo.fetch", null),
-                new ToolbarCatalogItem ("sync", N_ ("Sync"), "sg-sync-symbolic", ToolbarItemKind.MENU, null, "sync_menu"),
+                new ToolbarCatalogItem ("sync", N_ ("Sync"), "sg-sync-symbolic", ToolbarItemKind.SPLIT, "repo.sync", "sync_menu"),
                 new ToolbarCatalogItem ("push", N_ ("Push"), "sg-push-symbolic", ToolbarItemKind.SPLIT, "repo.push_confirm", "push_menu"),
                 new ToolbarCatalogItem ("commit", N_ ("Commit"), "sg-commit-dialog-symbolic", ToolbarItemKind.BUTTON, "repo.commit", null),
                 new ToolbarCatalogItem ("branch", N_ ("Add Branch"), "sg-branch-symbolic", ToolbarItemKind.BUTTON, "repo.add_branch", null),
@@ -64,8 +64,8 @@ namespace NoGit.ViewModels {
                 new ToolbarCatalogItem ("rebase", N_ ("Rebase"), "sg-rebase-symbolic", ToolbarItemKind.BUTTON, "repo.rebase", null),
                 new ToolbarCatalogItem ("cherry_pick", N_ ("Cherry-Pick"), "sg-cherry-pick-symbolic", ToolbarItemKind.BUTTON, "repo.cherry_pick", null),
                 new ToolbarCatalogItem ("revert", N_ ("Revert"), "sg-revert-symbolic", ToolbarItemKind.BUTTON, "repo.revert", null),
-                new ToolbarCatalogItem ("stash", N_ ("Save Stash"), "sg-stash-symbolic", ToolbarItemKind.MENU, "repo.save_stash", "stash_menu"),
-                new ToolbarCatalogItem ("apply", N_ ("Apply"), "sg-apply-symbolic", ToolbarItemKind.MENU, null, "apply_menu"),
+                new ToolbarCatalogItem ("stash", N_ ("Save Stash"), "sg-stash-symbolic", ToolbarItemKind.SPLIT, "repo.save_stash", "stash_menu"),
+                new ToolbarCatalogItem ("apply", N_ ("Apply"), "sg-apply-symbolic", ToolbarItemKind.SPLIT, "repo.apply_stash", "apply_menu"),
                 new ToolbarCatalogItem ("stage", N_ ("Stage"), "sg-stage-symbolic", ToolbarItemKind.BUTTON, "repo.stage", null),
                 new ToolbarCatalogItem ("unstage", N_ ("Unstage"), "sg-unstage-symbolic", ToolbarItemKind.BUTTON, "repo.unstage", null),
                 new ToolbarCatalogItem ("discard", N_ ("Discard"), "sg-discard-symbolic", ToolbarItemKind.BUTTON, "repo.discard", null),
@@ -75,7 +75,7 @@ namespace NoGit.ViewModels {
                 new ToolbarCatalogItem ("investigate", N_ ("Investigate"), "sg-investigate-symbolic", ToolbarItemKind.BUTTON, "repo.investigate", null),
                 new ToolbarCatalogItem ("git_flow", N_ ("Git-Flow"), "sg-git-flow-symbolic", ToolbarItemKind.MENU, null, "gitflow_menu"),
                 new ToolbarCatalogItem ("submodules", N_ ("Submodules"), "sg-submodule-symbolic", ToolbarItemKind.BUTTON, "repo.manage_submodules", null),
-                new ToolbarCatalogItem ("log", N_ ("Log"), "sg-history-symbolic", ToolbarItemKind.MENU, "app.open_log", "wt_log_menu"),
+                new ToolbarCatalogItem ("log", N_ ("Log"), "sg-history-symbolic", ToolbarItemKind.SPLIT, "app.open_log", "wt_log_menu"),
                 new ToolbarCatalogItem ("history", N_ ("History"), "sg-history-symbolic", ToolbarItemKind.BUTTON, "win.mode_history", null),
                 new ToolbarCatalogItem ("local_files", N_ ("Local Files"), "sg-local-files-symbolic", ToolbarItemKind.BUTTON, "win.mode_local_files", null),
                 new ToolbarCatalogItem ("agents", N_ ("Agents"), "sg-agents-symbolic", ToolbarItemKind.BUTTON, "win.mode_agents", null),

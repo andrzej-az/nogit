@@ -152,6 +152,17 @@ namespace NoGit.UI {
             cr.close_path ();
         }
 
+        /**
+         * Scale of the canvas UI text (graph rows, ref pills, journal) against the sizes written
+         * below, kept equal to the stylesheet's (its sizes are 1.25 × the original 12px base).
+         * Monospace glyphs (conflict markers) keep their size.
+         */
+        public const double TEXT_SCALE = 1.25;
+        /** Height of a ref pill; its text is 10px × TEXT_SCALE. */
+        public const double PILL_HEIGHT = 20.0;
+        /** Side of the author-initials badge at a graph row's right edge. */
+        private const double BADGE_SIZE = 22.0;
+
         private static Pango.Layout create_pango_layout (
             Cairo.Context cr,
             string text,
@@ -163,7 +174,8 @@ namespace NoGit.UI {
             var desc = new Pango.FontDescription ();
             desc.set_family (family);
             desc.set_weight (bold ? Pango.Weight.BOLD : Pango.Weight.NORMAL);
-            desc.set_absolute_size (size_px * Pango.SCALE);
+            double scale = family == "Noto Sans" ? TEXT_SCALE : 1.0;
+            desc.set_absolute_size (size_px * scale * Pango.SCALE);
             layout.set_font_description (desc);
             layout.set_text (text, -1);
             return layout;
@@ -268,7 +280,7 @@ namespace NoGit.UI {
             var tokens = measure_pill_parts (cr, label, font_size, bold, out text_w);
             double pad_x = 6.0;
             double pill_w = text_w + pad_x * 2.0;
-            double pill_h = 16.0;
+            double pill_h = PILL_HEIGHT;
             rounded_rect (cr, x, y, pill_w, pill_h, 3.0);
             set_color (cr, bg_hex);
             cr.fill_preserve ();
@@ -278,7 +290,7 @@ namespace NoGit.UI {
 
             set_color (cr, text_hex);
             double cursor = x + pad_x;
-            double tri_cy = y + 8.0;
+            double tri_cy = y + pill_h * 0.5;
             foreach (var tok in tokens) {
                 if (!tok.is_triangle && tok.layout != null) {
                     draw_layout_centered_y (cr, tok.layout, cursor, tri_cy);
@@ -504,7 +516,7 @@ namespace NoGit.UI {
                 if (short_label.length == 0) {
                     break;
                 }
-                double pill_w = draw_pill (cr, cur_x, cy - 8.0, short_label, bg, border, fg, 10.0, is_bold);
+                double pill_w = draw_pill (cr, cur_x, cy - PILL_HEIGHT * 0.5, short_label, bg, border, fg, 10.0, is_bold);
                 if (hits != null) {
                     hits.add (new GraphPillHit (row, pi, cur_x, cur_x + pill_w));
                 }
@@ -554,7 +566,7 @@ namespace NoGit.UI {
 
             if (initials.length > 0) {
                 if (show_initials_box) {
-                    double badge_w = 18.0;
+                    double badge_w = BADGE_SIZE;
                     double bx = width - right_reserve - badge_w;
                     if (bx <= cursor_x + min_content_gap) {
                         return right_reserve;
@@ -599,7 +611,7 @@ namespace NoGit.UI {
                 double drawn_w = draw_pill (
                     cr,
                     px,
-                    cy - 8.0,
+                    cy - PILL_HEIGHT * 0.5,
                     ci_status,
                     "#1f4722",
                     incoming,
@@ -636,7 +648,7 @@ namespace NoGit.UI {
                 return;
             }
 
-            double row_h = 26.0;
+            double row_h = GRAPH_ROW_HEIGHT;
             double lane_step = 15.0;
             double left_pad = 16.0;
             int max_lane = 0;
@@ -745,7 +757,8 @@ namespace NoGit.UI {
             cr.restore ();
         }
 
-        public const double GRAPH_ROW_HEIGHT = 26.0;
+        /** Row height of the graph and journal canvases (fits TEXT_SCALE text and PILL_HEIGHT). */
+        public const double GRAPH_ROW_HEIGHT = 30.0;
 
         /**
          * Left edge of a row's ref pills and subject: one lane step past the rightmost lane the row
@@ -986,7 +999,7 @@ namespace NoGit.UI {
                 return;
             }
 
-            double row_h = 26.0;
+            double row_h = GRAPH_ROW_HEIGHT;
             double trunk_x = 20.0;
             double incoming_x = 38.0;
 
