@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 17:19+0100\n"
+"POT-Creation-Date: 2026-12-27 17:41+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -78,11 +78,17 @@ msgstr ""
 
 #: data/dev.nogit.NoGit.metainfo.xml.in:26
 msgid ""
+"Preferences can set the interface font and the code font with their sizes, "
+"and the line spacing of code views; the changes apply at once."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:31
+msgid ""
 "Compare and the Conflict Solver allow free editing of the files being merged "
 "or compared."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:31
+#: data/dev.nogit.NoGit.metainfo.xml.in:36
 msgid ""
 "NoGit runs on Windows, and each release now ships a Windows installer and "
 "Debian, Ubuntu, Fedora and Arch packages. Repository Settings can set the "
@@ -91,38 +97,38 @@ msgid ""
 "improved."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:36
+#: data/dev.nogit.NoGit.metainfo.xml.in:41
 msgid ""
 "Tags can be renamed from the tags list and from tag labels in the commit "
 "graph."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:41
+#: data/dev.nogit.NoGit.metainfo.xml.in:46
 msgid ""
 "The Conflict Solver highlights merge conflicts, the files view shows staged "
 "changes, and editing changes in Compare works correctly."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:46
+#: data/dev.nogit.NoGit.metainfo.xml.in:51
 msgid ""
 "NoGit reopens the main window you closed last, in the same type, size and "
 "maximized state."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:51
+#: data/dev.nogit.NoGit.metainfo.xml.in:56
 msgid ""
 "Submodules opened explicitly from the repositories list open correctly, and "
 "context menus no longer scroll."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:56
+#: data/dev.nogit.NoGit.metainfo.xml.in:61
 msgid ""
 "Configurable toolbars with a new Fetch button, repository folders in the "
 "repositories list, compact diff folding, branch switching from graph pills, "
 "and rollback in the editor."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:61
+#: data/dev.nogit.NoGit.metainfo.xml.in:66
 msgid ""
 "First beta release with full repository, working tree, diff/merge, remote, "
 "credential, and AI agent workflows."
