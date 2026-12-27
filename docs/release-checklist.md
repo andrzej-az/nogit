@@ -2,6 +2,15 @@
 
 Use this checklist before cutting a versioned NoGit release.
 
+[build-aux/release.sh](../build-aux/release.sh) automates sections 1, 2 and 5: it bumps the version, README status and metainfo release entry, refreshes `po/nogit.pot`, runs CI, checks `nogit --version`, then commits and tags. It pushes only with `--push` and a confirmation:
+
+```bash
+build-aux/release.sh 0.9.8 --notes "What changed, one paragraph per line." --dry-run
+build-aux/release.sh 0.9.8 --notes-file notes.txt --push
+```
+
+Sections 3 and 4 (packaging, Flatpak and manual checks) stay manual.
+
 ## 1. Version & Metadata Bump
 
 - [ ] Bump `version:` in [meson.build](../meson.build).
