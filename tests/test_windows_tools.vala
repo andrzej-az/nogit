@@ -4,6 +4,28 @@ using NoGit.Fixtures;
 
 namespace NoGitTests {
 
+    private static string buf_text (Gtk.TextBuffer buf) {
+        Gtk.TextIter s, e;
+        buf.get_bounds (out s, out e);
+        return buf.get_text (s, e, false);
+    }
+
+    private static bool line_has_tag (Gtk.TextBuffer buf, int line, string tag_name) {
+        var tag = buf.get_tag_table ().lookup (tag_name);
+        if (tag == null) {
+            return false;
+        }
+        Gtk.TextIter it;
+        buf.get_iter_at_line (out it, line);
+        return it.has_tag (tag);
+    }
+
+    private static int cursor_line (Gtk.TextBuffer buf) {
+        Gtk.TextIter it;
+        buf.get_iter_at_mark (out it, buf.get_insert ());
+        return it.get_line ();
+    }
+
     private static int widget_drawn_color_count (Gtk.Widget w, string tmp_dir, string name) {
         string png_path = Path.build_filename (tmp_dir, name + ".png");
         try {
@@ -676,7 +698,8 @@ namespace NoGitTests {
             drain_window (cmp_win);
 
             var cmp_right = cmp_b.get_object ("compare_right_view") as Gtk.TextView;
-            var cmp_edit = cmp_b.get_object ("compare_edit_toggle") as Gtk.ToggleButton;
+            assert (cmp_b.get_object ("compare_edit_toggle") == null);   // no Edit switch any more
+            var cmp_compact = cmp_b.get_object ("compare_compact_btn") as Gtk.ToggleButton;
             var cmp_save = cmp_b.get_object ("compare_save_btn") as Gtk.Button;
             var cmp_unified = cmp_b.get_object ("compare_mode_unified") as Gtk.ToggleButton;
             var cmp_side = cmp_b.get_object ("compare_mode_side") as Gtk.ToggleButton;
@@ -684,19 +707,21 @@ namespace NoGitTests {
             var cmp_stripe_l = cmp_b.get_object ("compare_stripe_left") as Gtk.DrawingArea;
             var cmp_stripe_r = cmp_b.get_object ("compare_stripe_right") as Gtk.DrawingArea;
             var act_view_unified = cmp_view.view_actions.lookup_action ("view_unified") as GLib.SimpleAction;
-            assert (!cmp_right.get_editable ());
-            assert (cmp_edit.get_sensitive () && !cmp_save.get_sensitive ());
-            assert (cmp_unified.get_sensitive () && cmp_side.get_sensitive () && act_view_unified.get_enabled ());
-            assert (widget_drawn_color_count (cmp_ribbon, tmp, "ribbon_before") >= 2);
-            assert (widget_drawn_color_count (cmp_stripe_l, tmp, "stripe_l_before") >= 2);
+            var act_next_change = cmp_view.view_actions.lookup_action ("next_change") as GLib.SimpleAction;
 
-            cmp_edit.set_active (true);
-            wait_window_cond ("compare edit active", () => cmp_view.view_model.editing && cmp_right.get_editable ());
+            // The result pane opens editable: editing starts by itself for a working-tree file.
+            wait_window_cond ("compare edits by default",
+                () => cmp_view.view_model.editing && cmp_right.get_editable ());
+            assert (!cmp_view.view_model.dirty && !cmp_save.get_sensitive ());
+            assert (!cmp_win.get_title ().has_prefix ("• "));
+            assert (buf_text (cmp_right.get_buffer ()) == "line1\nline2-wt\n");
 
-            // Finding 8: mode toggle + actions disabled and stripes blank while Compare is editing.
-            // The ribbon instead links each change to the editor, with a take-left marker.
-            assert (!cmp_unified.get_sensitive () && !cmp_side.get_sensitive ());
-            assert (!act_view_unified.get_enabled ());
+            // The view buttons stay usable while editing (they choose read-only or editable);
+            // stripes are blank and the ribbon links each change to the editor, with a
+            // take-left marker.
+            assert (cmp_unified.get_sensitive () && cmp_side.get_sensitive () && cmp_compact.get_sensitive ());
+            assert (cmp_side.get_active () && act_view_unified.get_enabled ());
+            assert (act_next_change.get_enabled ());
             drain_pending ();
             var cmp_dp = DiffPanes.of (cmp_b.get_object ("compare_left_view") as Gtk.TextView);
             wait_window_cond ("compare change anchored in editor", () => cmp_dp.pending_take_count () >= 1);
@@ -704,6 +729,62 @@ namespace NoGitTests {
             assert (widget_drawn_color_count (cmp_ribbon, tmp, "ribbon_editing") >= 2);
             assert (widget_drawn_color_count (cmp_stripe_l, tmp, "stripe_l_editing") == 1);
             assert (widget_drawn_color_count (cmp_stripe_r, tmp, "stripe_r_editing") == 1);
+
+            // The diff highlight stays on the editable text and follows the edits.
+            var ebuf = cmp_right.get_buffer ();
+            assert (line_has_tag (ebuf, 1, "diff-modified") && !line_has_tag (ebuf, 0, "diff-modified"));
+            assert (!cmp_view.view_model.dirty && !ebuf.get_modified ());   // highlighting is no edit
+            Gtk.TextIter ins_it;
+            ebuf.get_end_iter (out ins_it);
+            ebuf.insert (ref ins_it, "typed\n", -1);
+            cmp_dp.flush_live_diff ();
+            assert (cmp_dp.edit_change_count () == 1);
+            assert (line_has_tag (ebuf, 1, "diff-modified") && line_has_tag (ebuf, 2, "diff-modified"));
+            ebuf.set_text ("line1\nline2\n", -1);   // back to the left side: nothing to highlight
+            cmp_dp.flush_live_diff ();
+            assert (cmp_dp.edit_change_count () == 0);
+            assert (!line_has_tag (ebuf, 1, "diff-modified"));
+            ebuf.set_text ("added-top\nline1\nline2\n", -1);
+            cmp_dp.flush_live_diff ();
+            assert (cmp_dp.edit_change_count () == 1 && cmp_dp.pending_take_count () == 1);
+            assert (line_has_tag (ebuf, 0, "diff-added"));
+            Gtk.TextIter end_it;
+            ebuf.get_end_iter (out end_it);
+            ebuf.place_cursor (end_it);
+            act_next_change.activate (null);
+            assert (cursor_line (ebuf) == 3);   // no change after the cursor: it stays
+            cmp_view.view_actions.lookup_action ("prev_change").activate (null);
+            assert (cursor_line (ebuf) == 0);
+            assert (cmp_dp.take_left (cmp_dp.first_pending_take ()));
+            assert (buf_text (ebuf) == "line1\nline2\n");
+            cmp_dp.flush_live_diff ();
+            assert (cmp_dp.edit_change_count () == 0);
+
+            // Ignore Whitespace applies to the live diff too.
+            ebuf.set_text ("line1\n  line2 \n", -1);
+            cmp_dp.flush_live_diff ();
+            assert (cmp_dp.edit_change_count () == 1);
+            cmp_view.view_model.changes.ignore_whitespace = true;
+            wait_window_cond ("ignore-ws diff loaded", () => !cmp_view.view_model.changes.busy);
+            cmp_dp.flush_live_diff ();
+            assert (cmp_view.view_model.editing && buf_text (ebuf) == "line1\n  line2 \n");
+            assert (cmp_dp.edit_change_count () == 0 && !line_has_tag (ebuf, 1, "diff-modified"));
+            cmp_view.view_model.changes.ignore_whitespace = false;
+            wait_window_cond ("exact diff loaded", () => !cmp_view.view_model.changes.busy);
+            cmp_dp.flush_live_diff ();
+            assert (cmp_dp.edit_change_count () == 1);
+
+            // Unsaved edits, then Unified: asked first; Cancel stays in Side by Side, editing.
+            int leave_asks = 0;
+            Confirm.set_choose_test_handler ((t, b, btns, def, can) => {
+                leave_asks++;
+                assert (btns.length == 3);
+                return 0;
+            });
+            act_view_unified.activate (null);
+            wait_window_cond ("leave-edit prompt answered", () => leave_asks == 1 && !cmp_view.view_model.changes.unified);
+            Confirm.set_choose_test_handler (null);
+            assert (cmp_view.view_model.editing && cmp_view.view_model.dirty && cmp_side.get_active ());
 
             cmp_right.get_buffer ().set_text ("line1\nline2-compare-saved\n", -1);
             assert (cmp_view.view_model.dirty && cmp_save.get_sensitive ());
@@ -717,29 +798,34 @@ namespace NoGitTests {
             FileUtils.get_contents (fpath, out disk_txt);
             assert (disk_txt == "line1\nline2-compare-saved\n");
 
-            // Exit edit mode, then test Finding 7: refused begin_edit (binary file) resets Edit toggle off
-            cmp_edit.set_active (false);
-            wait_window_cond ("compare edit off",
-                () => !cmp_view.view_model.editing && !cmp_view.view_model.changes.busy && cmp_unified.get_sensitive ());
+            // Compact (like Unified) shows the read-only diff; without unsaved edits, no prompt.
+            cmp_compact.set_active (true);
+            wait_window_cond ("compact is read-only",
+                () => !cmp_view.view_model.editing && !cmp_view.view_model.changes.busy);
+            drain_pending ();
+            assert (!cmp_right.get_editable ());
+            assert ("Compact" in cmp_view.view_model.right_note);
+            assert (widget_drawn_color_count (cmp_ribbon, tmp, "ribbon_read_only") >= 2);
+            assert (widget_drawn_color_count (cmp_stripe_l, tmp, "stripe_l_read_only") >= 2);
+
+            // Finding 7: a binary file is never edited, and no error prompt comes up.
             uint8[] bin_data = { 'b', 'i', 'n', 0, '!' };
             FileUtils.set_data (fpath, bin_data);
-            int bin_refused = 0;
+            int bin_prompts = 0;
             Confirm.set_test_handler ((title, body, destructive, opt_label, ref opt_checked) => {
-                bin_refused++;
-                assert ("Binary" in body || "Cannot Edit" in title);
+                bin_prompts++;
                 return true;
             });
-            cmp_edit.set_active (true);
-            wait_window_cond ("refused binary begin_edit leaves toggle off",
-                () => bin_refused == 1 && !cmp_view.view_model.editing && !cmp_edit.get_active ());
+            cmp_compact.set_active (false);
+            drain_pending ();
+            wait_window_cond ("binary stays read-only", () => !cmp_view.view_model.changes.busy);
+            drain_pending ();
+            assert (bin_prompts == 0 && !cmp_view.view_model.editing && !cmp_right.get_editable ());
             Confirm.set_test_handler (null);
-            assert (!cmp_right.get_editable ());
 
-            // Re-enter edit mode cleanly, make dirty again, and confirm Discard closes window
+            // Text again: editing resumes; make it dirty and confirm Discard closes the window
             FileUtils.set_contents (fpath, "line1\nline2-compare-saved\n");
             cmp_view.view_model.changes.show_target (cmp_view.view_model.target);
-            wait_window_cond ("compare text restored", () => !cmp_view.view_model.changes.busy && cmp_view.view_model.can_edit);
-            cmp_edit.set_active (true);
             wait_window_cond ("compare re-enter edit", () => cmp_view.view_model.editing && cmp_right.get_editable ());
             cmp_right.get_buffer ().set_text ("line1\nunsaved-change\n", -1);
             assert (cmp_view.view_model.dirty);
@@ -766,7 +852,7 @@ namespace NoGitTests {
             ie_edit = null;
             ie_save = null;
             cmp_right = null;
-            cmp_edit = null;
+            cmp_compact = null;
             cmp_save = null;
             cmp_unified = null;
             cmp_side = null;

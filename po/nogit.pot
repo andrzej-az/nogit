@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 21:29+0100\n"
+"POT-Creation-Date: 2026-12-27 12:52+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -217,12 +217,13 @@ msgstr ""
 #: src/ui/views/setup/prefs_view.vala:640
 #: src/ui/views/setup/welcome_wizard_view.vala:185
 #: src/ui/views/tools/blame_view.vala:160
+#: src/ui/views/tools/compare_editor_view.vala:209
 #: src/ui/views/tools/conflict_solver_view.vala:86
 #: src/ui/views/tools/conflict_solver_view.vala:1557
 #: src/ui/views/tools/index_editor_view.vala:360
 #: src/ui/views/tools/index_editor_view.vala:448 src/ui/widgets/confirm.vala:89
-#: src/ui/widgets/confirm.vala:162 src/ui/widgets/diff_panes.vala:632
-#: src/ui/widgets/diff_panes.vala:1201 src/ui/widgets/graph_canvas.vala:197
+#: src/ui/widgets/confirm.vala:162 src/ui/widgets/diff_panes.vala:639
+#: src/ui/widgets/diff_panes.vala:1208 src/ui/widgets/graph_canvas.vala:197
 #: src/ui/widgets/operation_banner.vala:235
 #: src/viewmodels/dialogs/commit_dialog_vm.vala:640
 #: src/viewmodels/dialogs/credential_vm.vala:50
@@ -577,6 +578,7 @@ msgid "Prompt Composer"
 msgstr ""
 
 #: src/ui/panels/changes_panel.vala:237
+#: src/ui/views/tools/compare_editor_view.vala:206
 #, c-format
 msgid "Save Changes?"
 msgstr ""
@@ -589,10 +591,11 @@ msgstr ""
 #: src/ui/panels/changes_panel.vala:239 src/ui/panels/changes_panel.vala:250
 #: src/ui/factories/editor_helpers.vala:253
 #: src/ui/factories/editor_helpers.vala:282
+#: src/ui/views/tools/compare_editor_view.vala:209
 #: src/ui/views/tools/conflict_solver_view.vala:85
 #: src/ui/views/tools/conflict_solver_view.vala:1556
 #: src/ui/views/tools/index_editor_view.vala:447
-#: src/ui/widgets/diff_panes.vala:626
+#: src/ui/widgets/diff_panes.vala:633
 #: src/viewmodels/toolbar/toolbar_layout.vala:71 ui/main_chrome_classic.ui:119
 #: ui/main_chrome_standard.ui:467
 #, c-format
@@ -601,7 +604,8 @@ msgstr ""
 
 #: src/ui/panels/changes_panel.vala:239 src/ui/panels/changes_panel.vala:250
 #: src/ui/factories/commit_actions.vala:369
-#: src/ui/factories/commit_actions.vala:428 ui/dialogs_workflow.ui:4281
+#: src/ui/factories/commit_actions.vala:428
+#: src/ui/views/tools/compare_editor_view.vala:209 ui/dialogs_workflow.ui:4281
 #: ui/panels/changes.ui:67 ui/tool_compare_editor.ui:9
 #: ui/tool_compare_editor.ui:105 ui/tool_conflict_solver.ui:9
 #: ui/tool_conflict_solver.ui:134 ui/tool_index_editor.ui:9
@@ -681,8 +685,8 @@ msgid "Draft"
 msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:150
-#: src/viewmodels/tools/compare_vm.vala:52
-#: src/viewmodels/tools/compare_vm.vala:299 ui/panels/agent_conversation.ui:19
+#: src/viewmodels/tools/compare_vm.vala:71
+#: src/viewmodels/tools/compare_vm.vala:407 ui/panels/agent_conversation.ui:19
 #: ui/tool_agent_window.ui:215
 #, c-format
 msgid "Compare"
@@ -1013,7 +1017,7 @@ msgstr ""
 #: src/ui/factories/remote_actions.vala:413
 #: src/ui/factories/remote_actions.vala:445
 #: src/ui/factories/tag_stash_actions.vala:174 src/ui/widgets/confirm.vala:88
-#: src/ui/widgets/confirm.vala:161 src/ui/widgets/diff_panes.vala:613
+#: src/ui/widgets/confirm.vala:161 src/ui/widgets/diff_panes.vala:620
 #: src/viewmodels/toolbar/toolbar_layout.vala:72 ui/main_chrome_standard.ui:480
 #, c-format
 msgid "Delete"
@@ -1125,7 +1129,7 @@ msgstr ""
 #: src/ui/shortcut_registry.vala:139 src/ui/main/main_window_view.vala:458
 #: src/ui/views/tools/index_editor_view.vala:173
 #: src/viewmodels/tools/blame_vm.vala:41 src/viewmodels/tools/blame_vm.vala:221
-#: src/viewmodels/tools/compare_vm.vala:317 ui/prefs_window.ui:454
+#: src/viewmodels/tools/compare_vm.vala:425 ui/prefs_window.ui:454
 #: ui/panels/working_files.ui:131 ui/tool_conflict_solver.ui:412
 #: ui/welcome_wizard.ui:285
 #, c-format
@@ -1536,7 +1540,7 @@ msgstr ""
 
 #: src/ui/factories/commit_actions.vala:370
 #: src/viewmodels/tools/blame_vm.vala:357
-#: src/viewmodels/tools/compare_vm.vala:312
+#: src/viewmodels/tools/compare_vm.vala:420
 #, c-format
 msgid "Commit %s"
 msgstr ""
@@ -2201,7 +2205,7 @@ msgstr ""
 
 #: src/ui/factories/panel_rows.vala:606
 #: src/ui/factories/working_tree_actions.vala:560
-#: src/ui/widgets/diff_panes.vala:1349
+#: src/ui/widgets/diff_panes.vala:1356
 #, c-format
 msgid "Open Submodule"
 msgstr ""
@@ -2218,7 +2222,7 @@ msgstr ""
 
 #: src/ui/factories/panel_rows.vala:611
 #: src/ui/factories/working_tree_actions.vala:605
-#: src/ui/widgets/diff_panes.vala:1359
+#: src/ui/widgets/diff_panes.vala:1366
 #, c-format
 msgid "Update to Recorded Commit"
 msgstr ""
@@ -4492,12 +4496,12 @@ msgstr ""
 msgid "Worktree: %s"
 msgstr ""
 
-#: src/ui/views/tools/blame_view.vala:158 src/ui/widgets/diff_panes.vala:1172
+#: src/ui/views/tools/blame_view.vala:158 src/ui/widgets/diff_panes.vala:1179
 #, c-format
 msgid "Show Anyway"
 msgstr ""
 
-#: src/ui/views/tools/blame_view.vala:159 src/ui/widgets/diff_panes.vala:1184
+#: src/ui/views/tools/blame_view.vala:159 src/ui/widgets/diff_panes.vala:1191
 #, c-format
 msgid "Open in Compare…"
 msgstr ""
@@ -4522,12 +4526,18 @@ msgstr ""
 msgid "View Commit"
 msgstr ""
 
-#: src/ui/views/tools/compare_editor_view.vala:105
-#: src/viewmodels/tools/compare_vm.vala:54
-#: src/viewmodels/tools/compare_vm.vala:174 ui/tool_compare_editor.ui:360
+#: src/ui/views/tools/compare_editor_view.vala:107
+#: src/viewmodels/tools/compare_vm.vala:73
+#: src/viewmodels/tools/compare_vm.vala:257 ui/tool_compare_editor.ui:360
 #: ui/tool_conflict_solver.ui:335 ui/tool_conflict_solver.ui:509
 #, c-format
 msgid "Read-Only"
+msgstr ""
+
+#: src/ui/views/tools/compare_editor_view.vala:207
+#, c-format
+msgid ""
+"%s has unsaved edits. This view is read-only: save them before switching?"
 msgstr ""
 
 #: src/ui/views/tools/conflict_solver_view.vala:82
@@ -4742,7 +4752,7 @@ msgid "Reload"
 msgstr ""
 
 #: src/ui/views/tools/index_editor_view.vala:444
-#: src/ui/widgets/diff_panes.vala:625
+#: src/ui/widgets/diff_panes.vala:632
 #, c-format
 msgid "Discard Changes?"
 msgstr ""
@@ -4808,7 +4818,7 @@ msgstr ""
 
 #: src/ui/views/tools/scoped_log_view.vala:123
 #: src/viewmodels/tools/blame_vm.vala:225
-#: src/viewmodels/tools/compare_vm.vala:303
+#: src/viewmodels/tools/compare_vm.vala:411
 #, c-format
 msgid "No file selected"
 msgstr ""
@@ -4891,180 +4901,180 @@ msgid_plural "Show %d hidden lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:398
+#: src/ui/widgets/diff_panes.vala:405
 #, c-format
 msgid ""
 "Submodule pointers are staged, unstaged, or updated as a whole entry (line/"
 "hunk patching does not apply)"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:454
+#: src/ui/widgets/diff_panes.vala:461
 #, c-format
 msgid "Roll Back / Delete Change…"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:464
+#: src/ui/widgets/diff_panes.vala:471
 #, c-format
 msgid "Stage Change"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:465
+#: src/ui/widgets/diff_panes.vala:472
 #, c-format
 msgid "Unstage Change"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:466
+#: src/ui/widgets/diff_panes.vala:473
 #, c-format
 msgid "Discard Change…"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:568
+#: src/ui/widgets/diff_panes.vala:575
 #, c-format
 msgid ""
 "Remove these added lines in the editor (save to keep it, Ctrl+Z to undo)"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:569
+#: src/ui/widgets/diff_panes.vala:576
 #, c-format
 msgid "Take the left side into the editor (save to keep it, Ctrl+Z to undo)"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:574
+#: src/ui/widgets/diff_panes.vala:581
 #, c-format
 msgid "Delete these added lines from the working tree"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:575
+#: src/ui/widgets/diff_panes.vala:582
 #, c-format
 msgid "Roll back this change to the index version"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:582
+#: src/ui/widgets/diff_panes.vala:589
 #, c-format
 msgid "Stage this change"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:585
+#: src/ui/widgets/diff_panes.vala:592
 #, c-format
 msgid "Unstage this change"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:612
+#: src/ui/widgets/diff_panes.vala:619
 #, c-format
 msgid "Delete Added Lines?"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:614
+#: src/ui/widgets/diff_panes.vala:621
 #, c-format
 msgid "Delete %d added line from %s?"
 msgid_plural "Delete %d added lines from %s?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:617
+#: src/ui/widgets/diff_panes.vala:624
 #, c-format
 msgid "Roll Back Changes?"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:618
+#: src/ui/widgets/diff_panes.vala:625
 #, c-format
 msgid "Roll Back"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:620
+#: src/ui/widgets/diff_panes.vala:627
 #, c-format
 msgid "Roll back %d changed line in %s to the HEAD version?"
 msgid_plural "Roll back %d changed lines in %s to the HEAD version?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:622
+#: src/ui/widgets/diff_panes.vala:629
 #, c-format
 msgid "Roll back %d changed line in %s to the index version?"
 msgid_plural "Roll back %d changed lines in %s to the index version?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:627
+#: src/ui/widgets/diff_panes.vala:634
 #, c-format
 msgid "Discard %d changed line in %s from the working tree?"
 msgid_plural "Discard %d changed lines in %s from the working tree?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/widgets/diff_panes.vala:631
+#: src/ui/widgets/diff_panes.vala:638
 #, c-format
 msgid "This cannot be undone."
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1173
+#: src/ui/widgets/diff_panes.vala:1180
 #, c-format
 msgid "Load full diff off-thread for this file"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1185
+#: src/ui/widgets/diff_panes.vala:1192
 #, c-format
 msgid "Open this file in the Compare editor"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1202
+#: src/ui/widgets/diff_panes.vala:1209
 #, c-format
 msgid "Cancel loading this diff"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1350
+#: src/ui/widgets/diff_panes.vala:1357
 #, c-format
 msgid "Open this submodule repository in a window"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1354
+#: src/ui/widgets/diff_panes.vala:1361
 #: src/viewmodels/main/submodule_sync_banner_vm.vala:274
 #, c-format
 msgid "Initialise"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1355
+#: src/ui/widgets/diff_panes.vala:1362
 #, c-format
 msgid ""
 "Initialise and check out the recorded commit (`git submodule update --init`)"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1360
+#: src/ui/widgets/diff_panes.vala:1367
 #, c-format
 msgid "Check out the commit recorded by the parent repository"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1364
+#: src/ui/widgets/diff_panes.vala:1371
 #, c-format
 msgid "Fetch in Submodule"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1365
+#: src/ui/widgets/diff_panes.vala:1372
 #, c-format
 msgid "Fetch remotes in the submodule so commit history is available locally"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1369
+#: src/ui/widgets/diff_panes.vala:1376
 #, c-format
 msgid "Copy Commit Range"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1370
+#: src/ui/widgets/diff_panes.vala:1377
 #, c-format
 msgid "Copy submodule commit ID or range to the clipboard"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1458
+#: src/ui/widgets/diff_panes.vala:1465
 #, c-format
 msgid "Brings in"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1468
+#: src/ui/widgets/diff_panes.vala:1475
 #, c-format
 msgid "Drops"
 msgstr ""
 
-#: src/ui/widgets/diff_panes.vala:1508
+#: src/ui/widgets/diff_panes.vala:1515
 #, c-format
 msgid "+ more commits beyond the first 100"
 msgstr ""
@@ -5933,7 +5943,7 @@ msgstr[1] ""
 #: src/viewmodels/tools/investigate_vm.vala:117
 #: src/viewmodels/tools/investigate_vm.vala:393 ui/main_chrome_classic.ui:249
 #: ui/main_chrome_standard.ui:561 ui/tool_agent_window.ui:474
-#: ui/tool_blame_window.ui:434 ui/tool_compare_editor.ui:544
+#: ui/tool_blame_window.ui:434 ui/tool_compare_editor.ui:537
 #: ui/tool_conflict_solver.ui:580 ui/tool_index_editor.ui:491
 #: ui/tool_investigate.ui:491 ui/tool_scoped_git_log.ui:474
 #, c-format
@@ -6078,9 +6088,9 @@ msgstr ""
 #: src/viewmodels/dialogs/rebase_plan_vm.vala:21 ui/dialogs_workflow.ui:1601
 #: ui/dialogs_workflow.ui:1849 ui/main_menu.ui:26 ui/panels/changes.ui:60
 #: ui/tool_blame_window.ui:14 ui/tool_compare_editor.ui:14
-#: ui/tool_compare_editor.ui:465 ui/tool_conflict_solver.ui:15
-#: ui/tool_index_editor.ui:15 ui/tool_index_editor.ui:338
-#: ui/tool_investigate.ui:14 ui/tool_scoped_git_log.ui:13
+#: ui/tool_conflict_solver.ui:15 ui/tool_index_editor.ui:15
+#: ui/tool_index_editor.ui:338 ui/tool_investigate.ui:14
+#: ui/tool_scoped_git_log.ui:13
 #, c-format
 msgid "Edit"
 msgstr ""
@@ -6394,7 +6404,7 @@ msgstr ""
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:37
 #: src/viewmodels/main/working_tree_vm.vala:67
 #: src/viewmodels/panels/files_panel_vm.vala:624
-#: src/viewmodels/tools/compare_vm.vala:176
+#: src/viewmodels/tools/compare_vm.vala:259
 #: src/viewmodels/tools/conflict_solver_vm.vala:974 ui/tool_index_editor.ui:436
 #, c-format
 msgid "Modified"
@@ -7145,7 +7155,7 @@ msgid "The name has not changed."
 msgstr ""
 
 #: src/viewmodels/main/working_tree_vm.vala:1335
-#: src/viewmodels/tools/compare_vm.vala:328
+#: src/viewmodels/tools/compare_vm.vala:437
 #: src/viewmodels/tools/index_editor_vm.vala:525
 #, c-format
 msgid "No changes"
@@ -8150,47 +8160,52 @@ msgstr ""
 msgid "%d revisions since %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:170
+#: src/viewmodels/tools/compare_vm.vala:251
 #, c-format
 msgid "Symbolic link — read-only"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:172
+#: src/viewmodels/tools/compare_vm.vala:253
 #, c-format
 msgid "Directory — read-only"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:176
+#: src/viewmodels/tools/compare_vm.vala:255
+#, c-format
+msgid "Read-Only · turn off Compact to edit"
+msgstr ""
+
+#: src/viewmodels/tools/compare_vm.vala:259
 #, c-format
 msgid "Editing"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:307
+#: src/viewmodels/tools/compare_vm.vala:415
 #, c-format
 msgid "Compare — %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:311
+#: src/viewmodels/tools/compare_vm.vala:419
 #, c-format
 msgid "Parent of %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:313
+#: src/viewmodels/tools/compare_vm.vala:421
 #, c-format
 msgid "%s · %s^ vs. %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:316
+#: src/viewmodels/tools/compare_vm.vala:424
 #, c-format
 msgid "HEAD (not tracked)"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:316
+#: src/viewmodels/tools/compare_vm.vala:424
 #, c-format
 msgid "HEAD: %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:318
+#: src/viewmodels/tools/compare_vm.vala:426
 #, c-format
 msgid "%s · HEAD (%s) vs. Working Tree"
 msgstr ""
@@ -10253,11 +10268,7 @@ msgstr ""
 msgid "UTF-8 · Unix (LF)"
 msgstr ""
 
-#: ui/tool_compare_editor.ui:466
-msgid "Toggle editing of Working Tree file"
-msgstr ""
-
-#: ui/tool_compare_editor.ui:548
+#: ui/tool_compare_editor.ui:541
 msgid "3 changes (+3 ~3)"
 msgstr ""
 

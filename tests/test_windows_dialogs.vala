@@ -1200,7 +1200,6 @@ namespace NoGitTests {
             var tag_table = diff_right.get_buffer ().get_tag_table ();
             assert (tag_table.lookup ("diff-added") != null);
             assert (tag_table.lookup ("diff-modified") != null);
-            assert (tag_table.lookup ("diff-added-inline") != null);
             assert (tag_table.lookup ("diff-modified-inline") != null);
             assert (tag_table.lookup ("line-no") != null);
             std_win.close ();

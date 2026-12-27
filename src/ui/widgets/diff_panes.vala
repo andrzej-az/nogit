@@ -70,6 +70,8 @@ namespace NoGit.UI {
 
         private Gee.List<EditAnchor> edit_anchors = new Gee.ArrayList<EditAnchor> ();
         private uint anchor_idle_id = 0;
+        private uint live_rebuild_id = 0;
+        private const uint LIVE_REBUILD_MS = 150;
 
         private bool _right_editing = false;
         public bool right_editing {
@@ -85,6 +87,10 @@ namespace NoGit.UI {
                     // After the editor is filled (buffer_loaded follows the editing switch).
                     schedule_rebuild_anchors ();
                 } else {
+                    if (live_rebuild_id != 0) {
+                        GLib.Source.remove (live_rebuild_id);
+                        live_rebuild_id = 0;
+                    }
                     clear_edit_anchors ();
                     on_diff_changed ();
                 }
@@ -193,6 +199,7 @@ namespace NoGit.UI {
                 var d = dp_weak.get_obj () as DiffPanes;
                 if (d != null && d.right_editing) {
                     d.redraw_ribbons ();
+                    d.schedule_live_rebuild ();
                 }
             });
             if (ribbon != null) {
@@ -534,7 +541,7 @@ namespace NoGit.UI {
                 }
                 double bx, by, bs;
                 Renderers.ribbon_discard_badge (w, lt, double.max (lt + 2.0, lb), rt, double.max (rt + 2.0, rb),
-                                                out bx, out by, out bs);
+                                                b.kind == DiffRowKind.ADDED, out bx, out by, out bs);
                 if (x >= bx - 2.0 && x <= bx + bs + 2.0 && y >= by - 2.0 && y <= by + bs + 2.0) {
                     return i;
                 }
@@ -1834,73 +1841,100 @@ namespace NoGit.UI {
         }
 
         /*
-         * Pins every change block of the loaded diff to the editor. Only done when the editor
-         * holds exactly the diff's right side (as when editing starts or right after a save);
-         * otherwise there are no anchors until the next diff reload matches again.
+         * Diffs the left side against the editor's current text and pins every resulting change
+         * block to the editor, so the ribbons, the take-left markers and the highlights follow
+         * the typing. The editor lines of each block are highlighted (added or modified, with a
+         * character diff for line-for-line edits) and the left pane's rows are tagged to match.
+         * Runs when editing starts, after each diff reload and shortly after every edit.
          */
         private void rebuild_edit_anchors () {
             clear_edit_anchors ();
             var vm = vm_ref.get () as ChangesPanelViewModel;
+            var left = left_ref.get () as Gtk.TextView;
             var right = right_ref.get () as Gtk.TextView;
-            if (!right_editing || vm == null || right == null || vm.notice != null || vm.unified
-                || vm.blocks.size == 0) {
+            if (right != null && right_editing) {
+                clear_live_tags (right.get_buffer (), false);
+            }
+            if (!right_editing || vm == null || left == null || right == null || vm.notice != null
+                || vm.unified) {
                 redraw_ribbons ();
                 return;
             }
             var buf = right.get_buffer ();
             int n_rows = vm.rows.size;
-            var line_of_row = new int[n_rows];
-            var expected = new GLib.StringBuilder ();
-            int n_lines = 0;
+
+            // The left side's lines, and the left-pane row each one is shown on.
+            var base_lines = new Gee.ArrayList<string> ();
+            var row_of_base = new Gee.ArrayList<int> ();
             for (int r = 0; r < n_rows; r++) {
-                var row = vm.rows.get (r);
-                if (row.right_text != null) {
-                    expected.append (row.right_text);
-                    expected.append_c ('\n');
-                    line_of_row[r] = n_lines++;
-                } else {
-                    line_of_row[r] = -1;
+                var lt = vm.rows.get (r).left_text;
+                if (lt != null) {
+                    base_lines.add (lt);
+                    row_of_base.add (r);
                 }
             }
+            int n_base = base_lines.size;
+
             Gtk.TextIter bs, be;
             buf.get_bounds (out bs, out be);
             string actual = buf.get_text (bs, be, false);
-            bool no_eol = false;
-            if (actual != expected.str) {
-                if (expected.len > 0 && actual + "\n" == expected.str) {
-                    no_eol = true;   // the file's last line has no newline
-                } else {
-                    redraw_ribbons ();
-                    return;
+            var ed_lines = new Gee.ArrayList<string> ();
+            if (actual != "") {
+                foreach (string ln in actual.split ("\n")) {
+                    ed_lines.add (ln);
+                }
+                if (actual.has_suffix ("\n")) {
+                    ed_lines.remove_at (ed_lines.size - 1);
                 }
             }
-            foreach (var b in vm.blocks) {
-                int start = -1, end = -1;
+            bool no_eol = actual != "" && !actual.has_suffix ("\n");   // last line has no newline
+            int n_lines = ed_lines.size;
+
+            Gee.ArrayList<LineDiffHunk>? hunks;
+            if (vm.ignore_whitespace) {
+                // As the loaded diff (git diff -w): lines that differ only in whitespace match.
+                hunks = LineDiff.diff (without_whitespace (base_lines), without_whitespace (ed_lines));
+            } else {
+                hunks = LineDiff.diff (base_lines, ed_lines);
+            }
+            clear_live_tags (left.get_buffer (), true);
+            if (hunks == null) {
+                // Too different to diff interactively: no highlights or markers.
+                redraw_ribbons ();
+                return;
+            }
+            var rtags = Widgets.ensure_diff_tags (buf);
+            var lbuf = left.get_buffer ();
+            var ltags = Widgets.ensure_diff_tags (lbuf);
+
+            foreach (var h in hunks) {
+                string kind = h.a_start == h.a_end ? "added" : (h.b_start == h.b_end ? "removed" : "modified");
+
+                // Left-pane rows: the block's own lines, or for pure insertions the blank filler
+                // rows already shown there (none: an empty span on the next row).
+                int first_row, last_row;
+                if (h.a_end > h.a_start) {
+                    first_row = row_of_base.get (h.a_start);
+                    last_row = row_of_base.get (h.a_end - 1);
+                } else {
+                    int prev_row = h.a_start > 0 ? row_of_base.get (h.a_start - 1) : -1;
+                    int next_row = h.a_start < n_base ? row_of_base.get (h.a_start) : n_rows;
+                    if (next_row - prev_row > 1) {
+                        first_row = prev_row + 1;
+                        last_row = next_row - 1;
+                    } else {
+                        first_row = next_row;
+                        last_row = next_row - 1;
+                    }
+                }
+
                 var left_sb = new GLib.StringBuilder ();
-                for (int r = b.first_row; r <= b.last_row && r < n_rows; r++) {
-                    if (line_of_row[r] >= 0) {
-                        if (start < 0) {
-                            start = line_of_row[r];
-                        }
-                        end = line_of_row[r] + 1;
-                    }
-                    var lt = vm.rows.get (r).left_text;
-                    if (lt != null) {
-                        left_sb.append (lt);
-                        left_sb.append_c ('\n');
-                    }
+                for (int i = h.a_start; i < h.a_end; i++) {
+                    left_sb.append (base_lines.get (i));
+                    left_sb.append_c ('\n');
                 }
-                if (start < 0) {
-                    // Only removed lines: they go back in before the next line of the editor.
-                    start = n_lines;
-                    for (int r = b.last_row + 1; r < n_rows; r++) {
-                        if (line_of_row[r] >= 0) {
-                            start = line_of_row[r];
-                            break;
-                        }
-                    }
-                    end = start;
-                }
+                int start = h.b_start;
+                int end = h.b_end;
                 string left_text = left_sb.str;
                 if (no_eol && end >= n_lines && left_text.has_suffix ("\n")) {
                     // At the end of a file without a final newline.
@@ -1923,12 +1957,152 @@ namespace NoGit.UI {
                 a.end = buf.create_mark (null, e_it, false);
                 a.original = buf.get_text (s_it, e_it, false);
                 a.left_text = left_text;
-                a.first_row = b.first_row;
-                a.last_row = b.last_row;
-                a.kind = b.kind == DiffRowKind.ADDED ? "added" : (b.kind == DiffRowKind.REMOVED ? "removed" : "modified");
+                a.first_row = first_row;
+                a.last_row = last_row;
+                a.kind = kind;
                 edit_anchors.add (a);
+
+                // Highlights. A line-for-line edit also marks the changed characters.
+                bool pairwise = kind == "modified" && (h.a_end - h.a_start) == (h.b_end - h.b_start)
+                                && (h.b_end - h.b_start) <= 200;
+                if (end > start) {
+                    buf.apply_tag (rtags.get (kind == "added" ? "diff-added" : "diff-modified"), s_it, e_it);
+                    if (pairwise) {
+                        for (int i = 0; i < h.b_end - h.b_start; i++) {
+                            Gtk.TextIter ls;
+                            buf.get_iter_at_line (out ls, start + i);
+                            Widgets.apply_inline_diff_tags (buf, rtags.get ("diff-modified-inline"),
+                                                            ls.get_offset (), ed_lines.get (start + i),
+                                                            base_lines.get (h.a_start + i));
+                        }
+                    }
+                }
+                for (int i = h.a_start; i < h.a_end; i++) {
+                    Gtk.TextIter ls, le;
+                    lbuf.get_iter_at_line (out ls, row_of_base.get (i));
+                    le = ls;
+                    if (!le.ends_line ()) {
+                        le.forward_to_line_end ();
+                    }
+                    lbuf.apply_tag (ltags.get (kind == "removed" ? "diff-removed" : "diff-modified"), ls, le);
+                    if (pairwise) {
+                        string text = base_lines.get (i);
+                        int prefix = le.get_line_offset () - text.char_count ();
+                        Widgets.apply_inline_diff_tags (lbuf, ltags.get ("diff-modified-inline"),
+                                                        ls.get_offset () + int.max (0, prefix), text,
+                                                        ed_lines.get (h.b_start + (i - h.a_start)));
+                    }
+                }
             }
             redraw_ribbons ();
+        }
+
+        private static Gee.ArrayList<string> without_whitespace (Gee.List<string> lines) {
+            var res = new Gee.ArrayList<string> ();
+            foreach (var ln in lines) {
+                var sb = new GLib.StringBuilder.sized (ln.length);
+                int i = 0;
+                unichar c;
+                while (ln.get_next_char (ref i, out c)) {
+                    if (!c.isspace ()) {
+                        sb.append_unichar (c);
+                    }
+                }
+                res.add (sb.str);
+            }
+            return res;
+        }
+
+        /* Removes the change highlights from a buffer (the editor, or with `all` the left pane). */
+        private static void clear_live_tags (Gtk.TextBuffer buf, bool all) {
+            Gtk.TextIter s, e;
+            buf.get_bounds (out s, out e);
+            var table = buf.get_tag_table ();
+            string[] names = all
+                ? new string[] { "diff-added", "diff-modified", "diff-modified-inline", "diff-removed" }
+                : new string[] { "diff-added", "diff-modified", "diff-modified-inline" };
+            foreach (unowned string name in names) {
+                var tag = table.lookup (name);
+                if (tag != null) {
+                    buf.remove_tag (tag, s, e);
+                }
+            }
+        }
+
+        /* Re-diffs shortly after the editor changes, so a burst of typing costs one pass. */
+        private void schedule_live_rebuild () {
+            if (live_rebuild_id != 0) {
+                GLib.Source.remove (live_rebuild_id);
+            }
+            var self_ref = new WeakObjectRef (this);
+            live_rebuild_id = GLib.Timeout.add (LIVE_REBUILD_MS, () => {
+                var d = self_ref.get_obj () as DiffPanes;
+                if (d != null) {
+                    d.live_rebuild_id = 0;
+                    d.rebuild_edit_anchors ();
+                }
+                return GLib.Source.REMOVE;
+            });
+        }
+
+        /** Re-diffs the editor now instead of after the typing pause (tests). */
+        public void flush_live_diff () {
+            if (live_rebuild_id != 0) {
+                GLib.Source.remove (live_rebuild_id);
+                live_rebuild_id = 0;
+            }
+            if (anchor_idle_id != 0) {
+                GLib.Source.remove (anchor_idle_id);
+                anchor_idle_id = 0;
+            }
+            rebuild_edit_anchors ();
+        }
+
+        /**
+         * While editing: moves the editor's cursor to the next (or previous) change block and
+         * scrolls it into view. Returns false when there is none in that direction.
+         */
+        public bool jump_edit_change (bool forward) {
+            var right = right_ref.get () as Gtk.TextView;
+            if (!right_editing || right == null) {
+                return false;
+            }
+            if (live_rebuild_id != 0 || anchor_idle_id != 0) {
+                flush_live_diff ();
+            }
+            var buf = right.get_buffer ();
+            Gtk.TextIter cur;
+            buf.get_iter_at_mark (out cur, buf.get_insert ());
+            int cur_line = cur.get_line ();
+            Gtk.TextMark? target = null;
+            foreach (var a in edit_anchors) {
+                if (a.start.get_deleted ()) {
+                    continue;
+                }
+                Gtk.TextIter it;
+                buf.get_iter_at_mark (out it, a.start);
+                int line = it.get_line ();
+                if (forward && line > cur_line) {
+                    target = a.start;
+                    break;
+                }
+                if (!forward && line < cur_line) {
+                    target = a.start;
+                }
+            }
+            if (target == null) {
+                return false;
+            }
+            Gtk.TextIter t_it;
+            buf.get_iter_at_mark (out t_it, target);
+            buf.place_cursor (t_it);
+            right.scroll_to_mark (buf.get_insert (), 0.0, true, 0.0, 0.2);
+            return true;
+        }
+
+        /** Number of change blocks between the left side and the editor (tests). */
+        public int edit_change_count () {
+            return right_editing ? edit_anchors.size : 0;
         }
 
         /* An anchored block still shows its marker while its editor text is untouched. */
@@ -1956,7 +2130,21 @@ namespace NoGit.UI {
             if (!anchor_pending (a, buf)) {
                 return false;
             }
-            line_span (left, ribbon, a.first_row, a.last_row, out lt, out lb);
+            if (a.last_row >= a.first_row) {
+                line_span (left, ribbon, a.first_row, a.last_row, out lt, out lb);
+            } else {
+                // No left rows (text inserted between two left lines): a point on the left,
+                // at the top of the next row or below the last one.
+                int n_left = left.get_buffer ().get_line_count ();
+                double t, b;
+                if (a.first_row < n_left) {
+                    line_span (left, ribbon, a.first_row, a.first_row, out t, out b);
+                    lt = lb = t;
+                } else {
+                    line_span (left, ribbon, n_left - 1, n_left - 1, out t, out b);
+                    lt = lb = b;
+                }
+            }
             Gtk.TextIter s_it, e_it;
             buf.get_iter_at_mark (out s_it, a.start);
             buf.get_iter_at_mark (out e_it, a.end);
@@ -2015,7 +2203,7 @@ namespace NoGit.UI {
                 }
                 double bx, by, bs;
                 Renderers.ribbon_discard_badge (w, lt, double.max (lt + 2.0, lb), rt, double.max (rt + 2.0, rb),
-                                                out bx, out by, out bs);
+                                                edit_anchors.get (i).left_text == "", out bx, out by, out bs);
                 if (x >= bx - 2.0 && x <= bx + bs + 2.0 && y >= by - 2.0 && y <= by + bs + 2.0) {
                     return i;
                 }

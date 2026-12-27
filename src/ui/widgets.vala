@@ -348,11 +348,10 @@ namespace NoGit.UI {
             return tag;
         }
 
-        private static Gee.HashMap<string, Gtk.TextTag> ensure_diff_tags (Gtk.TextBuffer buf) {
+        internal static Gee.HashMap<string, Gtk.TextTag> ensure_diff_tags (Gtk.TextBuffer buf) {
             var table = buf.get_tag_table ();
             var tags = new Gee.HashMap<string, Gtk.TextTag> ();
             tags.set ("diff-added", get_or_create_tag (buf, table, "diff-added", null, pal ("diff_added_bg", "#364736"), null));
-            tags.set ("diff-added-inline", get_or_create_tag (buf, table, "diff-added-inline", pal ("diff_added_inline", "#006600"), null, "#ffffff"));
             tags.set ("diff-modified", get_or_create_tag (buf, table, "diff-modified", null, pal ("diff_modified_bg", "#3a3428"), null));
             tags.set ("diff-modified-inline", get_or_create_tag (buf, table, "diff-modified-inline", pal ("diff_modified_inline", "#805500"), null, "#ffffff"));
             tags.set ("diff-conflict", get_or_create_tag (buf, table, "diff-conflict", null, pal ("diff_conflict_bg", "#80200d"), "#ffffff"));
@@ -390,7 +389,7 @@ namespace NoGit.UI {
             return arr;
         }
 
-        private static void apply_inline_diff_tags (
+        internal static void apply_inline_diff_tags (
             Gtk.TextBuffer buf,
             Gtk.TextTag tag,
             int content_start_offset,
@@ -551,15 +550,6 @@ namespace NoGit.UI {
 
                 if (m.kind == "added") {
                     buf.apply_tag (tags.get ("diff-added"), s_iter, l_end);
-                    int lead = 0;
-                    while (lead < m.text.length && m.text[lead] == ' ') {
-                        lead++;
-                    }
-                    if (m.text_chars > lead) {
-                        Gtk.TextIter t_start;
-                        buf.get_iter_at_offset (out t_start, m.line_start + m.prefix_chars + lead);
-                        buf.apply_tag (tags.get ("diff-added-inline"), t_start, l_end);
-                    }
                 } else if (m.kind == "modified") {
                     buf.apply_tag (tags.get ("diff-modified"), s_iter, l_end);
                     if (m.peer_text != "") {

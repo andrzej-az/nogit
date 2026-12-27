@@ -59,13 +59,17 @@ namespace NoGit.UI {
                                     unified_btn,
                                     side_btn,
                                     ignore_ws_btn,
-                                    prev_btn,
-                                    next_btn);
-            foreach (var w in new Gtk.Widget?[] { unified_btn, side_btn, compact_btn, ignore_ws_btn, prev_btn, next_btn }) {
-                if (w != null) {
-                    vm.bind_property ("editing", w, "sensitive",
-                                      GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
-                }
+                                    null,
+                                    null);
+            // Previous / next change also work while editing: they then move through the
+            // changes between the left side and the edited text.
+            var dp_ref = new WeakObjectRef (dp);
+            var vm_nav_ref = new WeakObjectRef (vm);
+            if (prev_btn != null) {
+                prev_btn.clicked.connect (() => jump_change (vm_nav_ref, dp_ref, false));
+            }
+            if (next_btn != null) {
+                next_btn.clicked.connect (() => jump_change (vm_nav_ref, dp_ref, true));
             }
 
             EditorHelpers.bind_dirty_close (window, vm);
@@ -81,17 +85,15 @@ namespace NoGit.UI {
             if (right != null) {
                 EditorHelpers.bind_editable_pane (right, vm, "editing", "editable-text");
             }
-            var edit_toggle = builder.get_object ("compare_edit_toggle") as Gtk.ToggleButton;
-            if (edit_toggle != null) {
-                EditorHelpers.bind_edit_toggle (
-                    edit_toggle, window, vm, "can-edit", "editing",
-                    (v, done) => {
-                        var cvm = (CompareViewModel) v;
-                        cvm.begin_edit.begin ((_o, r) => done (cvm.begin_edit.end (r)));
-                    },
-                    (v) => { ((CompareViewModel) v).stop_editing (); }
-                );
-            }
+            // No Edit switch: Side by Side edits the working-tree file, Unified and Compact show
+            // the read-only diff. Leaving the editor with unsaved edits asks first.
+            vm.leave_edit_requested.connect (() => {
+                var w = win_ref.get_window ();
+                var v = vm_ref.get_obj () as CompareViewModel;
+                if (w != null && v != null) {
+                    ask_leave_edit.begin (w, v);
+                }
+            });
 
             vm.bind_property ("window-title", window, "title", GLib.BindingFlags.SYNC_CREATE);
             bind_text (builder, "compare_title_label", vm, "window-title");
@@ -124,7 +126,7 @@ namespace NoGit.UI {
                     { left, right }
                 );
             }
-            install_view_actions (view_actions, vm_ref, vm, changes, ignore_ws_btn);
+            install_view_actions (view_actions, vm_ref, vm, changes, ignore_ws_btn, new WeakObjectRef (dp));
 
             foreach (unowned string id in new string[] { "compare_replace_btn", "compare_replace_all_btn", "compare_replace_entry" }) {
                 var w = builder.get_object (id) as Gtk.Widget;
@@ -139,7 +141,8 @@ namespace NoGit.UI {
             WeakObjectRef vm_ref,
             CompareViewModel vm,
             ChangesPanelViewModel changes,
-            Gtk.ToggleButton? ignore_ws_btn
+            Gtk.ToggleButton? ignore_ws_btn,
+            WeakObjectRef dp_ref
         ) {
             if (actions.lookup_action ("save") == null) {
                 var act = new GLib.SimpleAction ("save", null);
@@ -152,38 +155,33 @@ namespace NoGit.UI {
             }
             if (actions.lookup_action ("reload") == null) {
                 var act = new GLib.SimpleAction ("reload", null);
-                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
+                vm.bind_property ("dirty", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
                 act.activate.connect (() => {
                     var v = vm_ref.get_obj () as CompareViewModel;
-                    if (v != null && !v.dirty && !v.editing) v.changes.show_target (v.target);
+                    if (v != null) v.reload ();
                 });
                 actions.add_action (act);
             }
             var ch_ref = new WeakObjectRef (changes);
             if (actions.lookup_action ("view_unified") == null) {
                 var act = new GLib.SimpleAction ("view_unified", null);
-                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
                 act.activate.connect (() => {
                     var ch = ch_ref.get_obj () as ChangesPanelViewModel;
-                    var v = vm_ref.get_obj () as CompareViewModel;
-                    if (ch != null && (v == null || !v.editing)) ch.unified = true;
+                    if (ch != null) ch.unified = true;
                 });
                 actions.add_action (act);
             }
             if (actions.lookup_action ("view_side_by_side") == null) {
                 var act = new GLib.SimpleAction ("view_side_by_side", null);
-                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
                 act.activate.connect (() => {
                     var ch = ch_ref.get_obj () as ChangesPanelViewModel;
-                    var v = vm_ref.get_obj () as CompareViewModel;
-                    if (ch != null && (v == null || !v.editing)) ch.unified = false;
+                    if (ch != null) ch.unified = false;
                 });
                 actions.add_action (act);
             }
             if (actions.lookup_action ("ignore_ws") == null && ignore_ws_btn != null) {
                 var btn_ref = new WeakObjectRef (ignore_ws_btn);
                 var act = new GLib.SimpleAction ("ignore_ws", null);
-                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
                 act.activate.connect (() => {
                     var b = btn_ref.get_obj () as Gtk.ToggleButton;
                     if (b != null) b.set_active (!b.get_active ());
@@ -192,23 +190,43 @@ namespace NoGit.UI {
             }
             if (actions.lookup_action ("prev_change") == null) {
                 var act = new GLib.SimpleAction ("prev_change", null);
-                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
-                act.activate.connect (() => {
-                    var ch = ch_ref.get_obj () as ChangesPanelViewModel;
-                    var v = vm_ref.get_obj () as CompareViewModel;
-                    if (ch != null && (v == null || !v.editing)) ch.prev_change ();
-                });
+                act.activate.connect (() => jump_change (vm_ref, dp_ref, false));
                 actions.add_action (act);
             }
             if (actions.lookup_action ("next_change") == null) {
                 var act = new GLib.SimpleAction ("next_change", null);
-                vm.bind_property ("editing", act, "enabled", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
-                act.activate.connect (() => {
-                    var ch = ch_ref.get_obj () as ChangesPanelViewModel;
-                    var v = vm_ref.get_obj () as CompareViewModel;
-                    if (ch != null && (v == null || !v.editing)) ch.next_change ();
-                });
+                act.activate.connect (() => jump_change (vm_ref, dp_ref, true));
                 actions.add_action (act);
+            }
+        }
+
+        private static async void ask_leave_edit (Gtk.Window win, CompareViewModel vm) {
+            int choice = yield Confirm.choose (
+                win,
+                _("Save Changes?"),
+                _("%s has unsaved edits. This view is read-only: save them before switching?").printf (
+                    vm.dirty_target_name ()),
+                { _("Cancel"), _("Discard"), _("Save") },
+                2, 0
+            );
+            yield vm.finish_leave_edit (choice);
+        }
+
+        /* Next / previous change: through the loaded diff, or while editing through the edited text. */
+        private static void jump_change (WeakObjectRef vm_ref, WeakObjectRef dp_ref, bool forward) {
+            var v = vm_ref.get_obj () as CompareViewModel;
+            if (v == null) {
+                return;
+            }
+            if (v.editing) {
+                var d = dp_ref.get_obj () as DiffPanes;
+                if (d != null) {
+                    d.jump_edit_change (forward);
+                }
+            } else if (forward) {
+                v.changes.next_change ();
+            } else {
+                v.changes.prev_change ();
             }
         }
 

@@ -46,6 +46,27 @@ namespace NoGit.ViewModels {
         private GLib.Cancellable? probe_cancel = null;
         private bool internal_text_sync = false;
         private ulong text_sig = 0;
+        /*
+         * There is no Edit switch: the result pane is edited whenever it can be, that is for an
+         * editable working-tree file shown Side by Side and not Compact. Unified and Compact show
+         * the read-only diff; going back to Side by Side edits again.
+         */
+        private bool auto_edit_running = false;
+        /* The file could not be loaded for editing (binary, too large, not UTF-8): retried after
+         * the next diff reload. */
+        private bool edit_refused = false;
+        /* The window is closing: never start editing again. */
+        private bool closed = false;
+        /* leave_edit_requested is waiting for its answer (asked once per switch). */
+        private bool leave_pending = false;
+        private ulong unified_sig = 0;
+        private ulong compact_sig = 0;
+
+        /**
+         * Unified or Compact was chosen while the result pane has unsaved edits. Answer with
+         * {@link finish_leave_edit}.
+         */
+        public signal void leave_edit_requested ();
 
         public CompareViewModel (RepositorySession session, SettingsService settings, FileTarget? target) {
             Object (session: session, settings: settings, target: target);
@@ -57,6 +78,8 @@ namespace NoGit.ViewModels {
             // Compare always opens in full (unfolded) mode regardless of settings.diff_compact.
             changes.diff_changed.connect (on_diff_changed);
             text_sig = notify["editable-text"].connect (on_editable_text_changed);
+            unified_sig = changes.notify["unified"].connect (on_view_mode_changed);
+            compact_sig = changes.notify["compact"].connect (on_view_mode_changed);
             update_titles ();
             probe_file_type.begin ();
             update_edit_props ();
@@ -72,6 +95,15 @@ namespace NoGit.ViewModels {
                 disconnect (text_sig);
                 text_sig = 0;
             }
+            if (unified_sig != 0) {
+                changes.disconnect (unified_sig);
+                unified_sig = 0;
+            }
+            if (compact_sig != 0) {
+                changes.disconnect (compact_sig);
+                compact_sig = 0;
+            }
+            closed = true;
             changes.diff_changed.disconnect (on_diff_changed);
             changes.dispose_vm ();
             base.dispose_vm ();
@@ -86,7 +118,63 @@ namespace NoGit.ViewModels {
         }
 
         public void discard_edits () {
+            closed = true;
             stop_editing ();
+        }
+
+        /* Side by Side and not Compact: the only layout that shows the editable result pane. */
+        private bool wants_edit () {
+            return !changes.unified && !changes.compact;
+        }
+
+        private void on_view_mode_changed () {
+            if (leave_pending) {
+                return;
+            }
+            if (editing && !wants_edit ()) {
+                if (dirty) {
+                    leave_pending = true;
+                    leave_edit_requested ();
+                } else {
+                    stop_editing ();
+                }
+                return;
+            }
+            update_edit_props ();
+        }
+
+        /**
+         * Answers {@link leave_edit_requested}: 0 cancels (back to Side by Side, still editing),
+         * 1 discards the edits, 2 saves them first. Returns false when cancelled or the save
+         * failed (then the edits stay in the editor).
+         */
+        public async bool finish_leave_edit (int choice) {
+            leave_pending = false;
+            if (!editing || wants_edit ()) {
+                return true;
+            }
+            if (choice == 2 && !(yield save ())) {
+                choice = 0;
+            }
+            if (choice == 0) {
+                changes.unified = false;
+                changes.compact = false;
+                return false;
+            }
+            stop_editing ();
+            return true;
+        }
+
+        /** Reloads the file from disk (only without unsaved edits). */
+        public void reload () {
+            if (dirty) {
+                return;
+            }
+            if (editing) {
+                stop_editing ();   // shows the diff again, then editing restarts from disk
+            } else {
+                changes.show_target (target);
+            }
         }
 
         public void set_buffer_text_provider (owned EditTextProvider? provider) {
@@ -170,20 +258,46 @@ namespace NoGit.ViewModels {
                 right_note = _("Symbolic link — read-only");
             } else if (target != null && target.is_working_tree && worktree_type == GLib.FileType.DIRECTORY) {
                 right_note = _("Directory — read-only");
+            } else if (can_edit && !editing && changes.compact && !changes.unified) {
+                right_note = _("Read-Only · turn off Compact to edit");
             } else if (!can_edit || !editing) {
                 right_note = _("Read-Only");
             } else {
                 right_note = dirty ? _("Modified") : _("Editing");
             }
+            maybe_auto_edit ();
         }
 
+        private void maybe_auto_edit () {
+            if (closed || edit_refused || auto_edit_running || editing || !can_edit || probing_file
+                || saving || !wants_edit ()) {
+                return;
+            }
+            auto_edit_running = true;
+            load_for_edit.begin (true, (_o, r) => {
+                bool ok = load_for_edit.end (r);
+                auto_edit_running = false;
+                if (!ok) {
+                    // Binary, too large, not UTF-8 or unreadable: stay read-only, no prompt.
+                    edit_refused = true;
+                    update_edit_props ();
+                }
+            });
+        }
+
+        /** Loads the working-tree file into the result pane for editing. */
         public async bool begin_edit () {
+            return yield load_for_edit (false);
+        }
+
+        /* `quiet` (the automatic start) reports nothing when the file cannot be edited. */
+        private async bool load_for_edit (bool quiet) {
             if (target == null || !target.is_working_tree) {
                 return false;
             }
             if (worktree_type == GLib.FileType.SYMBOLIC_LINK) {
-                save_error = "Symbolic links cannot be edited.";
-                save_failed ("Cannot Edit File", save_error);
+                if (!quiet) save_error = "Symbolic links cannot be edited.";
+                if (!quiet) save_failed ("Cannot Edit File", save_error);
                 return false;
             }
             if (changes.notice != null) {
@@ -192,7 +306,7 @@ namespace NoGit.ViewModels {
             if (editing) {
                 return true;
             }
-            save_error = null;
+            if (!quiet) save_error = null;
             try {
                 int64 wt_sz = yield session.backend.object_size (
                     session.info, new BlobSpec (BlobKind.WORKTREE, target.path), null
@@ -202,8 +316,8 @@ namespace NoGit.ViewModels {
                         (uint64) wt_sz, 0, false, true, "file", false
                     );
                     if (dec.over_hard_limit) {
-                        save_error = dec.notice_text;
-                        save_failed ("File Too Large to Edit", save_error);
+                        if (!quiet) save_error = dec.notice_text;
+                        if (!quiet) save_failed ("File Too Large to Edit", save_error);
                         return false;
                     }
                 }
@@ -217,14 +331,14 @@ namespace NoGit.ViewModels {
                 var snap = yield writer.read (session.info, target.path, settings.max_diff_bytes, null);
                 unowned uint8[] raw = snap.bytes.get_data ();
                 if (EditBufferState.is_binary_data (raw)) {
-                    save_error = "Binary file cannot be edited.";
-                    save_failed ("Cannot Edit File", save_error);
+                    if (!quiet) save_error = "Binary file cannot be edited.";
+                    if (!quiet) save_failed ("Cannot Edit File", save_error);
                     return false;
                 }
                 string? text;
                 if (!EditBufferState.decode_utf8 (raw, out text) || text == null) {
-                    save_error = "Only UTF-8 text files can be edited";
-                    save_failed ("Cannot Edit File", save_error);
+                    if (!quiet) save_error = "Only UTF-8 text files can be edited";
+                    if (!quiet) save_failed ("Cannot Edit File", save_error);
                     return false;
                 }
                 worktree_type = GLib.FileType.REGULAR;
@@ -236,9 +350,9 @@ namespace NoGit.ViewModels {
                 edit_content_loaded (text);
                 return true;
             } catch (GLib.Error e) {
-                save_error = e.message;
+                if (!quiet) save_error = e.message;
                 yield probe_file_type ();
-                save_failed ("Cannot Open File for Editing", e.message);
+                if (!quiet) save_failed ("Cannot Open File for Editing", e.message);
                 return false;
             }
         }
@@ -321,6 +435,7 @@ namespace NoGit.ViewModels {
         }
 
         private void on_diff_changed () {
+            edit_refused = false;
             int n = changes.blocks.size;
             if (changes.notice != null && n == 0) {
                 summary_text = changes.notice;

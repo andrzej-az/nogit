@@ -460,13 +460,6 @@
                         <style><class name="sg-muted"/></style>
                       </object>
                     </child>
-                    <child>
-                      <object class="GtkToggleButton" id="compare_edit_toggle">
-                        <property name="label" translatable="yes">Edit</property>
-                        <property name="tooltip-text" translatable="yes">Toggle editing of Working Tree file</property>
-                        <style><class name="flat"/></style>
-                      </object>
-                    </child>
                   </object>
                 </child>
                 <child>

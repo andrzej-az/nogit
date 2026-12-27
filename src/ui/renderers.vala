@@ -1170,43 +1170,54 @@ namespace NoGit.UI {
                                   fill_hex, stroke_hex, discard_badges ? null : ">>");
                 if (discard_badges) {
                     double bx, by, bs;
-                    ribbon_discard_badge (w, left_tops[i], lb, right_tops[i], rb, out bx, out by, out bs);
-                    draw_discard_badge (cr, bx, by, bs, kinds[i] == "added", i == hovered_badge);
+                    bool delete_added = kinds[i] == "added";
+                    ribbon_discard_badge (w, left_tops[i], lb, right_tops[i], rb, delete_added,
+                                          out bx, out by, out bs);
+                    draw_discard_badge (cr, bx, by, bs, delete_added, i == hovered_badge);
                 }
             }
             cr.restore ();
         }
 
         /**
-         * Where the discard marker of one ribbon band sits ("»" roll back a changed block,
-         * "×" delete an added one): centred in the ribbon and on the band.
+         * Where the discard marker of one ribbon band sits: "»" (roll back a changed block) at
+         * the band's left end, next to the index side it takes; "×" (delete an added block) at
+         * its right end, next to the working-tree lines it removes.
          */
         public static void ribbon_discard_badge (double width, double l_top, double l_bot,
-                                                 double r_top, double r_bot,
+                                                 double r_top, double r_bot, bool delete_added,
                                                  out double x, out double y, out double size) {
             size = 12.0;
-            double mid_y = (l_top + l_bot + r_top + r_bot) * 0.25;
-            x = (width - size) * 0.5;
-            y = mid_y - size * 0.5;
+            double pad = 3.0;
+            if (delete_added) {
+                x = width - size - pad;
+                y = (r_top + r_bot) * 0.5 - size * 0.5;
+            } else {
+                x = pad;
+                y = (l_top + l_bot) * 0.5 - size * 0.5;
+            }
         }
 
+        /* A plain light glyph on the band; hovering adds a faint box and brightens it. */
         private static void draw_discard_badge (Cairo.Context cr, double x, double y, double size,
                                                 bool delete_added, bool hovered) {
-            double r = 3.0;
-            cr.new_sub_path ();
-            cr.arc (x + size - r, y + r, r, -GLib.Math.PI / 2.0, 0.0);
-            cr.arc (x + size - r, y + size - r, r, 0.0, GLib.Math.PI / 2.0);
-            cr.arc (x + r, y + size - r, r, GLib.Math.PI / 2.0, GLib.Math.PI);
-            cr.arc (x + r, y + r, r, GLib.Math.PI, 1.5 * GLib.Math.PI);
-            cr.close_path ();
             if (hovered) {
-                set_color (cr, pal ("status_conflict", "#d94a38"), 0.95);
-            } else {
-                set_color (cr, pal ("bg_recessed", "#17171a"), 0.75);
+                double r = 3.0;
+                cr.new_sub_path ();
+                cr.arc (x + size - r, y + r, r, -GLib.Math.PI / 2.0, 0.0);
+                cr.arc (x + size - r, y + size - r, r, 0.0, GLib.Math.PI / 2.0);
+                cr.arc (x + r, y + size - r, r, GLib.Math.PI / 2.0, GLib.Math.PI);
+                cr.arc (x + r, y + r, r, GLib.Math.PI, 1.5 * GLib.Math.PI);
+                cr.close_path ();
+                set_color (cr, "#ffffff", 0.18);
+                cr.fill ();
             }
-            cr.fill ();
-            set_color (cr, hovered ? "#ffffff" : pal ("status_conflict", "#d94a38"), 1.0);
-            cr.set_line_width (1.5);
+            if (hovered) {
+                set_color (cr, "#ffffff", 1.0);
+            } else {
+                set_color (cr, pal ("text_primary", "#e0e0e0"), 0.85);
+            }
+            cr.set_line_width (1.3);
             double p = 3.5;
             if (delete_added) {
                 // ×: delete the added lines.

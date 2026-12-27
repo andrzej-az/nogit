@@ -1125,10 +1125,49 @@ namespace NoGitTests {
             assert (!commit_cmp.can_edit);
             commit_cmp.dispose_vm ();
 
-            // 2. Working-tree target can edit, marks dirty with "•", saves preserving 0755 mode
+            // 2. Working-tree target opens in edit mode by itself, marks dirty with "•", saves
+            // preserving 0755 mode
             var cmp = new CompareViewModel (session, settings, new FileTarget ("run.sh"));
-            pump_until (() => !cmp.changes.busy);
-            assert (cmp.can_edit && !cmp.editing && !cmp.dirty && !cmp.can_save);
+            pump_until (() => !cmp.changes.busy && cmp.editing);
+            assert (cmp.can_edit && !cmp.dirty && !cmp.can_save);
+            assert (cmp.editable_text == "#!/bin/sh\necho edited-wt\n");
+
+            // No Edit switch: Unified and Compact show the read-only diff, Side by Side edits again.
+            cmp.changes.unified = true;
+            pump_until (() => !cmp.changes.busy && !cmp.editing);
+            assert (cmp.can_edit);
+            cmp.changes.unified = false;
+            pump_until (() => !cmp.changes.busy && cmp.editing);
+            cmp.changes.compact = true;
+            pump_until (() => !cmp.changes.busy && !cmp.editing);
+            assert ("Compact" in cmp.right_note);
+            cmp.changes.compact = false;
+            pump_until (() => !cmp.changes.busy && cmp.editing);
+            assert (!cmp.dirty && !cmp.can_save);
+
+            // Unsaved edits and Unified: the view asks; Cancel keeps editing, Discard leaves.
+            int leave_asks = 0;
+            cmp.leave_edit_requested.connect (() => { leave_asks++; });
+            cmp.editable_text = "#!/bin/sh\necho unsaved\n";
+            assert (cmp.dirty);
+            cmp.changes.unified = true;
+            assert (leave_asks == 1 && cmp.editing);
+            bool? left_edit = null;
+            cmp.finish_leave_edit.begin (0, (o, r) => { left_edit = cmp.finish_leave_edit.end (r); });
+            pump_until (() => left_edit != null);
+            assert (left_edit == false && cmp.editing && cmp.dirty && !cmp.changes.unified);
+            cmp.changes.unified = true;
+            assert (leave_asks == 2);
+            left_edit = null;
+            cmp.finish_leave_edit.begin (1, (o, r) => { left_edit = cmp.finish_leave_edit.end (r); });
+            pump_until (() => left_edit != null);
+            assert (left_edit == true && !cmp.editing && !cmp.dirty);
+            string disk_text_before;
+            FileUtils.get_contents (fpath, out disk_text_before);
+            assert (disk_text_before == "#!/bin/sh\necho edited-wt\n");
+            cmp.changes.unified = false;
+            pump_until (() => !cmp.changes.busy && cmp.editing);
+            assert (cmp.editable_text == "#!/bin/sh\necho edited-wt\n");
 
             bool began = false;
             cmp.begin_edit.begin ((o, r) => {
