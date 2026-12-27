@@ -177,8 +177,28 @@ namespace NoGitTests {
             || GLib.Regex.match_simple ("^[A-Za-z0-9_.-]+\\.[a-z]{1,5}$", t);
     }
 
+    private static Gee.HashSet<string>? font_families = null;
+
+    /* Font family names (shown by the font pickers in Preferences) are system data. */
+    private static bool is_font_family (string s) {
+        if (font_families == null) {
+            font_families = new Gee.HashSet<string> ();
+            font_families.add ("Sans");
+            font_families.add ("Monospace");
+            Pango.FontFamily[] families;
+            Pango.CairoFontMap.get_default ().list_families (out families);
+            foreach (var f in families) {
+                font_families.add (f.get_name ());
+            }
+        }
+        return s in font_families;
+    }
+
     private static bool is_allowed_untranslated (string s) {
         if (s == "" || s.contains ("⟦") || !has_alpha (s)) {
+            return true;
+        }
+        if (is_font_family (s)) {
             return true;
         }
         // GTK's own strings (gtk40 domain) and accelerator labels GTK renders from accels.

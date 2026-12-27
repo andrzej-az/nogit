@@ -53,6 +53,14 @@ namespace NoGit.ViewModels {
         public uint time_format_index { get; set; default = 0; }
         public string live_datetime_preview { get; private set; default = ""; }
         public int suppressed_confirmations_count { get; private set; default = 0; }
+        /** Interface font family; "" keeps the built-in font. */
+        public string interface_font_family { get; set; default = ""; }
+        public int interface_font_size { get; set; default = SettingsService.DEFAULT_FONT_SIZE; }
+        /** Code font family; "" keeps the built-in monospace font. */
+        public string code_font_family { get; set; default = ""; }
+        public int code_font_size { get; set; default = SettingsService.DEFAULT_FONT_SIZE; }
+        /** Code line height as a multiple of the font's normal line height (1.0 = normal). */
+        public double code_line_spacing { get; set; default = 1.0; }
 
         // Draft: Built-In Text Editors
         public int tab_width { get; set; default = 4; }
@@ -142,7 +150,7 @@ namespace NoGit.ViewModels {
             claude_version_status = _("Not checked");
             codex_version_status = _("Not checked (experimental)");
 
-            all_categories.add (new PrefCategoryItem ("ui", _("User Interface"), _("Appearance, localization & file interaction")));
+            all_categories.add (new PrefCategoryItem ("ui", _("User Interface"), _("Appearance, fonts, localization & file interaction")));
             all_categories.add (new PrefCategoryItem ("editors", _("Built-In Text Editors"), _("Tab width, diff context & whitespace")));
             all_categories.add (new PrefCategoryItem ("commands", _("Commands"), _("Pull, fetch, commit safety & log order")));
             all_categories.add (new PrefCategoryItem ("git_exe", _("Git Executable"), _("Path & Git >= 2.38 check")));
@@ -201,6 +209,11 @@ namespace NoGit.ViewModels {
             date_format_index = index_of_str ({ "iso", "us", "eu", "relative" }, s.date_format, 0);
             time_format_index = (s.time_format == "12h") ? 1 : 0;
             suppressed_confirmations_count = s.suppressed_confirmations_count ();
+            interface_font_family = s.interface_font_family;
+            interface_font_size = s.interface_font_size;
+            code_font_family = s.code_font_family;
+            code_font_size = s.code_font_size;
+            code_line_spacing = s.code_line_spacing;
 
             tab_width = s.tab_width;
             diff_word_wrap = s.diff_word_wrap;
@@ -388,6 +401,19 @@ namespace NoGit.ViewModels {
             }
         }
 
+        /** Puts the interface font draft back to the built-in font and size. */
+        public void reset_interface_font () {
+            interface_font_family = "";
+            interface_font_size = SettingsService.DEFAULT_FONT_SIZE;
+        }
+
+        /** Puts the code font draft back to the built-in monospace font and size. */
+        public void reset_code_font () {
+            code_font_family = "";
+            code_font_size = SettingsService.DEFAULT_FONT_SIZE;
+            code_line_spacing = 1.0;
+        }
+
         public void request_restore_confirmations () {
             pending_clear_confirmations = true;
             suppressed_confirmations_count = 0;
@@ -415,6 +441,11 @@ namespace NoGit.ViewModels {
                 case "filename-matching": s.filename_matching = "exact"; break;
                 case "date-format": s.date_format = "iso"; break;
                 case "time-format": s.time_format = "24h"; break;
+                case "interface-font-family": s.interface_font_family = ""; break;
+                case "interface-font-size": s.interface_font_size = SettingsService.DEFAULT_FONT_SIZE; break;
+                case "code-font-family": s.code_font_family = ""; break;
+                case "code-font-size": s.code_font_size = SettingsService.DEFAULT_FONT_SIZE; break;
+                case "code-line-spacing": s.code_line_spacing = 1.0; break;
                 case "tab-width": s.tab_width = 4; break;
                 case "diff-word-wrap": s.diff_word_wrap = false; break;
                 case "diff-compact": s.diff_compact = true; break;
@@ -448,6 +479,12 @@ namespace NoGit.ViewModels {
             list.add (new LowLevelPrefRow ("filename-matching", s.filename_matching, "exact"));
             list.add (new LowLevelPrefRow ("date-format", s.date_format, "iso"));
             list.add (new LowLevelPrefRow ("time-format", s.time_format, "24h"));
+            string def_size = SettingsService.DEFAULT_FONT_SIZE.to_string ();
+            list.add (new LowLevelPrefRow ("interface-font-family", s.interface_font_family, ""));
+            list.add (new LowLevelPrefRow ("interface-font-size", s.interface_font_size.to_string (), def_size));
+            list.add (new LowLevelPrefRow ("code-font-family", s.code_font_family, ""));
+            list.add (new LowLevelPrefRow ("code-font-size", s.code_font_size.to_string (), def_size));
+            list.add (new LowLevelPrefRow ("code-line-spacing", "%.1f".printf (s.code_line_spacing), "1.0"));
             list.add (new LowLevelPrefRow ("tab-width", s.tab_width.to_string (), "4"));
             list.add (new LowLevelPrefRow ("diff-word-wrap", s.diff_word_wrap.to_string (), "false"));
             list.add (new LowLevelPrefRow ("diff-compact", s.diff_compact.to_string (), "true"));
@@ -578,6 +615,11 @@ namespace NoGit.ViewModels {
                 string[] df_vals = { "iso", "us", "eu", "relative" };
                 s.date_format = df_vals[date_format_index < 4 ? date_format_index : 0];
                 s.time_format = time_format_index == 1 ? "12h" : "24h";
+                s.interface_font_family = interface_font_family.strip ();
+                s.interface_font_size = interface_font_size.clamp (SettingsService.MIN_FONT_SIZE, SettingsService.MAX_FONT_SIZE);
+                s.code_font_family = code_font_family.strip ();
+                s.code_font_size = code_font_size.clamp (SettingsService.MIN_FONT_SIZE, SettingsService.MAX_FONT_SIZE);
+                s.code_line_spacing = code_line_spacing.clamp (SettingsService.MIN_LINE_SPACING, SettingsService.MAX_LINE_SPACING);
                 if (pending_clear_confirmations) {
                     s.reset_suppressed_confirmations ();
                     pending_clear_confirmations = false;

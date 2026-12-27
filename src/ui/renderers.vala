@@ -163,6 +163,24 @@ namespace NoGit.UI {
         /** Side of the author-initials badge at a graph row's right edge. */
         private const double BADGE_SIZE = 22.0;
 
+        /* Interface / code fonts from the font preferences (see Theme.apply_fonts). Static field
+         * initializers only run once the class is initialized, so null / 0 mean "built-in". */
+        private static string? ui_font_family;
+        private static double ui_font_scale;
+        private static string? code_font_family;
+
+        /**
+         * Sets the canvas fonts. Canvas rows have a fixed height, so the interface size only
+         * scales canvas text between 0.8× and 1.25×; monospace glyphs keep their size.
+         */
+        public static void set_fonts (string ui_family, double ui_scale, string code_family) {
+            ui_font_family = ui_family;
+            ui_font_scale = ui_scale.clamp (0.8, 1.25);
+            code_font_family = code_family;
+        }
+
+        /* `family` is "Noto Sans" (interface text) or "JetBrains Mono" (monospace glyphs); either
+         * is mapped to the font chosen in Preferences. */
         private static Pango.Layout create_pango_layout (
             Cairo.Context cr,
             string text,
@@ -172,9 +190,10 @@ namespace NoGit.UI {
         ) {
             var layout = Pango.cairo_create_layout (cr);
             var desc = new Pango.FontDescription ();
-            desc.set_family (family);
+            bool ui_text = family == "Noto Sans";
+            desc.set_family (ui_text ? (ui_font_family ?? family) : (code_font_family ?? family));
             desc.set_weight (bold ? Pango.Weight.BOLD : Pango.Weight.NORMAL);
-            double scale = family == "Noto Sans" ? TEXT_SCALE : 1.0;
+            double scale = ui_text ? TEXT_SCALE * (ui_font_scale > 0.0 ? ui_font_scale : 1.0) : 1.0;
             desc.set_absolute_size (size_px * scale * Pango.SCALE);
             layout.set_font_description (desc);
             layout.set_text (text, -1);

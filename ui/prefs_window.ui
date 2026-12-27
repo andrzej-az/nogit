@@ -362,9 +362,9 @@
                         <property name="margin-start">20</property>
                         <property name="margin-end">20</property>
 
-                        <!-- Language & Theme -->
+                        <!-- Language & Theme (font rows are attached by PrefsView) -->
                         <child>
-                          <object class="GtkGrid">
+                          <object class="GtkGrid" id="prefs_appearance_grid">
                             <property name="row-spacing">10</property>
                             <property name="column-spacing">16</property>
 

@@ -224,6 +224,37 @@
       <default>[]</default>
       <summary>Items on the standard Local Files toolbar, in order (empty means the built-in default)</summary>
     </key>
+    <key name="interface-font-family" type="s">
+      <default>""</default>
+      <summary>Interface font family</summary>
+      <description>Font family for menus, lists, dialogs and the commit graph; empty uses the built-in font.</description>
+    </key>
+
+    <key name="interface-font-size" type="i">
+      <range min="8" max="32"/>
+      <default>15</default>
+      <summary>Interface font size in pixels</summary>
+    </key>
+
+    <key name="code-font-family" type="s">
+      <default>""</default>
+      <summary>Code font family</summary>
+      <description>Font family for diffs, blame, compare, the conflict solver and other code views; empty uses the built-in monospace font.</description>
+    </key>
+
+    <key name="code-font-size" type="i">
+      <range min="8" max="32"/>
+      <default>15</default>
+      <summary>Code font size in pixels</summary>
+    </key>
+
+    <key name="code-line-spacing" type="d">
+      <range min="1.0" max="2.5"/>
+      <default>1.0</default>
+      <summary>Code line spacing</summary>
+      <description>Line height in code views as a multiple of the code font's normal line height.</description>
+    </key>
+
     <key name="toolbar-show-text" type="b">
       <default>true</default>
       <summary>Show a text label below each toolbar icon</summary>

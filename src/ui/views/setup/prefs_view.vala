@@ -208,6 +208,16 @@ namespace NoGit.UI {
         }
 
         private static void bind_ui_page_controls (Gtk.Builder b, PrefsViewModel vm) {
+            var grid = b.get_object ("prefs_appearance_grid") as Gtk.Grid;
+            if (grid != null) {
+                attach_font_row (grid, 3, vm, _("Interface font:"),
+                    _("Used for menus, lists, dialogs and the commit graph"),
+                    "interface-font-family", "interface-font-size", Theme.builtin_family (false), false);
+                attach_font_row (grid, 4, vm, _("Code font:"),
+                    _("Used for diffs, file contents, blame, compare and the conflict solver"),
+                    "code-font-family", "code-font-size", Theme.builtin_family (true), true);
+                attach_line_spacing_row (grid, 5, vm);
+            }
             var main_window = b.get_object ("prefs_main_window_dropdown") as Gtk.DropDown;
             if (main_window != null) {
                 vm.bind_property ("main-window-index", main_window, "selected",
@@ -287,6 +297,107 @@ namespace NoGit.UI {
             if (app != null) {
                 app.activate_action ("setup", null);
             }
+        }
+
+        private delegate void FontRowSync ();
+
+        /*
+         * One font row: a family picker (showing the built-in family while the draft is ""),
+         * a size in pixels and a reset button. Changes go to the draft and apply on OK.
+         */
+        private static void attach_font_row (Gtk.Grid grid, int row, PrefsViewModel vm,
+                                             string label, string tooltip,
+                                             string family_prop, string size_prop,
+                                             string default_family, bool monospace_only) {
+            var lbl = field_lbl (label);
+            lbl.set_tooltip_text (tooltip);
+
+            var dialog = new Gtk.FontDialog ();
+            dialog.set_title (monospace_only ? _("Choose Code Font") : _("Choose Interface Font"));
+            if (monospace_only) {
+                dialog.set_filter (new Gtk.CustomFilter ((item) => {
+                    var family = item as Pango.FontFamily;
+                    if (family == null && item is Pango.FontFace) {
+                        family = ((Pango.FontFace) item).get_family ();
+                    }
+                    return family == null || family.is_monospace ();
+                }));
+            }
+            var font_btn = new Gtk.FontDialogButton (dialog);
+            font_btn.set_level (Gtk.FontLevel.FAMILY);
+            font_btn.set_use_font (true);
+            font_btn.set_hexpand (true);
+            font_btn.set_size_request (160, -1);
+            font_btn.set_tooltip_text (tooltip);
+            font_btn.update_property (Gtk.AccessibleProperty.LABEL, label.replace (":", ""), -1);
+
+            var size_spin = new Gtk.SpinButton.with_range (
+                SettingsService.MIN_FONT_SIZE, SettingsService.MAX_FONT_SIZE, 1);
+            size_spin.set_tooltip_text (_("Font size in pixels"));
+            size_spin.update_property (Gtk.AccessibleProperty.LABEL, _("Font size in pixels"), -1);
+            vm.bind_property (size_prop, size_spin, "value",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+
+            var reset_btn = new Gtk.Button.with_label (_("Reset"));
+            reset_btn.set_tooltip_text (_("Use the built-in font and size"));
+
+            var vm_ref = new WeakObjectRef (vm);
+            var btn_ref = new WeakObjectRef (font_btn);
+            bool syncing = false;
+            FontRowSync sync_button = () => {
+                var v = vm_ref.get_obj () as PrefsViewModel;
+                var fb = btn_ref.get_obj () as Gtk.FontDialogButton;
+                if (v == null || fb == null) return;
+                string fam;
+                v.get (family_prop, out fam);
+                syncing = true;
+                fb.set_font_desc (Pango.FontDescription.from_string (fam != "" ? fam : default_family));
+                syncing = false;
+            };
+            sync_button ();
+            vm.notify[family_prop].connect (() => { sync_button (); });
+            font_btn.notify["font-desc"].connect ((obj, pspec) => {
+                var v = vm_ref.get_obj () as PrefsViewModel;
+                var fb = obj as Gtk.FontDialogButton;
+                if (syncing || v == null || fb == null || fb.font_desc == null) return;
+                string? fam = fb.font_desc.get_family ();
+                if (fam != null) {
+                    v.set (family_prop, fam == default_family ? "" : fam);
+                }
+            });
+            reset_btn.clicked.connect (() => {
+                var v = vm_ref.get_obj () as PrefsViewModel;
+                if (v == null) return;
+                if (family_prop.has_prefix ("code")) {
+                    v.reset_code_font ();
+                } else {
+                    v.reset_interface_font ();
+                }
+            });
+
+            var controls = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+            controls.append (font_btn);
+            controls.append (size_spin);
+            controls.append (reset_btn);
+            grid.attach (lbl, 0, row, 1, 1);
+            grid.attach (controls, 1, row, 1, 1);
+        }
+
+        /* Code line spacing: a multiple of the code font's normal line height (1.0 = normal). */
+        private static void attach_line_spacing_row (Gtk.Grid grid, int row, PrefsViewModel vm) {
+            string tooltip = _("Space between lines in diffs and other code views; 1.0 is the font's normal line height");
+            var lbl = field_lbl (_("Code line spacing:"));
+            lbl.set_tooltip_text (tooltip);
+            var spin = new Gtk.SpinButton.with_range (
+                SettingsService.MIN_LINE_SPACING, SettingsService.MAX_LINE_SPACING, 0.1);
+            spin.set_digits (1);
+            spin.set_halign (Gtk.Align.START);
+            spin.set_tooltip_text (tooltip);
+            spin.update_property (Gtk.AccessibleProperty.LABEL, _("Code line spacing"), -1);
+            vm.bind_property ("code-line-spacing", spin, "value",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            grid.attach (lbl, 0, row, 1, 1);
+            grid.attach (spin, 1, row, 1, 1);
         }
 
         private static void bind_radio_group (PrefsViewModel vm, string prop, Gtk.CheckButton?[] radios) {

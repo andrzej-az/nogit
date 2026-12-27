@@ -127,6 +127,72 @@ int main (string[] args) {
         }
     });
 
+    Test.add_func ("/theme/font_preferences_restyle_ui_and_code", () => {
+        var display = Gdk.Display.get_default ();
+        assert (display != null);
+        try {
+            Theme.ensure_applied (display);
+        } catch (Error e) {
+            error ("theme: %s", e.message);
+        }
+        // Built-in fonts: the stylesheet is used as written and no code override is installed.
+        assert (Theme.code_font_css () == null);
+        string css = "window { font-family: \"Noto Sans\", sans-serif; font-size: 15px; } .x { font-size: 14px; }";
+        assert (Theme.scale_stylesheet (css) == css);
+
+        Theme.apply_fonts ("Cantarell", 20, "Fira Code", 18);
+        string scaled = Theme.scale_stylesheet (css);
+        assert ("\"Cantarell\", sans-serif" in scaled);
+        assert ("font-size: 20px" in scaled);
+        assert ("font-size: 18.67px" in scaled);
+        string? code = Theme.code_font_css ();
+        assert (code != null);
+        assert (".sg-code-view" in code && "\"Fira Code\", monospace" in code && "font-size: 18px" in code);
+        assert ("textview.monospace" in code);
+        var provider = new Gtk.CssProvider ();
+        int errors = 0;
+        provider.parsing_error.connect (() => { errors++; });
+        provider.load_from_string (code);
+        assert (errors == 0);
+
+        // Interface size alone: code views keep the code size, other monospace text is untouched.
+        Theme.apply_fonts ("", 18, "", 15);
+        code = Theme.code_font_css ();
+        assert (code != null && "font-size: 15px" in code && !("textview.monospace" in code));
+
+        // Line spacing alone: only a line height, from the code font's normal line height.
+        Theme.apply_fonts ("", 15, "", 15, 1.5);
+        code = Theme.code_font_css ();
+        assert (code != null && "line-height: " in code && !("textview.monospace text { font-family" in code));
+        var spacing_provider = new Gtk.CssProvider ();
+        spacing_provider.parsing_error.connect (() => { errors++; });
+        spacing_provider.load_from_string (code);
+        assert (errors == 0);
+
+        Theme.apply_fonts ("", 15, "", 15);
+        assert (Theme.code_font_css () == null);
+    });
+
+    Test.add_func ("/theme/font_settings_apply_when_changed", () => {
+        var settings = new NoGit.Services.SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        Theme.bind_fonts (settings);
+        assert (Theme.code_font_css () == null);
+        settings.code_font_family = "DejaVu Sans Mono";
+        settings.code_font_size = 17;
+        var ctx = GLib.MainContext.default ();
+        while (ctx.pending ()) {
+            ctx.iteration (false);
+        }
+        string? code = Theme.code_font_css ();
+        assert (code != null && "\"DejaVu Sans Mono\"" in code && "font-size: 17px" in code);
+        settings.code_font_family = "";
+        settings.code_font_size = NoGit.Services.SettingsService.DEFAULT_FONT_SIZE;
+        while (ctx.pending ()) {
+            ctx.iteration (false);
+        }
+        assert (Theme.code_font_css () == null);
+    });
+
     Test.add_func ("/theme/palette_defaults", () => {
         var palette = Theme.load_palette ();
         assert (palette.get ("bg_app") == "#1e1e21");

@@ -54,6 +54,7 @@ namespace NoGit.App {
             var navigator = Navigator.get_default ();
             services = demo_mode ? navigator.demo_services () : new AppServices (new CliBackend ());
             navigator.services = services;
+            Theme.bind_fonts (services.settings);
             services.credentials.set_prompt_handler (new AppPromptHandler (this));
             if (PerfMonitor.enabled_by_env ()) {
                 perf = new PerfMonitor ();

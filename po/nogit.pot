@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 12:52+0100\n"
+"POT-Creation-Date: 2026-12-27 17:19+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -78,6 +78,12 @@ msgstr ""
 
 #: data/dev.nogit.NoGit.metainfo.xml.in:26
 msgid ""
+"Compare and the Conflict Solver allow free editing of the files being merged "
+"or compared."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:31
+msgid ""
 "NoGit runs on Windows, and each release now ships a Windows installer and "
 "Debian, Ubuntu, Fedora and Arch packages. Repository Settings can set the "
 "SSH command for a repository, the branches view is reorganized, the push "
@@ -85,51 +91,51 @@ msgid ""
 "improved."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:31
+#: data/dev.nogit.NoGit.metainfo.xml.in:36
 msgid ""
 "Tags can be renamed from the tags list and from tag labels in the commit "
 "graph."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:36
+#: data/dev.nogit.NoGit.metainfo.xml.in:41
 msgid ""
 "The Conflict Solver highlights merge conflicts, the files view shows staged "
 "changes, and editing changes in Compare works correctly."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:41
+#: data/dev.nogit.NoGit.metainfo.xml.in:46
 msgid ""
 "NoGit reopens the main window you closed last, in the same type, size and "
 "maximized state."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:46
+#: data/dev.nogit.NoGit.metainfo.xml.in:51
 msgid ""
 "Submodules opened explicitly from the repositories list open correctly, and "
 "context menus no longer scroll."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:51
+#: data/dev.nogit.NoGit.metainfo.xml.in:56
 msgid ""
 "Configurable toolbars with a new Fetch button, repository folders in the "
 "repositories list, compact diff folding, branch switching from graph pills, "
 "and rollback in the editor."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:56
+#: data/dev.nogit.NoGit.metainfo.xml.in:61
 msgid ""
 "First beta release with full repository, working tree, diff/merge, remote, "
 "credential, and AI agent workflows."
 msgstr ""
 
-#: src/app/application.vala:89
+#: src/app/application.vala:90
 #, c-format
 msgid ""
 "Fast native GTK 4 Git client with commit graph, 3-way conflict solver, and "
 "AI coding agents."
 msgstr ""
 
-#: src/app/application.vala:436 src/ui/factories/repository_switch.vala:63
+#: src/app/application.vala:437 src/ui/factories/repository_switch.vala:63
 #: src/ui/factories/repository_actions.vala:23
 #: src/ui/factories/repository_actions.vala:72
 #: src/ui/factories/repository_actions.vala:104
@@ -137,22 +143,22 @@ msgstr ""
 msgid "Open Repository"
 msgstr ""
 
-#: src/app/application.vala:461
+#: src/app/application.vala:462
 #, c-format
 msgid "Stop %d running agent session%s?"
 msgstr ""
 
-#: src/app/application.vala:462
+#: src/app/application.vala:463
 #, c-format
 msgid "Active agent subprocesses cannot run after NoGit exits."
 msgstr ""
 
-#: src/app/application.vala:463
+#: src/app/application.vala:464
 #, c-format
 msgid "Stop all & Quit"
 msgstr ""
 
-#: src/app/application.vala:464 src/ui/panels/changes_panel.vala:250
+#: src/app/application.vala:465 src/ui/panels/changes_panel.vala:250
 #: src/ui/factories/agent_pane_binder.vala:825
 #: src/ui/factories/agent_pane_binder.vala:1045
 #: src/ui/factories/branch_actions.vala:199
@@ -213,8 +219,8 @@ msgstr ""
 #: src/ui/views/dialogs/repo_settings_view.vala:464
 #: src/ui/views/dialogs/repo_settings_view.vala:484
 #: src/ui/views/dialogs/workflow_dialog_view.vala:816
-#: src/ui/views/setup/prefs_view.vala:277
-#: src/ui/views/setup/prefs_view.vala:640
+#: src/ui/views/setup/prefs_view.vala:287
+#: src/ui/views/setup/prefs_view.vala:751
 #: src/ui/views/setup/welcome_wizard_view.vala:185
 #: src/ui/views/tools/blame_view.vala:160
 #: src/ui/views/tools/compare_editor_view.vala:209
@@ -685,8 +691,8 @@ msgid "Draft"
 msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:150
-#: src/viewmodels/tools/compare_vm.vala:71
-#: src/viewmodels/tools/compare_vm.vala:407 ui/panels/agent_conversation.ui:19
+#: src/viewmodels/tools/compare_vm.vala:73
+#: src/viewmodels/tools/compare_vm.vala:413 ui/panels/agent_conversation.ui:19
 #: ui/tool_agent_window.ui:215
 #, c-format
 msgid "Compare"
@@ -715,7 +721,7 @@ msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:183
 #: src/ui/factories/agent_pane_binder.vala:564
-#: src/ui/views/setup/prefs_view.vala:580
+#: src/ui/views/setup/prefs_view.vala:691
 #: src/viewmodels/tools/agent_vm.vala:604 ui/panels/agent_composer.ui:58
 #: ui/tool_agent_window.ui:361
 #, c-format
@@ -724,7 +730,7 @@ msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:183
 #: src/ui/factories/agent_pane_binder.vala:564
-#: src/ui/views/setup/prefs_view.vala:580
+#: src/ui/views/setup/prefs_view.vala:691
 #: src/viewmodels/tools/agent_vm.vala:602 ui/panels/agent_composer.ui:59
 #: ui/tool_agent_window.ui:362
 #, c-format
@@ -733,7 +739,7 @@ msgstr ""
 
 #: src/ui/factories/agent_pane_binder.vala:183
 #: src/ui/factories/agent_pane_binder.vala:564
-#: src/ui/views/setup/prefs_view.vala:580
+#: src/ui/views/setup/prefs_view.vala:691
 #: src/viewmodels/tools/agent_vm.vala:603
 #, c-format
 msgid "Full Access"
@@ -1129,7 +1135,7 @@ msgstr ""
 #: src/ui/shortcut_registry.vala:139 src/ui/main/main_window_view.vala:458
 #: src/ui/views/tools/index_editor_view.vala:173
 #: src/viewmodels/tools/blame_vm.vala:41 src/viewmodels/tools/blame_vm.vala:221
-#: src/viewmodels/tools/compare_vm.vala:425 ui/prefs_window.ui:454
+#: src/viewmodels/tools/compare_vm.vala:431 ui/prefs_window.ui:454
 #: ui/panels/working_files.ui:131 ui/tool_conflict_solver.ui:412
 #: ui/welcome_wizard.ui:285
 #, c-format
@@ -1540,7 +1546,7 @@ msgstr ""
 
 #: src/ui/factories/commit_actions.vala:370
 #: src/viewmodels/tools/blame_vm.vala:357
-#: src/viewmodels/tools/compare_vm.vala:420
+#: src/viewmodels/tools/compare_vm.vala:426
 #, c-format
 msgid "Commit %s"
 msgstr ""
@@ -1725,7 +1731,7 @@ msgstr ""
 
 #: src/ui/factories/history_actions.vala:590
 #: src/ui/factories/history_actions.vala:974
-#: src/ui/views/setup/prefs_view.vala:377
+#: src/ui/views/setup/prefs_view.vala:488
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:83
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:227
 #: src/viewmodels/toolbar/toolbar_layout.vala:63 ui/dialogs_workflow.ui:2320
@@ -1893,7 +1899,7 @@ msgid "Rebase '%s' onto '%s'?"
 msgstr ""
 
 #: src/ui/factories/history_actions.vala:1004
-#: src/ui/views/setup/prefs_view.vala:377
+#: src/ui/views/setup/prefs_view.vala:488
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:239
 #: src/viewmodels/toolbar/toolbar_layout.vala:64 ui/dialogs_workflow.ui:2123
 #: ui/dialogs_workflow.ui:2876 ui/main_chrome_classic.ui:215
@@ -2955,7 +2961,7 @@ msgstr ""
 
 #: src/ui/factories/working_tree_actions.vala:292
 #: src/ui/views/dialogs/repo_settings_view.vala:435
-#: src/ui/views/setup/prefs_view.vala:511 ui/dialogs_workflow.ui:926
+#: src/ui/views/setup/prefs_view.vala:622 ui/dialogs_workflow.ui:926
 #, c-format
 msgid "Remove"
 msgstr ""
@@ -3665,7 +3671,7 @@ msgid "Confirm Force Push?"
 msgstr ""
 
 #: src/ui/views/dialogs/repo_settings_view.vala:20
-#: src/viewmodels/setup/prefs_vm.vala:149 ui/dialogs_workflow.ui:466
+#: src/viewmodels/setup/prefs_vm.vala:157 ui/dialogs_workflow.ui:466
 #: ui/dialogs_workflow.ui:552 ui/prefs_window.ui:135
 #, c-format
 msgid "Git Config"
@@ -4109,292 +4115,351 @@ msgstr ""
 msgid "Stored in GSettings (dev.nogit.NoGit)"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:275
+#: src/ui/views/setup/prefs_view.vala:213
+#, c-format
+msgid "Interface font:"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:214
+#, c-format
+msgid "Used for menus, lists, dialogs and the commit graph"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:216
+#, c-format
+msgid "Code font:"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:217
+#, c-format
+msgid "Used for diffs, file contents, blame, compare and the conflict solver"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:285
 #, c-format
 msgid "Discard Unapplied Changes?"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:276
+#: src/ui/views/setup/prefs_view.vala:286
 #, c-format
 msgid ""
 "Preferences has changes that have not been applied. They are discarded "
 "before the setup wizard opens."
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:277
+#: src/ui/views/setup/prefs_view.vala:287
 #, c-format
 msgid "Discard and Run Setup"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:350 ui/dialogs_workflow.ui:2626
+#: src/ui/views/setup/prefs_view.vala:316
+#, c-format
+msgid "Choose Code Font"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:316
+#, c-format
+msgid "Choose Interface Font"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:336
+#: src/ui/views/setup/prefs_view.vala:337
+#, c-format
+msgid "Font size in pixels"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:341
+#: src/ui/views/setup/prefs_view.vala:774
+#, c-format
+msgid "Reset"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:342
+#, c-format
+msgid "Use the built-in font and size"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:388
+#, c-format
+msgid ""
+"Space between lines in diffs and other code views; 1.0 is the font's normal "
+"line height"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:389
+#, c-format
+msgid "Code line spacing:"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:396
+#, c-format
+msgid "Code line spacing"
+msgstr ""
+
+#: src/ui/views/setup/prefs_view.vala:461 ui/dialogs_workflow.ui:2626
 #, c-format
 msgid "None"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:350
+#: src/ui/views/setup/prefs_view.vala:461
 #, c-format
 msgid "Ignore All"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:350
+#: src/ui/views/setup/prefs_view.vala:461
 #, c-format
 msgid "Ignore Change"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:350
+#: src/ui/views/setup/prefs_view.vala:461
 #, c-format
 msgid "Ignore EOL"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:353
+#: src/ui/views/setup/prefs_view.vala:464
 #, c-format
 msgid "Wrap long lines in diff views"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:356
+#: src/ui/views/setup/prefs_view.vala:467
 #, c-format
 msgid "Compact diffs (hide unchanged lines)"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:360
+#: src/ui/views/setup/prefs_view.vala:471
 #, c-format
 msgid "Tab Width:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:362
+#: src/ui/views/setup/prefs_view.vala:473
 #, c-format
 msgid "Diff Context Lines:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:364
+#: src/ui/views/setup/prefs_view.vala:475
 #, c-format
 msgid "Whitespace Mode:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:366
+#: src/ui/views/setup/prefs_view.vala:477
 #, c-format
 msgid "Max Diff Size (MiB):"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:377
+#: src/ui/views/setup/prefs_view.vala:488
 #, c-format
 msgid "Fast-forward Only"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:383
+#: src/ui/views/setup/prefs_view.vala:494
 #, c-format
 msgid "Topological"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:383 ui/tool_blame_window.ui:254
+#: src/ui/views/setup/prefs_view.vala:494 ui/tool_blame_window.ui:254
 #: ui/tool_blame_window.ui:350
 #, c-format
 msgid "Date"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:386 ui/tool_conflict_solver.ui:27
+#: src/ui/views/setup/prefs_view.vala:497 ui/tool_conflict_solver.ui:27
 #: ui/tool_conflict_solver.ui:238
 #, c-format
 msgid "All"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:386
+#: src/ui/views/setup/prefs_view.vala:497
 #, c-format
 msgid "Normal"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:386
+#: src/ui/views/setup/prefs_view.vala:497
 #, c-format
 msgid "No"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:389
+#: src/ui/views/setup/prefs_view.vala:500
 #, c-format
 msgid "Confirm destructive operations (discard, reset, force-delete)"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:392
+#: src/ui/views/setup/prefs_view.vala:503
 #, c-format
 msgid "Ask"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:392
+#: src/ui/views/setup/prefs_view.vala:503
 #, c-format
 msgid "Always"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:392
+#: src/ui/views/setup/prefs_view.vala:503
 #, c-format
 msgid "Never"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:396
+#: src/ui/views/setup/prefs_view.vala:507
 #, c-format
 msgid "Pull Strategy:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:398
+#: src/ui/views/setup/prefs_view.vala:509
 #, c-format
 msgid "Auto-Fetch Minutes (0 = off):"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:400
+#: src/ui/views/setup/prefs_view.vala:511
 #, c-format
 msgid "Log Graph Order:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:402
+#: src/ui/views/setup/prefs_view.vala:513
 #, c-format
 msgid "Untracked Files:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:404
+#: src/ui/views/setup/prefs_view.vala:515
 #, c-format
 msgid "Update Submodules After Switch/Pull:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:415
+#: src/ui/views/setup/prefs_view.vala:526
 #, c-format
 msgid "Leave blank to resolve 'git' from PATH"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:419 ui/dialogs_workflow.ui:217
+#: src/ui/views/setup/prefs_view.vala:530 ui/dialogs_workflow.ui:217
 #, c-format
 msgid "Browse…"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:420
+#: src/ui/views/setup/prefs_view.vala:531
 #: src/ui/views/setup/welcome_wizard_view.vala:250
 #, c-format
 msgid "Check"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:421
+#: src/ui/views/setup/prefs_view.vala:532
 #, c-format
 msgid "Git Binary:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:495
+#: src/ui/views/setup/prefs_view.vala:606
 #, c-format
 msgid "SSH Agent Status:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:498
+#: src/ui/views/setup/prefs_view.vala:609
 #, c-format
 msgid "Saved HTTPS Credentials (OS Keyring):"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:508
+#: src/ui/views/setup/prefs_view.vala:619
 #, c-format
 msgid "anonymous"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:538
+#: src/ui/views/setup/prefs_view.vala:649
 #, c-format
 msgid "Enable Claude Code provider"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:544
-#: src/ui/views/setup/prefs_view.vala:560
+#: src/ui/views/setup/prefs_view.vala:655
+#: src/ui/views/setup/prefs_view.vala:671
 #, c-format
 msgid "Detect"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:554
+#: src/ui/views/setup/prefs_view.vala:665
 #, c-format
 msgid "Enable Codex provider (experimental)"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:571
+#: src/ui/views/setup/prefs_view.vala:682
 #, c-format
 msgid "Optional custom 'claude' path"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:574
+#: src/ui/views/setup/prefs_view.vala:685
 #, c-format
 msgid "Optional custom 'codex' path"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:576
+#: src/ui/views/setup/prefs_view.vala:687
 #, c-format
 msgid "Codex (Experimental)"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:583
+#: src/ui/views/setup/prefs_view.vala:694
 #, c-format
 msgid "Default: $XDG_DATA_HOME/nogit/worktrees"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:585
+#: src/ui/views/setup/prefs_view.vala:696
 #: src/ui/views/setup/welcome_wizard_view.vala:249
 #, c-format
 msgid "Choose…"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:592
+#: src/ui/views/setup/prefs_view.vala:703
 #, c-format
 msgid "Claude Binary Path:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:593
+#: src/ui/views/setup/prefs_view.vala:704
 #, c-format
 msgid "Codex Binary Path:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:594
+#: src/ui/views/setup/prefs_view.vala:705
 #, c-format
 msgid "Default Provider:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:595
+#: src/ui/views/setup/prefs_view.vala:706
 #, c-format
 msgid "Default Effort:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:596
+#: src/ui/views/setup/prefs_view.vala:707
 #, c-format
 msgid "Default Sandbox:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:597
+#: src/ui/views/setup/prefs_view.vala:708
 #, c-format
 msgid "Worktree Root:"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:607
+#: src/ui/views/setup/prefs_view.vala:718
 #, c-format
 msgid "Enable background remote auto-fetch"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:613
+#: src/ui/views/setup/prefs_view.vala:724
 #, c-format
 msgid "Forget confirmed AI presets"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:624
+#: src/ui/views/setup/prefs_view.vala:735
 #, c-format
 msgid "Clear agent transcripts…"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:637
+#: src/ui/views/setup/prefs_view.vala:748
 #, c-format
 msgid "Clear Agent Transcripts?"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:638
+#: src/ui/views/setup/prefs_view.vala:749
 #, c-format
 msgid ""
 "Delete all saved events.jsonl agent transcript files from local storage?"
 msgstr ""
 
-#: src/ui/views/setup/prefs_view.vala:639
+#: src/ui/views/setup/prefs_view.vala:750
 #, c-format
 msgid "Clear Transcripts"
-msgstr ""
-
-#: src/ui/views/setup/prefs_view.vala:663
-#, c-format
-msgid "Reset"
 msgstr ""
 
 #: src/ui/views/setup/welcome_wizard_view.vala:182
@@ -4527,8 +4592,8 @@ msgid "View Commit"
 msgstr ""
 
 #: src/ui/views/tools/compare_editor_view.vala:107
-#: src/viewmodels/tools/compare_vm.vala:73
-#: src/viewmodels/tools/compare_vm.vala:257 ui/tool_compare_editor.ui:360
+#: src/viewmodels/tools/compare_vm.vala:75
+#: src/viewmodels/tools/compare_vm.vala:264 ui/tool_compare_editor.ui:360
 #: ui/tool_conflict_solver.ui:335 ui/tool_conflict_solver.ui:509
 #, c-format
 msgid "Read-Only"
@@ -4818,7 +4883,7 @@ msgstr ""
 
 #: src/ui/views/tools/scoped_log_view.vala:123
 #: src/viewmodels/tools/blame_vm.vala:225
-#: src/viewmodels/tools/compare_vm.vala:411
+#: src/viewmodels/tools/compare_vm.vala:417
 #, c-format
 msgid "No file selected"
 msgstr ""
@@ -6404,7 +6469,7 @@ msgstr ""
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:37
 #: src/viewmodels/main/working_tree_vm.vala:67
 #: src/viewmodels/panels/files_panel_vm.vala:624
-#: src/viewmodels/tools/compare_vm.vala:259
+#: src/viewmodels/tools/compare_vm.vala:266
 #: src/viewmodels/tools/conflict_solver_vm.vala:974 ui/tool_index_editor.ui:436
 #, c-format
 msgid "Modified"
@@ -7155,7 +7220,7 @@ msgid "The name has not changed."
 msgstr ""
 
 #: src/viewmodels/main/working_tree_vm.vala:1335
-#: src/viewmodels/tools/compare_vm.vala:437
+#: src/viewmodels/tools/compare_vm.vala:443
 #: src/viewmodels/tools/index_editor_vm.vala:525
 #, c-format
 msgid "No changes"
@@ -7805,164 +7870,164 @@ msgid ""
 "askpass variables are scrubbed."
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:140
+#: src/viewmodels/setup/prefs_vm.vala:148
 #, c-format
 msgid "Checking git..."
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:141
+#: src/viewmodels/setup/prefs_vm.vala:149
 #, c-format
 msgid "Checking SSH agent..."
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:142
+#: src/viewmodels/setup/prefs_vm.vala:150
 #, c-format
 msgid "Not checked"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:143
+#: src/viewmodels/setup/prefs_vm.vala:151
 #, c-format
 msgid "Not checked (experimental)"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:145 ui/prefs_window.ui:161
+#: src/viewmodels/setup/prefs_vm.vala:153 ui/prefs_window.ui:161
 #: ui/prefs_window.ui:330
 #, c-format
 msgid "User Interface"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:145 ui/prefs_window.ui:338
+#: src/viewmodels/setup/prefs_vm.vala:153
 #, c-format
-msgid "Appearance, localization & file interaction"
+msgid "Appearance, fonts, localization & file interaction"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:146 ui/prefs_window.ui:172
+#: src/viewmodels/setup/prefs_vm.vala:154 ui/prefs_window.ui:172
 #, c-format
 msgid "Built-In Text Editors"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:146
+#: src/viewmodels/setup/prefs_vm.vala:154
 #, c-format
 msgid "Tab width, diff context & whitespace"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:147 ui/prefs_window.ui:113
+#: src/viewmodels/setup/prefs_vm.vala:155 ui/prefs_window.ui:113
 #, c-format
 msgid "Commands"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:147
+#: src/viewmodels/setup/prefs_vm.vala:155
 #, c-format
 msgid "Pull, fetch, commit safety & log order"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:148 ui/prefs_window.ui:124
+#: src/viewmodels/setup/prefs_vm.vala:156 ui/prefs_window.ui:124
 #, c-format
 msgid "Git Executable"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:148
+#: src/viewmodels/setup/prefs_vm.vala:156
 #, c-format
 msgid "Path & Git >= 2.38 check"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:149
+#: src/viewmodels/setup/prefs_vm.vala:157
 #, c-format
 msgid "Global ~/.gitconfig settings"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:150 ui/prefs_window.ui:146
+#: src/viewmodels/setup/prefs_vm.vala:158 ui/prefs_window.ui:146
 #, c-format
 msgid "Authentication"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:150
+#: src/viewmodels/setup/prefs_vm.vala:158
 #, c-format
 msgid "Saved credentials & SSH agent"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:151 ui/prefs_window.ui:237
+#: src/viewmodels/setup/prefs_vm.vala:159 ui/prefs_window.ui:237
 #, c-format
 msgid "AI Integration"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:151
+#: src/viewmodels/setup/prefs_vm.vala:159
 #, c-format
 msgid "Claude · Codex providers & worktrees"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:151
+#: src/viewmodels/setup/prefs_vm.vala:159
 #, c-format
 msgid "Off by default"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:152 ui/prefs_window.ui:281
+#: src/viewmodels/setup/prefs_vm.vala:160 ui/prefs_window.ui:281
 #, c-format
 msgid "Privacy"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:152
+#: src/viewmodels/setup/prefs_vm.vala:160
 #, c-format
 msgid "Network auto-fetch & AI consent/transcripts"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:153 ui/prefs_window.ui:292
+#: src/viewmodels/setup/prefs_vm.vala:161 ui/prefs_window.ui:292
 #, c-format
 msgid "Low-level Properties"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:153
+#: src/viewmodels/setup/prefs_vm.vala:161
 #, c-format
 msgid "All GSettings keys & defaults"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:236
-#: src/viewmodels/setup/prefs_vm.vala:398
+#: src/viewmodels/setup/prefs_vm.vala:249
+#: src/viewmodels/setup/prefs_vm.vala:424
 #, c-format
 msgid "%d confirmed preset"
 msgid_plural "%d confirmed presets"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/setup/prefs_vm.vala:347
+#: src/viewmodels/setup/prefs_vm.vala:360
 #, c-format
 msgid "Origin: %s"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:348
+#: src/viewmodels/setup/prefs_vm.vala:361
 #, c-format
 msgid "Origin: ~/.gitconfig (not created yet)"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:350
+#: src/viewmodels/setup/prefs_vm.vala:363
 #, c-format
 msgid "Unable to read global git config: %s"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:380
-#: src/viewmodels/setup/prefs_vm.vala:384
+#: src/viewmodels/setup/prefs_vm.vala:393
+#: src/viewmodels/setup/prefs_vm.vala:397
 #, c-format
 msgid "installed"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:381
-#: src/viewmodels/setup/prefs_vm.vala:385
+#: src/viewmodels/setup/prefs_vm.vala:394
+#: src/viewmodels/setup/prefs_vm.vala:398
 #, c-format
 msgid "Not installed"
 msgstr ""
 
 #. TRANSLATORS: %s is the Codex CLI status or version.
-#: src/viewmodels/setup/prefs_vm.vala:387
+#: src/viewmodels/setup/prefs_vm.vala:400
 #, c-format
 msgid "%s · Experimental"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:645
+#: src/viewmodels/setup/prefs_vm.vala:687
 #, c-format
 msgid "2 hours ago"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:647
+#: src/viewmodels/setup/prefs_vm.vala:689
 #, c-format
 msgid "Example: %s %s"
 msgstr ""
@@ -8160,52 +8225,52 @@ msgstr ""
 msgid "%d revisions since %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:251
+#: src/viewmodels/tools/compare_vm.vala:258
 #, c-format
 msgid "Symbolic link — read-only"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:253
+#: src/viewmodels/tools/compare_vm.vala:260
 #, c-format
 msgid "Directory — read-only"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:255
+#: src/viewmodels/tools/compare_vm.vala:262
 #, c-format
 msgid "Read-Only · turn off Compact to edit"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:259
+#: src/viewmodels/tools/compare_vm.vala:266
 #, c-format
 msgid "Editing"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:415
+#: src/viewmodels/tools/compare_vm.vala:421
 #, c-format
 msgid "Compare — %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:419
+#: src/viewmodels/tools/compare_vm.vala:425
 #, c-format
 msgid "Parent of %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:421
+#: src/viewmodels/tools/compare_vm.vala:427
 #, c-format
 msgid "%s · %s^ vs. %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:424
+#: src/viewmodels/tools/compare_vm.vala:430
 #, c-format
 msgid "HEAD (not tracked)"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:424
+#: src/viewmodels/tools/compare_vm.vala:430
 #, c-format
 msgid "HEAD: %s"
 msgstr ""
 
-#: src/viewmodels/tools/compare_vm.vala:426
+#: src/viewmodels/tools/compare_vm.vala:432
 #, c-format
 msgid "%s · HEAD (%s) vs. Working Tree"
 msgstr ""
@@ -9562,6 +9627,10 @@ msgstr ""
 
 #: ui/prefs_window.ui:270
 msgid "NoGit Updates"
+msgstr ""
+
+#: ui/prefs_window.ui:338
+msgid "Appearance, localization & file interaction"
 msgstr ""
 
 #: ui/prefs_window.ui:373

@@ -36,6 +36,12 @@ namespace NoGit.Services {
      */
     public class SettingsService : GLib.Object {
         public const int MAX_RECENT_MESSAGES = 20;
+        /** Default interface and code font size in CSS pixels (matches the stylesheet). */
+        public const int DEFAULT_FONT_SIZE = 15;
+        public const int MIN_FONT_SIZE = 8;
+        public const int MAX_FONT_SIZE = 32;
+        public const double MIN_LINE_SPACING = 1.0;
+        public const double MAX_LINE_SPACING = 2.5;
 
         public string git_path { get; set; default = ""; }
         public int diff_context_lines { get; set; default = 3; }
@@ -71,6 +77,16 @@ namespace NoGit.Services {
         public bool investigate_follow_renames { get; set; default = true; }
         public bool investigate_ignore_ws { get; set; default = false; }
         public bool toolbar_show_text { get; set; default = true; }
+        /** Interface font family ("" = the stylesheet's built-in font). */
+        public string interface_font_family { get; set; default = ""; }
+        /** Interface font size in CSS pixels. */
+        public int interface_font_size { get; set; default = DEFAULT_FONT_SIZE; }
+        /** Code font family ("" = the stylesheet's built-in monospace font). */
+        public string code_font_family { get; set; default = ""; }
+        /** Code font size in CSS pixels. */
+        public int code_font_size { get; set; default = DEFAULT_FONT_SIZE; }
+        /** Code line height as a multiple of the code font's normal line height. */
+        public double code_line_spacing { get; set; default = 1.0; }
 
         private string[] _suppressed_confirmations_fb = {};
         private string[] _ai_providers_enabled_fb = {};
@@ -259,6 +275,11 @@ namespace NoGit.Services {
             bind_key ("investigate-follow-renames");
             bind_key ("investigate-ignore-ws");
             bind_key ("toolbar-show-text");
+            bind_key ("interface-font-family");
+            bind_key ("interface-font-size");
+            bind_key ("code-font-family");
+            bind_key ("code-font-size");
+            bind_key ("code-line-spacing");
         }
 
         /*
@@ -268,6 +289,8 @@ namespace NoGit.Services {
         private void bind_key (string key) {
             if (!gsettings.settings_schema.has_key (key)) {
                 GLib.debug ("GSettings schema has no key '%s'; it is kept in memory only", key);
+                // Still report changes to it, as the fallback does for every key.
+                notify[key].connect (() => { changed (key); });
                 return;
             }
             gsettings.bind (key, this, key, GLib.SettingsBindFlags.DEFAULT);
