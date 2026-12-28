@@ -2907,7 +2907,7 @@ namespace NoGit.Fixtures {
                 parents.add_all (amended_commit.parents);
             } else if (!st.head.unborn && st.head.oid != null) {
                 parents.add (st.head.oid);
-                if (st.state == RepoState.MERGING && st.seq_merge_other_oid != null) {
+                if (st.state == RepoState.MERGING && st.seq_merge_other_oid != null && !req.drop_merge_head) {
                     parents.add (st.seq_merge_other_oid);
                 }
             }
@@ -4420,6 +4420,29 @@ namespace NoGit.Fixtures {
                     0,
                     0,
                     "Squashed %s into working tree — review and commit".printf (target),
+                    OperationStopReason.NONE,
+                    true
+                );
+            }
+
+            if (req.mode == MergeMode.NO_COMMIT) {
+                // Like `git merge --no-commit`: the result is staged, MERGE_HEAD/MERGE_MSG stay.
+                st.seq_pre_head = st.head.oid;
+                st.seq_merge_other_oid = target_oid;
+                st.seq_merge_source = default_msg;
+                st.git_files.set ("MERGE_MSG", msg + "\n");
+                st.state = RepoState.MERGING;
+                st.rebuild_status ();
+                if (autostash_oid != null) {
+                    st.seq_autostash_ref = autostash_oid;
+                    yield pop_fake_autostash (r, st, c);
+                }
+                return new SequenceResult (
+                    SequenceStatus.OK,
+                    null,
+                    0,
+                    0,
+                    "Merged %s into working tree — review and commit".printf (target),
                     OperationStopReason.NONE,
                     true
                 );

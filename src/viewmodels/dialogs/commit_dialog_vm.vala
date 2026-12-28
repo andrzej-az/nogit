@@ -96,6 +96,10 @@ namespace NoGit.ViewModels {
         /** A merge / cherry-pick / revert is being concluded: the whole index is committed. */
         public bool concluding_operation { get; private set; default = false; }
         public uint conflict_count { get; private set; default = 0; }
+        /** A merge is in progress (MERGE_HEAD): the user may commit it as a merge or a normal commit. */
+        public bool can_choose_merge_commit { get; private set; default = false; }
+        /** With {@link can_choose_merge_commit}: record the merged commit as second parent. */
+        public bool merge_commit { get; set; default = true; }
         public Oid? last_committed_oid { get; private set; default = null; }
         public bool pending_push_after_commit { get; private set; default = false; }
 
@@ -172,6 +176,11 @@ namespace NoGit.ViewModels {
             notify["message"].connect (on_message_changed);
             notify["amend"].connect (on_amend_changed);
             notify["author"].connect (on_author_changed);
+            notify["merge-commit"].connect (on_merge_commit_changed);
+        }
+
+        private void on_merge_commit_changed () {
+            sync_session_meta ();
         }
 
         public override void dispose_vm () {
@@ -251,6 +260,7 @@ namespace NoGit.ViewModels {
             var st = session.state;
             concluding_operation = st == RepoState.MERGING || st == RepoState.SQUASH_MERGING
                 || st == RepoState.CHERRY_PICKING || st == RepoState.REVERTING;
+            can_choose_merge_commit = (st == RepoState.MERGING);
             uint conflicts = 0;
             if (session.status != null) {
                 foreach (var e in session.status.entries) {
@@ -268,7 +278,9 @@ namespace NoGit.ViewModels {
                 ).printf (conflicts);
             } else if (concluding_operation) {
                 string op_word = _("merge");
-                if (st == RepoState.SQUASH_MERGING) {
+                if (st == RepoState.MERGING && !merge_commit) {
+                    op_word = _("merge as a normal commit");
+                } else if (st == RepoState.SQUASH_MERGING) {
                     op_word = _("squash merge");
                 } else if (st == RepoState.CHERRY_PICKING) {
                     op_word = _("cherry-pick");
@@ -542,7 +554,8 @@ namespace NoGit.ViewModels {
                 no_verify = no_verify,
                 author = author_val,
                 only_paths = only_paths,
-                index_paths = index_paths
+                index_paths = index_paths,
+                drop_merge_head = can_choose_merge_commit && !merge_commit
             };
             string? err;
             var outcome = yield CommitHelpers.execute_commit (session, settings, req, out err);

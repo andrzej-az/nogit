@@ -140,11 +140,100 @@ namespace NoGitTests {
         assert (((Gtk.Widget) log_win).activate_action_variant ("repo.abort_operation", null));
         wait_window_cond ("abort squash restores clean", () => session.state == NoGit.Core.RepoState.CLEAN);
 
-        // 2. Branch context menu direct merge ("Merge into main…")
+        // 2. Branch context menu direct merge ("Merge into main…"): main and clean_topic have
+        // diverged, so no Fast-Forward choice; Create Merge-Commit makes a two-parent commit.
+        string[]? merge_btns = null;
+        string? merge_title = null;
+        Confirm.set_choose_test_handler ((t, body, btns, def, can) => {
+            merge_title = t;
+            merge_btns = btns;
+            return 1;
+        });
         assert (((Gtk.Widget) log_win).activate_action_variant (
             "repo.merge_branch", new GLib.Variant.string ("clean_topic")));
         wait_window_cond ("branch context menu direct merge finishes",
             () => !session.operations.busy && FileUtils.test (Path.build_filename (tmp, "clean_topic.txt"), FileTest.EXISTS));
+        assert (merge_title == "How to merge 'clean_topic' into 'main'?");
+        assert (merge_btns != null && merge_btns.length == 3);
+        assert (merge_btns[1] == "Create Merge-Commit" && merge_btns[2] == "Merge to Working Tree");
+        assert (git_out (tmp, "rev-list --parents -n1 HEAD").split (" ").length == 3);
+
+        // 2b. A branch ahead of main offers Fast-Forward first, and picking it moves main
+        // without a merge commit.
+        rb.git (tmp, { "checkout", "-q", "-b", "ff_topic" });
+        rb.commit_file (tmp, "ff.txt", "ff\n", "FF work");
+        rb.git (tmp, { "checkout", "-q", "main" });
+        string ff_hex = git_out (tmp, "rev-parse ff_topic");
+        bool synced_ff = false;
+        session.refresh_now.begin (
+            NoGit.Services.RefreshScope.ALL,
+            (o, r) => { session.refresh_now.end (r); synced_ff = true; }
+        );
+        wait_window_cond ("refs refreshed before ff merge", () => synced_ff && !session.is_refreshing);
+        merge_btns = null;
+        int ff_default = -1;
+        Confirm.set_choose_test_handler ((t, body, btns, def, can) => {
+            merge_btns = btns;
+            ff_default = def;
+            return 1;
+        });
+        assert (((Gtk.Widget) log_win).activate_action_variant (
+            "repo.merge_branch", new GLib.Variant.string ("ff_topic")));
+        wait_window_cond ("direct fast-forward merge finishes",
+            () => !session.operations.busy && session.head.oid != null && session.head.oid.hex == ff_hex);
+        assert (merge_btns != null && merge_btns.length == 4);
+        assert (merge_btns[1] == "Fast-Forward" && merge_btns[2] == "Create Merge-Commit");
+        assert (ff_default == 1);
+
+        // 2c. Merge to Working Tree stops with the merge staged and opens the commit dialog;
+        // unchecking "Create merge commit" commits it as a normal single-parent commit.
+        rb.git (tmp, { "checkout", "-q", "-b", "tree_topic" });
+        rb.commit_file (tmp, "tree.txt", "tree\n", "Tree work");
+        rb.git (tmp, { "checkout", "-q", "main" });
+        string pre_tree_head = git_out (tmp, "rev-parse HEAD");
+        bool synced_tree = false;
+        session.refresh_now.begin (
+            NoGit.Services.RefreshScope.ALL,
+            (o, r) => { session.refresh_now.end (r); synced_tree = true; }
+        );
+        wait_window_cond ("refs refreshed before working-tree merge", () => synced_tree && !session.is_refreshing);
+        Confirm.set_choose_test_handler ((t, body, btns, def, can) => {
+            assert (btns[3] == "Merge to Working Tree");
+            return 3;
+        });
+        Gtk.Window? tree_commit = null;
+        View.set_open_window_hook (log_win, (child) => { tree_commit = child; });
+        assert (((Gtk.Widget) log_win).activate_action_variant (
+            "repo.merge_branch", new GLib.Variant.string ("tree_topic")));
+        wait_window_cond ("working-tree merge opens commit dialog",
+            () => tree_commit != null && session.state == NoGit.Core.RepoState.MERGING);
+        View.set_open_window_hook (log_win, null);
+        assert (git_out (tmp, "rev-parse HEAD") == pre_tree_head);
+        var tree_view = View.for_window (tree_commit) as CommitDialogView;
+        assert (tree_view != null && tree_view.view_model != null);
+        var tree_vm = tree_view.view_model;
+        var merge_chk = View.builder_of (tree_commit).get_object ("commit_merge_commit_check") as Gtk.CheckButton;
+        assert (merge_chk != null);
+        wait_window_cond ("merge-commit choice offered",
+            () => tree_vm.can_choose_merge_commit && merge_chk.get_visible () && merge_chk.get_active ());
+        merge_chk.set_active (false);
+        assert (!tree_vm.merge_commit);
+        assert ("normal commit" in (tree_vm.state_note ?? ""));
+        tree_vm.message = "Tree work as one commit";
+        bool tree_done = false;
+        tree_vm.commit.begin ((o, r) => { assert (tree_vm.commit.end (r)); tree_done = true; });
+        wait_window_cond ("normal commit of the merge result",
+            () => tree_done && !session.operations.busy && session.state == NoGit.Core.RepoState.CLEAN);
+        assert (git_out (tmp, "rev-list --parents -n1 HEAD").split (" ").length == 2);
+        assert (git_out (tmp, "log -1 --format=%s") == "Tree work as one commit");
+        assert (FileUtils.test (Path.build_filename (tmp, "tree.txt"), FileTest.EXISTS));
+        tree_commit.close ();
+        tree_commit = null;
+        tree_view = null;
+        tree_vm = null;
+        merge_chk = null;
+        drain_pending ();
+        Confirm.set_choose_test_handler (null);
         Confirm.set_test_handler (null);
 
         // 3. Graph multi-select cherry-pick of 2 commits where one conflicts -> banner appears -> resolve -> Continue

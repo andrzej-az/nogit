@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 11:12+0100\n"
+"POT-Creation-Date: 2026-12-28 11:54+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -187,12 +187,12 @@ msgstr ""
 #: src/ui/factories/history_actions.vala:852
 #: src/ui/factories/history_actions.vala:871
 #: src/ui/factories/history_actions.vala:917
-#: src/ui/factories/history_actions.vala:975
-#: src/ui/factories/history_actions.vala:1005
-#: src/ui/factories/history_actions.vala:1043
-#: src/ui/factories/history_actions.vala:1093
-#: src/ui/factories/history_actions.vala:1158
-#: src/ui/factories/history_actions.vala:1198
+#: src/ui/factories/history_actions.vala:992
+#: src/ui/factories/history_actions.vala:1065
+#: src/ui/factories/history_actions.vala:1103
+#: src/ui/factories/history_actions.vala:1154
+#: src/ui/factories/history_actions.vala:1219
+#: src/ui/factories/history_actions.vala:1259
 #: src/ui/factories/operation_feedback.vala:470
 #: src/ui/factories/panel_rows.vala:332 src/ui/factories/panel_rows.vala:475
 #: src/ui/factories/panel_rows.vala:1192
@@ -237,7 +237,7 @@ msgstr ""
 #: src/ui/widgets/graph_canvas.vala:211
 #: src/ui/widgets/operation_banner.vala:235
 #: src/viewmodels/commands/branch_commands.vala:144
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:640
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:653
 #: src/viewmodels/dialogs/credential_vm.vala:50
 #: src/viewmodels/dialogs/credential_vm.vala:63
 #: src/viewmodels/dialogs/credential_vm.vala:87
@@ -249,9 +249,9 @@ msgstr ""
 #: ui/dialogs_workflow.ui:1234 ui/dialogs_workflow.ui:1473
 #: ui/dialogs_workflow.ui:2035 ui/dialogs_workflow.ui:2315
 #: ui/dialogs_workflow.ui:2707 ui/dialogs_workflow.ui:2930
-#: ui/dialogs_workflow.ui:3166 ui/dialogs_workflow.ui:3690
-#: ui/dialogs_workflow.ui:3880 ui/dialogs_workflow.ui:4055
-#: ui/dialogs_workflow.ui:4276 ui/dialogs_workflow.ui:4394
+#: ui/dialogs_workflow.ui:3166 ui/dialogs_workflow.ui:3697
+#: ui/dialogs_workflow.ui:3887 ui/dialogs_workflow.ui:4062
+#: ui/dialogs_workflow.ui:4283 ui/dialogs_workflow.ui:4401
 #: ui/prefs_window.ui:769
 #, c-format
 msgid "Cancel"
@@ -443,7 +443,7 @@ msgstr ""
 #: src/ui/docking.vala:1679 src/ui/docking.vala:1729 src/ui/docking.vala:1798
 #: src/ui/factories/commit_header.vala:56
 #: src/viewmodels/toolbar/toolbar_layout.vala:60 ui/dialogs_workflow.ui:3229
-#: ui/dialogs_workflow.ui:3241 ui/dialogs_workflow.ui:3695
+#: ui/dialogs_workflow.ui:3241 ui/dialogs_workflow.ui:3702
 #: ui/panels/commit_box.ui:118 ui/tool_blame_window.ui:349
 #: ui/tool_scoped_git_log.ui:272
 #, c-format
@@ -451,15 +451,15 @@ msgid "Commit"
 msgstr ""
 
 #: src/app/screen_registry.vala:166
-#: src/viewmodels/toolbar/toolbar_layout.vala:61 ui/dialogs_workflow.ui:3717
-#: ui/dialogs_workflow.ui:3730 ui/dialogs_workflow.ui:3885
+#: src/viewmodels/toolbar/toolbar_layout.vala:61 ui/dialogs_workflow.ui:3724
+#: ui/dialogs_workflow.ui:3737 ui/dialogs_workflow.ui:3892
 #: ui/main_chrome_standard.ui:295
 #, c-format
 msgid "Add Branch"
 msgstr ""
 
-#: src/app/screen_registry.vala:171 ui/dialogs_workflow.ui:3906
-#: ui/dialogs_workflow.ui:3918
+#: src/app/screen_registry.vala:171 ui/dialogs_workflow.ui:3913
+#: ui/dialogs_workflow.ui:3925
 #, c-format
 msgid "Input"
 msgstr ""
@@ -491,8 +491,8 @@ msgstr ""
 msgid "Remove Worktree"
 msgstr ""
 
-#: src/app/screen_registry.vala:201 ui/dialogs_workflow.ui:4293
-#: ui/dialogs_workflow.ui:4399
+#: src/app/screen_registry.vala:201 ui/dialogs_workflow.ui:4300
+#: ui/dialogs_workflow.ui:4406
 #, c-format
 msgid "Add Submodule"
 msgstr ""
@@ -637,7 +637,7 @@ msgstr ""
 #: src/ui/panels/changes_panel.vala:239 src/ui/panels/changes_panel.vala:250
 #: src/ui/factories/commit_actions.vala:369
 #: src/ui/factories/commit_actions.vala:428
-#: src/ui/views/tools/compare_editor_view.vala:209 ui/dialogs_workflow.ui:4281
+#: src/ui/views/tools/compare_editor_view.vala:209 ui/dialogs_workflow.ui:4288
 #: ui/panels/changes.ui:67 ui/tool_compare_editor.ui:9
 #: ui/tool_compare_editor.ui:105 ui/tool_conflict_solver.ui:9
 #: ui/tool_conflict_solver.ui:134 ui/tool_index_editor.ui:9
@@ -1251,13 +1251,13 @@ msgid "Open in New Window (Ctrl+⏎)"
 msgstr ""
 
 #: src/ui/factories/commit_box_binder.vala:181
-#: src/ui/views/dialogs/commit_dialog_view.vala:302
+#: src/ui/views/dialogs/commit_dialog_view.vala:310
 #, c-format
 msgid "Configure user.name and user.email before committing."
 msgstr ""
 
 #: src/ui/factories/commit_box_binder.vala:190
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:265
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:275
 #, c-format
 msgid "Resolve the conflicted file before committing."
 msgid_plural "Resolve the %u conflicted files before committing."
@@ -1676,6 +1676,7 @@ msgid "Move '%s' forward to %s? No merge commit is created."
 msgstr ""
 
 #: src/ui/factories/commit_actions.vala:195
+#: src/ui/factories/history_actions.vala:995
 #, c-format
 msgid "Fast-Forward"
 msgstr ""
@@ -1779,7 +1780,7 @@ msgstr ""
 #: src/ui/factories/working_tree_actions.vala:306
 #: src/viewmodels/dialogs/input_dialog_vm.vala:53
 #: src/viewmodels/dialogs/input_dialog_vm.vala:237 ui/dialogs_workflow.ui:2240
-#: ui/dialogs_workflow.ui:3998
+#: ui/dialogs_workflow.ui:4005
 #, c-format
 msgid "Message:"
 msgstr ""
@@ -1954,7 +1955,6 @@ msgid "Keep"
 msgstr ""
 
 #: src/ui/factories/history_actions.vala:590
-#: src/ui/factories/history_actions.vala:974
 #: src/ui/views/setup/prefs_view.vala:488
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:83
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:227
@@ -2091,38 +2091,71 @@ msgid "Delete Conflicted File %s?"
 msgstr ""
 
 #: src/ui/factories/history_actions.vala:967
-#: src/ui/factories/history_actions.vala:1032
+#: src/ui/factories/history_actions.vala:1092
 #, c-format
 msgid "Cannot Merge"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:972
+#: src/ui/factories/history_actions.vala:982
 #, c-format
-msgid "Merge Branch?"
+msgid "Already Up to Date"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:973
+#: src/ui/factories/history_actions.vala:983
 #, c-format
-msgid "Merge '%s' into '%s'?"
+msgid "'%s' is already merged into '%s'."
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:997
-#: src/ui/factories/history_actions.vala:1072
+#: src/ui/factories/history_actions.vala:998
 #, c-format
-msgid "Cannot Rebase"
+msgid "Create Merge-Commit"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1002
+#: src/ui/factories/history_actions.vala:1000
 #, c-format
-msgid "Rebase Branch?"
+msgid "Merge to Working Tree"
 msgstr ""
 
 #: src/ui/factories/history_actions.vala:1003
 #, c-format
+msgid ""
+"'%s' has no commits of its own, so it can be fast-forwarded to '%s' without "
+"a merge commit. Alternatively, Git can create a merge commit anyway, or you "
+"can merge just into the working tree and create the merge or normal (squash) "
+"commit later."
+msgstr ""
+
+#: src/ui/factories/history_actions.vala:1006
+#, c-format
+msgid ""
+"If there is no conflict, Git can automatically create a merge commit. "
+"Alternatively, you can merge just into the working tree and create the merge "
+"or normal (squash) commit later."
+msgstr ""
+
+#. TRANSLATORS: first %s is a branch, tag or short commit id, second the current branch.
+#: src/ui/factories/history_actions.vala:1012
+#, c-format
+msgid "How to merge '%s' into '%s'?"
+msgstr ""
+
+#: src/ui/factories/history_actions.vala:1057
+#: src/ui/factories/history_actions.vala:1133
+#, c-format
+msgid "Cannot Rebase"
+msgstr ""
+
+#: src/ui/factories/history_actions.vala:1062
+#, c-format
+msgid "Rebase Branch?"
+msgstr ""
+
+#: src/ui/factories/history_actions.vala:1063
+#, c-format
 msgid "Rebase '%s' onto '%s'?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1004
+#: src/ui/factories/history_actions.vala:1064
 #: src/ui/views/setup/prefs_view.vala:488
 #: src/viewmodels/dialogs/merge_rebase_cherrypick_vm.vala:239
 #: src/viewmodels/toolbar/toolbar_layout.vala:64 ui/dialogs_workflow.ui:2123
@@ -2132,84 +2165,84 @@ msgstr ""
 msgid "Rebase"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1038
-#: src/ui/factories/history_actions.vala:1088
-#: src/ui/factories/history_actions.vala:1153
-#: src/ui/factories/history_actions.vala:1193
+#: src/ui/factories/history_actions.vala:1098
+#: src/ui/factories/history_actions.vala:1149
+#: src/ui/factories/history_actions.vala:1214
+#: src/ui/factories/history_actions.vala:1254
 #, c-format
 msgid "Uncommitted Changes Present"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1039
+#: src/ui/factories/history_actions.vala:1099
 #, c-format
 msgid ""
 "You have %d uncommitted %s. Temporarily stash them before merging and "
 "restore afterwards?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1042
+#: src/ui/factories/history_actions.vala:1102
 #, c-format
 msgid "Stash and Merge"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1079
+#: src/ui/factories/history_actions.vala:1140
 #, c-format
 msgid "Working Tree Has Uncommitted Changes"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1080
+#: src/ui/factories/history_actions.vala:1141
 #, c-format
 msgid ""
 "Commit or stash your %d uncommitted %s before starting an interactive rebase."
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1089
+#: src/ui/factories/history_actions.vala:1150
 #, c-format
 msgid ""
 "You have %d uncommitted %s. Temporarily stash them before rebasing and "
 "restore afterwards?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1092
+#: src/ui/factories/history_actions.vala:1153
 #, c-format
 msgid "Stash and Rebase"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1116
+#: src/ui/factories/history_actions.vala:1177
 #, c-format
 msgid "Cannot Cherry-Pick"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1134
+#: src/ui/factories/history_actions.vala:1195
 #, c-format
 msgid "Cherry-Pick Merge Commit"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1154
+#: src/ui/factories/history_actions.vala:1215
 #, c-format
 msgid ""
 "You have %d uncommitted %s. Temporarily stash them before cherry-picking and "
 "restore when finished?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1157
+#: src/ui/factories/history_actions.vala:1218
 #, c-format
 msgid "Stash and Cherry-Pick"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1186
+#: src/ui/factories/history_actions.vala:1247
 #, c-format
 msgid "Cannot Revert"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1194
+#: src/ui/factories/history_actions.vala:1255
 #, c-format
 msgid ""
 "You have %d uncommitted %s. Temporarily stash them before reverting and "
 "restore when finished?"
 msgstr ""
 
-#: src/ui/factories/history_actions.vala:1197
+#: src/ui/factories/history_actions.vala:1258
 #, c-format
 msgid "Stash and Revert"
 msgstr ""
@@ -2254,7 +2287,7 @@ msgid "Messages from remote"
 msgstr ""
 
 #: src/ui/factories/operation_feedback.vala:491
-#: src/ui/views/dialogs/commit_dialog_view.vala:541
+#: src/ui/views/dialogs/commit_dialog_view.vala:549
 #: src/ui/widgets/operation_banner.vala:103
 #: src/ui/widgets/operation_banner.vala:486
 #, c-format
@@ -2791,7 +2824,7 @@ msgid "Open Repository…"
 msgstr ""
 
 #: src/ui/factories/repo_switcher.vala:114
-#: src/viewmodels/dialogs/repo_settings_vm.vala:956
+#: src/viewmodels/dialogs/repo_settings_vm.vala:958
 #: src/viewmodels/panels/repositories_panel_vm.vala:106
 #, c-format
 msgid "Missing"
@@ -2835,7 +2868,7 @@ msgid ""
 msgstr ""
 
 #: src/ui/factories/remote_actions.vala:193
-#: src/ui/views/dialogs/commit_dialog_view.vala:216
+#: src/ui/views/dialogs/commit_dialog_view.vala:224
 #, c-format
 msgid "Later"
 msgstr ""
@@ -3509,7 +3542,7 @@ msgstr ""
 msgid "Switch Worktree…"
 msgstr ""
 
-#: src/ui/shortcut_registry.vala:100 ui/dialogs_workflow.ui:3654
+#: src/ui/shortcut_registry.vala:100 ui/dialogs_workflow.ui:3661
 #: ui/panels/commit_box.ui:89
 #, c-format
 msgid "Repository Settings…"
@@ -3845,14 +3878,14 @@ msgstr ""
 msgid "Choose Clone Destination Folder"
 msgstr ""
 
-#: src/ui/views/dialogs/commit_dialog_view.vala:216
+#: src/ui/views/dialogs/commit_dialog_view.vala:224
 #: src/ui/views/tools/conflict_solver_view.vala:359
 #: src/ui/widgets/operation_banner.vala:137 ui/dialogs_workflow.ui:2391
 #, c-format
 msgid "Continue"
 msgstr ""
 
-#: src/ui/views/dialogs/commit_dialog_view.vala:539
+#: src/ui/views/dialogs/commit_dialog_view.vala:547
 #, c-format
 msgid "Use generated message"
 msgstr ""
@@ -4951,7 +4984,7 @@ msgstr ""
 
 #: src/ui/views/setup/welcome_wizard_view.vala:305
 #: src/viewmodels/dialogs/input_dialog_vm.vala:50 ui/dialogs_workflow.ui:969
-#: ui/dialogs_workflow.ui:3968
+#: ui/dialogs_workflow.ui:3975
 #, c-format
 msgid "Name:"
 msgstr ""
@@ -5328,7 +5361,7 @@ msgstr ""
 #: src/ui/widgets/confirm.vala:267 src/ui/widgets/confirm.vala:275
 #: src/viewmodels/dialogs/input_dialog_vm.vala:52
 #: ui/dialogs_configure_toolbar.ui:185 ui/dialogs_workflow.ui:1239
-#: ui/dialogs_workflow.ui:4060 ui/prefs_window.ui:774
+#: ui/dialogs_workflow.ui:4067 ui/prefs_window.ui:774
 #, c-format
 msgid "OK"
 msgstr ""
@@ -5967,13 +6000,13 @@ msgid "Unable to move folder to Trash."
 msgstr ""
 
 #: src/viewmodels/dialogs/add_branch_vm.vala:34
-#: src/viewmodels/dialogs/add_branch_vm.vala:98 ui/dialogs_workflow.ui:3760
+#: src/viewmodels/dialogs/add_branch_vm.vala:98 ui/dialogs_workflow.ui:3767
 #, c-format
 msgid "Add branch at current HEAD commit"
 msgstr ""
 
 #: src/viewmodels/dialogs/add_branch_vm.vala:35
-#: src/viewmodels/dialogs/add_branch_vm.vala:92 ui/dialogs_workflow.ui:3770
+#: src/viewmodels/dialogs/add_branch_vm.vala:92 ui/dialogs_workflow.ui:3777
 #, c-format
 msgid "Enter the name of the local branch to create."
 msgstr ""
@@ -6271,41 +6304,46 @@ msgstr ""
 msgid "Clone failed."
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:106
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:617
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:666 ui/dialogs_workflow.ui:3513
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:110
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:630
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:679 ui/dialogs_workflow.ui:3513
 #, c-format
 msgid "Generate Message"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:270
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:280
 #, c-format
 msgid "merge"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:272
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:282
+#, c-format
+msgid "merge as a normal commit"
+msgstr ""
+
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:284
 #, c-format
 msgid "squash merge"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:274
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:286
 #: src/viewmodels/main/operation_banner_vm.vala:235
 #, c-format
 msgid "cherry-pick"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:276
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:288
 #: src/viewmodels/main/operation_banner_vm.vala:235
 #, c-format
 msgid "revert"
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:278
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:290
 #, c-format
 msgid "Concluding the %s: all staged changes are committed."
 msgstr ""
 
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:417
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:429
 #, c-format
 msgid "%u file (~%u)"
 msgid_plural "%u files (~%u)"
@@ -6313,7 +6351,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: First %u is checked file count, second %u is total file count.
-#: src/viewmodels/dialogs/commit_dialog_vm.vala:418
+#: src/viewmodels/dialogs/commit_dialog_vm.vala:430
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:215
 #, c-format
 msgid "%u of %u file selected"
@@ -6332,7 +6370,7 @@ msgstr ""
 #: src/viewmodels/dialogs/credential_vm.vala:86
 #: src/viewmodels/dialogs/credential_vm.vala:155
 #: src/viewmodels/dialogs/credential_vm.vala:175 ui/dialogs_workflow.ui:3034
-#: ui/dialogs_workflow.ui:4322
+#: ui/dialogs_workflow.ui:4329
 #, c-format
 msgid "Repository URL:"
 msgstr ""
@@ -7002,159 +7040,159 @@ msgstr[1] ""
 msgid "Preview: %u tag%s into %d group%s"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:290
+#: src/viewmodels/dialogs/repo_settings_vm.vala:292
 #, c-format
 msgid "%s · %d tracked LFS rule%s in .gitattributes"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:296
+#: src/viewmodels/dialogs/repo_settings_vm.vala:298
 #, c-format
 msgid "git-lfs binary not available · %d tracked rule%s in .gitattributes"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:301
+#: src/viewmodels/dialogs/repo_settings_vm.vala:303
 #, c-format
 msgid "git-lfs unavailable (%s)"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:447
+#: src/viewmodels/dialogs/repo_settings_vm.vala:449
 #, c-format
 msgid "Inherited global/system default: %s"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:448 ui/dialogs_workflow.ui:706
+#: src/viewmodels/dialogs/repo_settings_vm.vala:450 ui/dialogs_workflow.ui:706
 #, c-format
 msgid "Leave empty to run ssh, which reads ~/.ssh/config."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:450
+#: src/viewmodels/dialogs/repo_settings_vm.vala:452
 #, c-format
 msgid ""
 "GIT_SSH_COMMAND is set in NoGit's environment and takes precedence over this "
 "setting."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:613
+#: src/viewmodels/dialogs/repo_settings_vm.vala:615
 #, c-format
 msgid "Inherited global/system default: %s <%s>"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:614
+#: src/viewmodels/dialogs/repo_settings_vm.vala:616
 #, c-format
 msgid "(unset)"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:615
+#: src/viewmodels/dialogs/repo_settings_vm.vala:617
 #, c-format
 msgid "unset"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:618
+#: src/viewmodels/dialogs/repo_settings_vm.vala:620
 #, c-format
 msgid ""
 "No global/system user.name or user.email set — fill in local overrides below."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:660
+#: src/viewmodels/dialogs/repo_settings_vm.vala:662
 #, c-format
 msgid "(reset/disabled)"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:679 ui/dialogs_workflow.ui:778
+#: src/viewmodels/dialogs/repo_settings_vm.vala:681 ui/dialogs_workflow.ui:778
 #, c-format
 msgid "(No credential.helper configured at any scope)"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:829
+#: src/viewmodels/dialogs/repo_settings_vm.vala:831
 #, c-format
 msgid "Commit-graph index is present (objects/info/commit-graph)."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:830
+#: src/viewmodels/dialogs/repo_settings_vm.vala:832
 #, c-format
 msgid ""
 "No commit-graph index found. Writing one speeds up history loading on large "
 "repositories."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:852
-#: src/viewmodels/dialogs/repo_settings_vm.vala:876
+#: src/viewmodels/dialogs/repo_settings_vm.vala:854
+#: src/viewmodels/dialogs/repo_settings_vm.vala:878
 #, c-format
 msgid "Untracked cache is enabled (core.untrackedCache = true)."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:853
-#: src/viewmodels/dialogs/repo_settings_vm.vala:877
+#: src/viewmodels/dialogs/repo_settings_vm.vala:855
+#: src/viewmodels/dialogs/repo_settings_vm.vala:879
 #, c-format
 msgid ""
 "Untracked cache is off. Speeds up git status in repositories with many "
 "directories."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:865
+#: src/viewmodels/dialogs/repo_settings_vm.vala:867
 #, c-format
 msgid ""
 "This filesystem does not reliably preserve directory mtimes for "
 "core.untrackedCache."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:871
+#: src/viewmodels/dialogs/repo_settings_vm.vala:873
 #, c-format
 msgid "Failed to update core.untrackedCache."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:878
+#: src/viewmodels/dialogs/repo_settings_vm.vala:880
 #, c-format
 msgid "Untracked cache enabled."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:878
+#: src/viewmodels/dialogs/repo_settings_vm.vala:880
 #, c-format
 msgid "Untracked cache disabled."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:889
+#: src/viewmodels/dialogs/repo_settings_vm.vala:891
 #, c-format
 msgid "Failed to update core.fsmonitor."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:893
+#: src/viewmodels/dialogs/repo_settings_vm.vala:895
 #, c-format
 msgid "Built-in filesystem monitor enabled (core.fsmonitor)."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:893
+#: src/viewmodels/dialogs/repo_settings_vm.vala:895
 #, c-format
 msgid "Filesystem monitor disabled."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:904
+#: src/viewmodels/dialogs/repo_settings_vm.vala:906
 #, c-format
 msgid "Failed to write commit-graph."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:909
+#: src/viewmodels/dialogs/repo_settings_vm.vala:911
 #, c-format
 msgid "Commit-graph written."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:924
+#: src/viewmodels/dialogs/repo_settings_vm.vala:926
 #, c-format
 msgid "Background git maintenance started."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:958
+#: src/viewmodels/dialogs/repo_settings_vm.vala:960
 #: src/viewmodels/panels/repositories_panel_vm.vala:109
 #, c-format
 msgid "Not initialised"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:960
+#: src/viewmodels/dialogs/repo_settings_vm.vala:962
 #, c-format
 msgid "Out of date"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:962
+#: src/viewmodels/dialogs/repo_settings_vm.vala:964
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:37
 #: src/viewmodels/main/working_tree_vm.vala:67
 #: src/viewmodels/panels/files_panel_vm.vala:624
@@ -7164,7 +7202,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:964
+#: src/viewmodels/dialogs/repo_settings_vm.vala:966
 #: src/viewmodels/dialogs/stage_dialog_vm.vala:29
 #: src/viewmodels/main/operation_banner_vm.vala:23
 #: src/viewmodels/main/working_tree_vm.vala:38
@@ -7173,47 +7211,47 @@ msgstr ""
 msgid "Conflict"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:966
+#: src/viewmodels/dialogs/repo_settings_vm.vala:968
 #, c-format
 msgid "Sparse-excluded"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:969
+#: src/viewmodels/dialogs/repo_settings_vm.vala:971
 #, c-format
 msgid "Embedded .git"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:969
+#: src/viewmodels/dialogs/repo_settings_vm.vala:971
 #, c-format
 msgid "In sync"
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:982
+#: src/viewmodels/dialogs/repo_settings_vm.vala:984
 #, c-format
 msgid "Synced submodule URLs."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:995
+#: src/viewmodels/dialogs/repo_settings_vm.vala:997
 #, c-format
 msgid "Updated submodule URL for %s."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:1004
+#: src/viewmodels/dialogs/repo_settings_vm.vala:1006
 #, c-format
 msgid "Failed to set submodule branch."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:1009
+#: src/viewmodels/dialogs/repo_settings_vm.vala:1011
 #, c-format
 msgid "Set branch '%s' for %s."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:1010
+#: src/viewmodels/dialogs/repo_settings_vm.vala:1012
 #, c-format
 msgid "Cleared branch tracking for %s (tracks recorded commit)."
 msgstr ""
 
-#: src/viewmodels/dialogs/repo_settings_vm.vala:1023
+#: src/viewmodels/dialogs/repo_settings_vm.vala:1025
 #, c-format
 msgid "Absorbed submodule .git directory."
 msgstr ""
@@ -8723,58 +8761,58 @@ msgid "All GSettings keys & defaults"
 msgstr ""
 
 #: src/viewmodels/setup/prefs_vm.vala:265
-#: src/viewmodels/setup/prefs_vm.vala:440
+#: src/viewmodels/setup/prefs_vm.vala:442
 #, c-format
 msgid "%d confirmed preset"
 msgid_plural "%d confirmed presets"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/viewmodels/setup/prefs_vm.vala:376
+#: src/viewmodels/setup/prefs_vm.vala:378
 #, c-format
 msgid "Origin: %s"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:377
+#: src/viewmodels/setup/prefs_vm.vala:379
 #, c-format
 msgid "Origin: ~/.gitconfig (not created yet)"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:379
+#: src/viewmodels/setup/prefs_vm.vala:381
 #, c-format
 msgid "Unable to read global git config: %s"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:409
-#: src/viewmodels/setup/prefs_vm.vala:413
+#: src/viewmodels/setup/prefs_vm.vala:411
+#: src/viewmodels/setup/prefs_vm.vala:415
 #, c-format
 msgid "installed"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:410
-#: src/viewmodels/setup/prefs_vm.vala:414
+#: src/viewmodels/setup/prefs_vm.vala:412
+#: src/viewmodels/setup/prefs_vm.vala:416
 #, c-format
 msgid "Not installed"
 msgstr ""
 
 #. TRANSLATORS: %s is the Codex CLI status or version.
-#: src/viewmodels/setup/prefs_vm.vala:416
+#: src/viewmodels/setup/prefs_vm.vala:418
 #, c-format
 msgid "%s · Experimental"
 msgstr ""
 
 #. TRANSLATORS: Preferences, under the worktree folder choices; %s is an example folder.
-#: src/viewmodels/setup/prefs_vm.vala:562
+#: src/viewmodels/setup/prefs_vm.vala:564
 #, c-format
 msgid "Example: %s"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:760
+#: src/viewmodels/setup/prefs_vm.vala:762
 #, c-format
 msgid "2 hours ago"
 msgstr ""
 
-#: src/viewmodels/setup/prefs_vm.vala:762
+#: src/viewmodels/setup/prefs_vm.vala:764
 #, c-format
 msgid "Example: %s %s"
 msgstr ""
@@ -9465,7 +9503,7 @@ msgstr ""
 msgid "A branch, tag or commit; HEAD is the commit this window shows"
 msgstr ""
 
-#: ui/dialogs_new_worktree.ui:117 ui/dialogs_workflow.ui:3817
+#: ui/dialogs_new_worktree.ui:117 ui/dialogs_workflow.ui:3824
 msgid "Branch:"
 msgstr ""
 
@@ -9593,7 +9631,7 @@ msgstr ""
 msgid "Local Directory:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:230 ui/dialogs_workflow.ui:4352
+#: ui/dialogs_workflow.ui:230 ui/dialogs_workflow.ui:4359
 msgid "Branch (optional):"
 msgstr ""
 
@@ -10081,101 +10119,111 @@ msgid "Amend last commit"
 msgstr ""
 
 #: ui/dialogs_workflow.ui:3590
+msgid "Create merge commit"
+msgstr ""
+
+#: ui/dialogs_workflow.ui:3591
+msgid ""
+"Record the merged commit as second parent. Uncheck to commit the merge "
+"result as a normal (squash) commit."
+msgstr ""
+
+#: ui/dialogs_workflow.ui:3597
 msgid "More Options"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3608
+#: ui/dialogs_workflow.ui:3615
 msgid "Sign off (-s)"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3613
+#: ui/dialogs_workflow.ui:3620
 msgid "Bypass hooks (--no-verify)"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3618
+#: ui/dialogs_workflow.ui:3625
 msgid "Override author (Name <email>)"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3704
+#: ui/dialogs_workflow.ui:3711
 msgid "Commit & Push"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3706
+#: ui/dialogs_workflow.ui:3713
 msgid "Push arrives with remotes support"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3838
+#: ui/dialogs_workflow.ui:3845
 msgid "Suggested branch names"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3891
+#: ui/dialogs_workflow.ui:3898
 msgid "Add Branch & Checkout"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:3933
+#: ui/dialogs_workflow.ui:3940
 msgid "Enter value."
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4074 ui/dialogs_workflow.ui:4086
+#: ui/dialogs_workflow.ui:4081 ui/dialogs_workflow.ui:4093
 msgid "Git-Flow Repository Setup"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4106
+#: ui/dialogs_workflow.ui:4113
 msgid ""
 "Configure production/development branch names and AVH prefixes (.git/config)."
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4121
+#: ui/dialogs_workflow.ui:4128
 msgid "Production branch:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4143
+#: ui/dialogs_workflow.ui:4150
 msgid "Development branch:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4165
+#: ui/dialogs_workflow.ui:4172
 msgid "Using existing 'develop' branch."
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4174
+#: ui/dialogs_workflow.ui:4181
 msgid "Feature prefix:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4189
+#: ui/dialogs_workflow.ui:4196
 msgid "Release prefix:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4204
+#: ui/dialogs_workflow.ui:4211
 msgid "Hotfix prefix:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4219
+#: ui/dialogs_workflow.ui:4226
 msgid "Support prefix:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4234
+#: ui/dialogs_workflow.ui:4241
 msgid "Version tag prefix:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4241
+#: ui/dialogs_workflow.ui:4248
 msgid "(optional, e.g. v)"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4308
+#: ui/dialogs_workflow.ui:4315
 msgid ""
 "Clone an external git repository into a subdirectory and register it "
 "in .gitmodules."
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4337
+#: ui/dialogs_workflow.ui:4344
 msgid "Destination Path:"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4344
+#: ui/dialogs_workflow.ui:4351
 msgid "libs/my-submodule"
 msgstr ""
 
-#: ui/dialogs_workflow.ui:4359
+#: ui/dialogs_workflow.ui:4366
 msgid "Default HEAD"
 msgstr ""
 

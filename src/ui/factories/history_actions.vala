@@ -967,23 +967,83 @@ Hard: discard all uncommitted changes."),
                 yield Confirm.inform (w, plan.refuse_title ?? _("Cannot Merge"), plan.refuse_body ?? "");
                 return;
             }
-            bool ok = yield Confirm.ask (
+
+            Oid? src_oid = Oid.parse (plan.source);
+            string src_label = (src_oid != null) ? src_oid.short_hex () : plan.source;
+            // -1 = unknown (unborn HEAD, git error): then only the merge-commit choices are offered.
+            int incoming = yield count_range_or_unknown (session, "HEAD..%s".printf (plan.source));
+            int behind = yield count_range_or_unknown (session, "%s..HEAD".printf (plan.source));
+            w = win_ref.get_window ();
+            if (w == null) {
+                return;
+            }
+            if (incoming == 0) {
+                yield Confirm.inform (
+                    w, _("Already Up to Date"),
+                    _("'%s' is already merged into '%s'.").printf (src_label, plan.target_branch)
+                );
+                return;
+            }
+            bool can_ff = (behind == 0);
+
+            const int BTN_CANCEL = 0;
+            int btn_ff = -1;
+            var labels = new Gee.ArrayList<string> ();
+            labels.add (_("Cancel"));
+            if (can_ff) {
+                btn_ff = labels.size;
+                labels.add (_("Fast-Forward"));
+            }
+            int btn_commit = labels.size;
+            labels.add (_("Create Merge-Commit"));
+            int btn_tree = labels.size;
+            labels.add (_("Merge to Working Tree"));
+
+            string body = can_ff
+                ? _("'%s' has no commits of its own, so it can be fast-forwarded to '%s' without a merge commit. Alternatively, Git can create a merge commit anyway, or you can merge just into the working tree and create the merge or normal (squash) commit later.").printf (
+                    plan.target_branch, src_label
+                )
+                : _("If there is no conflict, Git can automatically create a merge commit. Alternatively, you can merge just into the working tree and create the merge or normal (squash) commit later.");
+            int default_btn = (can_ff && plan.default_mode != MergeMode.NO_FF) ? btn_ff : btn_commit;
+
+            int choice = yield Confirm.choose (
                 w,
-                _("Merge Branch?"),
-                _("Merge '%s' into '%s'?").printf (plan.source, plan.target_branch),
-                _("Merge"),
-                _("Cancel")
+                /* TRANSLATORS: first %s is a branch, tag or short commit id, second the current branch. */
+                _("How to merge '%s' into '%s'?").printf (src_label, plan.target_branch),
+                body,
+                labels.to_array (),
+                default_btn,
+                BTN_CANCEL
             );
             w = win_ref.get_window ();
-            if (!ok || w == null) {
+            if (choice == BTN_CANCEL || choice < 0 || w == null) {
                 return;
+            }
+            MergeMode mode;
+            if (choice == btn_ff) {
+                mode = MergeMode.FF_ONLY;
+            } else if (choice == btn_tree) {
+                mode = MergeMode.NO_COMMIT;
+            } else {
+                mode = MergeMode.NO_FF;
             }
             var req = new MergeRequest () {
                 target = plan.source,
-                mode = plan.default_mode,
+                mode = mode,
                 autostash = plan.autostash_configured
             };
             yield run_merge_flow (w, session, req);
+        }
+
+        private static async int count_range_or_unknown (RepositorySession session, string range) {
+            if (session.head == null || session.head.unborn) {
+                return -1;
+            }
+            try {
+                return yield session.backend.count_range (session.info, range);
+            } catch (GLib.Error e) {
+                return -1;
+            }
         }
 
         internal static async void run_direct_rebase_onto (Gtk.Window win, RepositorySession session, string source) {
@@ -1049,7 +1109,8 @@ Hard: discard all uncommitted changes."),
             }
             OpOutcome? outcome = (session.operations != null) ? yield session.operations.merge (req) : null;
             var owner = owner_ref.get_window ();
-            if (outcome != null && outcome.ok && req.mode == MergeMode.SQUASH && owner != null) {
+            bool to_tree = (req.mode == MergeMode.SQUASH || req.mode == MergeMode.NO_COMMIT);
+            if (outcome != null && outcome.ok && to_tree && owner != null) {
                 if (outcome.sequence_result == null || outcome.sequence_result.status == SequenceStatus.OK) {
                     View.open_from (owner, "commit_dialog", true);
                 }

@@ -43,6 +43,11 @@ namespace NoGit.Git {
          * (`--only` would take the working-tree content instead.)
          */
         public Gee.List<string>? index_paths { get; set; default = null; }
+        /**
+         * While a merge is in progress: forget the merge (MERGE_HEAD, MERGE_MODE) first, so the
+         * staged result is committed as a normal single-parent commit. Restored if the commit fails.
+         */
+        public bool drop_merge_head { get; set; default = false; }
     }
 
     /**
@@ -251,7 +256,13 @@ namespace NoGit.Git {
         DEFAULT,
         NO_FF,
         FF_ONLY,
-        SQUASH
+        SQUASH,
+        /**
+         * `--no-commit --no-ff`: merge into the index and working tree and stop with the merge
+         * in progress (MERGE_HEAD kept), so the user commits it later as a merge commit or, with
+         * {@link CommitRequest.drop_merge_head}, as a normal commit.
+         */
+        NO_COMMIT
     }
 
     public enum MergeStrategyOption {
@@ -351,7 +362,8 @@ namespace NoGit.Git {
         public int total { get; construct; default = 0; }
         public string summary { get; construct; default = ""; }
         public OperationStopReason stop_reason { get; construct; default = OperationStopReason.NONE; }
-        public bool squash_ready_to_commit { get; construct; default = false; }
+        /** The merge result is staged and waits for the user's commit (`--squash`, `--no-commit`). */
+        public bool ready_to_commit { get; construct; default = false; }
 
         public SequenceResult (
             SequenceStatus status,
@@ -360,7 +372,7 @@ namespace NoGit.Git {
             int total = 0,
             string summary = "",
             OperationStopReason stop_reason = OperationStopReason.NONE,
-            bool squash_ready_to_commit = false
+            bool ready_to_commit = false
         ) {
             Object (
                 status: status,
@@ -368,7 +380,7 @@ namespace NoGit.Git {
                 total: total,
                 summary: summary,
                 stop_reason: stop_reason,
-                squash_ready_to_commit: squash_ready_to_commit
+                ready_to_commit: ready_to_commit
             );
             this.stopped_at = stopped_at;
         }

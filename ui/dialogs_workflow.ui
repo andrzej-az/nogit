@@ -3586,6 +3586,13 @@
                   </object>
                 </child>
                 <child>
+                  <object class="GtkCheckButton" id="commit_merge_commit_check">
+                    <property name="label" translatable="yes">Create merge commit</property>
+                    <property name="tooltip-text" translatable="yes">Record the merged commit as second parent. Uncheck to commit the merge result as a normal (squash) commit.</property>
+                    <property name="visible">false</property>
+                  </object>
+                </child>
+                <child>
                   <object class="GtkCheckButton" id="commit_more_options_check">
                     <property name="label" translatable="yes">More Options</property>
                   </object>

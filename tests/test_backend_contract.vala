@@ -932,6 +932,77 @@ namespace NoGitTests {
         return st;
     }
 
+    private static int parent_count_of (BackendHarness h, RepoInfo r, Oid oid) {
+        foreach (var cm in ContractHelpers.log_of (h, r)) {
+            if (Oid.equal (cm.oid, oid)) {
+                return cm.parents.size;
+            }
+        }
+        assert_not_reached ();
+    }
+
+    /* `--no-commit` stops with the merge staged; the commit is then a merge or, with
+     * drop_merge_head, a normal single-parent commit. */
+    private static void contract_merge_no_commit (BackendHarness h) {
+        var repo = ContractHelpers.create_repo (h, "main");
+        ContractHelpers.commit_file (h, repo, "base.txt", "base\n", "Base");
+        TestAsync.run ((done) => {
+            h.ops.create_branch.begin (repo, "side", "HEAD", false, null, (o, r) => {
+                try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "main.txt", "m\n", "Main work");
+        TestAsync.run ((done) => {
+            h.ops.switch_to.begin (repo, new SwitchTarget.local ("side"), null, (o, r) => {
+                try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        ContractHelpers.commit_file (h, repo, "side.txt", "s\n", "Side work");
+        ContractHelpers.commit_file (h, repo, "side2.txt", "s2\n", "Side work 2");
+        TestAsync.run ((done) => {
+            h.ops.switch_to.begin (repo, new SwitchTarget.local ("main"), null, (o, r) => {
+                try { h.ops.switch_to.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        Oid main_tip = ContractHelpers.head_of (h, repo).oid;
+
+        for (int round = 0; round < 2; round++) {
+            bool as_merge = (round == 0);
+            SequenceResult? res = null;
+            TestAsync.run ((done) => {
+                var req = new MergeRequest () { target = "side", mode = MergeMode.NO_COMMIT };
+                h.ops.merge.begin (repo, req, null, (o, r) => {
+                    try { res = h.ops.merge.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (res != null && res.status == SequenceStatus.OK && res.ready_to_commit);
+            assert (state_of (h, repo) == RepoState.MERGING);
+            assert (Oid.equal (ContractHelpers.head_of (h, repo).oid, main_tip));
+            var snap = ContractHelpers.status_of (h, repo);
+            assert (op_state_of (h, repo, snap).needs_commit);
+
+            Oid? committed = null;
+            TestAsync.run ((done) => {
+                var creq = new CommitRequest () {
+                    message = as_merge ? "Merge side" : "Side as one commit",
+                    drop_merge_head = !as_merge
+                };
+                h.ops.commit.begin (repo, creq, null, (o, r) => {
+                    try { committed = h.ops.commit.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (state_of (h, repo) == RepoState.CLEAN);
+            assert (parent_count_of (h, repo, committed) == (as_merge ? 2 : 1));
+            assert (ContractHelpers.status_of (h, repo).entries.size == 0);
+
+            TestAsync.run ((done) => {
+                h.ops.reset.begin (repo, main_tip, ResetMode.HARD, null, (o, r) => {
+                    try { h.ops.reset.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+        }
+    }
+
     private static void contract_reset_keep_merge (BackendHarness h) {
         var repo = ContractHelpers.create_repo (h, "main");
         ContractHelpers.commit_file (h, repo, "a.txt", "a1\n", "c1");
@@ -3501,6 +3572,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/log_ref_selection", () => run_fake (contract_log_ref_selection));
         Test.add_func ("/contract/cli/history", () => run_cli (contract_history));
         Test.add_func ("/contract/fake/history", () => run_fake (contract_history));
+        Test.add_func ("/contract/cli/merge_no_commit", () => run_cli (contract_merge_no_commit));
+        Test.add_func ("/contract/fake/merge_no_commit", () => run_fake (contract_merge_no_commit));
         Test.add_func ("/contract/cli/reset_keep_merge", () => run_cli (contract_reset_keep_merge));
         Test.add_func ("/contract/fake/reset_keep_merge", () => run_fake (contract_reset_keep_merge));
         Test.add_func ("/contract/cli/move_remove_stash_paths", () => run_cli (contract_move_remove_and_stash_paths));

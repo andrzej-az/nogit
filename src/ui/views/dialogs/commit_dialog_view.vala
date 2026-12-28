@@ -33,6 +33,7 @@ namespace NoGit.UI {
             var amend_chk = builder.get_object ("commit_amend_check") as Gtk.CheckButton;
             var amend_note_lbl = builder.get_object ("commit_amend_note_label") as Gtk.Label;
             var signoff_chk = builder.get_object ("commit_signoff_check") as Gtk.CheckButton;
+            var merge_chk = builder.get_object ("commit_merge_commit_check") as Gtk.CheckButton;
             var noverify_chk = builder.get_object ("commit_noverify_check") as Gtk.CheckButton;
             var author_entry = builder.get_object ("commit_author_entry") as Gtk.Entry;
             var author_err_lbl = builder.get_object ("commit_author_error_label") as Gtk.Label;
@@ -73,6 +74,13 @@ namespace NoGit.UI {
             }
             if (amend_note_lbl != null) {
                 bind_amend_note (amend_note_lbl, vm);
+            }
+            if (merge_chk != null) {
+                vm.bind_property (
+                    "merge-commit", merge_chk, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL
+                );
+                vm.bind_property ("can-choose-merge-commit", merge_chk, "visible", GLib.BindingFlags.SYNC_CREATE);
             }
             if (more_chk != null) {
                 vm.bind_property (

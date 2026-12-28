@@ -409,11 +409,28 @@ namespace NoGit.Git {
 
                 string[] hooks = req.no_verify ? new string[] {}
                                                : new string[] { "pre-commit", "prepare-commit-msg", "commit-msg" };
+                // A normal commit of a merge result: git commits a merge while MERGE_HEAD exists.
+                string? saved_merge_head = null;
+                string? saved_merge_mode = null;
+                if (req.drop_merge_head && !req.amend) {
+                    saved_merge_head = read_raw_git_meta_file (r, "MERGE_HEAD");
+                    saved_merge_mode = read_raw_git_meta_file (r, "MERGE_MODE");
+                    delete_git_meta_file (r, "MERGE_HEAD");
+                    delete_git_meta_file (r, "MERGE_MODE");
+                }
                 GLib.Error? failure = null;
                 try {
                     yield run_with_hooks (r, args.to_array (), stdin_data, hooks, c, run_opts);
                 } catch (GLib.Error e) {
                     failure = e;
+                }
+                if (failure != null && saved_merge_head != null) {
+                    write_git_meta_file (r, "MERGE_HEAD", saved_merge_head);
+                    if (saved_merge_mode != null) {
+                        write_git_meta_file (r, "MERGE_MODE", saved_merge_mode);
+                    }
+                } else if (saved_merge_head != null) {
+                    delete_git_meta_file (r, "MERGE_MSG");
                 }
                 if (failure != null) {
                     if (staged_untracked.size > 0) {
@@ -790,6 +807,20 @@ namespace NoGit.Git {
             return null;
         }
 
+        /* The file's exact content (unlike read_git_meta_file, not stripped); null when missing. */
+        private static string? read_raw_git_meta_file (RepoInfo r, string name) {
+            string? path = r.git_dir.get_child (name).get_path ();
+            if (path == null) {
+                return null;
+            }
+            try {
+                string txt;
+                return GLib.FileUtils.get_contents (path, out txt) ? txt : null;
+            } catch (GLib.FileError e) {
+                return null;
+            }
+        }
+
         private static void write_git_meta_file (RepoInfo r, string name, string content) {
             string? path = r.git_dir.get_child (name).get_path ();
             if (path == null) {
@@ -905,6 +936,10 @@ namespace NoGit.Git {
                 case MergeMode.SQUASH:
                     args.add ("--squash");
                     break;
+                case MergeMode.NO_COMMIT:
+                    args.add ("--no-commit");
+                    args.add ("--no-ff");
+                    break;
                 default:
                     args.add ("--ff");
                     break;
@@ -951,6 +986,17 @@ namespace NoGit.Git {
                         0,
                         0,
                         "Squashed %s into working tree — review and commit".printf (target),
+                        OperationStopReason.NONE,
+                        true
+                    );
+                }
+                if (req.mode == MergeMode.NO_COMMIT) {
+                    return new SequenceResult (
+                        SequenceStatus.OK,
+                        null,
+                        0,
+                        0,
+                        "Merged %s into working tree — review and commit".printf (target),
                         OperationStopReason.NONE,
                         true
                     );
