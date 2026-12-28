@@ -79,7 +79,7 @@ namespace NoGit.UI {
             foreach (var ref_c in controllers) {
                 var c = ref_c.get_obj () as Gtk.ShortcutController;
                 if (win != null && c != null) {
-                    win.remove_controller (c);
+                    ((Gtk.Widget) win).remove_controller (c);
                 }
             }
             controllers.clear ();

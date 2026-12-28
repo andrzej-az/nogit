@@ -225,9 +225,31 @@ namespace NoGitTests {
         assert (conflicts.size == 0);
     }
 
+    /*
+     * Fails when a shortcut controller registered with `win`'s shortcut manager is not attached
+     * to any widget. GTK 4.24 crashes on such a controller at the next key press (Ctrl+S in the
+     * Compare editor did).
+     */
+    private static void assert_shortcut_controllers_attached (Gtk.Window win, string where) {
+        foreach (unowned string key in new string[] { "gtk-shortcut-manager-bubble", "gtk-shortcut-manager-capture" }) {
+            var model = win.get_data<Gtk.FlattenListModel> (key);
+            if (model == null) {
+                continue;
+            }
+            var store = model.get_model ();
+            for (uint i = 0; i < store.get_n_items (); i++) {
+                var c = store.get_item (i) as Gtk.EventController;
+                if (c == null || c.get_widget () == null) {
+                    error ("%s: shortcut controller %u of %s has no widget", where, i, key);
+                }
+            }
+        }
+    }
+
     private static void test_shortcuts_window_filter () {
         var sw = new ShortcutsWindow (null);
         drain_a11y ();
+        assert_shortcut_controllers_attached (sw, "shortcuts window");
         int total = sw.visible_row_count ();
         assert (total == ShortcutRegistry.entries ().size);
 

@@ -339,7 +339,10 @@ namespace NoGit.UI {
                 }
             }
             if (count > 0) {
-                win.add_controller (ctrl);
+                // Through Gtk.Widget: on a Gtk.Window, Vala binds a bare add_controller to
+                // Gtk.ShortcutManager's, which registers the controller without attaching it to
+                // the window, and GTK 4.24 crashes on the widgetless controller at the next key press.
+                ((Gtk.Widget) win).add_controller (ctrl);
                 WindowAttachments.of (win).track_controller (ctrl);
             }
         }

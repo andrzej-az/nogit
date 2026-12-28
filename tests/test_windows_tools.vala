@@ -678,6 +678,27 @@ namespace NoGitTests {
     }
 
 
+    /*
+     * Fails when a shortcut controller registered with `win`'s shortcut manager is not attached
+     * to any widget. GTK 4.24 crashes on such a controller at the next key press (Ctrl+S in the
+     * Compare editor did).
+     */
+    private static void assert_shortcut_controllers_attached (Gtk.Window win, string where) {
+        foreach (unowned string key in new string[] { "gtk-shortcut-manager-bubble", "gtk-shortcut-manager-capture" }) {
+            var model = win.get_data<Gtk.FlattenListModel> (key);
+            if (model == null) {
+                continue;
+            }
+            var store = model.get_model ();
+            for (uint i = 0; i < store.get_n_items (); i++) {
+                var c = store.get_item (i) as Gtk.EventController;
+                if (c == null || c.get_widget () == null) {
+                    error ("%s: shortcut controller %u of %s has no widget", where, i, key);
+                }
+            }
+        }
+    }
+
     private static void test_index_and_compare_editor_round_trip () {
         string? tmp = null;
         try {
@@ -785,6 +806,7 @@ namespace NoGitTests {
             assert (cmp_view != null);
             wait_window_cond ("compare loaded", () => !cmp_view.view_model.changes.busy && cmp_view.view_model.can_edit);
             drain_window (cmp_win);
+            assert_shortcut_controllers_attached (cmp_win, "compare editor loaded");
 
             var cmp_right = cmp_b.get_object ("compare_right_view") as Gtk.TextView;
             assert (cmp_b.get_object ("compare_edit_toggle") == null);   // no Edit switch any more
@@ -881,6 +903,15 @@ namespace NoGitTests {
 
             cmp_save.clicked ();
             wait_window_cond ("compare save finishes", () => !cmp_view.view_model.dirty && !cmp_view.view_model.saving);
+            // Ctrl+S runs view.save through the window's shortcut controller: it must stay
+            // attached across a save (the crash was in GTK's lookup of that controller's widget).
+            cmp_right.get_buffer ().set_text ("line1\nline2-compare-saved2\n", -1);
+            ((Gtk.Widget) cmp_win).activate_action ("view.save", null);
+            wait_window_cond ("view.save finishes", () => !cmp_view.view_model.dirty && !cmp_view.view_model.saving);
+            assert_shortcut_controllers_attached (cmp_win, "compare editor after view.save");
+            cmp_right.get_buffer ().set_text ("line1\nline2-compare-saved\n", -1);
+            ((Gtk.Widget) cmp_win).activate_action ("view.save", null);
+            wait_window_cond ("second view.save finishes", () => !cmp_view.view_model.dirty && !cmp_view.view_model.saving);
             assert (!cmp_win.get_title ().has_prefix ("• "));
             assert (!cmp_right.get_buffer ().get_can_undo ());
             string disk_txt;

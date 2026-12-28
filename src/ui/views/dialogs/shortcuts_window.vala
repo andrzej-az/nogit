@@ -70,7 +70,7 @@ namespace NoGit.UI {
             if (trigger != null) {
                 esc.add_shortcut (new Gtk.Shortcut (trigger, new Gtk.NamedAction ("window.close")));
             }
-            add_controller (esc);
+            ((Gtk.Widget) this).add_controller (esc);
 
             rebuild ();
             search_entry.grab_focus ();
