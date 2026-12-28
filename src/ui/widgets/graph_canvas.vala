@@ -393,7 +393,7 @@ namespace NoGit.UI {
 
         /**
          * Fills `m` with the commit menu of `row_idx` (see {@link CommitMenuModel}), led by
-         * Rename/Delete Tag when `tag_name` is the tag pill that was clicked; false if it is empty.
+         * Push/Rename/Delete Tag when `tag_name` is the tag pill that was clicked; false if it is empty.
          */
         public static bool populate_menu_for_row (GraphPanelViewModel v, GLib.Menu m, int row_idx, string? tag_name = null) {
             return fill_commit_menu (m, CommitMenuModel.build (v, row_idx, tag_name));

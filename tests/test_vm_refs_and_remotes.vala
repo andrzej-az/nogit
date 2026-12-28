@@ -1573,6 +1573,8 @@ namespace NoGitTests {
 
         var tag_vm = InputDialogViewModel.for_add_tag (session, oid, "HEAD");
         assert (tag_vm.show_message && !tag_vm.can_accept);
+        // "Add Tag and Push" is offered only when there is a remote to push to.
+        assert (tag_vm.show_alt_ok == (RemoteCommands.remote_for_tag (session) != null));
         assert (oid.short_hex () in tag_vm.banner_subtitle);
         tag_vm.value = "bad..tag";
         assert (!tag_vm.can_accept && tag_vm.has_error);

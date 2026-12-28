@@ -85,6 +85,7 @@ namespace NoGit.UI {
             var chk1 = builder.get_object ("input_dialog_check1") as Gtk.CheckButton;
             var chk2 = builder.get_object ("input_dialog_check2") as Gtk.CheckButton;
             var ok_btn = builder.get_object ("input_dialog_ok_btn") as Gtk.Button;
+            var alt_ok_btn = builder.get_object ("input_dialog_alt_ok_btn") as Gtk.Button;
 
             var vm_ref = new WeakObjectRef (vm);
 
@@ -114,6 +115,7 @@ namespace NoGit.UI {
                 entry.activate.connect (() => {
                     var v = vm_ref.get_obj () as InputDialogViewModel;
                     if (v != null && v.can_accept && on_accept != null) {
+                        v.accepted_alt = false;
                         on_accept ();
                     }
                 });
@@ -167,6 +169,22 @@ namespace NoGit.UI {
                 ok_btn.clicked.connect (() => {
                     var v = vm_ref.get_obj () as InputDialogViewModel;
                     if (v != null && v.can_accept && on_accept != null) {
+                        v.accepted_alt = false;
+                        on_accept ();
+                    }
+                });
+            }
+            if (alt_ok_btn != null) {
+                vm.bind_property ("show-alt-ok", alt_ok_btn, "visible", GLib.BindingFlags.SYNC_CREATE);
+                vm.bind_property ("alt-ok-label", alt_ok_btn, "label", GLib.BindingFlags.SYNC_CREATE);
+                if (vm.alt_ok_tooltip != "") {
+                    alt_ok_btn.set_tooltip_text (vm.alt_ok_tooltip);
+                }
+                vm.bind_property ("can-accept", alt_ok_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE);
+                alt_ok_btn.clicked.connect (() => {
+                    var v = vm_ref.get_obj () as InputDialogViewModel;
+                    if (v != null && v.can_accept && on_accept != null) {
+                        v.accepted_alt = true;
                         on_accept ();
                     }
                 });

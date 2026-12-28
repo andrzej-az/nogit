@@ -232,14 +232,19 @@ namespace NoGitTests {
         var wt = CommitMenuModel.build (vm, 0);
         assert (CommitMenuModel.find (wt, "commit") != null && CommitMenuModel.find (wt, "checkout") == null);
 
-        // A right-click on a tag pill leads with Rename/Delete Tag for that tag; elsewhere they are absent.
+        // A right-click on a tag pill leads with Push and Rename/Delete Tag for that tag; elsewhere they are absent.
         assert (CommitMenuModel.find (CommitMenuModel.build (vm, head), "rename_tag") == null);
         var ts = CommitMenuModel.build (vm, head, "v1.0");
         var rt = CommitMenuModel.find (ts, "rename_tag");
         var dt = CommitMenuModel.find (ts, "delete_tag");
         assert (rt != null && rt.enabled && rt.action == "repo.rename_tag" && rt.target == "v1.0");
         assert (dt != null && dt.enabled && dt.action == "repo.delete_tag" && dt.target == "v1.0");
-        assert (ts.get (0).get (0).id == "rename_tag" && CommitMenuModel.find (ts, "checkout") != null);
+        var pt = CommitMenuModel.find (ts, "push_tag");
+        var drt = CommitMenuModel.find (ts, "delete_remote_tag");
+        assert (pt != null && pt.enabled && pt.action == "repo.push_tag" && pt.target == "v1.0");
+        assert (drt != null && drt.enabled && drt.action == "repo.delete_remote_tag" && drt.target == "v1.0");
+        assert (ts.get (0).get (0).id == "push_tag" && ts.get (1).get (0).id == "rename_tag");
+        assert (CommitMenuModel.find (ts, "checkout") != null);
         assert (CommitMenuModel.find (CommitMenuModel.build (vm, 0, "v1.0"), "rename_tag") == null);
 
         // HEAD: nothing to merge, rebase onto or fast-forward to; rewriting and reverting apply.

@@ -160,7 +160,17 @@ namespace NoGit.UI {
                 return;
             }
             string name = ivm.value.strip ();
-            yield TagStashCommands.create_tag (session, target, name, ivm.message);
+            bool push = ivm.accepted_alt;
+            var outcome = yield TagStashCommands.create_tag (session, target, name, ivm.message);
+            if (!push || outcome == null || outcome.kind != OpOutcomeKind.OK) {
+                return;
+            }
+            string? remote = RemoteCommands.remote_for_tag (session);
+            if (remote == null) {
+                yield Confirm.inform (win, _("Push Tag"), _("No remotes configured."));
+                return;
+            }
+            yield RemoteCommands.push_tag (session, remote, name);
         }
 
         private static async void run_delete_tag (Gtk.Window win, RepositorySession session, string name) {

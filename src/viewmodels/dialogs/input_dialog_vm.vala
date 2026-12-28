@@ -18,6 +18,13 @@ namespace NoGit.ViewModels {
         public string value { get; set; default = ""; }
         public string ok_label { get; set; default = ""; }
 
+        /** A second accept button beside OK (e.g. "Add Tag and Push"), hidden when empty. */
+        public bool show_alt_ok { get; set; default = false; }
+        public string alt_ok_label { get; set; default = ""; }
+        public string alt_ok_tooltip { get; set; default = ""; }
+        /** Set by the view when the dialog was accepted with the alternate button. */
+        public bool accepted_alt { get; set; default = false; }
+
         public bool show_entry { get; set; default = true; }
         public bool allow_empty_entry { get; set; default = false; }
 
@@ -214,6 +221,7 @@ namespace NoGit.ViewModels {
             } else {
                 sub = _("No commits yet — commit first before creating a tag.");
             }
+            string? push_remote = RemoteCommands.remote_for_tag (session);
             return new InputDialogViewModel (
                 _("Add Tag"),
                 _("Tag:"),
@@ -222,6 +230,9 @@ namespace NoGit.ViewModels {
                 (val) => validate_new_tag_name (session, val)
             ) {
                 banner_subtitle = sub,
+                show_alt_ok = push_remote != null,
+                alt_ok_label = _("Add Tag and Push"),
+                alt_ok_tooltip = (push_remote != null) ? _("Create the tag, then push it to '%s'").printf (push_remote) : "",
                 entry_placeholder = "v1.0.0",
                 show_message = true,
                 message_label = _("Message (optional — leaves lightweight tag if empty):")

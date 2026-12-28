@@ -478,6 +478,16 @@ namespace NoGit.ViewModels {
             return yield ops.push (req, null, false, commit_count, context_note);
         }
 
+        /** The remote a tag is pushed to: the current branch's push remote, else the first one. */
+        public static string? remote_for_tag (RepositorySession session) {
+            var plan = plan_push (session);
+            if (plan.remote != null && plan.remote != "") {
+                return plan.remote;
+            }
+            var remotes = configured_remotes (session);
+            return remotes.size > 0 ? remotes.get (0) : null;
+        }
+
         public static async OpOutcome? push_tag (
             RepositorySession session,
             string remote,

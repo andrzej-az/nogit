@@ -4063,6 +4063,14 @@
               </object>
             </child>
             <child>
+              <object class="GtkButton" id="input_dialog_alt_ok_btn">
+                <property name="label" translatable="yes">OK</property>
+                <property name="tooltip-text" translatable="yes">Accept, then push to the remote</property>
+                <property name="visible">false</property>
+                <property name="sensitive">false</property>
+              </object>
+            </child>
+            <child>
               <object class="GtkButton" id="input_dialog_ok_btn">
                 <property name="label" translatable="yes">OK</property>
                 <property name="sensitive">false</property>

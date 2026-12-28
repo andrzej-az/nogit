@@ -369,24 +369,12 @@ namespace NoGit.UI {
             return res.confirmed;
         }
 
-        private static string? pick_remote_for_tag (RepositorySession session) {
-            var plan = RemoteCommands.plan_push (session);
-            if (plan.remote != null && plan.remote != "") {
-                return plan.remote;
-            }
-            var remotes = RemoteCommands.configured_remotes (session);
-            if (remotes.size > 0) {
-                return remotes.get (0);
-            }
-            return null;
-        }
-
         private static async void run_push_tag (
             Gtk.Window? win,
             RepositorySession session,
             string tag_name
         ) {
-            string? remote = pick_remote_for_tag (session);
+            string? remote = RemoteCommands.remote_for_tag (session);
             if (remote == null) {
                 if (win != null) {
                     yield Confirm.inform (win, _("Push Tag"), _("No remotes configured."));
@@ -401,7 +389,7 @@ namespace NoGit.UI {
             RepositorySession session,
             string tag_name
         ) {
-            string? remote = pick_remote_for_tag (session);
+            string? remote = RemoteCommands.remote_for_tag (session);
             if (remote == null) {
                 yield Confirm.inform (win, _("Delete Remote Tag"), _("No remotes configured."));
                 return;

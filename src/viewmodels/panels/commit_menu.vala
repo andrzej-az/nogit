@@ -48,14 +48,18 @@ namespace NoGit.ViewModels {
         /**
          * Sections for a right-click on `row`. Selects the row first unless it is part of a
          * multi-selection. Returns an empty list for rows the menu does not cover. When the
-         * click hit a tag pill, `tag_name` names it and a Rename/Delete Tag section comes first.
+         * click hit a tag pill, `tag_name` names it and Push Tag and Rename/Delete Tag sections come first.
          */
         public static Gee.List<Gee.List<CommitMenuEntry>> build (GraphPanelViewModel v, int row, string? tag_name = null) {
             var sections = build_commit (v, row);
             if (tag_name != null && tag_name != "" && sections.size > 0 && !v.is_working_tree_at (row)) {
                 sections.insert (0, list_of ({
+                    entry ("push_tag", _("Push Tag '%s'").printf (tag_name), "repo.push_tag", tag_name, true)
+                }));
+                sections.insert (1, list_of ({
                     entry ("rename_tag", _("Rename Tag '%s'…").printf (tag_name), "repo.rename_tag", tag_name, true),
-                    entry ("delete_tag", _("Delete Tag '%s'…").printf (tag_name), "repo.delete_tag", tag_name, true)
+                    entry ("delete_tag", _("Delete Tag '%s'…").printf (tag_name), "repo.delete_tag", tag_name, true),
+                    entry ("delete_remote_tag", _("Delete Tag '%s' on Remote…").printf (tag_name), "repo.delete_remote_tag", tag_name, true)
                 }));
             }
             return sections;

@@ -1252,6 +1252,25 @@ namespace NoGitTests {
             // earlier test left in the shared demo repository.
             fake.primary_state.worktree_files.set ("push_dialog_probe.txt", new GLib.Bytes ("probe\n".data));
             fake.primary_state.rebuild_status ();
+            // "Add Tag and Push" creates the tag, then pushes that tag on its own.
+            fake.reset_counts ();
+            InputDialogView.set_test_handler ((ivm) => {
+                assert (ivm.show_alt_ok && ivm.alt_ok_label == "Add Tag and Push");
+                ivm.value = "v-add-and-push";
+                ivm.accepted_alt = true;
+                return ivm.can_accept;
+            });
+            assert (((Gtk.Widget) std_win).activate_action_variant ("repo.add_tag", null));
+            wait_window_cond ("tag created and pushed", () => fake.push_calls == 1 && !session.operations.busy);
+            InputDialogView.set_test_handler (null);
+            bool tag_made = false;
+            foreach (var r in session.refs) {
+                if (r.kind == NoGit.Core.RefKind.TAG && r.short_name == "v-add-and-push") {
+                    tag_made = true;
+                }
+            }
+            assert (tag_made);
+
             fake.primary_state.push_rejection_reason = "protected branch";
             fake.reset_counts ();
 
