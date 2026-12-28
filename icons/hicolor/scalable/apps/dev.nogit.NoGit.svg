@@ -9,14 +9,17 @@
       <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14"/>
       <stop offset="35%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="railLeft" gradientUnits="userSpaceOnUse" x1="20" y1="19" x2="20" y2="47">
+    <linearGradient id="railLeft" gradientUnits="userSpaceOnUse" x1="20" y1="18" x2="20" y2="46">
       <stop offset="0%" stop-color="#6cb6ff"/>
       <stop offset="100%" stop-color="#2b72d6"/>
     </linearGradient>
-    <linearGradient id="railBranch" gradientUnits="userSpaceOnUse" x1="20" y1="32" x2="44" y2="47">
-      <stop offset="0%" stop-color="#3fb950"/>
-      <stop offset="45%" stop-color="#e3b341"/>
+    <linearGradient id="railRight" gradientUnits="userSpaceOnUse" x1="44" y1="18" x2="44" y2="46">
+      <stop offset="0%" stop-color="#f0c451"/>
       <stop offset="100%" stop-color="#e07b39"/>
+    </linearGradient>
+    <linearGradient id="railConnect" gradientUnits="userSpaceOnUse" x1="20" y1="18" x2="44" y2="32">
+      <stop offset="0%" stop-color="#6cb6ff"/>
+      <stop offset="100%" stop-color="#3fb950"/>
     </linearGradient>
   </defs>
 
@@ -24,14 +27,18 @@
   <rect x="4" y="4" width="56" height="56" rx="13" fill="url(#bg)" stroke="#303c4d" stroke-width="1.25"/>
   <rect x="4.625" y="4.625" width="54.75" height="54.75" rx="12.375" fill="none" stroke="url(#topRim)" stroke-width="1"/>
 
-  <!-- Commit tree forming natural lowercase "n" -->
-  <path d="M 20 19 L 20 47" fill="none" stroke="url(#railLeft)" stroke-width="3.25" stroke-linecap="round"/>
-  <path d="M 20 32 C 23 19, 44 19, 44 33 L 44 47" fill="none" stroke="url(#railBranch)" stroke-width="3.25" stroke-linecap="round"/>
+  <!-- Commit tree rails: left 3 dots, right 3 dots, left-top -> right-middle -->
+  <path d="M 20 18 L 20 46" fill="none" stroke="url(#railLeft)" stroke-width="3.25" stroke-linecap="round"/>
+  <path d="M 44 18 L 44 46" fill="none" stroke="url(#railRight)" stroke-width="3.25" stroke-linecap="round"/>
+  <path d="M 20 18 C 30 18, 34 32, 44 32" fill="none" stroke="url(#railConnect)" stroke-width="3.25" stroke-linecap="round"/>
 
-  <!-- Commit nodes -->
-  <circle cx="20" cy="19" r="3.8" fill="#0d1117" stroke="#6cb6ff" stroke-width="2.25"/>
-  <circle cx="20" cy="32" r="3.8" fill="#0d1117" stroke="#3fb950" stroke-width="2.25"/>
-  <circle cx="20" cy="47" r="3.8" fill="#0d1117" stroke="#58a6ff" stroke-width="2.25"/>
-  <circle cx="44" cy="33" r="3.6" fill="#0d1117" stroke="#f0c451" stroke-width="2.2"/>
-  <circle cx="44" cy="47" r="3.8" fill="#0d1117" stroke="#e07b39" stroke-width="2.25"/>
+  <!-- Left 3 commit dots (filled) -->
+  <circle cx="20" cy="18" r="4.7" fill="#6cb6ff"/>
+  <circle cx="20" cy="32" r="4.7" fill="#58a6ff"/>
+  <circle cx="20" cy="46" r="4.7" fill="#3182ce"/>
+
+  <!-- Right 3 commit dots (top-right hollow, others filled) -->
+  <circle cx="44" cy="18" r="3.6" fill="#0d1117" stroke="#f0c451" stroke-width="2.2"/>
+  <circle cx="44" cy="32" r="4.7" fill="#3fb950"/>
+  <circle cx="44" cy="46" r="4.7" fill="#e07b39"/>
 </svg>
