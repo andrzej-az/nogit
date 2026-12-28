@@ -1,5 +1,5 @@
 project('nogit', 'vala', 'c',
-  version: '0.9.8',
+  version: '0.9.9',
   meson_version: '>= 0.62',
   default_options: ['warning_level=1']
 )
