@@ -323,7 +323,9 @@ namespace NoGit.ViewModels {
                     GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
                 );
                 launcher.setenv ("GIT_TERMINAL_PROMPT", "0", true);
-                var p = launcher.spawnv ({ bin, "--version" });
+                var launch = GitLaunch.resolve (bin);
+                launch.apply (launcher);
+                var p = launcher.spawnv ({ launch.exe, "--version" });
                 string? out_s = null;
                 string? err_s = null;
                 yield p.communicate_utf8_async (null, c, out out_s, out err_s);

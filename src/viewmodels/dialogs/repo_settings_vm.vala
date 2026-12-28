@@ -282,7 +282,9 @@ namespace NoGit.ViewModels {
                 var launcher = new GLib.SubprocessLauncher (
                     GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
                 );
-                var p = launcher.spawnv ({ "git", "lfs", "version" });
+                var launch = GitLaunch.resolve ("git");
+                launch.apply (launcher);
+                var p = launcher.spawnv ({ launch.exe, "lfs", "version" });
                 string? out_s = null;
                 string? err_s = null;
                 yield p.communicate_utf8_async (null, c, out out_s, out err_s);

@@ -15,6 +15,7 @@ namespace NoGit.Git {
         private const size_t READ_CHUNK = 65536;
 
         private string git_path;
+        private GitLaunch launch;
         private GLib.File cwd;
         private GLib.Subprocess? proc = null;
         private GLib.OutputStream? stdin_stream = null;
@@ -39,8 +40,9 @@ namespace NoGit.Git {
             }
         }
 
-        public BatchReader (string git_path, GLib.File cwd) {
+        public BatchReader (string git_path, GLib.File cwd, GitLaunch? launch = null) {
             this.git_path = git_path;
+            this.launch = launch ?? GitLaunch.resolve (git_path);
             this.cwd = cwd;
         }
 
@@ -58,8 +60,9 @@ namespace NoGit.Git {
             }
             closed_explicitly = false;
             var launcher = GitRunner.create_launcher (cwd, true, false);
+            launch.apply (launcher);
             string[] argv = {
-                git_path, "--no-pager",
+                launch.exe, "--no-pager",
                 "-c", "core.quotepath=off",
                 "-c", "color.ui=false",
                 "cat-file", "--batch", "-Z"

@@ -545,10 +545,63 @@ exit 1
         }
     }
 
+    private static void test_git_for_windows_launch () {
+        string[] installed = {
+            "C:\\Program Files\\Git\\mingw64\\bin\\git.exe",
+            "D:\\Tools\\GitArm\\clangarm64\\bin\\git.exe",
+        };
+        GitLaunchFileExists exists = (p) => {
+            foreach (unowned string f in installed) {
+                if (f == p) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        // cmd\ and bin\ launchers map to the real git with the launcher's PATH and MSYSTEM.
+        foreach (unowned string launcher in new string[] {
+            "C:\\Program Files\\Git\\cmd\\git.exe",
+            "C:\\Program Files\\Git\\bin\\git.exe",
+            "C:/Program Files/Git/bin/GIT.EXE",
+        }) {
+            var l = GitLaunch.for_git_for_windows_launcher (launcher, exists);
+            assert (l != null);
+            assert (l.exe == "C:\\Program Files\\Git\\mingw64\\bin\\git.exe");
+            assert (l.path_prefix == "C:\\Program Files\\Git\\mingw64\\bin;C:\\Program Files\\Git\\usr\\bin");
+            assert (l.msystem == "MINGW64");
+        }
+        var arm = GitLaunch.for_git_for_windows_launcher ("D:\\Tools\\GitArm\\cmd\\git.exe", exists);
+        assert (arm != null && arm.msystem == "CLANGARM64");
+
+        // The real git, other gits and other programs are run as given.
+        assert (GitLaunch.for_git_for_windows_launcher ("C:\\Program Files\\Git\\mingw64\\bin\\git.exe", exists) == null);
+        assert (GitLaunch.for_git_for_windows_launcher ("C:\\scoop\\shims\\git.exe", exists) == null);
+        assert (GitLaunch.for_git_for_windows_launcher ("C:\\Program Files\\Git\\cmd\\gitk.exe", exists) == null);
+        assert (GitLaunch.for_git_for_windows_launcher ("E:\\NoMingw\\bin\\git.exe", exists) == null);
+        assert (GitLaunch.for_git_for_windows_launcher ("git.exe", exists) == null);
+        assert (GitLaunch.for_git_for_windows_launcher ("/usr/bin/git", exists) == null);
+
+        // apply() puts the folders in front of PATH and sets MSYSTEM.
+        var launch = new GitLaunch ("x", "A;B", "MINGW64");
+        var sl = new GLib.SubprocessLauncher (GLib.SubprocessFlags.NONE);
+        sl.setenv ("PATH", "C", true);
+        launch.apply (sl);
+        assert (sl.getenv ("PATH") == "A;B;C");
+        assert (sl.getenv ("MSYSTEM") == "MINGW64");
+
+        // Off Windows, resolve() leaves the command alone.
+#if !WINDOWS
+        var plain = GitLaunch.resolve ("git");
+        assert (plain.exe == "git" && plain.path_prefix == null && plain.msystem == null);
+#endif
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
         Test.add_func ("/git/error_mapper", test_error_mapper);
+        Test.add_func ("/git/git_for_windows_launch", test_git_for_windows_launch);
         Test.add_func ("/git/version_and_missing", test_version_and_missing_git);
         Test.add_func ("/git/env_stdin_errors_cap", test_env_isolation_and_stdin_and_errors);
         Test.add_func ("/git/streaming_50k_and_cancel", test_streaming_50k_and_cancellation);

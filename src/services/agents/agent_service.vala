@@ -1249,7 +1249,9 @@ namespace NoGit.Services {
                 );
                 launcher.set_cwd (wd);
                 launcher.setenv ("GIT_TERMINAL_PROMPT", "0", true);
-                var p = launcher.spawnv ({ "git", "--no-optional-locks", "status", "--porcelain=v1", "-z" });
+                var launch = GitLaunch.resolve ("git");
+                launch.apply (launcher);
+                var p = launcher.spawnv ({ launch.exe, "--no-optional-locks", "status", "--porcelain=v1", "-z" });
                 GLib.Bytes? out_b = null;
                 GLib.Bytes? err_b = null;
                 p.communicate (null, null, out out_b, out err_b);

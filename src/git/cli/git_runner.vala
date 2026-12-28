@@ -74,6 +74,12 @@ namespace NoGit.Git {
 
         public string git_path { get; construct; }
         public GitVersion? cached_version { get; private set; default = null; }
+        /** The executable and environment that start git_path (see GitLaunch). */
+        public GitLaunch launch { get; private set; }
+
+        construct {
+            launch = GitLaunch.resolve (git_path);
+        }
 
         public GitRunner (string? git_path = null) {
             string resolved = (git_path != null && git_path != "") ? git_path : default_git_command ();
@@ -176,7 +182,7 @@ namespace NoGit.Git {
                 return cached_version;
             }
             var opts = new RunOptions ();
-            string[] argv = { git_path, "version" };
+            string[] argv = { launch.exe, "version" };
             var res = yield exec_raw (null, argv, new string[] { "version" }, opts, c);
             GitVersion? parsed = GitVersion.parse (res.stdout_text);
             if (parsed == null) {
@@ -229,6 +235,7 @@ namespace NoGit.Git {
             string[] argv = build_argv (owned_args);
             int64 t0 = GLib.get_monotonic_time ();
             var launcher = create_launcher (cwd, effective.stdin_bytes != null, effective.optional_locks);
+            launch.apply (launcher);
             apply_extra_env (launcher, effective);
             GLib.Subprocess proc;
             try {
@@ -263,7 +270,7 @@ namespace NoGit.Git {
         }
 
         public BatchReader open_batch (GLib.File cwd) throws GitError {
-            return new BatchReader (git_path, cwd);
+            return new BatchReader (git_path, cwd, launch);
         }
 
         private static string[] copy_args (string[] args) {
@@ -276,7 +283,7 @@ namespace NoGit.Git {
 
         private string[] build_argv (string[] args) {
             var arr = new string[8 + args.length];
-            arr[0] = git_path;
+            arr[0] = launch.exe;
             arr[1] = "--no-pager";
             arr[2] = "-c";
             arr[3] = "core.quotepath=off";
@@ -303,6 +310,7 @@ namespace NoGit.Git {
             string[] owned_display = copy_args (display_args);
             int64 t0 = GLib.get_monotonic_time ();
             var launcher = create_launcher (cwd, opts.stdin_bytes != null, opts.optional_locks);
+            launch.apply (launcher);
             apply_extra_env (launcher, opts);
             GLib.Subprocess proc;
             try {
