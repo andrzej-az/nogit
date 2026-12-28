@@ -140,7 +140,7 @@
     </key>
 
     <key name="main-window-style" enum="dev.nogit.NoGit.MainWindowStyle">
-      <default>'standard'</default>
+      <default>'log'</default>
       <summary>Main window opened for a repository (Standard, Log or Working Tree)</summary>
     </key>
     <key name="last-main-window" type="s">

@@ -732,15 +732,15 @@ namespace NoGitTests {
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
         assert (!settings.first_run_completed);
         var vm = new WelcomeWizardViewModel (settings);
-        assert (vm.style == MainWindowStyle.STANDARD && vm.theme_index == 0);
+        assert (vm.style == MainWindowStyle.LOG && vm.theme_index == 0);
         bool finished = false;
         vm.finished.connect (() => { finished = true; });
-        vm.style = MainWindowStyle.LOG;
+        vm.style = MainWindowStyle.STANDARD;
         vm.theme_index = 2;
         vm.actions.activate_action ("finish", null);
         assert (finished);
         assert (settings.first_run_completed);
-        assert (settings.main_window_style == MainWindowStyle.LOG);
+        assert (settings.main_window_style == MainWindowStyle.STANDARD);
         assert (settings.window_theme == "system");
         assert (MainWindowStyle.LOG.screen_id () == "log_window");
     }

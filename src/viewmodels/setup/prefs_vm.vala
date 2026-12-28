@@ -452,7 +452,7 @@ namespace NoGit.ViewModels {
                 case "git-path": s.git_path = ""; break;
                 case "window-theme": s.window_theme = "dark"; break;
                 case "main-window-style":
-                    s.main_window_style = MainWindowStyle.STANDARD;
+                    s.main_window_style = MainWindowStyle.LOG;
                     s.last_main_window = "";
                     break;
                 case "double-click-action": s.double_click_action = "diff"; break;
@@ -496,7 +496,7 @@ namespace NoGit.ViewModels {
             var s = services.settings;
             var list = new Gee.ArrayList<GLib.Object> ();
             list.add (new LowLevelPrefRow ("window-theme", s.window_theme, "dark"));
-            list.add (new LowLevelPrefRow ("main-window-style", s.main_window_style.screen_id (), "standard_history"));
+            list.add (new LowLevelPrefRow ("main-window-style", s.main_window_style.screen_id (), "log_window"));
             list.add (new LowLevelPrefRow ("double-click-action", s.double_click_action, "diff"));
             list.add (new LowLevelPrefRow ("filename-matching", s.filename_matching, "exact"));
             list.add (new LowLevelPrefRow ("date-format", s.date_format, "iso"));

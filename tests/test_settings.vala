@@ -282,7 +282,7 @@ namespace NoGitTests {
         var settings = new SettingsService (schema_dir, backend);
         assert (settings.last_main_window == "");
         assert (!settings.main_window_maximized);
-        assert (settings.main_screen_id () == "standard_history");
+        assert (settings.main_screen_id () == "log_window");
 
         settings.main_window_style = MainWindowStyle.WORKING_TREE;
         assert (settings.main_screen_id () == "working_tree_window");

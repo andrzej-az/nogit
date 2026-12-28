@@ -73,7 +73,7 @@ namespace NoGit.Services {
         public SubmoduleAutoUpdate submodule_auto_update { get; set; default = SubmoduleAutoUpdate.ASK; }
         public string window_theme { get; set; default = "dark"; }
         public bool first_run_completed { get; set; default = false; }
-        public MainWindowStyle main_window_style { get; set; default = MainWindowStyle.STANDARD; }
+        public MainWindowStyle main_window_style { get; set; default = MainWindowStyle.LOG; }
         /** Screen id of the main window closed last ("" when none); see main_screen_id. */
         public string last_main_window { get; set; default = ""; }
         public bool main_window_maximized { get; set; default = false; }
