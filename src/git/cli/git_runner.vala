@@ -115,7 +115,7 @@ namespace NoGit.Git {
             return "git";
         }
 
-        public static GLib.SubprocessLauncher create_launcher (
+        public static ProcessLauncher create_launcher (
             GLib.File? cwd,
             bool need_stdin,
             bool optional_locks
@@ -124,7 +124,7 @@ namespace NoGit.Git {
             if (need_stdin) {
                 flags |= GLib.SubprocessFlags.STDIN_PIPE;
             }
-            var launcher = new GLib.SubprocessLauncher (flags);
+            var launcher = new ProcessLauncher (flags);
             if (cwd != null) {
                 string? dir = cwd.get_path ();
                 if (dir != null) {
@@ -156,7 +156,7 @@ namespace NoGit.Git {
             return false;
         }
 
-        private static void apply_extra_env (GLib.SubprocessLauncher launcher, RunOptions opts) {
+        private static void apply_extra_env (ProcessLauncher launcher, RunOptions opts) {
             if (opts.index_file != null) {
                 launcher.setenv ("GIT_INDEX_FILE", opts.index_file, true);
             }
@@ -237,7 +237,7 @@ namespace NoGit.Git {
             var launcher = create_launcher (cwd, effective.stdin_bytes != null, effective.optional_locks);
             launch.apply (launcher);
             apply_extra_env (launcher, effective);
-            GLib.Subprocess proc;
+            ChildProcess proc;
             try {
                 proc = launcher.spawnv (argv);
             } catch (GLib.Error e) {
@@ -312,7 +312,7 @@ namespace NoGit.Git {
             var launcher = create_launcher (cwd, opts.stdin_bytes != null, opts.optional_locks);
             launch.apply (launcher);
             apply_extra_env (launcher, opts);
-            GLib.Subprocess proc;
+            ChildProcess proc;
             try {
                 proc = launcher.spawnv (argv);
             } catch (GLib.Error e) {
@@ -500,7 +500,7 @@ namespace NoGit.Git {
          * them open after git itself has died.
          */
         private class ProcessIo : GLib.Object {
-            private GLib.Subprocess proc;
+            private ChildProcess proc;
             private RunOptions opts;
             private GLib.Cancellable? cancellable;
             private GLib.Cancellable io_cancel = new GLib.Cancellable ();
@@ -517,7 +517,7 @@ namespace NoGit.Git {
             public GLib.Error? op_error = null;
 
             public ProcessIo (
-                GLib.Subprocess proc,
+                ChildProcess proc,
                 RunOptions opts,
                 GLib.Cancellable? cancellable,
                 uint8 delimiter,
@@ -658,13 +658,13 @@ namespace NoGit.Git {
         }
 
         private class CancelWatch : GLib.Object {
-            private GLib.Subprocess proc;
+            private ChildProcess proc;
             private GLib.Cancellable? cancellable;
             private ulong handler_id = 0;
             private GLib.TimeoutSource? kill_timer_src = null;
             private GLib.MainContext main_ctx;
 
-            public CancelWatch (GLib.Subprocess proc, GLib.Cancellable? cancellable) {
+            public CancelWatch (ChildProcess proc, GLib.Cancellable? cancellable) {
                 this.proc = proc;
                 this.cancellable = cancellable;
                 this.main_ctx = GLib.MainContext.ref_thread_default ();

@@ -1,3 +1,5 @@
+using NoGit.Core;
+
 namespace NoGit.Git {
 
     /** Whether a file exists (FileUtils.test in the app, a fake in tests). */
@@ -8,12 +10,12 @@ namespace NoGit.Git {
      *
      * On Windows, Git for Windows' `<Git>\cmd\git.exe` and `<Git>\bin\git.exe` are launchers: they
      * start the real `<Git>\mingw64\bin\git.exe` and pass it their Win32 standard handles
-     * (GetStdHandle). NoGit is a GUI program with no console, so GLib starts children through
-     * gspawn-win64-helper.exe, which hands them our pipes only as C runtime file descriptors and
-     * never makes them the child's Win32 standard handles. The launcher then forwards handles that
-     * don't reach the pipes, and git's output is lost: `git version` exits 0 with empty stdout.
-     * The real git.exe reads its C runtime descriptors, so NoGit runs it directly and adds what the
-     * launcher would have: its folders at the front of PATH, and MSYSTEM.
+     * (GetStdHandle). Started through GLib's gspawn-win64-helper.exe, as NoGit once did, a launcher
+     * got our pipes only as C runtime file descriptors, forwarded handles that don't reach them,
+     * and git's output was lost: `git version` exited 0 with empty stdout. ProcessLauncher now
+     * passes the pipes as Win32 standard handles, but NoGit still runs the real git.exe directly,
+     * which saves a process per command, and adds what the launcher would have: its folders at
+     * the front of PATH, and MSYSTEM.
      *
      * Elsewhere, and for any other git, the command is run as given.
      */
@@ -81,7 +83,7 @@ namespace NoGit.Git {
         }
 
         /** Adds this launch's environment to `launcher`; call before spawnv. */
-        public void apply (GLib.SubprocessLauncher launcher) {
+        public void apply (ProcessLauncher launcher) {
             if (path_prefix != null) {
                 string? current = launcher.getenv ("PATH");
                 string value = (current != null && current != "") ? path_prefix + ";" + current : path_prefix;

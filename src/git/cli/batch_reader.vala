@@ -17,7 +17,7 @@ namespace NoGit.Git {
         private string git_path;
         private GitLaunch launch;
         private GLib.File cwd;
-        private GLib.Subprocess? proc = null;
+        private ChildProcess? proc = null;
         private GLib.OutputStream? stdin_stream = null;
         private GLib.InputStream? stdout_stream = null;
         private GLib.ByteArray read_buf = new GLib.ByteArray ();

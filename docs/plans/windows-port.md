@@ -19,6 +19,14 @@ Target: a native build with MSYS2 (UCRT64), driving Git for Windows.
   - `AgentProcess`: no `setpgid` and no process-group signals. `stop_async ()` force-exits the
     agent itself.
   - `GitRunner.CancelWatch`: `force_exit ()` instead of SIGTERM followed by a delayed kill.
+  - `NoGit.Core.ProcessLauncher` / `ChildProcess` (`src/core/util/child_process.vala`): git
+    (`GitRunner`, `BatchReader`, and the version, LFS and worktree-status probes) is started by
+    `win32_spawn.c` with `CreateProcessW` and `CREATE_NO_WINDOW`, not by GSubprocess. GLib
+    starts children of a GUI program through `gspawn-win64-helper.exe`, which gives every
+    console program a console of its own, so a console window flashed up for each git command.
+    The child now gets a console without a window, shared by what it starts (hooks, ssh,
+    `nogit-askpass`). Its pipes are its Win32 standard handles, and only they are inherited.
+    Agents and `ssh-add` still go through GSubprocess.
   - `AskpassServer`: skips the `unix::uid` / `unix::mode` checks. The socket uses
     `GUnixSocketAddress`, which GIO supports on Windows 10+ (AF_UNIX).
   - `nogit-askpass`: reads stdin through C stdio instead of `GUnixInputStream`.

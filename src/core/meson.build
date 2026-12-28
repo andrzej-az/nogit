@@ -10,8 +10,9 @@ build_cfg_data.set('VCS_TAG', vcs_tag_val)
 build_cfg_data.set('SCHEMA_DIR', get_option('prefix') / get_option('datadir') / 'glib-2.0' / 'schemas')
 build_cfg_data.set('BUILD_SCHEMA_DIR', meson.project_build_root() / 'data')
 # Windows-only C helpers and the system libraries they need (advapi32 is linked by default).
-core_win32_sources = is_windows ? files('util/win32_path.c', 'util/win32_security.c') : []
-core_win32_deps = is_windows ? [cc.find_library('bcrypt')] : []
+core_win32_sources = is_windows ? files('util/win32_path.c', 'util/win32_security.c', 'util/win32_spawn.c') : []
+# gio-windows-2.0: GWin32InputStream/GWin32OutputStream, for the pipes win32_spawn.c creates.
+core_win32_deps = is_windows ? [cc.find_library('bcrypt'), dependency('gio-windows-2.0')] : []
 
 build_config_vala = configure_file(
   input: 'build_config.vala.in',
@@ -29,6 +30,7 @@ nogit_core_lib = static_library('nogit_core',
     'util/path_util.vala',
     'util/install_paths.vala',
     'util/platform_security.vala',
+    'util/child_process.vala',
     'util/lru_cache.vala',
     'util/json_store.vala',
     'util/debouncer.vala',

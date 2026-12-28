@@ -279,7 +279,7 @@ namespace NoGit.ViewModels {
             lfs_patterns.splice (0, lfs_patterns.get_n_items (), patterns.to_array ());
 
             try {
-                var launcher = new GLib.SubprocessLauncher (
+                var launcher = new NoGit.Core.ProcessLauncher (
                     GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
                 );
                 var launch = GitLaunch.resolve ("git");
@@ -287,7 +287,7 @@ namespace NoGit.ViewModels {
                 var p = launcher.spawnv ({ launch.exe, "lfs", "version" });
                 string? out_s = null;
                 string? err_s = null;
-                yield p.communicate_utf8_async (null, c, out out_s, out err_s);
+                yield p.communicate_utf8_async (c, out out_s, out err_s);
                 if (p.get_successful ()) {
                     lfs_status_text = _("%s · %d tracked LFS rule%s in .gitattributes").printf (
                         (out_s ?? "git-lfs installed").strip (),

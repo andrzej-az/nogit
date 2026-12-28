@@ -1244,7 +1244,7 @@ namespace NoGit.Services {
         private static Gee.ArrayList<string> read_dirty_worktree_files (string wd) {
             var dirty = new Gee.ArrayList<string> ();
             try {
-                var launcher = new GLib.SubprocessLauncher (
+                var launcher = new NoGit.Core.ProcessLauncher (
                     GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
                 );
                 launcher.set_cwd (wd);
@@ -1254,7 +1254,7 @@ namespace NoGit.Services {
                 var p = launcher.spawnv ({ launch.exe, "--no-optional-locks", "status", "--porcelain=v1", "-z" });
                 GLib.Bytes? out_b = null;
                 GLib.Bytes? err_b = null;
-                p.communicate (null, null, out out_b, out err_b);
+                p.communicate (out out_b, out err_b);
                 if (p.get_successful () && out_b != null) {
                     string[] parts = PathUtil.split_nul (out_b);
                     foreach (string entry in parts) {

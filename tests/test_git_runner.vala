@@ -545,6 +545,66 @@ exit 1
         }
     }
 
+    // ProcessLauncher: Windows command-line quoting, environment edits, and a real spawn.
+    private static void test_process_launcher () {
+        // Each argument must split back exactly as the C runtime / CommandLineToArgvW parse it.
+        assert (ProcessLauncher.win32_command_line ({ "C:\\Git\\git.exe", "status" })
+            == "\"C:\\Git\\git.exe\" status");
+        assert (ProcessLauncher.win32_command_line ({ "g", "" }) == "\"g\" \"\"");
+        assert (ProcessLauncher.win32_command_line ({ "g", "a b" }) == "\"g\" \"a b\"");
+        assert (ProcessLauncher.win32_command_line ({ "g", "a\"b" }) == "\"g\" \"a\\\"b\"");
+        assert (ProcessLauncher.win32_command_line ({ "g", "C:\\dir\\" }) == "\"g\" C:\\dir\\");
+        assert (ProcessLauncher.win32_command_line ({ "g", "C:\\my dir\\" }) == "\"g\" \"C:\\my dir\\\\\"");
+        assert (ProcessLauncher.win32_command_line ({ "g", "a\\\"b c" }) == "\"g\" \"a\\\\\\\"b c\"");
+        assert (ProcessLauncher.win32_command_line ({ "g", "--format=%H%x00" }) == "\"g\" --format=%H%x00");
+
+        var l = new ProcessLauncher (GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE);
+        l.setenv ("NOGIT_PL_A", "1", true);
+        l.setenv ("NOGIT_PL_A", "2", false);
+        assert (l.getenv ("NOGIT_PL_A") == "1");
+        l.setenv ("NOGIT_PL_A", "x=y", true);
+        assert (l.getenv ("NOGIT_PL_A") == "x=y");
+        l.setenv ("NOGIT_PL_AB", "3", true);
+        l.unsetenv ("NOGIT_PL_A");
+        assert (l.getenv ("NOGIT_PL_A") == null);
+        assert (l.getenv ("NOGIT_PL_AB") == "3");
+
+        // A real spawn: environment, working folder, both pipes, exit code.
+        string tmp = TestHelpers.make_temp_dir ("nogit-pl-");
+        try {
+            l.set_cwd (tmp);
+#if WINDOWS
+            // cmd strips the outer quotes our quoting adds around the script.
+            var p = l.spawnv ({ "cmd.exe", "/d", "/c", "echo %NOGIT_PL_AB%^|& cd& echo oops 1>&2& exit 3" });
+#else
+            var p = l.spawnv ({ "sh", "-c", "printf '%s|\\n%s\\n' \"$NOGIT_PL_AB\" \"$(pwd)\"; echo oops >&2; exit 3" });
+#endif
+            string? out_s = null;
+            string? err_s = null;
+            TestAsync.run ((done) => {
+                p.communicate_utf8_async.begin (null, (o, r) => {
+                    try { p.communicate_utf8_async.end (r, out out_s, out err_s); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            string norm_out = out_s.replace ("\r\n", "\n");
+            assert (norm_out.has_prefix ("3|\n"));
+            assert (norm_out.substring (3).strip ().ascii_down () == tmp.ascii_down ());
+            assert (err_s.replace ("\r\n", "\n").strip () == "oops");
+            assert (p.get_if_exited () && p.get_exit_status () == 3 && !p.get_successful ());
+
+            try {
+                l.spawnv ({ "nogit-no-such-program-xyz" });
+                assert_not_reached ();
+            } catch (GLib.Error e) {
+                assert (e is GLib.SpawnError.NOENT || e is GLib.IOError.NOT_FOUND);
+            }
+        } catch (GLib.Error e) {
+            error ("process launcher test failed: %s", e.message);
+        } finally {
+            TestHelpers.remove_tree (tmp);
+        }
+    }
+
     private static void test_git_for_windows_launch () {
         string[] installed = {
             "C:\\Program Files\\Git\\mingw64\\bin\\git.exe",
@@ -584,7 +644,7 @@ exit 1
 
         // apply() puts the folders in front of PATH and sets MSYSTEM.
         var launch = new GitLaunch ("x", "A;B", "MINGW64");
-        var sl = new GLib.SubprocessLauncher (GLib.SubprocessFlags.NONE);
+        var sl = new ProcessLauncher (GLib.SubprocessFlags.NONE);
         sl.setenv ("PATH", "C", true);
         launch.apply (sl);
         assert (sl.getenv ("PATH") == "A;B;C");
@@ -602,6 +662,7 @@ exit 1
 
         Test.add_func ("/git/error_mapper", test_error_mapper);
         Test.add_func ("/git/git_for_windows_launch", test_git_for_windows_launch);
+        Test.add_func ("/git/process_launcher", test_process_launcher);
         Test.add_func ("/git/version_and_missing", test_version_and_missing_git);
         Test.add_func ("/git/env_stdin_errors_cap", test_env_isolation_and_stdin_and_errors);
         Test.add_func ("/git/streaming_50k_and_cancel", test_streaming_50k_and_cancellation);

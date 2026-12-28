@@ -72,7 +72,7 @@ namespace NoGit.ViewModels {
         public async bool check_git_async (GLib.Cancellable? c = null) {
             string bin = git_path.strip () != "" ? git_path.strip () : NoGit.Git.GitRunner.default_git_command ();
             try {
-                var launcher = new GLib.SubprocessLauncher (
+                var launcher = new NoGit.Core.ProcessLauncher (
                     GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_PIPE
                 );
                 launcher.setenv ("GIT_TERMINAL_PROMPT", "0", true);
@@ -81,7 +81,7 @@ namespace NoGit.ViewModels {
                 var p = launcher.spawnv ({ launch.exe, "--version" });
                 string? out_s = null;
                 string? err_s = null;
-                yield p.communicate_utf8_async (null, c, out out_s, out err_s);
+                yield p.communicate_utf8_async (c, out out_s, out err_s);
                 if (!p.get_successful ()) {
                     git_valid = false;
                     git_error = "Failed to execute '%s --version'".printf (bin);
