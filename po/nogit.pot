@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nogit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 12:25+0100\n"
+"POT-Creation-Date: 2026-12-28 15:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -77,34 +77,59 @@ msgid "NoGit Contributors"
 msgstr ""
 
 #: data/dev.nogit.NoGit.metainfo.xml.in:26
+msgid "On Windows, Git commands no longer flash a console window."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:27
+msgid ""
+"Adding a tag can push it to the remote straight away with Add Tag and Push."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:28
+msgid "The Log window is now the default main window."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:29
+msgid "The repository list scrolls to the open repository."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:30
+msgid "New application icon."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:31
+msgid "Fixed a crash when pressing Ctrl+S in the Compare editor."
+msgstr ""
+
+#: data/dev.nogit.NoGit.metainfo.xml.in:36
 msgid ""
 "Git worktrees: create, open and remove linked worktrees of a repository."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:27
+#: data/dev.nogit.NoGit.metainfo.xml.in:37
 msgid ""
 "Merging a branch from the branch list or the graph asks how to merge: fast-"
 "forward when possible, create a merge commit, or merge into the working tree "
 "only and choose a merge commit or a normal commit in the Commit dialog."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:28
+#: data/dev.nogit.NoGit.metainfo.xml.in:38
 msgid "Fixed running Git on Windows."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:33
+#: data/dev.nogit.NoGit.metainfo.xml.in:43
 msgid ""
 "Preferences can set the interface font and the code font with their sizes, "
 "and the line spacing of code views; the changes apply at once."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:38
+#: data/dev.nogit.NoGit.metainfo.xml.in:48
 msgid ""
 "Compare and the Conflict Solver allow free editing of the files being merged "
 "or compared."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:43
+#: data/dev.nogit.NoGit.metainfo.xml.in:53
 msgid ""
 "NoGit runs on Windows, and each release now ships a Windows installer and "
 "Debian, Ubuntu, Fedora and Arch packages. Repository Settings can set the "
@@ -113,38 +138,38 @@ msgid ""
 "improved."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:48
+#: data/dev.nogit.NoGit.metainfo.xml.in:58
 msgid ""
 "Tags can be renamed from the tags list and from tag labels in the commit "
 "graph."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:53
+#: data/dev.nogit.NoGit.metainfo.xml.in:63
 msgid ""
 "The Conflict Solver highlights merge conflicts, the files view shows staged "
 "changes, and editing changes in Compare works correctly."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:58
+#: data/dev.nogit.NoGit.metainfo.xml.in:68
 msgid ""
 "NoGit reopens the main window you closed last, in the same type, size and "
 "maximized state."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:63
+#: data/dev.nogit.NoGit.metainfo.xml.in:73
 msgid ""
 "Submodules opened explicitly from the repositories list open correctly, and "
 "context menus no longer scroll."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:68
+#: data/dev.nogit.NoGit.metainfo.xml.in:78
 msgid ""
 "Configurable toolbars with a new Fetch button, repository folders in the "
 "repositories list, compact diff folding, branch switching from graph pills, "
 "and rollback in the editor."
 msgstr ""
 
-#: data/dev.nogit.NoGit.metainfo.xml.in:73
+#: data/dev.nogit.NoGit.metainfo.xml.in:83
 msgid ""
 "First beta release with full repository, working tree, diff/merge, remote, "
 "credential, and AI agent workflows."
@@ -210,8 +235,8 @@ msgstr ""
 #: src/ui/factories/history_actions.vala:1219
 #: src/ui/factories/history_actions.vala:1259
 #: src/ui/factories/operation_feedback.vala:470
-#: src/ui/factories/panel_rows.vala:332 src/ui/factories/panel_rows.vala:475
-#: src/ui/factories/panel_rows.vala:1192
+#: src/ui/factories/panel_rows.vala:374 src/ui/factories/panel_rows.vala:517
+#: src/ui/factories/panel_rows.vala:1234
 #: src/ui/factories/repository_switch.vala:41
 #: src/ui/factories/repository_switch.vala:50
 #: src/ui/factories/repository_switch.vala:103
@@ -742,7 +767,7 @@ msgstr ""
 
 #: src/ui/panels/worktrees_panel.vala:244
 #: src/ui/factories/worktree_switcher.vala:283
-#: src/ui/factories/panel_rows.vala:599 src/ui/factories/panel_rows.vala:614
+#: src/ui/factories/panel_rows.vala:641 src/ui/factories/panel_rows.vala:656
 #: src/ui/factories/repository_switch.vala:41
 #: src/ui/factories/repo_switcher.vala:122
 #: src/viewmodels/commands/branch_commands.vala:151
@@ -1229,7 +1254,7 @@ msgid "Filter worktrees…"
 msgstr ""
 
 #: src/ui/factories/worktree_switcher.vala:163
-#: src/ui/factories/panel_rows.vala:606 src/ui/factories/panel_rows.vala:617
+#: src/ui/factories/panel_rows.vala:648 src/ui/factories/panel_rows.vala:659
 #: ui/panels/worktrees.ui:28
 #, c-format
 msgid "New Worktree…"
@@ -2345,63 +2370,63 @@ msgstr ""
 msgid "Keep Running"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:329
+#: src/ui/factories/panel_rows.vala:371
 #, c-format
 msgid "Delete Group?"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:330
+#: src/ui/factories/panel_rows.vala:372
 #, c-format
 msgid ""
 "Repositories inside this group will move to its parent group or top level."
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:331
+#: src/ui/factories/panel_rows.vala:373
 #, c-format
 msgid "Delete Group"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:472 src/ui/factories/panel_rows.vala:1189
+#: src/ui/factories/panel_rows.vala:514 src/ui/factories/panel_rows.vala:1231
 #, c-format
 msgid "Absorb Embedded .git Directory?"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:473 src/ui/factories/panel_rows.vala:1190
+#: src/ui/factories/panel_rows.vala:515 src/ui/factories/panel_rows.vala:1232
 #, c-format
 msgid ""
 "Run `git submodule absorbgitdirs -- %s` to move its embedded .git folder "
 "into the parent repository's .git/modules/?"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:474 src/ui/factories/panel_rows.vala:1191
+#: src/ui/factories/panel_rows.vala:516 src/ui/factories/panel_rows.vala:1233
 #, c-format
 msgid "Absorb .git"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:519
+#: src/ui/factories/panel_rows.vala:561
 #: src/ui/factories/repository_actions.vala:164
 #, c-format
 msgid "New Repository Group"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:520 src/ui/factories/panel_rows.vala:540
+#: src/ui/factories/panel_rows.vala:562 src/ui/factories/panel_rows.vala:582
 #: src/ui/factories/repository_actions.vala:165
 #, c-format
 msgid "Group name:"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:522
+#: src/ui/factories/panel_rows.vala:564
 #: src/ui/factories/repository_actions.vala:167
 #, c-format
 msgid "Create"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:539
+#: src/ui/factories/panel_rows.vala:581
 #, c-format
 msgid "Rename Group"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:542
+#: src/ui/factories/panel_rows.vala:584
 #: src/ui/factories/working_tree_actions.vala:265
 #: src/viewmodels/dialogs/input_dialog_vm.vala:106
 #: src/viewmodels/dialogs/input_dialog_vm.vala:163
@@ -2409,231 +2434,231 @@ msgstr ""
 msgid "Rename"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:585
+#: src/ui/factories/panel_rows.vala:627
 #, c-format
 msgid "New Subgroup…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:586
+#: src/ui/factories/panel_rows.vala:628
 #, c-format
 msgid "Rename Group…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:588
+#: src/ui/factories/panel_rows.vala:630
 #, c-format
 msgid "Delete Group…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:598 src/ui/factories/panel_rows.vala:611
+#: src/ui/factories/panel_rows.vala:640 src/ui/factories/panel_rows.vala:653
 #: ui/tool_investigate.ui:86
 #, c-format
 msgid "Open"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:602 src/ui/factories/panel_rows.vala:633
-#: src/ui/factories/panel_rows.vala:659
+#: src/ui/factories/panel_rows.vala:644 src/ui/factories/panel_rows.vala:675
+#: src/ui/factories/panel_rows.vala:701
 #, c-format
 msgid "Open Containing Folder"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:620
+#: src/ui/factories/panel_rows.vala:662
 #: src/ui/views/dialogs/repo_settings_view.vala:689
 #, c-format
 msgid "Add Submodule…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:622
+#: src/ui/factories/panel_rows.vala:664
 #, c-format
 msgid "Initialise / Update Submodules"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:623
+#: src/ui/factories/panel_rows.vala:665
 #, c-format
 msgid "Update Submodules to Remote Branch"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:624 ui/main_menu.ui:23
+#: src/ui/factories/panel_rows.vala:666 ui/main_menu.ui:23
 #, c-format
 msgid "Sync Submodule URLs"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:625
+#: src/ui/factories/panel_rows.vala:667
 #, c-format
 msgid "Manage Submodules…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:628
+#: src/ui/factories/panel_rows.vala:670
 #, c-format
 msgid "Refresh Summaries"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:630
+#: src/ui/factories/panel_rows.vala:672
 #, c-format
 msgid "New Group…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:636
+#: src/ui/factories/panel_rows.vala:678
 #, c-format
 msgid "Remove from List"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:641
+#: src/ui/factories/panel_rows.vala:683
 #: src/ui/factories/working_tree_actions.vala:560
 #: src/ui/widgets/diff_panes.vala:1356
 #, c-format
 msgid "Open Submodule"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:642
+#: src/ui/factories/panel_rows.vala:684
 #, c-format
 msgid "Open Submodule in New Window"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:646
+#: src/ui/factories/panel_rows.vala:688
 #, c-format
 msgid "Initialise / Restore"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:646
+#: src/ui/factories/panel_rows.vala:688
 #: src/ui/factories/working_tree_actions.vala:605
 #: src/ui/widgets/diff_panes.vala:1366
 #, c-format
 msgid "Update to Recorded Commit"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:650
+#: src/ui/factories/panel_rows.vala:692
 #, c-format
 msgid "Update to Remote Branch"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:651
+#: src/ui/factories/panel_rows.vala:693
 #, c-format
 msgid "Deinitialise…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:653
+#: src/ui/factories/panel_rows.vala:695
 #, c-format
 msgid "Remove Submodule…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:656
+#: src/ui/factories/panel_rows.vala:698
 #, c-format
 msgid "Absorb Embedded .git…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:662
+#: src/ui/factories/panel_rows.vala:704
 #: src/viewmodels/panels/files_menu.vala:102
 #: src/viewmodels/panels/files_menu.vala:156
 #, c-format
 msgid "Copy Path"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:693
+#: src/ui/factories/panel_rows.vala:735
 #, c-format
 msgid "Top Level"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:699
+#: src/ui/factories/panel_rows.vala:741
 #, c-format
 msgid "Move to"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:974
+#: src/ui/factories/panel_rows.vala:1016
 #: src/viewmodels/panels/repositories_panel_vm.vala:103
 #, c-format
 msgid "Uncommitted changes"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:993 src/ui/factories/panel_rows.vala:1202
+#: src/ui/factories/panel_rows.vala:1035 src/ui/factories/panel_rows.vala:1244
 #, c-format
 msgid "Submodule action"
 msgstr ""
 
 #. TRANSLATORS: badge on a worktree whose folder no longer exists.
-#: src/ui/factories/panel_rows.vala:1143
+#: src/ui/factories/panel_rows.vala:1185
 #: src/viewmodels/panels/worktrees_panel_vm.vala:79
 #: src/viewmodels/panels/repositories_panel_vm.vala:262
 #, c-format
 msgid "missing"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1145
+#: src/ui/factories/panel_rows.vala:1187
 #, c-format
 msgid "%d worktree"
 msgid_plural "%d worktrees"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/factories/panel_rows.vala:1169
+#: src/ui/factories/panel_rows.vala:1211
 #: src/ui/widgets/operation_banner.vala:96
 #, c-format
 msgid "Restore"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1170
+#: src/ui/factories/panel_rows.vala:1212
 #, c-format
 msgid "Restore submodule (`git submodule update -- %s`)"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1180
+#: src/ui/factories/panel_rows.vala:1222
 #: src/ui/views/dialogs/repo_settings_view.vala:855
 #, c-format
 msgid "Absorb .git…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1181
+#: src/ui/factories/panel_rows.vala:1223
 #, c-format
 msgid ""
 "Move embedded .git directory into parent .git/modules/ (`git submodule "
 "absorbgitdirs`)"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1468
+#: src/ui/factories/panel_rows.vala:1510
 #, c-format
 msgid "Checked out in this worktree"
 msgstr ""
 
 #. TRANSLATORS: tooltip of a branch pill; %s is the folder of the worktree that has it.
-#: src/ui/factories/panel_rows.vala:1469
+#: src/ui/factories/panel_rows.vala:1511
 #: src/viewmodels/panels/ref_pills.vala:83
 #, c-format
 msgid "Checked out in %s"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:1947 src/ui/factories/panel_rows.vala:2090
+#: src/ui/factories/panel_rows.vala:1989 src/ui/factories/panel_rows.vala:2132
 #, c-format
 msgid "Show Only This in Graph"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2051
+#: src/ui/factories/panel_rows.vala:2093
 #, c-format
 msgid "Copy Commit ID"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2055 src/ui/shortcut_registry.vala:105
+#: src/ui/factories/panel_rows.vala:2097 src/ui/shortcut_registry.vala:105
 #: src/viewmodels/panels/commit_menu.vala:191
 #: src/viewmodels/panels/commit_menu.vala:253
 #, c-format
 msgid "Add Branch…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2059 src/ui/shortcut_registry.vala:103
+#: src/ui/factories/panel_rows.vala:2101 src/ui/shortcut_registry.vala:103
 #: src/viewmodels/toolbar/toolbar_layout.vala:57 ui/dialogs_workflow.ui:2785
 #, c-format
 msgid "Fetch"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2060
+#: src/ui/factories/panel_rows.vala:2102
 #, c-format
 msgid "Fetch with Prune"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2063
+#: src/ui/factories/panel_rows.vala:2105
 #, c-format
 msgid "Copy URL"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2067 src/ui/shortcut_registry.vala:106
+#: src/ui/factories/panel_rows.vala:2109 src/ui/shortcut_registry.vala:106
 #: src/viewmodels/panels/commit_menu.vala:188
 #: src/viewmodels/panels/commit_menu.vala:194
 #: src/viewmodels/panels/commit_menu.vala:255
@@ -2641,134 +2666,134 @@ msgstr ""
 msgid "Add Tag…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2070
+#: src/ui/factories/panel_rows.vala:2112
 #, c-format
 msgid "Stash Changes…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2083
+#: src/ui/factories/panel_rows.vala:2125
 #: src/viewmodels/toolbar/toolbar_layout.vala:68
 #, c-format
 msgid "Apply"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2084
+#: src/ui/factories/panel_rows.vala:2126
 #, c-format
 msgid "Pop"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2085
+#: src/ui/factories/panel_rows.vala:2127
 #, c-format
 msgid "Drop…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2088
+#: src/ui/factories/panel_rows.vala:2130
 #: src/viewmodels/panels/files_menu.vala:66
 #: src/viewmodels/panels/files_menu.vala:129
 #, c-format
 msgid "Show Changes"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2111
+#: src/ui/factories/panel_rows.vala:2153
 #: src/viewmodels/dialogs/input_dialog_vm.vala:186
 #, c-format
 msgid "Switch"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2114 src/ui/factories/panel_rows.vala:2138
+#: src/ui/factories/panel_rows.vala:2156 src/ui/factories/panel_rows.vala:2180
 #, c-format
 msgid "Check Out in New Worktree…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2117 src/ui/shortcut_registry.vala:109
+#: src/ui/factories/panel_rows.vala:2159 src/ui/shortcut_registry.vala:109
 #, c-format
 msgid "Interactive Rebase…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2119 src/ui/factories/panel_rows.vala:2139
+#: src/ui/factories/panel_rows.vala:2161 src/ui/factories/panel_rows.vala:2181
 #, c-format
 msgid "Merge into %s…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2121 src/ui/factories/panel_rows.vala:2141
+#: src/ui/factories/panel_rows.vala:2163 src/ui/factories/panel_rows.vala:2183
 #, c-format
 msgid "Rebase %s onto this…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2122
+#: src/ui/factories/panel_rows.vala:2164
 #, c-format
 msgid "Interactive Rebase Onto This…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2125 src/ui/factories/panel_rows.vala:2144
-#: src/ui/factories/panel_rows.vala:2175
+#: src/ui/factories/panel_rows.vala:2167 src/ui/factories/panel_rows.vala:2186
+#: src/ui/factories/panel_rows.vala:2217
 #, c-format
 msgid "Create Branch Here…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2126 src/ui/factories/panel_rows.vala:2145
+#: src/ui/factories/panel_rows.vala:2168 src/ui/factories/panel_rows.vala:2187
 #, c-format
 msgid "Create Tag Here…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2127 src/ui/factories/panel_rows.vala:2146
+#: src/ui/factories/panel_rows.vala:2169 src/ui/factories/panel_rows.vala:2188
 #, c-format
 msgid "Show Reflog…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2128
+#: src/ui/factories/panel_rows.vala:2170
 #: src/viewmodels/panels/files_menu.vala:79
 #: src/viewmodels/panels/files_menu.vala:142
 #, c-format
 msgid "Rename…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2129 src/ui/factories/panel_rows.vala:2148
-#: src/ui/factories/panel_rows.vala:2161
+#: src/ui/factories/panel_rows.vala:2171 src/ui/factories/panel_rows.vala:2190
+#: src/ui/factories/panel_rows.vala:2203
 #: src/viewmodels/panels/files_menu.vala:98
 #: src/viewmodels/panels/files_menu.vala:152
 #, c-format
 msgid "Delete…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2130 src/ui/factories/panel_rows.vala:2168
-#: src/ui/factories/panel_rows.vala:2180
+#: src/ui/factories/panel_rows.vala:2172 src/ui/factories/panel_rows.vala:2210
+#: src/ui/factories/panel_rows.vala:2222
 #: src/viewmodels/panels/files_menu.vala:101
 #: src/viewmodels/panels/files_menu.vala:155
 #, c-format
 msgid "Copy Name"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2136
+#: src/ui/factories/panel_rows.vala:2178
 #, c-format
 msgid "Switch / Create Local Branch…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2174
+#: src/ui/factories/panel_rows.vala:2216
 #: src/viewmodels/panels/commit_menu.vala:190
 #: src/viewmodels/panels/commit_menu.vala:252
 #, c-format
 msgid "Check Out…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2176
+#: src/ui/factories/panel_rows.vala:2218
 #: src/ui/factories/remote_actions.vala:380
 #: src/ui/factories/tag_stash_actions.vala:170
 #, c-format
 msgid "Push Tag"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2177
+#: src/ui/factories/panel_rows.vala:2219
 #, c-format
 msgid "Rename Tag…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2178
+#: src/ui/factories/panel_rows.vala:2220
 #, c-format
 msgid "Delete Tag…"
 msgstr ""
 
-#: src/ui/factories/panel_rows.vala:2179
+#: src/ui/factories/panel_rows.vala:2221
 #, c-format
 msgid "Delete on Remote…"
 msgstr ""
@@ -11653,26 +11678,26 @@ msgid ""
 msgstr ""
 
 #: ui/welcome_wizard.ui:114
-msgid "Default"
-msgstr ""
-
-#: ui/welcome_wizard.ui:127
 msgid "(workflow oriented)"
 msgstr ""
 
-#: ui/welcome_wizard.ui:150
+#: ui/welcome_wizard.ui:137
 msgid "Local Files  |  History  |  Agents"
 msgstr ""
 
-#: ui/welcome_wizard.ui:160
+#: ui/welcome_wizard.ui:147
 msgid ""
 "• Mode-switched task views\n"
 "• Inline Commit + Side-by-Side Diff\n"
 "• Integrated Codex & Claude sessions"
 msgstr ""
 
-#: ui/welcome_wizard.ui:201
+#: ui/welcome_wizard.ui:188
 msgid "Log Graph"
+msgstr ""
+
+#: ui/welcome_wizard.ui:198
+msgid "Default"
 msgstr ""
 
 #: ui/welcome_wizard.ui:211

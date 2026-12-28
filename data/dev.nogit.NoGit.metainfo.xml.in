@@ -21,6 +21,16 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.0" date="2026-12-28">
+      <description>
+        <p>On Windows, Git commands no longer flash a console window.</p>
+        <p>Adding a tag can push it to the remote straight away with Add Tag and Push.</p>
+        <p>The Log window is now the default main window.</p>
+        <p>The repository list scrolls to the open repository.</p>
+        <p>New application icon.</p>
+        <p>Fixed a crash when pressing Ctrl+S in the Compare editor.</p>
+      </description>
+    </release>
     <release version="0.9.9" date="2026-12-28">
       <description>
         <p>Git worktrees: create, open and remove linked worktrees of a repository.</p>
