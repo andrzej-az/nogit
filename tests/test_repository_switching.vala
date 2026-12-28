@@ -1340,6 +1340,43 @@ namespace NoGitTests {
         pump (50);
     }
 
+    /*
+     * Opening a window scrolls the Repositories panel to the window's repository when the list is
+     * longer than the panel (user request): the current row starts out of view, at the bottom.
+     */
+    private static void test_repositories_panel_scrolls_to_current () {
+        var svc = Navigator.get_default ().current_services ();
+        var fillers = new Gee.ArrayList<string> ();
+        for (int i = 0; i < 60; i++) {
+            string p = "/nonexistent/nogit-scroll-test/filler-%02d".printf (i);
+            svc.registry.add (p);
+            fillers.add (p);
+        }
+        // Put the window's repository after all fillers.
+        var entry = svc.registry.find_by_path (repo_a ());
+        string? gid = entry != null ? entry.group_id : null;
+        svc.registry.remove (repo_a ());
+        svc.registry.add (repo_a (), null, null);
+
+        var win = open_log (repo_a ());
+        var list = builder_or_fail (win).get_object ("log_repos_list") as Gtk.ListView;
+        assert (list != null);
+        var vadj = list.get_vadjustment ();
+        assert (vadj != null);
+        pump_until (() => vadj.get_value () > 0, 2000);
+        assert (vadj.get_upper () > vadj.get_page_size ());   // the list overflows
+        assert (vadj.get_value () > 0);                        // and was scrolled down to the row
+
+        win.close ();
+        pump (50);
+        foreach (string p in fillers) {
+            svc.registry.remove (p);
+        }
+        if (gid != null) {
+            svc.registry.add (repo_a (), null, gid);
+        }
+    }
+
     private static string? count_screen_of_window (Gtk.Window w) {
         var v = View.for_window (w);
         return v != null ? v.screen_id : null;
@@ -1406,6 +1443,7 @@ namespace NoGitTests {
         Test.add_func ("/repository_switching/type_switch_then_repository_switch", test_type_switch_then_repository_switch);
         Test.add_func ("/repository_switching/type_new_window_opens_second", test_type_new_window_opens_second);
         Test.add_func ("/repository_switching/type_switch_guard_blocks_without_new_window", test_type_switch_guard_blocks_without_new_window);
+        Test.add_func ("/repository_switching/repositories_panel_scrolls_to_current", test_repositories_panel_scrolls_to_current);
         return Test.run ();
     }
 }

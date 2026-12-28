@@ -101,11 +101,23 @@ namespace NoGit.UI {
             sync_repo_tree_expansion (tree);
             select_current_repo_row (tree, sel);
 
+            // Bring the window's repository into view once the list is on screen: on map, and
+            // after a rebuild if its row was not in the tree yet. Only once per binding, so the
+            // user's own scrolling is left alone afterwards.
+            var list_ref = new WeakObjectRef (list);
+            list.map.connect (() => {
+                schedule_initial_repo_scroll (list_ref, tree_ref, sel);
+            });
+            if (list.get_mapped ()) {
+                schedule_initial_repo_scroll (list_ref, tree_ref, sel);
+            }
+
             vm.tree_rebuilt.connect (() => {
                 var t = tree_ref.get_obj () as Gtk.TreeListModel;
                 if (t != null) {
                     sync_repo_tree_expansion (t);
                     select_current_repo_row (t, sel);
+                    schedule_initial_repo_scroll (list_ref, tree_ref, sel);
                 }
             });
             // Rows replaced without a full rebuild (submodules arriving later) start collapsed in
@@ -238,15 +250,45 @@ namespace NoGit.UI {
             tree.set_data<bool> ("nogit-syncing-exp", false);
         }
 
-        private static void select_current_repo_row (Gtk.TreeListModel tree, Gtk.SingleSelection sel) {
+        /* Selects the window's repository row; returns its position, or INVALID_LIST_POSITION. */
+        private static uint select_current_repo_row (Gtk.TreeListModel tree, Gtk.SingleSelection sel) {
             for (uint i = 0; i < tree.get_n_items (); i++) {
                 var trow = tree.get_item (i) as Gtk.TreeListRow;
                 var row = trow != null ? (trow.get_item () as RepoTreeRow) : null;
                 if (row != null && row.kind != RepoTreeRowKind.GROUP && row.shows_current) {
                     sel.set_selected (i);
-                    return;
+                    return i;
                 }
             }
+            return Gtk.INVALID_LIST_POSITION;
+        }
+
+        /*
+         * Scrolls the list to the current repository's row on idle (after saved expansion and the
+         * first layout), once per list. Does nothing while the list is unmapped or the row absent.
+         */
+        private static void schedule_initial_repo_scroll (WeakObjectRef list_ref, WeakObjectRef tree_ref,
+                                                          Gtk.SingleSelection sel) {
+            var l = list_ref.get_obj () as Gtk.ListView;
+            if (l == null || l.get_data<bool> ("nogit-repo-initial-scrolled")) {
+                return;
+            }
+            GLib.Idle.add (() => {
+                var lv = list_ref.get_obj () as Gtk.ListView;
+                var t = tree_ref.get_obj () as Gtk.TreeListModel;
+                if (lv == null || t == null || !lv.get_mapped ()
+                    || lv.get_data<bool> ("nogit-repo-initial-scrolled")) {
+                    return GLib.Source.REMOVE;
+                }
+                sync_repo_tree_expansion (t);
+                uint pos = select_current_repo_row (t, sel);
+                if (pos == Gtk.INVALID_LIST_POSITION) {
+                    return GLib.Source.REMOVE;
+                }
+                lv.set_data<bool> ("nogit-repo-initial-scrolled", true);
+                lv.scroll_to (pos, Gtk.ListScrollFlags.NONE, null);
+                return GLib.Source.REMOVE;
+            });
         }
 
         private static void connect_window_focus_refresh (RepositoriesPanelViewModel vm, Gtk.Window window) {
