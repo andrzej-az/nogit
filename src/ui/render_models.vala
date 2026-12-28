@@ -21,10 +21,13 @@ namespace NoGit.UI {
     public class RefPillSpec : GLib.Object {
         public string label { get; private set; }
         public string kind { get; private set; }
+        /** A worktree's palette color (a folder mark, or a dot on HEAD), or "". */
+        public string color { get; private set; }
 
-        public RefPillSpec (string label, string kind) {
+        public RefPillSpec (string label, string kind, string color = "") {
             this.label = label;
             this.kind = kind;
+            this.color = color;
         }
     }
 

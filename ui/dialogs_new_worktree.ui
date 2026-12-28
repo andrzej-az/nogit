@@ -1,0 +1,398 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkWindow" id="dialog_new_worktree">
+    <property name="title" translatable="yes">New Worktree</property>
+    <property name="default-width">620</property>
+    <property name="modal">true</property>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <property name="margin-top">18</property>
+        <property name="margin-bottom">18</property>
+        <property name="margin-start">20</property>
+        <property name="margin-end">20</property>
+
+        <child>
+          <object class="GtkLabel">
+            <property name="label" translatable="yes">A worktree is another folder with its own branch checked out, so you can work on two branches at once.</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <style><class name="sg-secondary"/></style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox" id="nw_mode_box">
+            <property name="halign">start</property>
+            <style><class name="linked"/></style>
+            <child>
+              <object class="GtkToggleButton" id="nw_mode_new">
+                <property name="label" translatable="yes">New Branch</property>
+                <property name="active">true</property>
+                <style><class name="sg-mode-tab"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="nw_mode_existing">
+                <property name="label" translatable="yes">Existing Branch</property>
+                <property name="group">nw_mode_new</property>
+                <style><class name="sg-mode-tab"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="nw_mode_detached">
+                <property name="label" translatable="yes">Commit or Tag</property>
+                <property name="group">nw_mode_new</property>
+                <style><class name="sg-mode-tab"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkGrid">
+            <property name="row-spacing">6</property>
+            <property name="column-spacing">12</property>
+
+            <!-- Mode fields (row 0) -->
+            <child>
+              <object class="GtkStack" id="nw_mode_stack">
+                <property name="vhomogeneous">false</property>
+                <layout><property name="column">0</property><property name="row">0</property><property name="column-span">2</property></layout>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">new</property>
+                    <property name="child">
+                      <object class="GtkGrid">
+                        <property name="row-spacing">10</property>
+                        <property name="column-spacing">12</property>
+                        <child>
+                          <object class="GtkLabel" id="nw_branch_label">
+                            <property name="label" translatable="yes">Branch name:</property>
+                            <property name="xalign">0</property>
+                            <property name="mnemonic-widget">nw_branch_entry</property>
+                            <style><class name="sg-nw-label"/></style>
+                            <layout><property name="column">0</property><property name="row">0</property></layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="nw_branch_entry">
+                            <property name="placeholder-text" translatable="yes">feature/login</property>
+                            <property name="hexpand">true</property>
+                            <layout><property name="column">1</property><property name="row">0</property></layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Start from:</property>
+                            <property name="xalign">0</property>
+                            <property name="mnemonic-widget">nw_start_entry</property>
+                            <style><class name="sg-nw-label"/></style>
+                            <layout><property name="column">0</property><property name="row">1</property></layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="nw_start_entry">
+                            <property name="placeholder-text">HEAD</property>
+                            <property name="hexpand">true</property>
+                            <property name="tooltip-text" translatable="yes">A branch, tag or commit; HEAD is the commit this window shows</property>
+                            <layout><property name="column">1</property><property name="row">1</property></layout>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">existing</property>
+                    <property name="child">
+                      <object class="GtkGrid">
+                        <property name="row-spacing">10</property>
+                        <property name="column-spacing">12</property>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Branch:</property>
+                            <property name="xalign">0</property>
+                            <property name="mnemonic-widget">nw_existing_dropdown</property>
+                            <style><class name="sg-nw-label"/></style>
+                            <layout><property name="column">0</property><property name="row">0</property></layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkDropDown" id="nw_existing_dropdown">
+                            <property name="hexpand">true</property>
+                            <property name="enable-search">true</property>
+                            <layout><property name="column">1</property><property name="row">0</property></layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="nw_track_note">
+                            <property name="xalign">0</property>
+                            <property name="wrap">true</property>
+                            <property name="visible">false</property>
+                            <style><class name="sg-secondary"/></style>
+                            <layout><property name="column">1</property><property name="row">1</property></layout>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">detached</property>
+                    <property name="child">
+                      <object class="GtkGrid">
+                        <property name="row-spacing">10</property>
+                        <property name="column-spacing">12</property>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Commit or tag:</property>
+                            <property name="xalign">0</property>
+                            <property name="mnemonic-widget">nw_commit_entry</property>
+                            <style><class name="sg-nw-label"/></style>
+                            <layout><property name="column">0</property><property name="row">0</property></layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="nw_commit_entry">
+                            <property name="placeholder-text" translatable="yes">v1.2.0 or a commit id</property>
+                            <property name="hexpand">true</property>
+                            <layout><property name="column">1</property><property name="row">0</property></layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">No branch is checked out (detached HEAD). Good for reproducing a bug in an old release or running a build without touching your branches.</property>
+                            <property name="xalign">0</property>
+                            <property name="wrap">true</property>
+                            <style><class name="sg-secondary"/></style>
+                            <layout><property name="column">1</property><property name="row">1</property></layout>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="nw_choice_message">
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="visible">false</property>
+                <layout><property name="column">1</property><property name="row">1</property></layout>
+              </object>
+            </child>
+
+            <!-- Folder (rows 2-4) -->
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Folder:</property>
+                <property name="xalign">0</property>
+                <property name="margin-top">6</property>
+                <property name="mnemonic-widget">nw_path_entry</property>
+                <style><class name="sg-nw-label"/></style>
+                <layout><property name="column">0</property><property name="row">2</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="spacing">6</property>
+                <property name="margin-top">6</property>
+                <layout><property name="column">1</property><property name="row">2</property></layout>
+                <child>
+                  <object class="GtkEntry" id="nw_path_entry">
+                    <property name="hexpand">true</property>
+                    <style><class name="sg-mono"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="nw_path_reset_btn">
+                    <property name="icon-name">edit-undo-symbolic</property>
+                    <property name="visible">false</property>
+                    <property name="tooltip-text" translatable="yes">Use the suggested folder again</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Use the suggested folder again</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="nw_browse_btn">
+                    <property name="label" translatable="yes">Browse…</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="nw_folder_message">
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="visible">false</property>
+                <layout><property name="column">1</property><property name="row">3</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="nw_folder_hint">
+                <property name="label" translatable="yes">Next to the repository, named after the branch.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sg-secondary"/></style>
+                <layout><property name="column">1</property><property name="row">4</property></layout>
+              </object>
+            </child>
+
+            <!-- Color (row 5) -->
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Color:</property>
+                <property name="xalign">0</property>
+                <property name="margin-top">6</property>
+                <style><class name="sg-nw-label"/></style>
+                <layout><property name="column">0</property><property name="row">5</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="spacing">12</property>
+                <property name="margin-top">6</property>
+                <layout><property name="column">1</property><property name="row">5</property></layout>
+                <child>
+                  <object class="GtkBox" id="nw_color_box">
+                    <property name="spacing">6</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Worktree color</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label" translatable="yes">Shown in the title and switcher</property>
+                    <property name="xalign">0</property>
+                    <property name="ellipsize">end</property>
+                    <property name="hexpand">true</property>
+                    <style><class name="sg-secondary"/></style>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- Options (rows 6-7) -->
+            <child>
+              <object class="GtkCheckButton" id="nw_submodules_check">
+                <property name="label" translatable="yes">Initialise submodules</property>
+                <property name="visible">false</property>
+                <property name="margin-top">6</property>
+                <layout><property name="column">1</property><property name="row">6</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="nw_copy_check">
+                <property name="visible">false</property>
+                <property name="tooltip-text" translatable="yes">Untracked files such as .env that the new folder needs too; set the list in Repository Settings</property>
+                <layout><property name="column">1</property><property name="row">7</property></layout>
+              </object>
+            </child>
+
+            <!-- Then (row 8) -->
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Then:</property>
+                <property name="xalign">0</property>
+                <property name="yalign">0</property>
+                <property name="margin-top">6</property>
+                <style><class name="sg-nw-label"/></style>
+                <layout><property name="column">0</property><property name="row">8</property></layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="spacing">12</property>
+                <property name="margin-top">6</property>
+                <layout><property name="column">1</property><property name="row">8</property></layout>
+                <child>
+                  <object class="GtkCheckButton" id="nw_after_switch">
+                    <property name="label" translatable="yes">Switch this window to it</property>
+                    <property name="active">true</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkCheckButton" id="nw_after_window">
+                    <property name="label" translatable="yes">Open in new window</property>
+                    <property name="group">nw_after_switch</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkCheckButton" id="nw_after_stay">
+                    <property name="label" translatable="yes">Stay here</property>
+                    <property name="group">nw_after_switch</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox" id="nw_command_box">
+            <property name="spacing">8</property>
+            <style><class name="sg-command-preview"/></style>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">$</property>
+                <style><class name="sg-mono"/><class name="sg-muted"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="nw_command_label">
+                <property name="xalign">0</property>
+                <property name="hexpand">true</property>
+                <property name="selectable">true</property>
+                <property name="wrap">true</property>
+                <property name="wrap-mode">char</property>
+                <style><class name="sg-mono"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkLabel" id="nw_error_label">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="visible">false</property>
+            <property name="selectable">true</property>
+            <style><class name="sg-badge-conflict"/></style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkBox">
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="nw_cancel_btn">
+                <property name="label" translatable="yes">Cancel</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="nw_create_btn">
+                <property name="label" translatable="yes">Create Worktree</property>
+                <property name="sensitive">false</property>
+                <style><class name="sg-primary-btn"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+</interface>

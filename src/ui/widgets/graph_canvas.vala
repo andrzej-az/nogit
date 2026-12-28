@@ -141,6 +141,20 @@ namespace NoGit.UI {
             });
 
             vm.rows_changed.connect (gc.on_rows_changed);
+            vm.pills_changed.connect (gc.on_pills_changed);
+            // Pills of branches open in a worktree say which one.
+            canvas.set_has_tooltip (true);
+            canvas.query_tooltip.connect ((x, y, keyboard, tooltip) => {
+                if (keyboard) {
+                    return false;
+                }
+                string? tip = gc.tooltip_at (x, y);
+                if (tip == null) {
+                    return false;
+                }
+                tooltip.set_text (tip);
+                return true;
+            });
             vm.notify["selected-index"].connect (gc.on_selection_changed);
             gc.update_range ();
             return gc;
@@ -246,6 +260,21 @@ namespace NoGit.UI {
             pill_hits_valid = false;
             update_range ();
             update_accessible_state ();
+        }
+
+        private void on_pills_changed () {
+            pill_hits_valid = false;
+            redraw ();
+        }
+
+        /** The tooltip at canvas point (x, y): where the branch of the pill there is checked out. */
+        public string? tooltip_at (double x, double y) {
+            var v = vm_ref.get () as GraphPanelViewModel;
+            int row = -1, index = -1;
+            if (v == null || !pill_at (x, y, out row, out index)) {
+                return null;
+            }
+            return v.pill_tooltip (row, index);
         }
 
         private void on_selection_changed () {

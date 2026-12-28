@@ -33,6 +33,7 @@ namespace NoGit.Core {
         EXEC_FAILED,          // interactive rebase exec command failed
         UNMERGED_FILES,       // operation refused due to unmerged files
         WORKTREE_DIRTY,       // worktree has uncommitted changes
+        CHECKED_OUT_ELSEWHERE, // branch is checked out in another worktree
         CORRUPT,              // corrupt object / index / broken HEAD
         PERMISSION,           // permission denied / read-only repository
         VALIDATION,           // invalid submodule name / index conflict on add

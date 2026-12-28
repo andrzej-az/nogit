@@ -96,6 +96,7 @@ namespace NoGit.UI {
 
             // Repository (main repo windows)
             list.add (new ShortcutEntry ("repo.refresh", N_ ("Repository"), "repo_window", N_ ("Refresh Repository"), "F5", "repo.refresh", true));
+            list.add (new ShortcutEntry ("repo.worktree_switcher", N_ ("Repository"), "repo_window", N_ ("Switch Worktree…"), "<Control><Alt>w", "repo.worktree_switcher", true));
             list.add (new ShortcutEntry ("repo.repo_settings", N_ ("Repository"), "repo_window", N_ ("Repository Settings…"), "<Control><Shift>s", "repo.repo_settings", true));
             list.add (new ShortcutEntry ("repo.pull", N_ ("Repository"), "repo_window", N_ ("Pull…"), "<Control><Shift>p", "repo.pull", true));
             list.add (new ShortcutEntry ("repo.push", N_ ("Repository"), "repo_window", N_ ("Push…"), "<Control><Shift>u", "repo.push", true));

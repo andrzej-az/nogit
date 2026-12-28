@@ -251,6 +251,17 @@
             <child><object class="GtkSeparator"><property name="orientation">vertical</property></object></child>
             <child><object class="GtkLabel" id="chrome_status_counts_label"><property name="label"></property><style><class name="sg-secondary"/></style></object></child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child>
+              <object class="GtkMenuButton" id="chrome_worktree_chip">
+                <property name="visible">false</property>
+                <property name="has-frame">false</property>
+                <property name="direction">up</property>
+                <style><class name="sg-wt-chip"/></style>
+                <property name="child">
+                  <object class="GtkLabel" id="chrome_worktree_chip_label"/>
+                </property>
+              </object>
+            </child>
             <child><object class="GtkLabel" id="chrome_status_right_label"><property name="label"></property><style><class name="sg-muted"/></style></object></child>
           </object>
         </child>

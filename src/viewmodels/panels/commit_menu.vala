@@ -179,12 +179,14 @@ namespace NoGit.ViewModels {
             if (f.recyclable) {
                 s1.add (entry ("add_branch", _("Restore as Branch…"), "repo.create_branch_at",
                     "%s|%s".printf (hex, cm.oid.short_hex ()), true));
+                s1.add (entry ("new_worktree", _("New Worktree from Here…"), "repo.new_worktree_at", hex, true));
                 s1.add (entry ("checkout", _("Check Out Detached"), "repo.checkout_commit", hex, true));
                 s1.add (entry ("add_tag", _("Add Tag…"), "repo.create_tag_at", hex, true));
             } else {
                 s1.add (entry ("checkout", _("Check Out…"), "repo.checkout_commit", hex, true));
                 s1.add (entry ("add_branch", _("Add Branch…"), "repo.create_branch_at",
                     "%s|%s".printf (hex, cm.oid.short_hex ()), true));
+                s1.add (entry ("new_worktree", _("New Worktree from Here…"), "repo.new_worktree_at", hex, true));
                 s1.add (entry ("add_tag", _("Add Tag…"), "repo.create_tag_at", hex, true));
             }
             sections.add (s1);
@@ -245,6 +247,7 @@ namespace NoGit.ViewModels {
             sections.add (list_of ({
                 entry ("checkout", _("Check Out…"), "repo.checkout_commit", null, false),
                 entry ("add_branch", _("Add Branch…"), "repo.create_branch_at", null, false),
+                entry ("new_worktree", _("New Worktree from Here…"), "repo.new_worktree_at", null, false),
                 entry ("add_tag", _("Add Tag…"), "repo.create_tag_at", null, false)
             }));
             sections.add (list_of ({

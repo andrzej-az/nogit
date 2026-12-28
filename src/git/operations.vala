@@ -260,6 +260,41 @@ namespace NoGit.Git {
         THEIRS
     }
 
+    public enum WorktreeAddMode {
+        /** `-b <branch> [<start point>]`: a new branch, checked out in the new worktree. */
+        NEW_BRANCH,
+        /** An existing local branch that is not checked out in any worktree. */
+        EXISTING_BRANCH,
+        /** `--detach`: no branch, HEAD at `start_point`. */
+        DETACHED
+    }
+
+    /**
+     * Parameters for `git worktree add`.
+     */
+    public class WorktreeAddRequest : GLib.Object {
+        public GLib.File path { get; set; }
+        public WorktreeAddMode mode { get; set; default = WorktreeAddMode.NEW_BRANCH; }
+        /** NEW_BRANCH: the branch to create. EXISTING_BRANCH: the branch to check out. */
+        public string? branch { get; set; default = null; }
+        /** NEW_BRANCH: where the branch starts (HEAD when null). DETACHED: the commit-ish (required). */
+        public string? start_point { get; set; default = null; }
+        /** NEW_BRANCH only: `--track`, for a branch started from a remote-tracking branch. */
+        public bool track { get; set; default = false; }
+
+        public WorktreeAddRequest.new_branch (GLib.File path, string branch, string? start_point = null, bool track = false) {
+            Object (path: path, mode: WorktreeAddMode.NEW_BRANCH, branch: branch, start_point: start_point, track: track);
+        }
+
+        public WorktreeAddRequest.existing_branch (GLib.File path, string branch) {
+            Object (path: path, mode: WorktreeAddMode.EXISTING_BRANCH, branch: branch);
+        }
+
+        public WorktreeAddRequest.detached (GLib.File path, string commitish) {
+            Object (path: path, mode: WorktreeAddMode.DETACHED, start_point: commitish);
+        }
+    }
+
     public class MergeRequest : GLib.Object {
         public string target { get; set; default = ""; }
         public MergeMode mode { get; set; default = MergeMode.DEFAULT; }

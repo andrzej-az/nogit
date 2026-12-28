@@ -513,6 +513,15 @@ namespace NoGit.Git {
             return int.max (0, parsed);
         }
 
+        public async int count_unpushed (RepoInfo r, string branch, GLib.Cancellable? c = null) throws Error {
+            string b = branch.strip ();
+            if (b == "" || b.has_prefix ("-")) {
+                throw new GitError.FAILED ("Invalid branch name '%s'.", branch);
+            }
+            var res = yield runner.run (repo_cwd (r), { "rev-list", "--count", "refs/heads/" + b, "--not", "--remotes" }, null, c);
+            return int.max (0, int.parse (res.stdout_text.strip ()));
+        }
+
         public async CommitDetails commit_details (RepoInfo r, Oid id, GLib.Cancellable? c = null) throws Error {
             var cwd = repo_cwd (r);
             var show_res = yield runner.run (
@@ -1907,7 +1916,7 @@ namespace NoGit.Git {
                 null,
                 c
             );
-            return WorktreeParser.parse_bytes (res.stdout_bytes);
+            return WorktreeParser.parse_bytes (res.stdout_bytes, WorktreeParser.admin_ids_from (r.common_dir));
         }
 
         public async Gee.List<Commit> line_history (

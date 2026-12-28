@@ -31,6 +31,11 @@ namespace NoGitTests {
         assert (settings.tab_width == 4);
         assert (settings.window_theme == "dark");
         assert (settings.recent_commit_messages.size == 0);
+        assert (settings.worktree_location == WorktreeLocation.NEXT_TO_REPO);
+        assert (settings.worktree_root == "");
+        assert (settings.worktree_name_pattern == "{repo}-{branch}");
+        assert (settings.worktree_after_create == WorktreeAfterCreateMode.SWITCH_HERE);
+        assert (settings.effective_worktree_root () == null);
 
         // Track `changed` signal
         var changed_keys = new Gee.ArrayList<string> ();
@@ -61,6 +66,21 @@ namespace NoGitTests {
         settings.confirm_destructive = false;
         settings.tab_width = 8;
         settings.window_theme = "light";
+        settings.worktree_location = WorktreeLocation.IN_FOLDER;
+        settings.worktree_root = "/srv/trees";
+        settings.worktree_name_pattern = "{branch}";
+        settings.worktree_after_create = WorktreeAfterCreateMode.NEW_WINDOW;
+        // Written through to GSettings: a second service on the same backend reads them back.
+        var again = new SettingsService (schema_dir, backend);
+        assert (again.worktree_location == WorktreeLocation.IN_FOLDER);
+        assert (again.worktree_root == "/srv/trees" && again.effective_worktree_root () == "/srv/trees");
+        assert (again.worktree_name_pattern == "{branch}");
+        assert (again.worktree_after_create == WorktreeAfterCreateMode.NEW_WINDOW);
+        settings.worktree_root = "";
+        assert (settings.effective_worktree_root () == GLib.Path.build_filename (GLib.Environment.get_home_dir (), "worktrees"));
+        settings.worktree_root = "~/trees";
+        assert (settings.effective_worktree_root () == GLib.Path.build_filename (GLib.Environment.get_home_dir (), "trees"));
+        settings.worktree_root = "";
 
         settings.add_commit_message ("First msg");
         settings.add_commit_message ("Second msg");

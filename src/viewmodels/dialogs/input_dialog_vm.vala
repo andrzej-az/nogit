@@ -108,6 +108,46 @@ namespace NoGit.ViewModels {
             };
         }
 
+        /** The new folder of the worktree at `path` (`git worktree move`). */
+        public static InputDialogViewModel for_move_worktree (string path) {
+            return new InputDialogViewModel (
+                _("Rename or Move Worktree"),
+                _("New folder:"),
+                path,
+                _("Move"),
+                (val) => {
+                    string v = val.strip ();
+                    if (v == path) {
+                        return _("Enter a different folder.");
+                    }
+                    if (!GLib.Path.is_absolute (v)) {
+                        return _("Enter the full path of the folder.");
+                    }
+                    if (GLib.FileUtils.test (v, GLib.FileTest.EXISTS)) {
+                        return _("“%s” already exists.").printf (v);
+                    }
+                    return null;
+                }
+            ) {
+                banner_subtitle = _("Git moves the folder and updates the worktree's records.")
+            };
+        }
+
+        /** An optional reason for locking worktree `folder` (`git worktree lock`). */
+        public static InputDialogViewModel for_lock_worktree (string folder) {
+            var vm = new InputDialogViewModel (
+                _("Lock Worktree"),
+                _("Reason (optional):"),
+                "",
+                _("Lock")
+            ) {
+                banner_subtitle = _("A locked worktree is never pruned, moved or removed, for example while “%s” is on a removable disk.").printf (folder),
+                entry_placeholder = _("e.g. on the USB disk"),
+                allow_empty_entry = true
+            };
+            return vm;
+        }
+
         public static InputDialogViewModel for_rename_tag (RepositorySession session, string old_name) {
             return new InputDialogViewModel (
                 _("Rename Tag"),

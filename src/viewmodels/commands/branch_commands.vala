@@ -91,6 +91,109 @@ namespace NoGit.ViewModels {
      * Headless decision and orchestration logic for branch operations (switch, remote switch,
      * delete with force-delete fallback, stash-and-retry).
      */
+    /** What the checkout handoff dialog's buttons do, in their order (Cancel first). */
+    public enum HandoffChoice {
+        CANCEL,
+        DETACHED,
+        NEW_WINDOW,
+        SWITCH,
+        PRUNE_AND_SWITCH
+    }
+
+    /**
+     * The checkout handoff (Task 7): `branch` is checked out in another worktree, so git
+     * refuses to check it out here. The dialog offers that worktree instead (this window or a
+     * new one), or the branch tip as a detached HEAD here. When that worktree's folder is gone
+     * it offers to prune the stale entry and check the branch out here.
+     */
+    public class WorktreeHandoffPlan : GLib.Object {
+        /** Under `suppressed-confirmations`: "Always switch without asking" (D6). */
+        public const string SUPPRESS_ID = "worktree-handoff";
+
+        public string branch { get; construct; }
+        public WorktreeSummary worktree { get; construct; }
+        /** The branch tip, for Check Out Detached Here (null if the ref is not loaded). */
+        public Oid? tip { get; construct; }
+
+        public WorktreeHandoffPlan (string branch, WorktreeSummary worktree, Oid? tip) {
+            Object (branch: branch, worktree: worktree, tip: tip);
+        }
+
+        public bool folder_missing { get { return worktree.is_missing; } }
+
+        public string title {
+            owned get { return _("Branch Open in Another Worktree"); }
+        }
+
+        public string body {
+            owned get {
+                if (folder_missing) {
+                    /* TRANSLATORS: %1$s is a branch, %2$s the folder of a worktree that was deleted, %3$s its path. */
+                    return _("Branch '%1$s' is checked out in worktree %2$s, but its folder %3$s no longer exists.\n\nPrune the stale worktree entry to check the branch out here.")
+                        .printf (branch, worktree.display_name, worktree.path);
+                }
+                /* TRANSLATORS: %1$s is a branch, %2$s a worktree folder name, %3$s its full path. */
+                return _("Branch '%1$s' is checked out in worktree %2$s (%3$s). A branch can be open in only one worktree at a time.\n\nSwitch to that worktree, or check out the same commit here without a branch.")
+                    .printf (branch, worktree.display_name, worktree.path);
+            }
+        }
+
+        /** The buttons, Cancel first and the default last; {@link choices} gives what each does. */
+        public string[] labels {
+            owned get {
+                string[] out_labels = { _("Cancel") };
+                foreach (var c in choices ()) {
+                    switch (c) {
+                        case HandoffChoice.DETACHED:
+                            out_labels += _("Check Out Detached Here");
+                            break;
+                        case HandoffChoice.NEW_WINDOW:
+                            out_labels += _("Open in New Window");
+                            break;
+                        case HandoffChoice.SWITCH:
+                            /* TRANSLATORS: %s is a worktree folder name. */
+                            out_labels += _("Switch to %s").printf (worktree.display_name);
+                            break;
+                        case HandoffChoice.PRUNE_AND_SWITCH:
+                            out_labels += _("Prune and Check Out Here");
+                            break;
+                        default:
+                            break;
+                    }
+                }
+                return out_labels;
+            }
+        }
+
+        /** What buttons 1… do (button 0 is Cancel). */
+        public HandoffChoice[] choices () {
+            HandoffChoice[] c = {};
+            if (tip != null) {
+                c += HandoffChoice.DETACHED;
+            }
+            if (folder_missing) {
+                c += HandoffChoice.PRUNE_AND_SWITCH;
+            } else {
+                c += HandoffChoice.NEW_WINDOW;
+                c += HandoffChoice.SWITCH;
+            }
+            return c;
+        }
+
+        /** The "Always switch without asking" check; only for a worktree you can switch to. */
+        public string? option_label {
+            owned get { return folder_missing ? null : _("Always switch without asking"); }
+        }
+
+        /** What clicking button `index` means. */
+        public HandoffChoice choice_at (int index) {
+            var c = choices ();
+            return (index >= 1 && index <= c.length) ? c[index - 1] : HandoffChoice.CANCEL;
+        }
+
+        public int default_index { get { return choices ().length; } }
+    }
+
     public class BranchCommands : GLib.Object {
 
         public const string STASH_BEFORE_SWITCH_MESSAGE = "Before switching";
@@ -183,6 +286,27 @@ namespace NoGit.ViewModels {
         }
 
         /** Switches to local branch {@link name} unless already checked out; returns null when no-op/unavailable. */
+        /**
+         * The handoff for checking out local branch `name`, or null when nothing stands in
+         * the way: no other worktree has it (or this window's own worktree does).
+         */
+        public static WorktreeHandoffPlan? plan_handoff (RepositorySession session, string name) {
+            var wt = session.worktrees.find_by_branch (name);
+            if (wt == null || wt.is_current) {
+                return null;
+            }
+            Oid? tip = null;
+            if (session.refs != null) {
+                foreach (var r in session.refs) {
+                    if (r.kind == RefKind.LOCAL_BRANCH && r.short_name == name) {
+                        tip = r.peeled;
+                        break;
+                    }
+                }
+            }
+            return new WorktreeHandoffPlan (name, wt, tip);
+        }
+
         public static async OpOutcome? switch_local_branch (RepositorySession session, string name) {
             var ops = session.operations;
             if (ops == null) {

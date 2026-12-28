@@ -42,6 +42,627 @@ namespace NoGitTests {
     }
 
 
+    /* ---- worktrees (Task 3) ---- */
+
+    private static OpOutcome wt_vm_add (RepositorySession session, WorktreeAddRequest req, string? color = null) {
+        OpOutcome? out_ = null;
+        session.operations.worktree_add.begin (req, null, color, false, (o, r) => { out_ = session.operations.worktree_add.end (r); });
+        pump_until (() => out_ != null);
+        return out_;
+    }
+
+    private static void wt_vm_refresh (RepositorySession session) {
+        bool done = false;
+        session.worktrees.refresh.begin ((o, r) => { session.worktrees.refresh.end (r); done = true; });
+        pump_until (() => done);
+    }
+
+    private static FakeRepoState wt_vm_state (FakeGitBackend fake, string path) {
+        RepoInfo? info = null;
+        fake.open.begin (File.new_for_path (path), null, (o, r) => {
+            try { info = fake.open.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => info != null);
+        return fake.state_for (info);
+    }
+
+    private static void wt_vm_dirty (FakeGitBackend fake, string path, int files) {
+        var st = wt_vm_state (fake, path);
+        for (int i = 0; i < files; i++) {
+            st.worktree_files.set ("new-%02d.txt".printf (i), new GLib.Bytes ("x\n".data));
+        }
+        st.rebuild_status ();
+    }
+
+    private static string wt_vm_ids (GLib.ListModel rows) {
+        var sb = new GLib.StringBuilder ();
+        for (uint i = 0; i < rows.get_n_items (); i++) {
+            if (sb.len > 0) {
+                sb.append_c (',');
+            }
+            sb.append (((WorktreeRow) rows.get_item (i)).folder);
+        }
+        return sb.str;
+    }
+
+    /* main (current) + alpha (develop) + zeta (locked) + agent s1 + a missing one. */
+    private static RepositorySession wt_vm_setup (AppServices services) {
+        services.settings.ai_worktree_root = "/demo/agent-root";
+        var session = open_demo_session (services);
+        assert (wt_vm_add (session, new WorktreeAddRequest.new_branch (File.new_for_path ("/demo/features-odyssey-zeta"), "zeta")).ok);
+        assert (wt_vm_add (session, new WorktreeAddRequest.existing_branch (File.new_for_path ("/demo/features-odyssey-alpha"), "develop"), "orange").ok);
+        assert (wt_vm_add (session, new WorktreeAddRequest.new_branch (File.new_for_path ("/demo/agent-root/features-odyssey/s1"), "agent-x")).ok);
+        OpOutcome? lk = null;
+        session.operations.worktree_lock.begin ("/demo/features-odyssey-zeta", "usb disk", (o, r) => { lk = session.operations.worktree_lock.end (r); });
+        pump_until (() => lk != null);
+        assert (lk.ok);
+        var st = ((FakeGitBackend) services.raw_backend).primary_state;
+        st.worktrees.add (new WorktreeInfo (File.new_for_path ("/demo/features-odyssey-gone"), st.head.oid, "gone-branch",
+                                            false, false, false, false, null, true, "gitdir file points to non-existent location",
+                                            "features-odyssey-gone"));
+        wt_vm_refresh (session);
+        return session;
+    }
+
+    private static void test_worktree_switcher_vm () {
+        var services = demo_like_services ();
+        var single = open_demo_session (services);
+        var lone = new WorktreeSwitcherViewModel (single);
+        pump_until (() => single.worktrees.loaded);
+        // One worktree: the button shows only the branch.
+        assert (lone.label == "feature/2284-keyboard-command-shortcuts");
+        lone.dispose_vm ();
+        services.shutdown ();
+
+        services = demo_like_services ();
+        var session = wt_vm_setup (services);
+        var vm = new WorktreeSwitcherViewModel (session);
+        assert (vm.total_count == 5);
+        // Current (main) first, then by folder name, missing last.
+        assert (wt_vm_ids (vm.rows) == "features-odyssey,features-odyssey-alpha,features-odyssey-zeta,s1,features-odyssey-gone");
+        assert (vm.label == "feature/2284-keyboard-command-shortcuts in features-odyssey");
+        assert (vm.color == "blue");
+        assert (vm.stale_count == 1);
+        assert (!vm.can_switch ((WorktreeRow) vm.rows.get_item (0)));
+        assert (vm.can_switch ((WorktreeRow) vm.rows.get_item (1)));
+        assert (!vm.can_switch ((WorktreeRow) vm.rows.get_item (4)));
+
+        // Filter by folder, branch and path, case-insensitively.
+        vm.filter = "ALPHA";
+        assert (wt_vm_ids (vm.rows) == "features-odyssey-alpha");
+        vm.filter = "develop";
+        assert (wt_vm_ids (vm.rows) == "features-odyssey-alpha");
+        vm.filter = "/demo/agent-root";
+        assert (wt_vm_ids (vm.rows) == "s1");
+        vm.filter = "no such thing";
+        assert (vm.rows.get_n_items () == 0 && vm.total_count == 5);
+        vm.filter = "";
+        assert (vm.rows.get_n_items () == 5);
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static void test_worktrees_panel_vm () {
+        var services = demo_like_services ();
+        var fake = (FakeGitBackend) services.raw_backend;
+        var session = wt_vm_setup (services);
+        var vm = new WorktreesPanelViewModel (session);
+        assert (wt_vm_ids (vm.rows) == "features-odyssey,features-odyssey-alpha,features-odyssey-zeta,s1,features-odyssey-gone");
+        var main = vm.row_for_path ("/demo/features-odyssey");
+        var alpha = vm.row_for_path ("/demo/features-odyssey-alpha");
+        var zeta = vm.row_for_path ("/demo/features-odyssey-zeta");
+        var agent = vm.row_for_path ("/demo/agent-root/features-odyssey/s1");
+        var gone = vm.row_for_path ("/demo/features-odyssey-gone");
+
+        assert (main.is_current && main.is_main && main.badge_text.has_prefix ("current"));
+        assert (alpha.color == "orange" && alpha.branch_label == "develop" && alpha.folder == "features-odyssey-alpha");
+        assert (agent.is_agent && "AGENT" in agent.badge_text);
+        assert (zeta.is_locked && "locked" in zeta.badge_text);
+        assert (gone.is_missing && "missing" in gone.badge_text);
+
+        // Actions per row.
+        assert (!main.can_switch && !main.can_remove && !main.can_lock && !main.can_move);
+        assert (alpha.can_switch && alpha.can_remove && alpha.can_lock && !alpha.can_unlock && alpha.can_move);
+        assert (zeta.can_switch && !zeta.can_remove && !zeta.can_lock && zeta.can_unlock && !zeta.can_move);
+        assert (agent.can_remove && !agent.can_move);
+        assert (!gone.can_switch && gone.can_remove && !gone.can_move);
+        assert (vm.stale_count == 1);
+
+        // The current linked worktree can be removed only while main can take the window.
+        var cur_linked = new WorktreeSummary (alpha.summary.info, "orange", true, false);
+        assert (new WorktreeRow (cur_linked, true).can_remove);
+        assert (!new WorktreeRow (cur_linked, false).can_remove);
+
+        // Counts arrive later: changed files become a badge without rebuilding the rows.
+        int badge_signals = 0;
+        vm.badges_changed.connect (() => { badge_signals++; });
+        wt_vm_dirty (fake, "/demo/features-odyssey-alpha", 3);
+        services.summary_cache.refresh_paths (new Gee.ArrayList<string>.wrap ({ "/demo/features-odyssey-alpha" }));
+        pump_until (() => "3 ✎" in alpha.badge_text);
+        assert ("3 ✎" in alpha.badge_text);
+        assert (vm.row_for_path ("/demo/features-odyssey-alpha") == alpha);
+        assert (badge_signals > 0);
+
+        // The selection survives a reload by path.
+        vm.selected = alpha;
+        wt_vm_refresh (session);
+        assert (vm.selected != null && vm.selected != alpha && vm.selected.path == "/demo/features-odyssey-alpha");
+
+        // Lock, unlock, prune through the panel.
+        OpOutcome? res = null;
+        vm.lock_worktree.begin (vm.selected, "  travel  ", (o, r) => { res = vm.lock_worktree.end (r); });
+        pump_until (() => res != null);
+        assert (res.ok && vm.row_for_path ("/demo/features-odyssey-alpha").is_locked);
+        res = null;
+        vm.unlock_worktree.begin (vm.row_for_path ("/demo/features-odyssey-zeta"), (o, r) => { res = vm.unlock_worktree.end (r); });
+        pump_until (() => res != null);
+        assert (res.ok && !vm.row_for_path ("/demo/features-odyssey-zeta").is_locked);
+        res = null;
+        vm.prune.begin ((o, r) => { res = vm.prune.end (r); });
+        pump_until (() => res != null);
+        assert (res.ok && vm.stale_count == 0 && vm.row_for_path ("/demo/features-odyssey-gone") == null);
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static string wt_tmp () {
+        try {
+            return GLib.DirUtils.make_tmp ("nogit-vm-wt-XXXXXX");
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+    }
+
+    private static void test_new_worktree_vm () {
+        var services = demo_like_services ();
+        var session = wt_vm_setup (services);
+        var vm = new NewWorktreeViewModel (session);
+        assert (vm.mode == WorktreeAddMode.NEW_BRANCH && vm.start_point == "HEAD");
+        assert (vm.path == "" && !vm.can_create && vm.validation_message == "Enter a name for the new branch.");
+        assert (WorktreeColors.is_valid (vm.color) && vm.color != "blue" && vm.color != "orange");
+        assert (!vm.show_copy_files && !vm.has_submodules && !vm.init_submodules);
+        assert (vm.after == WorktreeAfterCreate.SWITCH_HERE);
+
+        // Preferences: the default "after creating" choice and one folder for all worktrees.
+        var st = services.settings;
+        st.worktree_after_create = WorktreeAfterCreateMode.STAY;
+        st.worktree_location = WorktreeLocation.IN_FOLDER;
+        st.worktree_root = "/srv/trees";
+        var pref_vm = new NewWorktreeViewModel (session);
+        assert (pref_vm.after == WorktreeAfterCreate.STAY);
+        pref_vm.branch_name = "topic/x";
+        assert (pref_vm.path == "/srv/trees/features-odyssey/topic-x");
+        pref_vm.dispose_vm ();
+        st.worktree_location = WorktreeLocation.NEXT_TO_REPO;
+        st.worktree_name_pattern = "wt-{branch}";
+        pref_vm = new NewWorktreeViewModel (session);
+        pref_vm.branch_name = "topic/x";
+        assert (pref_vm.path == "/demo/wt-topic-x");
+        pref_vm.dispose_vm ();
+        st.worktree_after_create = WorktreeAfterCreateMode.SWITCH_HERE;
+        st.worktree_root = "";
+        st.worktree_name_pattern = "{repo}-{branch}";
+
+        // Repository Settings → Worktrees: a default color for new worktrees.
+        OpOutcome? color_out = null;
+        session.operations.set_config.begin (WorktreeService.DEFAULT_COLOR_KEY, "pink", (o, r) => {
+            color_out = session.operations.set_config.end (r);
+        });
+        pump_until (() => color_out != null && session.config.get_string (WorktreeService.DEFAULT_COLOR_KEY) == "pink");
+        pref_vm = new NewWorktreeViewModel (session);
+        assert (pref_vm.color == "pink" && session.worktrees.next_color () == "pink");
+        pref_vm.dispose_vm ();
+        color_out = null;
+        session.operations.set_config.begin (WorktreeService.DEFAULT_COLOR_KEY, null, (o, r) => {
+            color_out = session.operations.set_config.end (r);
+        });
+        pump_until (() => color_out != null && session.config.get_string (WorktreeService.DEFAULT_COLOR_KEY) == null);
+        assert (session.worktrees.next_color () == vm.color);
+
+        // The folder follows the branch name.
+        vm.branch_name = "topic/x";
+        assert (vm.path == "/demo/features-odyssey-topic-x" && !vm.path_edited);
+        assert (vm.can_create && vm.validation_message == "");
+        assert (vm.command_preview == "git worktree add -b topic/x -- /demo/features-odyssey-topic-x");
+        vm.branch_name = "develop";
+        assert (!vm.can_create && vm.validation_message != "" && vm.command_preview == "");
+        vm.branch_name = "bad..name";
+        assert (!vm.can_create && vm.validation_message != "");
+
+        // Once edited, the folder stays; Reset follows the name again.
+        vm.branch_name = "topic/y";
+        vm.path = "/demo/elsewhere";
+        assert (vm.path_edited);
+        vm.branch_name = "topic/z";
+        assert (vm.path == "/demo/elsewhere" && vm.can_create);
+        vm.follow_suggested_path ();
+        assert (!vm.path_edited && vm.path == "/demo/features-odyssey-topic-z");
+
+        // Folder checks: empty, relative, existing with files, existing and empty.
+        vm.path = "";
+        assert (vm.validation_message == "Choose a folder for the worktree." && !vm.can_create);
+        vm.path = "relative/dir";
+        assert (vm.validation_message == "Enter the full path of the folder.");
+        string tmp = wt_tmp ();
+        vm.path = tmp;
+        assert (vm.can_create);
+        try {
+            GLib.FileUtils.set_contents (GLib.Path.build_filename (tmp, "f.txt"), "x");
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+        vm.path = tmp + "/";
+        vm.path = tmp;
+        assert (!vm.can_create && "not an empty folder" in vm.validation_message);
+        GLib.FileUtils.remove (GLib.Path.build_filename (tmp, "f.txt"));
+        GLib.DirUtils.remove (tmp);
+        vm.follow_suggested_path ();
+
+        // Existing branches: the list marks branches open in a worktree.
+        var head_name = session.head.branch;
+        string? free_local = null;
+        string? remote_new = null;
+        foreach (var rf in session.refs) {
+            if (rf.kind == RefKind.LOCAL_BRANCH && rf.short_name != head_name && rf.short_name != "develop"
+                && session.worktrees.find_by_branch (rf.short_name) == null && free_local == null) {
+                free_local = rf.short_name;
+            }
+        }
+        for (uint i = 0; i < vm.branch_choices.get_n_items (); i++) {
+            var ch = (WorktreeBranchChoice) vm.branch_choices.get_item (i);
+            if (ch.is_remote && vm.choice_for (ch.local_name) == null && remote_new == null) {
+                remote_new = ch.name;
+            }
+        }
+        assert (free_local != null && remote_new != null);
+        var dev_choice = vm.choice_for ("develop");
+        assert (!dev_choice.selectable && dev_choice.reason == "Open in features-odyssey-alpha");
+        assert (!vm.choice_for (head_name).selectable && vm.choice_for (head_name).reason == "Open in features-odyssey");
+        assert (vm.choice_for (free_local).selectable);
+
+        // Existing Branch starts on the first branch that is not open in a worktree.
+        vm.mode = WorktreeAddMode.EXISTING_BRANCH;
+        assert (vm.existing_branch == vm.first_selectable ().name && vm.choice_for (vm.existing_branch).selectable);
+        assert (vm.can_create && vm.validation_message == "");
+        vm.existing_branch = "";
+        assert (vm.validation_message == "Choose a branch." && !vm.can_create);
+        assert (vm.validation_target == "choice" && vm.validation_is_prompt);
+        vm.existing_branch = "nope";
+        assert (vm.validation_message == "There is no branch named “nope”.");
+        vm.existing_branch = "develop";
+        assert (!vm.can_create && "features-odyssey-alpha" in vm.validation_message);
+        vm.existing_branch = free_local;
+        string free_path = session.worktrees.suggest_path (free_local).get_path ();
+        assert (vm.can_create && !vm.track_remote && vm.path == free_path);
+        assert (vm.command_preview == "git worktree add -- %s %s".printf (free_path, free_local));
+        vm.existing_branch = remote_new;
+        var rch = vm.choice_for (remote_new);
+        assert (vm.can_create && vm.track_remote);
+        assert ("--track -b %s".printf (rch.local_name) in vm.command_preview && vm.command_preview.has_suffix (remote_new));
+        vm.existing_branch = "origin/develop";
+        assert (!vm.can_create && "already exists" in vm.validation_message);
+
+        // Detached.
+        vm.mode = WorktreeAddMode.DETACHED;
+        assert (vm.validation_message == "Enter a commit, tag or branch.");
+        vm.commitish = "v1.0";
+        assert (vm.can_create && "--detach" in vm.command_preview && vm.path == "/demo/features-odyssey-v1.0");
+
+        // Presets.
+        var hex = session.head.oid.hex;
+        var fc = NewWorktreeViewModel.for_commit (session, session.head.oid);
+        assert (fc.mode == WorktreeAddMode.NEW_BRANCH && fc.start_point == hex && fc.commitish == hex);
+        fc.branch_name = "from-commit";
+        assert (fc.can_create && fc.command_preview.has_suffix (hex));
+        var fr = NewWorktreeViewModel.for_remote (session, remote_new);
+        assert (fr.mode == WorktreeAddMode.EXISTING_BRANCH && fr.track_remote && fr.can_create);
+        var fb = NewWorktreeViewModel.for_branch (session, "develop");
+        assert (fb.mode == WorktreeAddMode.EXISTING_BRANCH && !fb.can_create);
+
+        // Copy-files option shows once the repository has patterns.
+        OpOutcome? set_out = null;
+        session.operations.set_config.begin (WorktreeService.COPY_FILES_KEY, ".env", (o, r) => { set_out = session.operations.set_config.end (r); });
+        pump_until (() => set_out != null && session.worktrees.copy_patterns ().size == 1);
+        var with_copy = new NewWorktreeViewModel (session);
+        assert (with_copy.show_copy_files && with_copy.copy_files);
+
+        // Create.
+        fc.color = "pink";
+        OpOutcome? created = null;
+        fc.create.begin ((o, r) => { created = fc.create.end (r); });
+        pump_until (() => created != null);
+        assert (created.ok);
+        var made = session.worktrees.find_by_branch ("from-commit");
+        assert (made != null && made.color == "pink" && made.path == "/demo/features-odyssey-from-commit");
+        // The folder stays the created one; the suggestion would now be "-2".
+        assert (fc.path == "/demo/features-odyssey-from-commit");
+        foreach (var v in new NewWorktreeViewModel[] { vm, fc, fr, fb, with_copy }) {
+            v.dispose_vm ();
+        }
+        services.shutdown ();
+    }
+
+    private static void test_remove_worktree_vm () {
+        var services = demo_like_services ();
+        var fake = (FakeGitBackend) services.raw_backend;
+        var session = open_demo_session (services);
+        string p = "/demo/features-odyssey-rm";
+        assert (wt_vm_add (session, new WorktreeAddRequest.new_branch (File.new_for_path (p), "rm-me")).ok);
+        wt_vm_refresh (session);
+        var target = session.worktrees.find_by_path (p);
+
+        // Clean: plain Remove; no upstream, so no remote option.
+        var clean = new RemoveWorktreeViewModel (session, target);
+        bool done = false;
+        clean.load.begin ((o, r) => { clean.load.end (r); done = true; });
+        pump_until (() => done);
+        assert (clean.loaded && clean.change_count == 0 && clean.primary_label == "Remove");
+        assert (clean.delete_folder && clean.can_delete_branch && !clean.delete_branch);
+        assert (clean.window_moves_to == "" && clean.upstream_label == "" && clean.window_note == "");
+        assert (clean.changes_text == "" && clean.locked_note == "" && clean.can_remove);
+        assert (clean.unpushed_text.has_suffix ("commits only on this branch (not on any remote)") || clean.unpushed_text.has_suffix ("commit only on this branch (not on any remote)"));
+        assert (!clean.unpushed_ok);
+        clean.delete_branch = true;
+        assert (!clean.can_delete_remote_branch);
+        // rm-me starts at HEAD, which is ahead of its upstream: those commits would be lost.
+        int expected = -1;
+        fake.count_unpushed.begin (session.info, "rm-me", null, (o, r) => {
+            try { expected = fake.count_unpushed.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        pump_until (() => expected >= 0);
+        assert (expected > 0 && clean.unpushed_count == expected);
+        assert (clean.branch_warning != "" && "rm-me" in clean.branch_warning);
+        clean.delete_branch = false;
+        assert (clean.branch_warning == "");
+
+        // Dirty: the files, capped at 50, and the label says what is discarded.
+        wt_vm_dirty (fake, p, 53);
+        var dirty = new RemoveWorktreeViewModel (session, target);
+        done = false;
+        dirty.load.begin ((o, r) => { dirty.load.end (r); done = true; });
+        pump_until (() => done);
+        assert (dirty.change_count == 53 && dirty.files.get_n_items () == 50 && dirty.more_count == 3);
+        assert (((RemoveWorktreeFile) dirty.files.get_item (0)).status == "?");
+        assert (dirty.primary_label == "Discard 53 Changes and Remove");
+        assert (dirty.changes_text == "53 uncommitted changes");
+
+        // With an upstream the remote branch can go too, but only with the branch.
+        OpOutcome? c1 = null;
+        OpOutcome? c2 = null;
+        session.operations.set_config.begin ("branch.rm-me.remote", "origin", (o, r) => { c1 = session.operations.set_config.end (r); });
+        pump_until (() => c1 != null);
+        session.operations.set_config.begin ("branch.rm-me.merge", "refs/heads/rm-me", (o, r) => { c2 = session.operations.set_config.end (r); });
+        pump_until (() => c2 != null && session.config.get_string ("branch.rm-me.merge") != null);
+        var up = new RemoveWorktreeViewModel (session, target);
+        assert (up.upstream_label == "origin/rm-me" && !up.can_delete_remote_branch);
+        up.delete_branch = true;
+        assert (up.can_delete_remote_branch);
+        up.delete_remote_branch = true;
+        up.delete_branch = false;
+        assert (!up.can_delete_remote_branch && !up.delete_remote_branch);
+
+        // The window's own worktree: it moves to main first.
+        var as_current = new WorktreeSummary (target.info, target.color, true, false);
+        var cur = new RemoveWorktreeViewModel (session, as_current);
+        assert (cur.window_moves_to == "/demo/features-odyssey");
+        assert (cur.window_note == "This window shows this worktree, so it switches to features-odyssey (main) first.");
+        // Main cannot be removed.
+        var main_vm = new RemoveWorktreeViewModel (session, session.worktrees.main_worktree);
+        assert (!main_vm.can_delete_branch && !main_vm.can_remove);
+        OpOutcome? none = new OpOutcome (OpOutcomeKind.OK, "placeholder");
+        main_vm.remove.begin (null, false, (o, r) => { none = main_vm.remove.end (r); done = true; });
+        done = false;
+        pump_until (() => done);
+        assert (none == null);
+
+        // D8: Stash them first, then nothing is discarded.
+        var stashed = new RemoveWorktreeViewModel (session, target);
+        done = false;
+        stashed.load.begin ((o, r) => { stashed.load.end (r); done = true; });
+        pump_until (() => done);
+        int stashes_before = session.stashes != null ? session.stashes.size : 0;
+        OpOutcome? st_out = null;
+        stashed.stash_changes.begin ((o, r) => { st_out = stashed.stash_changes.end (r); });
+        pump_until (() => st_out != null && stashed.change_count == 0);
+        assert (st_out.ok && stashed.primary_label == "Remove" && stashed.changes_text == "");
+        pump_until (() => session.stashes != null && session.stashes.size == stashes_before + 1);
+        wt_vm_dirty (fake, p, 2);
+
+        // Remove with the branch: git refuses an unmerged branch, so it stops there; force goes on.
+        dirty.delete_branch = true;
+        fake.fail_next (new GitError.NOT_FULLY_MERGED ("error: the branch 'rm-me' is not fully merged"), "delete_branch");
+        OpOutcome? removed = null;
+        dirty.remove.begin (null, false, (o, r) => { removed = dirty.remove.end (r); });
+        pump_until (() => removed != null);
+        assert (!removed.ok && removed.error is GitError.NOT_FULLY_MERGED);
+        assert (dirty.needs_branch_force && dirty.stage == RemoveWorktreeStage.WORKTREE_REMOVED);
+        assert (dirty.progress_message == "Removed worktree features-odyssey-rm. Branch rm-me is not fully merged, so it was not deleted.");
+        foreach (var w in fake.primary_state.worktrees) {
+            assert (w.path.get_path () != p);   // the worktree went before the branch step stopped
+        }
+        removed = null;
+        dirty.remove.begin (null, true, (o, r) => { removed = dirty.remove.end (r); });
+        pump_until (() => removed != null);
+        assert (removed.ok && dirty.stage == RemoveWorktreeStage.DONE && !dirty.needs_branch_force);
+        assert (dirty.progress_message == "Removed worktree features-odyssey-rm. Deleted branch rm-me.");
+        assert (session.worktrees.find_by_path (p) == null);
+        pump_until (() => session.refs != null && !refs_have (session, "refs/heads/rm-me"));
+        assert (!refs_have (session, "refs/heads/rm-me"));
+
+        // Locked: unlocked first; the label says so. Keep Branch after an unmerged stop finishes.
+        string lp = "/demo/features-odyssey-locked";
+        assert (wt_vm_add (session, new WorktreeAddRequest.new_branch (File.new_for_path (lp), "locked-b")).ok);
+        OpOutcome? lk = null;
+        session.operations.worktree_lock.begin (lp, "on a USB disk", (o, r) => { lk = session.operations.worktree_lock.end (r); });
+        pump_until (() => lk != null);
+        wt_vm_refresh (session);
+        var locked_target = session.worktrees.find_by_path (lp);
+        assert (locked_target != null && locked_target.is_locked);
+        var locked = new RemoveWorktreeViewModel (session, locked_target);
+        done = false;
+        locked.load.begin ((o, r) => { locked.load.end (r); done = true; });
+        pump_until (() => done);
+        assert (locked.is_locked && locked.locked_note == "This worktree is locked: on a USB disk");
+        assert (locked.primary_label == "Unlock and Remove");
+        locked.delete_branch = true;
+        fake.fail_next (new GitError.NOT_FULLY_MERGED ("error: the branch 'locked-b' is not fully merged"), "delete_branch");
+        OpOutcome? lr = null;
+        locked.remove.begin (null, false, (o, r) => { lr = locked.remove.end (r); });
+        pump_until (() => lr != null);
+        assert (locked.needs_branch_force);
+        locked.keep_branch ();
+        lr = null;
+        locked.remove.begin (null, false, (o, r) => { lr = locked.remove.end (r); });
+        pump_until (() => lr != null);
+        assert (lr.ok && locked.stage == RemoveWorktreeStage.DONE);
+        assert (locked.progress_message == "Removed worktree features-odyssey-locked.");
+        assert (session.worktrees.find_by_path (lp) == null);
+        assert (refs_have (session, "refs/heads/locked-b"));
+        stashed.dispose_vm ();
+        locked.dispose_vm ();
+        foreach (var v in new RemoveWorktreeViewModel[] { clean, dirty, up, cur, main_vm }) {
+            v.dispose_vm ();
+        }
+        services.shutdown ();
+    }
+
+    private static bool refs_have (RepositorySession session, string full) {
+        foreach (var rf in session.refs) {
+            if (rf.full_name == full) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void test_branch_rows_worktree_markers_and_pills () {
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        var vm = new BranchesPanelViewModel (session);
+        assert (wt_vm_add (session, new WorktreeAddRequest.existing_branch (File.new_for_path ("/demo/features-odyssey-dev"), "develop"), "purple").ok);
+        wt_vm_refresh (session);
+        pump_until (() => ((BranchRow) vm.local_branches.get_item (1)).checked_out_in != "");
+        var head = (BranchRow) vm.local_branches.get_item (0);
+        var develop = (BranchRow) vm.local_branches.get_item (1);
+        assert (develop.name == "develop" && develop.worktree_color == "purple" && develop.checked_out_in == "features-odyssey-dev");
+        // The window's own branch is open in no other worktree.
+        assert (head.is_head && head.checked_out_in == "");
+        // The Worktrees group moved to its own panel.
+        assert (vm.group_summaries.get_n_items () == 3);
+
+        // Pills: a local branch open in another worktree carries its color.
+        var colors = RefPills.worktree_colors_from (session.worktrees);
+        assert (colors.get ("develop") == "purple" && !colors.has_key (session.head.branch));
+        var pills = new RefPills ();
+        pills.index (session.refs);
+        pills.set_worktree_colors (colors);
+        var dev_ref = develop.git_ref;
+        string[] labels;
+        string[] kinds;
+        string[] targets;
+        string[] pcolors;
+        pills.pills_with_targets_for (dev_ref.peeled, out labels, out kinds, out targets, out pcolors);
+        assert (labels.length == pcolors.length);
+        bool saw = false;
+        for (int i = 0; i < targets.length; i++) {
+            if (targets[i] == "develop" && kinds[i] == "local") {
+                assert (pcolors[i] == "purple");
+                saw = true;
+            } else {
+                assert (pcolors[i] == "");
+            }
+        }
+        assert (saw);
+
+        // With two worktrees the window's own branch says "here", in this worktree's color.
+        assert (head.worktree_here && head.worktree_color == "blue" && head.worktree_label == "here");
+        assert (!develop.worktree_here && develop.worktree_label == "features-odyssey-dev");
+
+        // Pills: this worktree's color on the HEAD pill too, and where each branch is open.
+        assert (pills.apply_worktrees (session.worktrees));
+        assert (!pills.apply_worktrees (session.worktrees));
+        assert (pills.head_color == "blue" && pills.head_folder == "features-odyssey");
+        assert (pills.worktree_tooltip ("local", "develop") == "Checked out in features-odyssey-dev");
+        assert (pills.worktree_tooltip ("head", session.head.branch) == "Checked out here, in features-odyssey");
+        assert (pills.worktree_tooltip ("local", "no-such-branch") == "");
+        assert (pills.worktree_tooltip ("tag", "develop") == "");
+
+        // The graph draws those colors and says where a branch is open.
+        var graph = new GraphPanelViewModel (session, services.settings);
+        pump_until (() => !graph.loading && graph.row_of_oid (dev_ref.peeled.hex) >= 0);
+        int pill_changes = 0;
+        graph.pills_changed.connect (() => { pill_changes++; });
+        int dev_row = graph.row_of_oid (dev_ref.peeled.hex);
+        string[] glabels;
+        string[] gkinds;
+        string[] gcolors;
+        graph.pills_with_colors_at (dev_row, out glabels, out gkinds, out gcolors);
+        int dev_pill = -1;
+        for (int i = 0; i < glabels.length; i++) {
+            if (gkinds[i] == "local" && gcolors[i] == "purple") {
+                dev_pill = i;
+            }
+        }
+        assert (dev_pill >= 0);
+        assert (graph.pill_tooltip (dev_row, dev_pill) == "Checked out in features-odyssey-dev");
+        int head_row = graph.row_of_oid (session.head.oid.hex);
+        graph.pills_with_colors_at (head_row, out glabels, out gkinds, out gcolors);
+        int head_pill = -1;
+        for (int i = 0; i < gkinds.length; i++) {
+            if (gkinds[i] == "head") {
+                head_pill = i;
+            } else if (gkinds[i] != "local") {
+                assert (gcolors[i] == "");
+                assert (graph.pill_tooltip (head_row, i) == null);
+            }
+        }
+        assert (head_pill >= 0 && gcolors[head_pill] == "blue");
+        assert (graph.pill_tooltip (head_row, head_pill) == "Checked out here, in features-odyssey");
+
+        // The journal's pills carry the same colors.
+        var journal = new JournalPanelViewModel (session);
+        pump_until (() => !journal.loading && journal.rows.get_n_items () > 0);
+        bool journal_head = false;
+        for (uint i = 0; i < journal.rows.get_n_items (); i++) {
+            var jr = (JournalRow) journal.rows.get_item (i);
+            string[] jl;
+            string[] jk;
+            string[] jc;
+            string[] pl;
+            string[] pk;
+            journal.pills_with_colors_for (jr, out jl, out jk, out jc);
+            journal.pills_for (jr, out pl, out pk);
+            assert (string.joinv ("|", jl) == string.joinv ("|", pl) && jc.length == jl.length);
+            for (int k = 0; k < jk.length; k++) {
+                if (jk[k] == "head") {
+                    assert (jc[k] == "blue");
+                    journal_head = true;
+                }
+            }
+        }
+        assert (journal_head);
+        int journal_changes = 0;
+        journal.pills_changed.connect (() => { journal_changes++; });
+
+        // Removing the other worktree takes the marks away again.
+        var other = session.worktrees.find_by_branch ("develop");
+        OpOutcome? rm = null;
+        session.operations.worktree_remove.begin (other.info.path.get_path (), false, (o, r) => { rm = session.operations.worktree_remove.end (r); });
+        pump_until (() => rm != null);
+        assert (rm.ok);
+        wt_vm_refresh (session);
+        pump_until (() => pill_changes > 0 && journal_changes > 0 && !head.worktree_here);
+        journal.dispose_vm ();
+        assert (develop.worktree_color == "" && develop.checked_out_in == "" && head.worktree_color == "");
+        graph.pills_with_colors_at (head_row, out glabels, out gkinds, out gcolors);
+        foreach (unowned string c in gcolors) {
+            assert (c == "");
+        }
+        graph.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
     private static BranchRow make_branch_row (string name, uint i, bool head = false) {
         var oid = Oid ("0123456789abcdef0123456789abcdef01234567");
         return new BranchRow (new Ref ("refs/heads/" + name, name, RefKind.LOCAL_BRANCH, oid, oid, head), i, (int) i);
@@ -238,8 +859,6 @@ namespace NoGitTests {
                 }
             } else if (item is StashRow) {
                 sb.append_printf ("%s%s\n", indent, ((StashRow) item).label);
-            } else if (item is WorktreeRow) {
-                sb.append_printf ("%s%s\n", indent, ((WorktreeRow) item).display_name);
             }
         }
         return sb.str;
@@ -502,6 +1121,143 @@ namespace NoGitTests {
             }
         }
         return false;
+    }
+
+    private static string repo_child_names (RepoTreeRow row) {
+        var sb = new StringBuilder ();
+        for (uint i = 0; i < row.children.get_n_items (); i++) {
+            var ch = (RepoTreeRow) row.children.get_item (i);
+            if (sb.len > 0) {
+                sb.append_c (',');
+            }
+            sb.append (ch.kind == RepoTreeRowKind.NEW_WORKTREE ? "+" : ch.name);
+        }
+        return sb.str;
+    }
+
+    /* Worktrees nest under their repository; linked entries fold; activation; the grouping toggle. */
+    private static void test_repositories_panel_worktrees () {
+        var services = demo_like_services ();
+        var session = wt_vm_setup (services);
+        string main_path = session.info.work_tree.get_path ();
+        var vm = new RepositoriesPanelViewModel (services, session);
+        assert (vm.group_by_worktree && services.settings.repos_group_by_worktree);
+
+        var home = vm.home_row ();
+        assert (home != null && home.is_current && home.current_elsewhere && !home.shows_current);
+        assert (home.worktree_count == 5);
+        // Main first, then by folder name, missing last; "New worktree…" closes the list.
+        assert (repo_child_names (home) == "features-odyssey,features-odyssey-alpha,features-odyssey-zeta,s1,features-odyssey-gone,+");
+        var main_wt = vm.find_worktree_row (main_path);
+        assert (main_wt != null && main_wt.is_current && main_wt.shows_current && main_wt.is_own_worktree);
+        assert (main_wt.label == "feature/2284-keyboard-command-shortcuts");
+        assert (main_wt.accessible_description.has_prefix ("Current worktree"));
+        var alpha = vm.find_worktree_row ("/demo/features-odyssey-alpha");
+        assert (alpha != null && !alpha.is_current && alpha.label == "develop");
+        assert (alpha.worktree != null && alpha.worktree.color == "orange");
+        var zeta = vm.find_worktree_row ("/demo/features-odyssey-zeta");
+        assert (zeta.worktree.is_locked && wt_badges (zeta) == "locked");
+        var agent = vm.find_worktree_row ("/demo/agent-root/features-odyssey/s1");
+        assert (agent.worktree.is_agent && wt_badges (agent) == "AGENT");
+        var gone = vm.find_worktree_row ("/demo/features-odyssey-gone");
+        assert (gone.missing && wt_badges (gone) == "missing");
+        // Worktree rows don't move between groups and take no drops.
+        assert (!vm.can_move_row (alpha, null));
+        bool valid;
+        vm.resolve_drop_group_id (alpha, out valid);
+        assert (!valid);
+
+        // Activation: a worktree switches this window or opens a new one; the current one and
+        // missing ones do nothing; "New worktree…" asks for the dialog.
+        string? switched = null;
+        string? opened = null;
+        int new_wt = 0;
+        vm.switch_requested.connect ((p) => { switched = p; });
+        vm.open_in_new_window_requested.connect ((p) => { opened = p; });
+        vm.new_worktree_requested.connect (() => { new_wt++; });
+        vm.activate_row (main_wt);
+        vm.activate_row (main_wt, RepoOpenMode.NEW_WINDOW);
+        vm.activate_row (gone);
+        vm.activate_row (home);
+        assert (switched == null && opened == null);
+        vm.activate_row (alpha);
+        assert (switched == "/demo/features-odyssey-alpha");
+        vm.activate_row (alpha, RepoOpenMode.NEW_WINDOW);
+        assert (opened == "/demo/features-odyssey-alpha");
+        vm.activate_row ((RepoTreeRow) home.children.get_item (home.children.get_n_items () - 1));
+        assert (new_wt == 1);
+
+        // Counts follow the worktree list in place: same row objects.
+        var alpha_state = wt_vm_state ((FakeGitBackend) services.raw_backend, "/demo/features-odyssey-alpha");
+        assert (alpha_state != null);
+        alpha.worktree.summary.dirty_count = 3;
+        session.worktrees.changed ();
+        assert (vm.find_worktree_row ("/demo/features-odyssey-alpha") == alpha);
+
+        // An entry for a linked worktree (older builds listed them) folds into its repository.
+        services.registry.add ("/demo/features-odyssey-alpha");
+        assert (vm.find_row ("repo:%s".printf (PathUtil.canonical_path ("/demo/features-odyssey-alpha"))) == null);
+        assert (vm.find_worktree_row ("/demo/features-odyssey-alpha") != null);
+
+        // Grouping off: no worktree rows, the linked entry is an ordinary row, the setting follows.
+        vm.group_by_worktree = false;
+        assert (!services.settings.repos_group_by_worktree);
+        home = vm.home_row ();
+        assert (home.worktree_count == 0 && !home.current_elsewhere && home.shows_current);
+        assert (vm.find_worktree_row (main_path) == null);
+        assert (vm.find_row ("repo:%s".printf (PathUtil.canonical_path ("/demo/features-odyssey-alpha"))) != null);
+        services.settings.repos_group_by_worktree = true;
+        assert (vm.group_by_worktree && vm.find_worktree_row (main_path) != null);
+        services.registry.remove ("/demo/features-odyssey-alpha");
+
+        // A window on a linked worktree: its repository's row stands for the main worktree.
+        RepositorySession? linked = null;
+        services.open_repository.begin (File.new_for_path ("/demo/features-odyssey-alpha"), null, (o, r) => {
+            try {
+                linked = services.open_repository.end (r);
+            } catch (Error e) {
+                error ("%s", e.message);
+            }
+        });
+        pump_until (() => linked != null);
+        assert (linked.info.main_worktree_root == main_path);
+        // Not listed on its own.
+        assert (services.registry.find_by_path ("/demo/features-odyssey-alpha") == null);
+        // The panel starts the worktree list; the rows arrive with it.
+        var lvm = new RepositoriesPanelViewModel (services, linked);
+        pump_until (() => linked.worktrees.loaded && lvm.home_row () != null && lvm.home_row ().worktree_count > 0);
+        var lhome = lvm.home_row ();
+        assert (lhome != null && lhome.is_current && lhome.path == main_path);
+        assert (lhome.current_elsewhere && !lvm.shows_here (lhome));
+        var lalpha = lvm.find_worktree_row ("/demo/features-odyssey-alpha");
+        assert (lalpha != null && lalpha.shows_current);
+        var lmain = lvm.find_worktree_row (main_path);
+        assert (lmain != null && !lmain.is_current);
+        string? lswitched = null;
+        lvm.switch_requested.connect ((p) => { lswitched = p; });
+        lvm.activate_row (lalpha);
+        assert (lswitched == null);
+        lvm.activate_row (lhome);        // the main worktree
+        assert (lswitched == main_path);
+        // Ungrouped, the repository row is this window's again.
+        lvm.group_by_worktree = false;
+        assert (lvm.home_row ().shows_current);
+        lvm.group_by_worktree = true;
+
+        lvm.dispose_vm ();
+        vm.dispose_vm ();
+        services.shutdown ();
+    }
+
+    private static string wt_badges (RepoTreeRow row) {
+        var sb = new StringBuilder ();
+        foreach (var b in row.worktree_badges) {
+            if (sb.len > 0) {
+                sb.append_c (' ');
+            }
+            sb.append (b.text);
+        }
+        return sb.str;
     }
 
     private static void test_repositories_panel_move_and_drag () {
@@ -2205,6 +2961,52 @@ namespace NoGitTests {
     }
 
 
+    /* Task 7: the checkout handoff's buttons, the D6 check and the missing-folder variant. */
+    private static void test_worktree_handoff_plan () {
+        var tip = NoGit.Core.Oid.parse ("4e1167f1e2a8b2f3c4d5e6f708192a3b4c5d6e7f");
+        assert (tip != null);
+        var info = new NoGit.Core.WorktreeInfo (File.new_for_path ("/w/smartgit-login"), tip, "login",
+                                                false, false, false, false, null, false, null, "smartgit-login");
+        var plan = new WorktreeHandoffPlan ("login", new NoGit.Services.WorktreeSummary (info, "teal", false, false), tip);
+        var labels = plan.labels;
+        assert (labels.length == 4);
+        assert (labels[0] == "Cancel" && labels[1] == "Check Out Detached Here");
+        assert (labels[2] == "Open in New Window" && labels[3] == "Switch to smartgit-login");
+        assert (plan.default_index == 3);
+        assert (plan.choice_at (0) == HandoffChoice.CANCEL);
+        assert (plan.choice_at (1) == HandoffChoice.DETACHED);
+        assert (plan.choice_at (2) == HandoffChoice.NEW_WINDOW);
+        assert (plan.choice_at (3) == HandoffChoice.SWITCH);
+        assert (plan.choice_at (9) == HandoffChoice.CANCEL);
+        assert (plan.option_label == "Always switch without asking");
+        assert (plan.body.contains ("'login'") && plan.body.contains ("/w/smartgit-login"));
+        assert (WorktreeHandoffPlan.SUPPRESS_ID == "worktree-handoff");
+
+        // No tip loaded: no detached button.
+        var no_tip = new WorktreeHandoffPlan ("login", new NoGit.Services.WorktreeSummary (info, "teal", false, false), null);
+        assert (no_tip.labels.length == 3 && no_tip.choice_at (1) == HandoffChoice.NEW_WINDOW);
+
+        // Folder gone: prune and check out here; nothing to switch to, so no check box.
+        var gone = new NoGit.Core.WorktreeInfo (File.new_for_path ("/w/smartgit-old"), tip, "login",
+                                                false, false, false, false, null, true, "gitdir file points to non-existent location", "smartgit-old");
+        var stale = new WorktreeHandoffPlan ("login", new NoGit.Services.WorktreeSummary (gone, "teal", false, false), tip);
+        assert (stale.folder_missing);
+        assert (stale.labels.length == 3 && stale.labels[2] == "Prune and Check Out Here");
+        assert (stale.choice_at (1) == HandoffChoice.DETACHED && stale.choice_at (2) == HandoffChoice.PRUNE_AND_SWITCH);
+        assert (stale.option_label == null);
+        assert (stale.body.contains ("no longer exists"));
+
+        // A session: develop in another worktree gets a plan with its tip; the own branch none.
+        var services = demo_like_services ();
+        var session = open_demo_session (services);
+        assert (BranchCommands.plan_handoff (session, "develop") == null);
+        assert (wt_vm_add (session, new WorktreeAddRequest.existing_branch (File.new_for_path ("/demo/features-odyssey-dev"), "develop"), "purple").ok);
+        wt_vm_refresh (session);
+        var p = BranchCommands.plan_handoff (session, "develop");
+        assert (p != null && p.worktree.display_name == "features-odyssey-dev" && p.tip != null);
+        assert (BranchCommands.plan_handoff (session, session.head.branch) == null);
+    }
+
     public static int main (string[] args) {
         Test.init (ref args);
 
@@ -2215,6 +3017,7 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/branch_tree_view_model", test_branch_tree_view_model);
         Test.add_func ("/viewmodels/repositories_panel", test_repositories_panel);
         Test.add_func ("/viewmodels/repositories_panel_move_and_drag", test_repositories_panel_move_and_drag);
+        Test.add_func ("/viewmodels/repositories_panel_worktrees", test_repositories_panel_worktrees);
         Test.add_func ("/viewmodels/add_branch_and_input_dialog_vm",
             test_add_branch_and_input_dialog_view_models);
         Test.add_func ("/viewmodels/tags_and_stashes_vm",
@@ -2234,6 +3037,12 @@ namespace NoGitTests {
         Test.add_func ("/viewmodels/push_lease_stale_oid_and_upstream_preserve",
             test_push_lease_stale_oid_and_upstream_preserve);
         Test.add_func ("/viewmodels/remote_split_branch_with_slash", test_remote_split_branch_with_slash);
+        Test.add_func ("/viewmodels/worktree_switcher", test_worktree_switcher_vm);
+        Test.add_func ("/viewmodels/worktrees_panel", test_worktrees_panel_vm);
+        Test.add_func ("/viewmodels/new_worktree", test_new_worktree_vm);
+        Test.add_func ("/viewmodels/remove_worktree", test_remove_worktree_vm);
+        Test.add_func ("/viewmodels/branch_rows_worktree_markers_and_pills", test_branch_rows_worktree_markers_and_pills);
+        Test.add_func ("/viewmodels/worktree_handoff_plan", test_worktree_handoff_plan);
 
         return Test.run ();
     }

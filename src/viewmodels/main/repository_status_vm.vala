@@ -41,6 +41,18 @@ namespace NoGit.ViewModels {
         public string? background_note { get; set; default = null; }
         public string? server_messages_text { get; private set; default = null; }
         public string server_messages_title { get; private set; default = ""; }
+        /**
+         * The folder of the linked worktree this window shows ("features-odyssey-login"); ""
+         * for the main worktree or when the repository has only one.
+         */
+        public string worktree_folder { get; private set; default = ""; }
+        /** The window's mode for its title ("Log", "History"); the view sets it. */
+        public string title_mode { get; set; default = ""; }
+        /** title_for (title_mode), kept up to date for the window title. */
+        public string window_title { get; private set; default = ""; }
+        /** The main worktree's folder: the repository's name in the title. */
+        private string main_name = "";
+        private bool worktrees_listening = false;
 
         private uint flash_timeout_id = 0;
         private string? flash_text = null;
@@ -95,11 +107,38 @@ namespace NoGit.ViewModels {
                     attach_network_job (existing_net);
                 }
             }
+            session.worktrees.changed.connect (refresh_worktree_title);
+            worktrees_listening = true;
+            notify["title-mode"].connect (refresh_window_title);
+            refresh_worktree_title ();
             update ();
             update_activity ();
         }
 
+        private void refresh_worktree_title () {
+            var svc = session.worktrees;
+            var cur = svc.current;
+            var main_wt = svc.main_worktree;
+            main_name = main_wt != null ? main_wt.display_name : repo_name;
+            string folder = (cur != null && !cur.is_main && svc.summaries.get_n_items () > 1) ? cur.display_name : "";
+            if (worktree_folder != folder) {
+                worktree_folder = folder;
+            }
+            refresh_window_title ();
+        }
+
+        private void refresh_window_title () {
+            string t = title_for (title_mode);
+            if (window_title != t) {
+                window_title = t;
+            }
+        }
+
         public override void dispose_vm () {
+            if (worktrees_listening) {
+                session.worktrees.changed.disconnect (refresh_worktree_title);
+                worktrees_listening = false;
+            }
             if (head_check_idle_id != 0) {
                 GLib.Source.remove (head_check_idle_id);
                 head_check_idle_id = 0;
@@ -306,8 +345,14 @@ namespace NoGit.ViewModels {
             return "%s — %s".printf (job.title, msg);
         }
 
-        /** Window title: "features-odyssey - NoGit (Log)". */
+        /**
+         * Window title: "features-odyssey - NoGit (Log)", or for a linked worktree
+         * "features-odyssey — features-odyssey-login - NoGit (Log)".
+         */
         public string title_for (string mode) {
+            if (worktree_folder != "") {
+                return "%s — %s - NoGit (%s)".printf (main_name != "" ? main_name : repo_name, worktree_folder, mode);
+            }
             return "%s - NoGit (%s)".printf (repo_name, mode);
         }
 

@@ -1,6 +1,6 @@
 # Manual Release Smoke Test
 
-Run these 25 steps interactively on a real clone with a configured upstream remote before tagging a release.
+Run these steps interactively on a real clone with a configured upstream remote before tagging a release.
 
 1. Run `nogit --version` and verify it prints the release version and git commit.
 2. Clear or point `XDG_CONFIG_HOME` at an empty temp dir and launch `nogit`: verify the 3-step Welcome Wizard opens cleanly without warnings.
@@ -34,4 +34,12 @@ Run these 25 steps interactively on a real clone with a configured upstream remo
 30. **Drafts (Stage 11):** type a commit message in Working Tree, switch to another repository and back: the message is still there.
 31. **Tool windows (Stage 11):** open **Blame** on a file, then switch the main window: Blame stays on the old repository, and its title names the file and that repository.
 32. **Window type in place (Stage 11.8):** in a Log window, choose **Window → Working Tree Window**: the same window becomes Working Tree, with no second window. Choose **Window → Standard Window**, switch to Local Files, go back to Log and then to Standard: Local Files comes back, with its title. Ctrl+Alt+N opens a second Log window on the same repository; choosing **Window → Working Tree Window** in it changes only that window.
+33. **Worktrees panel:** in a Log window, open the **Worktrees** tab next to Branches: the main worktree is listed in blue with its branch. In a Standard History window it is a tab next to Branches too.
+34. **New worktree, each mode:** from **Repository → New Worktree…**, create one with **New Branch** (check the `git worktree add -b …` preview and the suggested `../<repo>-<branch>` folder), one with **Existing Branch** on a remote branch (a local tracking branch is made), and one with **Commit or Tag** on a tag (detached). Use "Stay here", "Switch this window to it" and "Open in new window" once each, and check each folder exists with the right branch (`git worktree list`). Drag a local branch from the Branches panel onto the Worktrees panel: the panel is outlined while you hover, and the dialog opens on **Existing Branch** with that branch; dragging HEAD does nothing.
+35. **Copy files and color:** in **Repository Settings → Worktrees**, add `.env` and pick a default color. Create an untracked `.env`, create another worktree: the option to copy untracked files is shown, `.env` is copied, and the new worktree has the chosen color.
+36. **Switch in place and in a new window:** open **Repository → Switch Worktree…** (`Ctrl+Alt+W`), filter by a folder name, press Enter: the same window shows that worktree, and the title names its folder. Press `Ctrl+Alt+W` again and Ctrl+Enter on another row: a second window opens on it. The status bar chip and the switcher button show each worktree's color.
+37. **Marks:** in the Branches panel, a branch open in another worktree shows that worktree's color dot and folder, and the checked-out branch says "here". In the graph its pill has a small colored folder and the HEAD pill a dot; hovering the pill says "Checked out in <folder>".
+38. **Handoff:** check out (double-click) a branch that is open in another worktree: the dialog offers **Switch to <folder>**, **Open in New Window** and **Check Out Detached Here** instead of git's error. Tick "Always switch without asking", use it, then restore it with **Preferences → User Interface → Restore all confirmation dialogs**.
+39. **Remove a dirty worktree:** modify a file in a linked worktree, then **Remove Worktree…** it from the Worktrees panel while this window shows it: the dialog lists the changed file, the unpushed line and where the window goes. Use **Stash them first**, then remove with "Also delete branch …" ticked: the window moves to the main worktree, the folder and branch are gone, and the stash is in the Stashes list.
+40. **Prune and Repositories panel:** delete a linked worktree's folder by hand: it shows as missing, and **Prune (1)** removes it after naming it. In the Repositories panel the remaining worktrees are listed under their repository; **Repository → Open…** on a linked worktree folder adds no second entry.
 

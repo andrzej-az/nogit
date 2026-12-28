@@ -14,11 +14,12 @@ namespace NoGit.ViewModels {
     }
 
     /**
-     * The Standard window's repository button: shows the repository and branch, and
-     * lists the recent repositories other than this one.
+     * The Standard window's repository button: shows the repository's name (its main
+     * worktree's folder; the branch is on the worktree half of the button) and lists the
+     * recent repositories other than this one.
      */
     public class RepositorySwitcherViewModel : RepositoryViewModel {
-        /** "name · branch" (or just the name when HEAD has no branch). */
+        /** The repository's name: the main worktree's folder, also in a linked worktree. */
         public string label { get; private set; default = ""; }
         public string repo_name { get; private set; default = ""; }
 
@@ -58,16 +59,21 @@ namespace NoGit.ViewModels {
 
         construct {
             repo_name = GLib.Path.get_basename (current_path);
+            session.worktrees.changed.connect (refresh_label);
             refresh_label ();
         }
 
-        protected override void on_head_changed () {
-            refresh_label ();
+        public override void dispose_vm () {
+            session.worktrees.changed.disconnect (refresh_label);
+            base.dispose_vm ();
         }
 
         private void refresh_label () {
-            string? branch = session.head != null ? session.head.branch : null;
-            label = label_for (repo_name, branch);
+            var main_wt = session.worktrees.main_worktree;
+            string name = main_wt != null ? main_wt.display_name : repo_name;
+            if (label != name) {
+                label = name;
+            }
         }
     }
 }

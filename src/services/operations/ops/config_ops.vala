@@ -24,6 +24,27 @@ namespace NoGit.Services {
         }
     }
 
+    internal class SetConfigValuesOp : RepoOp {
+        private string key;
+        private string[] values;
+
+        public SetConfigValuesOp (string key, string[] values) {
+            this.key = key;
+            this.values = values;
+            title = "Saving setting";
+            refresh_after = RefreshScope.CONFIG;
+            ok_summary = "Saved settings";
+        }
+
+        public override async void execute (
+            GitOperations backend,
+            RepositorySession session,
+            JobContext ctx
+        ) throws GLib.Error {
+            yield backend.set_config_values (session.info, key, values, ctx.cancellable);
+        }
+    }
+
     internal class RemoteAddOp : RepoOp {
         private string name;
         private string url;

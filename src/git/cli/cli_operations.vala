@@ -1682,6 +1682,20 @@ namespace NoGit.Git {
             }
         }
 
+        public async void set_config_values (RepoInfo r, string key, string[] values, GLib.Cancellable? c = null) throws GLib.Error {
+            // Our own copy: a caller's temporary array is gone after the first yield.
+            string[] vals = values;
+            string k = key.strip ();
+            if (k == "") {
+                throw new GitError.FAILED ("Config key cannot be empty.");
+            }
+            reject_option_like (k);
+            yield run_write (r, { "config", "--local", "--unset-all", "--", k }, null, { 0, 5 }, c);
+            foreach (string v in vals) {
+                yield run_write (r, { "config", "--local", "--add", "--", k, v }, null, null, c);
+            }
+        }
+
         public async void set_global_config (string key, string? value, GLib.Cancellable? c = null) throws GLib.Error {
             string k = key.strip ();
             if (k == "") {
@@ -1701,41 +1715,66 @@ namespace NoGit.Git {
 
         public async void worktree_add (
             RepoInfo r,
+            WorktreeAddRequest req,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            var args = WorktreeCommands.add_args (req);
+            // Make the folders above the worktree (e.g. a worktree root that does not exist yet).
+            var parent = req.path.get_parent ();
+            string? parent_path = parent != null ? parent.get_path () : null;
+            if (parent_path != null && !GLib.FileUtils.test (parent_path, GLib.FileTest.IS_DIR)
+                && GLib.DirUtils.create_with_parents (parent_path, 0755) != 0) {
+                throw new GitError.FAILED ("Could not create the folder %s: %s", parent_path, GLib.strerror (GLib.errno));
+            }
+            yield run_write (r, args, null, null, c);
+        }
+
+        public async void worktree_move (
+            RepoInfo r,
+            GLib.File from,
+            GLib.File to,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string? src = from.get_path ();
+            string? dst = to.get_path ();
+            if (src == null || src.strip () == "" || dst == null || dst.strip () == "") {
+                throw new GitError.FAILED ("Worktree path cannot be empty.");
+            }
+            yield run_write (r, { "worktree", "move", "--", src, dst }, null, null, c);
+        }
+
+        public async void worktree_lock (
+            RepoInfo r,
             GLib.File path,
-            string branch_name,
-            string? start_point = null,
-            bool create_branch = true,
+            string? reason = null,
             GLib.Cancellable? c = null
         ) throws GLib.Error {
             string? p = path.get_path ();
             if (p == null || p.strip () == "") {
                 throw new GitError.FAILED ("Worktree path cannot be empty.");
             }
-            string b = branch_name.strip ();
-            string? branch_err = RefNameRules.validate_branch_name (b);
-            if (branch_err != null) {
-                throw new GitError.FAILED ("%s", branch_err);
-            }
-            reject_option_like (b);
             var args = new Gee.ArrayList<string> ();
             args.add ("worktree");
-            args.add ("add");
-            if (create_branch) {
-                args.add ("-b");
-                args.add (b);
-                args.add ("--");
-                args.add (p);
-                if (start_point != null && start_point.strip () != "") {
-                    string sp = start_point.strip ();
-                    reject_option_like (sp);
-                    args.add (sp);
-                }
-            } else {
-                args.add ("--");
-                args.add (p);
-                args.add (b);
+            args.add ("lock");
+            if (reason != null && reason.strip () != "") {
+                args.add ("--reason");
+                args.add (reason.strip ());
             }
+            args.add ("--");
+            args.add (p);
             yield run_write (r, args.to_array (), null, null, c);
+        }
+
+        public async void worktree_unlock (
+            RepoInfo r,
+            GLib.File path,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            string? p = path.get_path ();
+            if (p == null || p.strip () == "") {
+                throw new GitError.FAILED ("Worktree path cannot be empty.");
+            }
+            yield run_write (r, { "worktree", "unlock", "--", p }, null, null, c);
         }
 
         public async void worktree_remove (

@@ -49,6 +49,9 @@ namespace NoGit.Services {
             refresh_after = RefreshScope.HEAD | RefreshScope.REFS | RefreshScope.STATUS | RefreshScope.STATE;
             ok_summary = "Switched";
             suppress_git_code = suppress_would_overwrite ? (int) GitError.WOULD_OVERWRITE : -1;
+            // The interactive callers (the ones handling WOULD_OVERWRITE) offer the checkout
+            // handoff for a branch that a race left open in another worktree.
+            also_suppress_git_code = suppress_would_overwrite ? (int) GitError.CHECKED_OUT_ELSEWHERE : -1;
             this.suppress_all_errors = suppress_all_errors;
         }
 

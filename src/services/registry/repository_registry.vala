@@ -101,6 +101,102 @@ namespace NoGit.Services {
         }
 
         /**
+         * The main worktree's folder when {@link path} is a linked worktree, read from disk: its
+         * `.git` file points into `<common>/worktrees/<id>`, whose `commondir` names the common
+         * dir. Null for anything else (a main worktree, a submodule, a missing folder).
+         */
+        public static string? linked_worktree_main_root (string path) {
+            string dot_git = GLib.Path.build_filename (path, ".git");
+            if (!GLib.FileUtils.test (dot_git, GLib.FileTest.IS_REGULAR)) {
+                return null;
+            }
+            string? gitdir = null;
+            try {
+                string contents;
+                GLib.FileUtils.get_contents (dot_git, out contents);
+                foreach (var line in contents.split ("\n")) {
+                    string t = line.strip ();
+                    if (t.has_prefix ("gitdir:")) {
+                        gitdir = t.substring ("gitdir:".length).strip ();
+                        break;
+                    }
+                }
+                if (gitdir == null || gitdir == "") {
+                    return null;
+                }
+                if (!GLib.Path.is_absolute (gitdir)) {
+                    gitdir = GLib.Path.build_filename (path, gitdir);
+                }
+                string commondir_file = GLib.Path.build_filename (gitdir, "commondir");
+                if (!GLib.FileUtils.test (commondir_file, GLib.FileTest.IS_REGULAR)) {
+                    return null; // a submodule's .git file: no commondir
+                }
+                string common;
+                GLib.FileUtils.get_contents (commondir_file, out common);
+                common = common.strip ();
+                if (!GLib.Path.is_absolute (common)) {
+                    common = GLib.Path.build_filename (gitdir, common);
+                }
+                var common_file = GLib.File.new_for_path (common);
+                if (common_file.get_basename () == ".git") {
+                    var parent = common_file.get_parent ();
+                    return parent != null ? PathUtil.canonical_path (parent.get_path ()) : null;
+                }
+                return PathUtil.canonical_path (common);
+            } catch (GLib.FileError e) {
+                return null;
+            }
+        }
+
+        /**
+         * Lists the repository of a linked worktree instead of the worktree: the panel shows
+         * linked worktrees under their repository. An entry for {@link linked_path} itself (from
+         * older builds) is dropped when {@link main_root} is listed already, and otherwise becomes
+         * the entry for {@link main_root}, keeping its group. Returns the entry for main_root.
+         */
+        public RepositoryEntry fold_linked_worktree (string linked_path, string main_root) {
+            var main_entry = find_by_path (main_root);
+            var stray = find_by_path (linked_path);
+            if (stray != null && stray != main_entry) {
+                if (main_entry == null) {
+                    string canon = PathUtil.canonical_path (main_root);
+                    bool default_name = stray.name == GLib.Path.get_basename (stray.path);
+                    stray.path = canon;
+                    if (default_name) {
+                        stray.name = GLib.Path.get_basename (canon);
+                    }
+                    stray.last_branch = null;
+                    schedule_save ();
+                    // Replace the item so list views see the new path.
+                    uint pos;
+                    if (entries.find (stray, out pos)) {
+                        entries.splice (pos, 1, { stray });
+                    }
+                    return stray;
+                }
+                remove (stray.id);
+            }
+            return main_entry ?? add (main_root);
+        }
+
+        /* Folds entries that point into linked worktrees (see fold_linked_worktree). */
+        private void fold_linked_worktree_entries () {
+            var strays = new Gee.ArrayList<RepositoryEntry> ();
+            var roots = new Gee.ArrayList<string> ();
+            for (uint i = 0; i < entries.get_n_items (); i++) {
+                var e = (RepositoryEntry) entries.get_item (i);
+                string? main_root = linked_worktree_main_root (e.path);
+                if (main_root != null) {
+                    strays.add (e);
+                    roots.add (main_root);
+                }
+            }
+            for (int i = 0; i < strays.size; i++) {
+                fold_linked_worktree (strays[i].path, roots[i]);
+            }
+        }
+
+        /**
          * Removes an entry matching either {@link id_or_path} as ID or canonical path.
          */
         public bool remove (string id_or_path) {
@@ -397,6 +493,7 @@ namespace NoGit.Services {
                     }
                 });
             }
+            fold_linked_worktree_entries ();
         }
 
         private void save_now () {

@@ -47,6 +47,8 @@ namespace NoGit.Services {
         public virtual string? cancel_noun { get { return null; } }
         public bool refresh_on_conflict_err { get; protected set; default = false; }
         public int suppress_git_code { get; protected set; default = -1; }
+        /** A second expected GitError code (see {@link suppress_git_code}); -1 for none. */
+        public int also_suppress_git_code { get; protected set; default = -1; }
         public bool suppress_all_errors { get; protected set; default = false; }
         public string? ok_summary { get; protected set; default = null; }
         public string? context_note { get; protected set; default = null; }

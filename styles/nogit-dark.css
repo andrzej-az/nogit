@@ -31,6 +31,15 @@
 @define-color sg_diff_modified_inline #805500;
 @define-color sg_accent_hover #357ee3;
 @define-color sg_accent_border #4a8ae2;
+/* Worktree palette (nogit.worktree.<id>.color); names match WorktreeColors.PALETTE. */
+@define-color sg_wt_blue #5b9cf0;
+@define-color sg_wt_teal #3fb8a8;
+@define-color sg_wt_orange #e07b39;
+@define-color sg_wt_purple #a07be0;
+@define-color sg_wt_yellow #d9b44a;
+@define-color sg_wt_pink #e06fa8;
+@define-color sg_wt_green #4ea854;
+@define-color sg_wt_red #d94a38;
 
 /* Global Window & Base Typography */
 window,
@@ -730,6 +739,133 @@ textview.sg-code-view text {
     font-weight: 600;
 }
 
+/* Worktrees: a color dot, the folder (bold when it is this window's), branch, path, badges. */
+.sg-wt-dot {
+    min-width: 10px;
+    min-height: 10px;
+    border-radius: 9999px;
+    background-color: @sg_wt_blue;
+}
+.sg-wt-dot.sg-wt-blue { background-color: @sg_wt_blue; }
+.sg-wt-dot.sg-wt-teal { background-color: @sg_wt_teal; }
+.sg-wt-dot.sg-wt-orange { background-color: @sg_wt_orange; }
+.sg-wt-dot.sg-wt-purple { background-color: @sg_wt_purple; }
+.sg-wt-dot.sg-wt-yellow { background-color: @sg_wt_yellow; }
+.sg-wt-dot.sg-wt-pink { background-color: @sg_wt_pink; }
+.sg-wt-dot.sg-wt-green { background-color: @sg_wt_green; }
+.sg-wt-dot.sg-wt-red { background-color: @sg_wt_red; }
+.sg-wt-dot.sg-wt-missing { background-color: transparent; border: 1px dashed @sg_text_muted; }
+
+.sg-wt-row { padding: 3px 6px; }
+
+/* Worktree switcher: the right half of the Standard repository button, and the status chip.
+   Chip text stays sg_text_primary on a dark tint of the color, well above 4.5:1. */
+/* The repository and worktree buttons read as one split tab. */
+.sg-repo-tab.sg-repo-tab-split-start { border-radius: 4px 0 0 0; }
+.sg-repo-tab.sg-wt-switcher-btn { border-radius: 0 4px 0 0; border-left: none; font-weight: normal; }
+.sg-wt-switcher-btn .sg-wt-dot { min-width: 9px; min-height: 9px; }
+.sg-wt-chip {
+    padding: 0 8px;
+    min-height: 0;
+    border-radius: 9999px;
+    border: 1px solid @sg_border_control;
+    border-left-width: 4px;
+    color: @sg_text_primary;
+}
+.sg-wt-chip.sg-wt-chip-blue { border-color: @sg_wt_blue; background-color: alpha(@sg_wt_blue, 0.16); }
+.sg-wt-chip.sg-wt-chip-teal { border-color: @sg_wt_teal; background-color: alpha(@sg_wt_teal, 0.16); }
+.sg-wt-chip.sg-wt-chip-orange { border-color: @sg_wt_orange; background-color: alpha(@sg_wt_orange, 0.16); }
+.sg-wt-chip.sg-wt-chip-purple { border-color: @sg_wt_purple; background-color: alpha(@sg_wt_purple, 0.16); }
+.sg-wt-chip.sg-wt-chip-yellow { border-color: @sg_wt_yellow; background-color: alpha(@sg_wt_yellow, 0.16); }
+.sg-wt-chip.sg-wt-chip-pink { border-color: @sg_wt_pink; background-color: alpha(@sg_wt_pink, 0.16); }
+.sg-wt-chip.sg-wt-chip-green { border-color: @sg_wt_green; background-color: alpha(@sg_wt_green, 0.16); }
+.sg-wt-chip.sg-wt-chip-red { border-color: @sg_wt_red; background-color: alpha(@sg_wt_red, 0.16); }
+.sg-wt-switcher-list row { padding: 2px 0; border-radius: 4px; }
+
+/* Remove Worktree dialog */
+.sg-rw-title { font-weight: 600; }
+.sg-rw-loss {
+    border: 1px solid @sg_border_subtle;
+    border-radius: 6px;
+}
+.sg-rw-changes-head {
+    padding: 6px 6px 6px 12px;
+    background-color: alpha(@sg_wt_orange, 0.14);
+    border-radius: 6px 6px 0 0;
+}
+.sg-rw-changes-count { color: @sg_wt_orange; font-weight: 700; }
+.sg-rw-files { padding: 6px 12px; }
+.sg-rw-unpushed { padding: 8px 12px; border-top: 1px solid @sg_border_subtle; }
+.sg-rw-ok { color: @sg_wt_green; font-weight: 700; }
+.sg-rw-warn { color: @sg_wt_orange; font-weight: 700; }
+.sg-rw-warning { color: @sg_wt_orange; }
+.sg-rw-st-modified { color: @sg_wt_yellow; }
+.sg-rw-st-untracked { color: @sg_wt_green; }
+.sg-rw-st-added { color: @sg_wt_green; }
+.sg-rw-st-deleted { color: @sg_wt_red; }
+.sg-rw-st-conflict { color: @sg_status_conflict; }
+.sg-rw-note {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background-color: alpha(@sg_accent_primary, 0.12);
+    border: 1px solid alpha(@sg_accent_primary, 0.45);
+}
+.sg-rw-note-warn {
+    background-color: alpha(@sg_wt_orange, 0.12);
+    border-color: alpha(@sg_wt_orange, 0.45);
+}
+button.sg-link-btn { color: @sg_accent_hover; padding: 0 6px; min-height: 0; }
+
+/* New Worktree dialog */
+.sg-nw-label { min-width: 110px; }
+.sg-nw-error { color: @sg_status_conflict; }
+.sg-command-preview {
+    padding: 8px 10px;
+    border-radius: 4px;
+    background-color: alpha(@sg_text_muted, 0.08);
+    border: 1px solid @sg_border_control;
+}
+.sg-wt-swatch {
+    min-width: 18px;
+    min-height: 18px;
+    padding: 0;
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-image: none;
+}
+.sg-wt-swatch:checked { border-color: @sg_text_primary; box-shadow: none; }
+.sg-wt-swatch:focus-visible { outline: 2px solid @sg_accent_border; outline-offset: 1px; }
+.sg-wt-swatch.sg-wt-blue { background-color: @sg_wt_blue; }
+.sg-wt-swatch.sg-wt-teal { background-color: @sg_wt_teal; }
+.sg-wt-swatch.sg-wt-orange { background-color: @sg_wt_orange; }
+.sg-wt-swatch.sg-wt-purple { background-color: @sg_wt_purple; }
+.sg-wt-swatch.sg-wt-yellow { background-color: @sg_wt_yellow; }
+.sg-wt-swatch.sg-wt-pink { background-color: @sg_wt_pink; }
+.sg-wt-swatch.sg-wt-green { background-color: @sg_wt_green; }
+.sg-wt-swatch.sg-wt-red { background-color: @sg_wt_red; }
+.sg-wt-prune-bar { border-top: 1px solid @sg_border_control; }
+.sg-wt-folder.sg-wt-current { font-weight: 700; }
+.sg-wt-row.sg-wt-missing .sg-wt-folder { color: @sg_text_muted; text-decoration-line: line-through; }
+
+.sg-wt-badge {
+    border-radius: 3px;
+    padding: 0 5px;
+    font-size: 12px;
+    color: @sg_text_muted;
+    border: 1px solid @sg_border_control;
+}
+.sg-wt-badge.sg-wt-badge-current { color: @sg_accent_border; border-color: @sg_accent_border; }
+.sg-wt-badge.sg-wt-badge-agent { color: @sg_wt_purple; border-color: @sg_wt_purple; font-weight: 600; }
+.sg-wt-badge.sg-wt-badge-dirty { color: @sg_status_ahead; border-color: @sg_status_ahead; }
+.sg-wt-badge.sg-wt-badge-missing { color: @sg_status_conflict; border-color: @sg_status_conflict; }
+.sg-wt-badge.sg-wt-badge-ahead, .sg-wt-badge.sg-wt-badge-behind { border-color: transparent; padding: 0 2px; }
+
+/* Repositories panel: worktree rows under their repository, and "New worktree…". */
+.sg-repo-tree .sg-wt-dot { min-width: 8px; min-height: 8px; margin: 0 3px; }
+.sg-repo-wt-missing { text-decoration: line-through; color: @sg_text_muted; }
+.sg-repo-new-wt { color: @sg_accent_hover; }
+button.sg-repos-group-toggle { min-height: 0; min-width: 0; padding: 2px 6px; }
+
 .sg-avatar {
     background-color: @sg_ref_local;
     color: #ffffff;
@@ -1143,6 +1279,14 @@ row:selected .sg-repo-current-row > image {
 .sg-repo-drop-target {
     background-color: rgba(43, 114, 214, 0.22);
     outline: 1px solid @sg_accent_border;
+    border-radius: 3px;
+}
+
+/* A branch row dragged over the Worktrees panel. */
+.sg-wt-drop-target {
+    background-color: rgba(43, 114, 214, 0.12);
+    outline: 1px dashed @sg_accent_border;
+    outline-offset: -2px;
     border-radius: 3px;
 }
 

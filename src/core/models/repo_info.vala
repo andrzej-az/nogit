@@ -51,6 +51,23 @@ namespace NoGit.Core {
 
         public bool is_submodule { get { return superproject != null; } }
 
+        /**
+         * For a linked worktree: the folder of the repository's main worktree (the folder that
+         * holds the common .git; the common dir itself for a bare repository). Null otherwise.
+         */
+        public string? main_worktree_root {
+            owned get {
+                if (!is_worktree) {
+                    return null;
+                }
+                if (common_dir.get_basename () == ".git") {
+                    var parent = common_dir.get_parent ();
+                    return parent != null ? parent.get_path () : null;
+                }
+                return common_dir.get_path ();
+            }
+        }
+
         public RepoInfo (
             GLib.File? work_tree,
             GLib.File git_dir,

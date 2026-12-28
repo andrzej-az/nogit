@@ -11,6 +11,10 @@ namespace NoGitTests {
         assert (RefreshScope.for_git_path ("objects/ab/cdef") == RefreshScope.NONE);
         assert (RefreshScope.for_git_path ("logs/HEAD") == RefreshScope.NONE);
         assert (RefreshScope.for_git_path ("logs/refs/heads/main") == RefreshScope.NONE);
+        assert (RefreshScope.for_git_path ("worktrees") == RefreshScope.REFS);
+        assert (RefreshScope.for_git_path ("worktrees/feature-x") == RefreshScope.REFS);
+        assert (RefreshScope.for_git_path ("worktrees/feature-x/HEAD") == RefreshScope.NONE);
+        assert (RefreshScope.for_git_path ("worktrees/feature-x/index") == RefreshScope.NONE);
         assert (RefreshScope.for_git_path ("hooks/pre-commit") == RefreshScope.NONE);
         assert (RefreshScope.for_git_path ("info/exclude") == RefreshScope.NONE);
         assert (RefreshScope.for_git_path ("COMMIT_EDITMSG") == RefreshScope.NONE);

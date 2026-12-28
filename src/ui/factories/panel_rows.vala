@@ -13,6 +13,20 @@ namespace NoGit.UI {
         // ---- repositories panel ------------------------------------------------------------------
 
         private const string REPO_DND_PREFIX = "nogit-repo-tree:";
+        /* A branch row dragged onto the Worktrees panel (copy, so the Repositories panel's moves ignore it). */
+        private const string BRANCH_DND_PREFIX = "nogit-branch:";
+
+        /** The branch name a drop carries, or null when it is not a dragged branch row. */
+        public static string? branch_from_drop (GLib.Value? val) {
+            if (val == null || !val.holds (typeof (string))) {
+                return null;
+            }
+            string? s = val.get_string ();
+            if (s == null || !s.has_prefix (BRANCH_DND_PREFIX) || s.length == BRANCH_DND_PREFIX.length) {
+                return null;
+            }
+            return s.substring (BRANCH_DND_PREFIX.length);
+        }
 
         public static void bind_repositories (Gtk.ListView? list, RepositoriesPanelViewModel vm,
                                               Gtk.Window window, string screen_id, bool show_branch = true,
@@ -228,7 +242,7 @@ namespace NoGit.UI {
             for (uint i = 0; i < tree.get_n_items (); i++) {
                 var trow = tree.get_item (i) as Gtk.TreeListRow;
                 var row = trow != null ? (trow.get_item () as RepoTreeRow) : null;
-                if (row != null && row.kind != RepoTreeRowKind.GROUP && row.is_current) {
+                if (row != null && row.kind != RepoTreeRowKind.GROUP && row.shows_current) {
                     sel.set_selected (i);
                     return;
                 }
@@ -574,14 +588,35 @@ namespace NoGit.UI {
                         sec2.append_item (make_menu_item (_("Delete Group…"), "repopanel.delete_group", row.group_id));
                     }
                     break;
-                case RepoTreeRowKind.REPOSITORY:
-                    if (!row.is_current && !row.missing) {
-                        sec1.append_item (make_menu_item (_("Open"), "repopanel.open_row", row.node_key));
+                case RepoTreeRowKind.WORKTREE:
+                    if (row.is_own_worktree && row.worktree != null) {
+                        // The window's own repository: the Worktrees panel's menu and actions.
+                        WorktreesPanel.populate_menu (pop, row.worktree);
+                        return;
                     }
                     if (!row.missing && !row.is_current) {
+                        sec1.append_item (make_menu_item (_("Open"), "repopanel.open_row", row.node_key));
+                        sec1.append_item (make_menu_item (_("Open in New Window"), "repopanel.open_row_new_window", row.node_key));
+                    }
+                    if (row.path != "" && !row.missing) {
+                        sec2.append_item (make_menu_item (_("Open Containing Folder"), "repopanel.open_folder", row.path));
+                    }
+                    break;
+                case RepoTreeRowKind.NEW_WORKTREE:
+                    sec1.append_item (new GLib.MenuItem (_("New Worktree…"), "repo.new_worktree"));
+                    break;
+                case RepoTreeRowKind.REPOSITORY:
+                    bool here = v.shows_here (row);
+                    if (!here && !row.missing) {
+                        sec1.append_item (make_menu_item (_("Open"), "repopanel.open_row", row.node_key));
+                    }
+                    if (!row.missing && !here) {
                         sec1.append_item (make_menu_item (_("Open in New Window"), "repopanel.open_row_new_window", row.node_key));
                     }
                     if (row.is_current) {
+                        sec1.append_item (new GLib.MenuItem (_("New Worktree…"), "repo.new_worktree"));
+                    }
+                    if (here) {
                         sec1.append_item (new GLib.MenuItem (_("Add Submodule…"), "repo.submodule_add"));
                         if (v.session.submodules != null && v.session.submodules.size > 0) {
                             sec1.append_item (new GLib.MenuItem (_("Initialise / Update Submodules"), "repopanel.init_all_submodules"));
@@ -889,6 +924,9 @@ namespace NoGit.UI {
         private class RepoTreeRowSlot : GLib.Object {
             public Gtk.Box box { get; private set; }
             public Gtk.Image icon { get; private set; }
+            /* A worktree row's color dot, in place of the icon. */
+            public Gtk.Box wt_dot { get; private set; }
+            public Gtk.Box badge_box { get; private set; }
             public Gtk.Label name_lbl { get; private set; }
             public Gtk.Label dirty_lbl { get; private set; }
             public Gtk.Label sub_lbl { get; private set; }
@@ -896,6 +934,7 @@ namespace NoGit.UI {
             public Gtk.Button action_btn { get; private set; }
 
             private bool show_branch;
+            private string wt_dot_class = "";
             private WeakObjectRef vm_ref;
             private WeakWindowRef win_ref;
 
@@ -919,6 +958,13 @@ namespace NoGit.UI {
                 icon.set_pixel_size (14);
                 box.append (icon);
 
+                wt_dot = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+                wt_dot.add_css_class ("sg-wt-dot");
+                wt_dot.valign = Gtk.Align.CENTER;
+                wt_dot.halign = Gtk.Align.CENTER;
+                wt_dot.set_visible (false);
+                box.append (wt_dot);
+
                 name_lbl = Widgets.make_label ("", null, 0.0f, false, Pango.EllipsizeMode.END);
                 box.append (name_lbl);
 
@@ -931,6 +977,11 @@ namespace NoGit.UI {
 
                 sub_lbl = Widgets.make_label ("", "sg-muted", 0.0f, true, Pango.EllipsizeMode.END);
                 box.append (sub_lbl);
+
+                badge_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 4);
+                badge_box.valign = Gtk.Align.CENTER;
+                badge_box.set_visible (false);
+                box.append (badge_box);
 
                 sync_lbl = new Gtk.Label ("↕");
                 sync_lbl.add_css_class ("sg-sync-arrow");
@@ -949,7 +1000,7 @@ namespace NoGit.UI {
                 drag.prepare.connect ((src, x, y) => {
                     var s = self_ref.get_obj () as RepoTreeRowSlot;
                     var r = s != null ? s.current_bound_row () : null;
-                    if (r == null || r.is_placeholder || r.kind == RepoTreeRowKind.SUBMODULE) {
+                    if (r == null || r.is_placeholder || !RepositoriesPanelViewModel.is_movable_kind (r.kind)) {
                         return null;
                     }
                     var val = GLib.Value (typeof (string));
@@ -999,6 +1050,10 @@ namespace NoGit.UI {
                     exp.set_hide_expander (true);
                     exp.set_indent_for_icon (true);
                     icon.set_visible (false);
+                    wt_dot.set_visible (false);
+                    badge_box.set_visible (false);
+                    name_lbl.remove_css_class ("sg-repo-wt-missing");
+                    name_lbl.remove_css_class ("sg-repo-new-wt");
                     name_lbl.remove_css_class ("sg-repo-dirty");
                     name_lbl.add_css_class ("sg-repo-sublabel");
                     set_current_flag (false);
@@ -1010,7 +1065,6 @@ namespace NoGit.UI {
                     return;
                 }
 
-                icon.set_visible (true);
                 name_lbl.remove_css_class ("sg-repo-sublabel");
                 // Every row reserves the expander's space, so a repository without submodules keeps the
                 // icon column of one with them. The `.sg-repo-tree` CSS gives GTK's indent and the
@@ -1047,29 +1101,48 @@ namespace NoGit.UI {
             }
 
             private void update_visuals (RepoTreeRow row, WeakObjectRef vm_ref) {
+                bool is_wt = row.kind == RepoTreeRowKind.WORKTREE;
+                icon.set_visible (!is_wt);
+                wt_dot.set_visible (is_wt);
                 if (row.kind == RepoTreeRowKind.GROUP) {
                     icon.set_from_icon_name ("folder-symbolic");
                 } else if (row.kind == RepoTreeRowKind.SUBMODULE) {
                     icon.set_from_icon_name ("sg-submodule-symbolic");
+                } else if (row.kind == RepoTreeRowKind.NEW_WORKTREE) {
+                    icon.set_from_icon_name ("list-add-symbolic");
                 } else {
                     icon.set_from_icon_name ("sg-repo-symbolic");
                 }
+                if (wt_dot_class != "") {
+                    wt_dot.remove_css_class (wt_dot_class);
+                    wt_dot_class = "";
+                }
+                if (is_wt && row.worktree != null) {
+                    wt_dot_class = row.missing ? "sg-wt-missing" : "sg-wt-" + row.worktree.color;
+                    wt_dot.add_css_class (wt_dot_class);
+                }
+                update_badges (row);
 
                 name_lbl.set_label (row.name);
                 set_css_flag (name_lbl, "sg-repo-dirty", row.bold);
-                set_current_flag (row.is_current);
+                set_css_flag (name_lbl, "sg-repo-wt-missing", is_wt && row.missing);
+                set_css_flag (name_lbl, "sg-repo-new-wt", row.kind == RepoTreeRowKind.NEW_WORKTREE);
+                set_css_flag (icon, "sg-repo-new-wt", row.kind == RepoTreeRowKind.NEW_WORKTREE);
+                set_current_flag (row.shows_current);
                 dirty_lbl.set_visible (row.bold);
                 AccessibilityHelper.set_accessible_description (box, row.accessible_description);
                 set_css_flag (name_lbl, "sg-repo-stale", row.stale);
 
                 string? sub_text = null;
-                if (row.kind == RepoTreeRowKind.SUBMODULE) {
+                if (row.kind == RepoTreeRowKind.SUBMODULE || is_wt) {
                     if (row.label != "") {
                         sub_text = "(%s)".printf (row.label);
                     }
                 } else if (row.kind == RepoTreeRowKind.REPOSITORY) {
                     if (row.missing) {
                         sub_text = "(%s)".printf (_("missing"));
+                    } else if (row.worktree_count > 1) {
+                        sub_text = "(%s)".printf (GLib.ngettext ("%d worktree", "%d worktrees", row.worktree_count).printf (row.worktree_count));
                     } else if (show_branch && row.label != "") {
                         sub_text = "(%s)".printf (row.label);
                     }
@@ -1137,6 +1210,24 @@ namespace NoGit.UI {
                 } else {
                     box.set_tooltip_text (null);
                 }
+            }
+
+            private void update_badges (RepoTreeRow row) {
+                Gtk.Widget? child;
+                while ((child = badge_box.get_first_child ()) != null) {
+                    badge_box.remove (child);
+                }
+                if (row.kind != RepoTreeRowKind.WORKTREE) {
+                    badge_box.set_visible (false);
+                    return;
+                }
+                foreach (var b in row.worktree_badges) {
+                    var lbl = new Gtk.Label (b.text);
+                    lbl.add_css_class ("sg-wt-badge");
+                    lbl.add_css_class ("sg-wt-badge-" + b.kind);
+                    badge_box.append (lbl);
+                }
+                badge_box.set_visible (row.worktree_badges.size > 0);
             }
 
             /**
@@ -1220,6 +1311,12 @@ namespace NoGit.UI {
                     RepositorySwitch.request.begin (w, GLib.File.new_for_path (path), true);
                 }
             });
+            vm.new_worktree_requested.connect (() => {
+                var w = win_ref.get_window ();
+                if (w != null) {
+                    w.activate_action_variant ("repo.new_worktree", null);
+                }
+            });
         }
 
         // ---- branches panel ----------------------------------------------------------------------
@@ -1240,6 +1337,15 @@ namespace NoGit.UI {
             public Gtk.Label sub_lbl { get; private set; }
             public Gtk.Box badge_wrap { get; private set; }
             public Gtk.Label badge_lbl { get; private set; }
+            /* A branch open in a worktree: its color dot and folder ("here" for this one). */
+            public Gtk.Box wt_box { get; private set; }
+            private Gtk.Box wt_dot;
+            private Gtk.Label wt_lbl;
+            private string wt_dot_class = "";
+            private BranchRow? wt_row = null;
+            private ulong wt_sig = 0;
+            /* The bound branch, for dragging it onto the Worktrees panel. */
+            private BranchRow? drag_row = null;
             public string swatch_color { get; set; default = "#888888"; }
             public bool swatch_head { get; set; default = false; }
             public GLib.Binding? vis_binding { get; set; default = null; }
@@ -1306,6 +1412,69 @@ namespace NoGit.UI {
                 badge_lbl.set_halign (Gtk.Align.START);
                 badge_wrap.append (badge_lbl);
                 box.append (badge_wrap);
+
+                wt_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 4);
+                wt_box.set_valign (Gtk.Align.CENTER);
+                wt_box.add_css_class ("sg-branch-wt");
+                wt_dot = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+                wt_dot.add_css_class ("sg-wt-dot");
+                wt_dot.set_valign (Gtk.Align.CENTER);
+                wt_lbl = Widgets.make_label ("", "sg-muted", 0.0f, false, Pango.EllipsizeMode.MIDDLE);
+                // Narrow: the branch name matters more than the folder (its full name is in the tooltip).
+                wt_lbl.set_max_width_chars (10);
+                wt_box.append (wt_dot);
+                wt_box.append (wt_lbl);
+                wt_box.set_visible (false);
+                box.append (wt_box);
+
+                // Drag onto the Worktrees panel: New Worktree for this branch.
+                var drag = new Gtk.DragSource ();
+                drag.set_actions (Gdk.DragAction.COPY);
+                var self_ref = new WeakObjectRef (this);
+                drag.prepare.connect ((src, x, y) => {
+                    var s = self_ref.get_obj () as BranchRowSlot;
+                    var r = s != null ? s.drag_row : null;
+                    if (r == null || !r.can_open_in_new_worktree) {
+                        return null;
+                    }
+                    var val = GLib.Value (typeof (string));
+                    val.set_string (BRANCH_DND_PREFIX + r.name);
+                    return new Gdk.ContentProvider.for_value (val);
+                });
+                drag.drag_begin.connect ((src, d) => {
+                    var s = self_ref.get_obj () as BranchRowSlot;
+                    if (s != null) {
+                        src.set_icon (new Gtk.WidgetPaintable (s.box), 16, 12);
+                    }
+                });
+                box.add_controller (drag);
+            }
+
+            /* Shows where `br` is checked out (another worktree's folder, or "here"). */
+            private void update_worktree_mark (BranchRow br) {
+                string text = br.worktree_label;
+                if (wt_dot_class != "") {
+                    wt_dot.remove_css_class (wt_dot_class);
+                    wt_dot_class = "";
+                }
+                if (text == "" || br.worktree_color == "") {
+                    wt_box.set_visible (false);
+                    return;
+                }
+                wt_dot_class = "sg-wt-" + br.worktree_color;
+                wt_dot.add_css_class (wt_dot_class);
+                wt_lbl.set_label (text);
+                wt_box.set_tooltip_text (br.worktree_here
+                    ? _("Checked out in this worktree")
+                    : _("Checked out in %s").printf (br.checked_out_in));
+                wt_box.set_visible (true);
+            }
+
+            private void on_worktree_notify (GLib.Object o, GLib.ParamSpec pspec) {
+                if (wt_row != null && (pspec.name == "worktree-color" || pspec.name == "checked-out-in"
+                                       || pspec.name == "worktree-here")) {
+                    update_worktree_mark (wt_row);
+                }
             }
 
             /* Back to a plain row: no group styling, no extra labels, the box shown. */
@@ -1335,6 +1504,7 @@ namespace NoGit.UI {
                 }
                 name_lbl.set_label (in_tree ? br.tree_display_name : br.display_name);
                 box.set_tooltip_text (in_tree && br.leaf_name != br.name ? br.name : null);
+                drag_row = br;
                 if (chk != null) {
                     vis_binding = br.bind_property (
                         "visible-in-graph", chk, "active",
@@ -1347,6 +1517,11 @@ namespace NoGit.UI {
                     set_badge (br.tracking_text, "sg-muted");
                 } else {
                     badge_wrap.set_visible (false);
+                }
+                if (local) {
+                    wt_row = br;
+                    wt_sig = br.notify.connect (on_worktree_notify);
+                    update_worktree_mark (br);
                 }
             }
 
@@ -1420,24 +1595,14 @@ namespace NoGit.UI {
                 }
             }
 
-            public void bind_worktree (WorktreeRow wt) {
-                unbind ();
-                reset_row ();
-                folder_icon.set_visible (false);
-                swatch.set_visible (false);
-                name_lbl.set_label (wt.display_name);
-                box.set_tooltip_text (wt.path != "" ? wt.path : null);
-                if (chk != null) {
-                    chk.set_visible (false);
-                }
-                if (wt.badge_text != "") {
-                    set_badge (wt.badge_text, wt.is_agent_session ? "sg-badge-ahead" : "sg-muted");
-                } else {
-                    badge_wrap.set_visible (false);
-                }
-            }
-
             public void unbind () {
+                if (wt_row != null && wt_sig != 0) {
+                    wt_row.disconnect (wt_sig);
+                }
+                wt_row = null;
+                wt_sig = 0;
+                drag_row = null;
+                wt_box.set_visible (false);
                 if (vis_binding != null) {
                     vis_binding.unbind ();
                     vis_binding = null;
@@ -1555,10 +1720,6 @@ namespace NoGit.UI {
                     // Line root branches up with the names of folders next to them.
                     exp.set_indent_for_icon (trow.get_depth () > 0 || (t != null && t.has_expandable_roots));
                     slot.bind_branch ((BranchRow) data, true);
-                } else if (data is WorktreeRow) {
-                    exp.set_hide_expander (true);
-                    exp.set_indent_for_icon (true);
-                    slot.bind_worktree ((WorktreeRow) data);
                 }
                 if (BranchTreeViewModel.key_of (data) != null) {
                     ulong id = trow.notify["expanded"].connect ((o, p) => {
@@ -1721,13 +1882,6 @@ namespace NoGit.UI {
                     trow.set_expanded (!trow.get_expanded ());
                     return;
                 }
-                var wt = item as WorktreeRow;
-                if (wt != null) {
-                    if (!wt.is_current && wt.path != "") {
-                        ((Gtk.Widget) l).activate_action_variant ("repo.open_worktree", new GLib.Variant.string (wt.path));
-                    }
-                    return;
-                }
                 var st = item as StashRow;
                 if (st != null) {
                     ((Gtk.Widget) l).activate_action_variant (
@@ -1770,11 +1924,6 @@ namespace NoGit.UI {
                 var grp = item as BranchGroupRow;
                 if (grp != null) {
                     populate_group_menu (pop_menu, grp);
-                    return;
-                }
-                var wt = item as WorktreeRow;
-                if (wt != null) {
-                    populate_worktree_menu (pop_menu, wt);
                     return;
                 }
                 var st = item as StashRow;
@@ -1920,9 +2069,6 @@ namespace NoGit.UI {
                 case BranchGroupKind.STASHES:
                     sec.append_item (make_plain_menu_item (_("Stash Changes…"), "repo.save_stash"));
                     break;
-                case BranchGroupKind.WORKTREES:
-                    sec.append_item (make_plain_menu_item (_("Prune Stale Worktrees"), "repo.prune_worktrees"));
-                    break;
                 default:
                     break;
             }
@@ -1947,28 +2093,13 @@ namespace NoGit.UI {
             menu.append_section (null, sec2);
         }
 
-        private static void populate_worktree_menu (GLib.Menu menu, WorktreeRow wt) {
-            var sec1 = new GLib.Menu ();
-            if (wt.path != "") {
-                sec1.append_item (make_menu_item (_("Open Worktree"), "repo.open_worktree", wt.path));
-                sec1.append_item (make_menu_item (_("Reveal in File Manager"), "repo.reveal_worktree", wt.path));
-            }
-            menu.append_section (null, sec1);
-            var sec2 = new GLib.Menu ();
-            if (!wt.is_main && wt.path != "") {
-                sec2.append_item (make_menu_item (_("Remove Worktree…"), "repo.remove_worktree", wt.path));
-            }
-            sec2.append_item (make_menu_item (_("Prune Stale Worktrees"), "repo.prune_worktrees", ""));
-            menu.append_section (null, sec2);
-        }
-
         private static GLib.MenuItem make_menu_item (string label, string action, string target) {
             var item = new GLib.MenuItem (label, null);
             item.set_action_and_target_value (action, new GLib.Variant.string (target));
             return item;
         }
 
-        private static void populate_branch_menu (GLib.Menu menu, BranchRow br, string? head_branch = null) {
+        public static void populate_branch_menu (GLib.Menu menu, BranchRow br, string? head_branch = null) {
             string at_target = "%s|%s".printf (br.git_ref.peeled.hex, br.name);
             string head_label = (head_branch != null && head_branch != "") ? head_branch : "HEAD";
             var sec1 = new GLib.Menu ();
@@ -1978,6 +2109,10 @@ namespace NoGit.UI {
             switch (br.git_ref.kind) {
                 case NoGit.Core.RefKind.LOCAL_BRANCH:
                     sec1.append_item (make_menu_item (_("Switch"), br.is_head ? "repo.switch_current_branch" : "repo.switch_branch", br.name));
+                    if (br.can_open_in_new_worktree) {
+                        // Not open in any worktree, so it can get one of its own.
+                        sec1.append_item (make_menu_item (_("Check Out in New Worktree…"), "repo.new_worktree_for_branch", br.name));
+                    }
                     if (br.is_head) {
                         sec1.append_item (make_menu_item (_("Interactive Rebase…"), "repo.interactive_rebase", ""));
                     } else {
@@ -1999,7 +2134,8 @@ namespace NoGit.UI {
                     break;
                 case NoGit.Core.RefKind.REMOTE_BRANCH:
                     sec1.append_item (make_menu_item (_("Switch / Create Local Branch…"), "repo.switch_remote", br.name));
-                    if (br.git_ref.symref_target == null || br.git_ref.symref_target == "") {
+                    if (br.can_open_in_new_worktree) {
+                        sec1.append_item (make_menu_item (_("Check Out in New Worktree…"), "repo.new_worktree_for_branch", br.name));
                         sec1.append_item (make_menu_item (_("Merge into %s…").printf (head_label), "repo.merge_branch", br.name));
                         if (head_branch != null && head_branch != "") {
                             sec1.append_item (make_menu_item (_("Rebase %s onto this…").printf (head_branch), "repo.rebase_onto", br.name));

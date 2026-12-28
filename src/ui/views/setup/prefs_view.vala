@@ -56,7 +56,7 @@ namespace NoGit.UI {
 
             if (stack != null) {
                 stack.add_named (wrap_scroll (build_editors_page (vm)), "editors");
-                stack.add_named (wrap_scroll (build_commands_page (vm)), "commands");
+                stack.add_named (wrap_scroll (build_commands_page (window, vm)), "commands");
                 stack.add_named (wrap_scroll (build_git_exe_page (window, vm)), "git_exe");
                 stack.add_named (wrap_scroll (build_git_config_page (vm)), "git_config");
                 stack.add_named (wrap_scroll (build_auth_page (vm)), "auth");
@@ -482,7 +482,7 @@ namespace NoGit.UI {
             return box;
         }
 
-        private static Gtk.Widget build_commands_page (PrefsViewModel vm) {
+        private static Gtk.Widget build_commands_page (Gtk.Window window, PrefsViewModel vm) {
             var box = page_vbox ();
             var g = page_grid ();
             var pull_drop = new Gtk.DropDown (new Gtk.StringList ({ _("Merge"), _("Rebase"), _("Fast-forward Only") }), null);
@@ -516,7 +516,69 @@ namespace NoGit.UI {
             g.attach (sub_upd_drop, 1, 4, 1, 1);
             box.append (g);
             box.append (conf_chk);
+            box.append (build_worktrees_section (window, vm));
             return box;
+        }
+
+        /* Commands → Worktrees: where new worktrees go, their folder name, what happens after. */
+        private static Gtk.Widget build_worktrees_section (Gtk.Window window, PrefsViewModel vm) {
+            var section = new Gtk.Box (Gtk.Orientation.VERTICAL, 10);
+            section.set_margin_top (8);
+            var title = Widgets.make_label (_("Worktrees"), "heading", 0.0f);
+            section.append (title);
+
+            var g = page_grid ();
+            var loc_drop = new Gtk.DropDown (new Gtk.StringList ({ _("Next to the Repository"), _("In One Folder") }), null);
+            vm.bind_property ("worktree-location-index", loc_drop, "selected",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+
+            var root_entry = new Gtk.Entry ();
+            root_entry.set_placeholder_text (_("Default: ~/worktrees"));
+            root_entry.set_hexpand (true);
+            vm.bind_property ("worktree-root", root_entry, "text",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var vm_ref = new WeakObjectRef (vm);
+            var win_ref = new WeakWindowRef (window);
+            var root_browse = new Gtk.Button.with_label (_("Choose…"));
+            root_browse.clicked.connect (() => {
+                pick_file_into_entry.begin (win_ref.get_window (), vm_ref.get_obj () as PrefsViewModel, "worktree-root", true);
+            });
+            var root_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            root_box.append (root_entry);
+            root_box.append (root_browse);
+
+            var name_entry = new Gtk.Entry ();
+            name_entry.set_hexpand (true);
+            name_entry.set_tooltip_text (_("{repo} is the repository's folder, {branch} the branch"));
+            vm.bind_property ("worktree-name-pattern", name_entry, "text",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+
+            // The folder applies to "In One Folder", the name pattern to "Next to the Repository".
+            vm.bind_property ("worktree-location-index", root_box, "sensitive", GLib.BindingFlags.SYNC_CREATE,
+                (b, from, ref to) => { to.set_boolean (from.get_uint () == 1); return true; });
+            vm.bind_property ("worktree-location-index", name_entry, "sensitive", GLib.BindingFlags.SYNC_CREATE,
+                (b, from, ref to) => { to.set_boolean (from.get_uint () == 0); return true; });
+
+            var after_drop = new Gtk.DropDown (new Gtk.StringList ({
+                _("Switch This Window to It"), _("Open It in a New Window"), _("Stay Here")
+            }), null);
+            vm.bind_property ("worktree-after-create-index", after_drop, "selected",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+
+            var preview = Widgets.make_label ("", "sg-muted", 0.0f, true, Pango.EllipsizeMode.MIDDLE);
+            vm.bind_property ("worktree-path-preview", preview, "label", GLib.BindingFlags.SYNC_CREATE);
+
+            g.attach (field_lbl (_("New Worktrees Go:")), 0, 0, 1, 1);
+            g.attach (loc_drop, 1, 0, 1, 1);
+            g.attach (field_lbl (_("Folder:")), 0, 1, 1, 1);
+            g.attach (root_box, 1, 1, 1, 1);
+            g.attach (field_lbl (_("Folder Name:")), 0, 2, 1, 1);
+            g.attach (name_entry, 1, 2, 1, 1);
+            g.attach (preview, 1, 3, 1, 1);
+            g.attach (field_lbl (_("After Creating:")), 0, 4, 1, 1);
+            g.attach (after_drop, 1, 4, 1, 1);
+            section.append (g);
+            return section;
         }
 
         private static Gtk.Widget build_git_exe_page (Gtk.Window window, PrefsViewModel vm) {

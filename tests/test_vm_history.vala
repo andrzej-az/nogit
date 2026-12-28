@@ -249,6 +249,15 @@ namespace NoGitTests {
         assert (!menu_enabled (hs, "cherry_pick"));
         assert (menu_enabled (hs, "revert") && menu_enabled (hs, "edit_message") && menu_enabled (hs, "edit_author"));
         assert (menu_enabled (hs, "modify_commit") && menu_enabled (hs, "rebase_interactive"));
+        // New Worktree from Here… follows Add Branch… and targets the commit.
+        var nw = CommitMenuModel.find (hs, "new_worktree");
+        assert (nw != null && nw.enabled && nw.action == "repo.new_worktree_at" && nw.target == head_cm.oid.hex);
+        var s1 = hs.get (0);
+        for (int i = 0; i < s1.size; i++) {
+            if (s1.get (i).id == "add_branch") {
+                assert (i + 1 < s1.size && s1.get (i + 1).id == "new_worktree");
+            }
+        }
         assert (!menu_enabled (hs, "squash") && !menu_enabled (hs, "reorder"));
         Oid head_p0 = head_cm.parents.get (0);
         assert (CommitMenuModel.find (hs, "rebase_interactive").target == head_p0.hex);
@@ -323,6 +332,8 @@ namespace NoGitTests {
         assert (!vm.selection_is_linear_chain ());
         var ns = CommitMenuModel.build (vm, head);
         assert (!menu_enabled (ns, "squash") && !menu_enabled (ns, "reorder"));
+        // A worktree starts from one commit: off for a multi-selection.
+        assert (CommitMenuModel.find (ns, "new_worktree") != null && !menu_enabled (ns, "new_worktree"));
 
         // Right-click outside the multi-selection drops it.
         CommitMenuModel.build (vm, parent);

@@ -7,7 +7,11 @@ namespace NoGit.Git {
      */
     public class WorktreeParser : GLib.Object {
 
-        public static Gee.ArrayList<WorktreeInfo> parse_bytes (GLib.Bytes bytes) {
+        /**
+         * `admin_ids` maps a worktree folder to its admin name (see {@link admin_ids_from});
+         * without it every `admin_id` is empty.
+         */
+        public static Gee.ArrayList<WorktreeInfo> parse_bytes (GLib.Bytes bytes, Gee.Map<string, string>? admin_ids = null) {
             var list = new Gee.ArrayList<WorktreeInfo> ();
             string[] tokens = PathUtil.split_nul (bytes);
             if (tokens.length == 0) {
@@ -39,7 +43,8 @@ namespace NoGit.Git {
                             cur_locked,
                             cur_lock_reason,
                             cur_prunable,
-                            cur_prune_reason
+                            cur_prune_reason,
+                            admin_id_for (admin_ids, cur_path, is_main)
                         ));
                     }
                     cur_path = null;
@@ -96,11 +101,79 @@ namespace NoGit.Git {
                     cur_locked,
                     cur_lock_reason,
                     cur_prunable,
-                    cur_prune_reason
+                    cur_prune_reason,
+                    admin_id_for (admin_ids, cur_path, is_main)
                 ));
             }
 
             return list;
+        }
+
+        private static string admin_id_for (Gee.Map<string, string>? admin_ids, string path, bool is_main) {
+            if (is_main || admin_ids == null) {
+                return "";
+            }
+            string? id = admin_ids.get (strip_trailing_slash (path));
+            return id ?? "";
+        }
+
+        /**
+         * Maps each linked worktree folder to its admin name by reading
+         * `<common_dir>/worktrees/<id>/gitdir`, which holds `<folder>/.git`. Works for missing
+         * folders too. Unreadable entries are skipped.
+         */
+        public static Gee.HashMap<string, string> admin_ids_from (GLib.File common_dir) {
+            var map = new Gee.HashMap<string, string> ();
+            var admin = common_dir.get_child ("worktrees");
+            try {
+                var en = admin.enumerate_children (
+                    GLib.FileAttribute.STANDARD_NAME + "," + GLib.FileAttribute.STANDARD_TYPE,
+                    GLib.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+                    null
+                );
+                GLib.FileInfo? fi;
+                while ((fi = en.next_file (null)) != null) {
+                    if (fi.get_file_type () != GLib.FileType.DIRECTORY) {
+                        continue;
+                    }
+                    string id = fi.get_name ();
+                    string contents = "";
+                    string? gitdir_path = admin.get_child (id).get_child ("gitdir").get_path ();
+                    if (gitdir_path == null) {
+                        continue;
+                    }
+                    try {
+                        GLib.FileUtils.get_contents (gitdir_path, out contents);
+                    } catch (GLib.FileError fe) {
+                        continue;
+                    }
+                    string dotgit = contents.strip ();
+                    if (dotgit == "") {
+                        continue;
+                    }
+                    if (!GLib.Path.is_absolute (dotgit)) {
+                        // worktree.useRelativePaths (git 2.48+) stores the path relative to the admin folder
+                        string? base_dir = admin.get_child (id).get_path ();
+                        if (base_dir == null) {
+                            continue;
+                        }
+                        dotgit = GLib.File.new_for_path (base_dir).resolve_relative_path (dotgit).get_path () ?? dotgit;
+                    }
+                    string folder = GLib.Path.get_basename (dotgit) == ".git" ? GLib.Path.get_dirname (dotgit) : dotgit;
+                    map.set (strip_trailing_slash (folder), id);
+                }
+            } catch (GLib.Error e) {
+                // no linked worktrees, or the admin folder is unreadable
+            }
+            return map;
+        }
+
+        private static string strip_trailing_slash (string p) {
+            string s = p;
+            while (s.length > 1 && (s.has_suffix ("/") || s.has_suffix ("\\"))) {
+                s = s.substring (0, s.length - 1);
+            }
+            return s;
         }
     }
 }

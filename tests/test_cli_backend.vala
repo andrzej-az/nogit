@@ -908,6 +908,26 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_worktree_in_use_error_mapping () {
+        // git 2.42+
+        var e_new = ErrorMapper.map (128, "fatal: 'topic' is already used by worktree at '/tmp/wt one'\n", { "switch", "topic" });
+        assert (e_new is GitError.CHECKED_OUT_ELSEWHERE);
+        assert (e_new.message.has_prefix ("Branch 'topic' is checked out in another worktree (/tmp/wt one)."));
+        // git 2.38-2.41
+        var e_old = ErrorMapper.map (128, "fatal: 'topic' is already checked out at '/tmp/wt-old'\n", { "worktree", "add", "--", "/tmp/x", "topic" });
+        assert (e_old is GitError.CHECKED_OUT_ELSEWHERE);
+        assert (e_old.message.has_prefix ("Branch 'topic' is checked out in another worktree (/tmp/wt-old)."));
+        // branch -d of a branch open in a worktree, old and new wording
+        var e_del_new = ErrorMapper.map (1, "error: cannot delete branch 'topic' used by worktree at '/tmp/wt'\n", { "branch", "-d", "topic" });
+        assert (e_del_new is GitError.CHECKED_OUT_ELSEWHERE);
+        var e_del_old = ErrorMapper.map (1, "error: Cannot delete branch 'topic' checked out at '/tmp/wt'\n", { "branch", "-d", "topic" });
+        assert (e_del_old is GitError.CHECKED_OUT_ELSEWHERE);
+        assert ("Branch 'topic' is checked out in another worktree (/tmp/wt)." in e_del_old.message);
+        // an ordinary ref lock stays LOCKED
+        var e_lock = ErrorMapper.map (128, "fatal: cannot lock ref 'refs/heads/topic': Unable to create '/r/.git/refs/heads/topic.lock'", { "branch", "topic" });
+        assert (e_lock is GitError.LOCKED);
+    }
+
     private static void test_submodule_status_unpushed_and_error_mapping () {
         var rb = new RepoBuilder ();
         try {
@@ -1144,6 +1164,7 @@ namespace NoGitTests {
         Test.add_func ("/cli/bare_worktree_sub_sha256_blame", test_bare_worktree_submodule_sha256_blame_config);
         Test.add_func ("/cli/worktree_line_history_pickaxe_reflog_and_global_config", test_worktree_line_history_pickaxe_reflog_and_global_config);
         Test.add_func ("/cli/submodule_status_unpushed_and_error_mapping", test_submodule_status_unpushed_and_error_mapping);
+        Test.add_func ("/cli/worktree_in_use_error_mapping", test_worktree_in_use_error_mapping);
         Test.add_func ("/cli/open_reports_superproject", test_open_reports_superproject);
 
         int rc = Test.run ();

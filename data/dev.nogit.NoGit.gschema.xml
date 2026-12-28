@@ -36,6 +36,17 @@
     <value nick="never" value="2"/>
   </enum>
 
+  <enum id="dev.nogit.NoGit.WorktreeLocation">
+    <value nick="next-to-repo" value="0"/>
+    <value nick="in-folder" value="1"/>
+  </enum>
+
+  <enum id="dev.nogit.NoGit.WorktreeAfterCreate">
+    <value nick="switch-here" value="0"/>
+    <value nick="new-window" value="1"/>
+    <value nick="stay" value="2"/>
+  </enum>
+
   <schema id="dev.nogit.NoGit" path="/dev/nogit/NoGit/">
     <key name="git-path" type="s">
       <default>""</default>
@@ -258,6 +269,31 @@
     <key name="toolbar-show-text" type="b">
       <default>true</default>
       <summary>Show a text label below each toolbar icon</summary>
+    </key>
+
+    <key name="repos-group-by-worktree" type="b">
+      <default>true</default>
+      <summary>Show linked worktrees under their repository in the Repositories panel</summary>
+    </key>
+
+    <key name="worktree-location" enum="dev.nogit.NoGit.WorktreeLocation">
+      <default>'next-to-repo'</default>
+      <summary>Where new worktrees go: next to the repository, or under one folder</summary>
+    </key>
+
+    <key name="worktree-root" type="s">
+      <default>''</default>
+      <summary>Folder for new worktrees when worktree-location is in-folder (empty: ~/worktrees)</summary>
+    </key>
+
+    <key name="worktree-name-pattern" type="s">
+      <default>'{repo}-{branch}'</default>
+      <summary>Folder name of a new worktree next to the repository ({repo} and {branch} are replaced)</summary>
+    </key>
+
+    <key name="worktree-after-create" enum="dev.nogit.NoGit.WorktreeAfterCreate">
+      <default>'switch-here'</default>
+      <summary>What the New Worktree dialog does after creating, by default</summary>
     </key>
   </schema>
 </schemalist>

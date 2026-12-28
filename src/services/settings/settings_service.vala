@@ -30,6 +30,21 @@ namespace NoGit.Services {
         NEVER
     }
 
+    /** Where new worktrees go (D2): next to the repository, or under one folder. */
+    public enum WorktreeLocation {
+        /** `../<name pattern>` beside the main worktree. */
+        NEXT_TO_REPO,
+        /** `<worktree-root>/<repo>/<branch>`. */
+        IN_FOLDER
+    }
+
+    /** What the New Worktree dialog does afterwards, by default. */
+    public enum WorktreeAfterCreateMode {
+        SWITCH_HERE,
+        NEW_WINDOW,
+        STAY
+    }
+
     /**
      * Application settings backed by GSettings (`dev.nogit.NoGit`), with safe fallback
      * to in-memory defaults when the schema is not installed or unavailable.
@@ -77,6 +92,31 @@ namespace NoGit.Services {
         public bool investigate_follow_renames { get; set; default = true; }
         public bool investigate_ignore_ws { get; set; default = false; }
         public bool toolbar_show_text { get; set; default = true; }
+        /** Repositories panel: linked worktrees show under their repository. */
+        public bool repos_group_by_worktree { get; set; default = true; }
+        public WorktreeLocation worktree_location { get; set; default = WorktreeLocation.NEXT_TO_REPO; }
+        /** The folder for {@link WorktreeLocation.IN_FOLDER}; "" = `~/worktrees`. */
+        public string worktree_root { get; set; default = ""; }
+        /** The folder name of a worktree next to the repository: `{repo}` and `{branch}` are replaced. */
+        public string worktree_name_pattern { get; set; default = "{repo}-{branch}"; }
+        public WorktreeAfterCreateMode worktree_after_create { get; set; default = WorktreeAfterCreateMode.SWITCH_HERE; }
+
+        /** The folder new worktrees go under, or null to put them next to the repository. */
+        public string? effective_worktree_root () {
+            if (worktree_location != WorktreeLocation.IN_FOLDER) {
+                return null;
+            }
+            string root = worktree_root.strip ();
+            string home = GLib.Environment.get_home_dir ();
+            if (root == "~") {
+                return home;
+            }
+            if (root.has_prefix ("~/")) {
+                return GLib.Path.build_filename (home, root.substring (2));
+            }
+            // Not the agents' folder: worktrees there count as agent worktrees.
+            return root != "" ? root : GLib.Path.build_filename (home, "worktrees");
+        }
         /** Interface font family ("" = the stylesheet's built-in font). */
         public string interface_font_family { get; set; default = ""; }
         /** Interface font size in CSS pixels. */
@@ -275,6 +315,11 @@ namespace NoGit.Services {
             bind_key ("investigate-follow-renames");
             bind_key ("investigate-ignore-ws");
             bind_key ("toolbar-show-text");
+            bind_key ("repos-group-by-worktree");
+            bind_key ("worktree-location");
+            bind_key ("worktree-root");
+            bind_key ("worktree-name-pattern");
+            bind_key ("worktree-after-create");
             bind_key ("interface-font-family");
             bind_key ("interface-font-size");
             bind_key ("code-font-family");

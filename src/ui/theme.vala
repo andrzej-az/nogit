@@ -469,6 +469,15 @@ namespace NoGit.UI {
             palette.set ("diff_modified_inline", "#805500");
             palette.set ("diff_conflict_bg", "#80200d");
             palette.set ("graph_common", "#7a7a82");
+            // Worktree colors (WorktreeColors.PALETTE)
+            palette.set ("wt_blue", "#5b9cf0");
+            palette.set ("wt_teal", "#3fb8a8");
+            palette.set ("wt_orange", "#e07b39");
+            palette.set ("wt_purple", "#a07be0");
+            palette.set ("wt_yellow", "#d9b44a");
+            palette.set ("wt_pink", "#e06fa8");
+            palette.set ("wt_green", "#4ea854");
+            palette.set ("wt_red", "#d94a38");
 
             try {
                 var stream = GLib.resources_open_stream (

@@ -141,6 +141,8 @@ namespace NoGit.Git {
         public abstract async Gee.List<CommitDetails> pickaxe (RepoInfo r, PickaxeQuery q, GLib.Cancellable? c = null) throws Error;
         public abstract void close (RepoInfo r);
         public abstract async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws Error;
+        /** Commits on local branch `branch` that no remote-tracking branch has (`rev-list --count refs/heads/<branch> --not --remotes`). */
+        public abstract async int count_unpushed (RepoInfo r, string branch, GLib.Cancellable? c = null) throws Error;
     }
 
     public interface GitOperations : GLib.Object {
@@ -197,6 +199,8 @@ namespace NoGit.Git {
         public abstract async void abort_operation (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void clear_autostash_marker (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void set_config (RepoInfo r, string key, string? value, GLib.Cancellable? c = null) throws GLib.Error;
+        /** Replaces every local value of multi-valued `key` with `values` (none: unset). */
+        public abstract async void set_config_values (RepoInfo r, string key, string[] values, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void remote_add (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void remote_rename (RepoInfo r, string old_name, string new_name, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void remote_remove (RepoInfo r, string name, GLib.Cancellable? c = null) throws GLib.Error;
@@ -208,7 +212,12 @@ namespace NoGit.Git {
         public abstract async PushResult push (RepoInfo r, PushRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
         public abstract async PushResult push_delete (RepoInfo r, string remote, string ref_name, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
         public abstract async RepoInfo clone (CloneRequest req, ProgressSink? progress = null, GLib.Cancellable? c = null, NetworkEnv? env = null) throws GLib.Error;
-        public abstract async void worktree_add (RepoInfo r, GLib.File path, string branch_name, string? start_point = null, bool create_branch = true, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void worktree_add (RepoInfo r, WorktreeAddRequest req, GLib.Cancellable? c = null) throws GLib.Error;
+        /** `git worktree move`: moves the linked worktree at `from` to `to` (which must not exist). */
+        public abstract async void worktree_move (RepoInfo r, GLib.File from, GLib.File to, GLib.Cancellable? c = null) throws GLib.Error;
+        /** `git worktree lock`, so prune and remove leave it alone; `reason` is optional. */
+        public abstract async void worktree_lock (RepoInfo r, GLib.File path, string? reason = null, GLib.Cancellable? c = null) throws GLib.Error;
+        public abstract async void worktree_unlock (RepoInfo r, GLib.File path, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void worktree_remove (RepoInfo r, GLib.File path, bool force = false, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void worktree_prune (RepoInfo r, GLib.File? only_under_prefix = null, GLib.Cancellable? c = null) throws GLib.Error;
         public abstract async void set_global_config (string key, string? value, GLib.Cancellable? c = null) throws GLib.Error;

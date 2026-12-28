@@ -79,6 +79,14 @@ namespace NoGit.ViewModels {
         public uint submodule_auto_update_index { get; set; default = 0; }
         public uint log_order_index { get; set; default = 0; }
         public uint untracked_mode_index { get; set; default = 0; }
+        /** Worktrees: 0 = next to the repository, 1 = in one folder. */
+        public uint worktree_location_index { get; set; default = 0; }
+        public string worktree_root { get; set; default = ""; }
+        public string worktree_name_pattern { get; set; default = "{repo}-{branch}"; }
+        /** Worktrees: 0 = switch this window, 1 = open a new window, 2 = stay. */
+        public uint worktree_after_create_index { get; set; default = 0; }
+        /** An example folder for the current worktree choices, e.g. "~/code/nogit-feature-login". */
+        public string worktree_path_preview { get; private set; default = ""; }
 
         // Draft: Git Executable
         public string git_path { get; set; default = ""; }
@@ -152,7 +160,7 @@ namespace NoGit.ViewModels {
 
             all_categories.add (new PrefCategoryItem ("ui", _("User Interface"), _("Appearance, fonts, localization & file interaction")));
             all_categories.add (new PrefCategoryItem ("editors", _("Built-In Text Editors"), _("Tab width, diff context & whitespace")));
-            all_categories.add (new PrefCategoryItem ("commands", _("Commands"), _("Pull, fetch, commit safety & log order")));
+            all_categories.add (new PrefCategoryItem ("commands", _("Commands"), _("Pull, fetch, safety, log order & worktrees")));
             all_categories.add (new PrefCategoryItem ("git_exe", _("Git Executable"), _("Path & Git >= 2.38 check")));
             all_categories.add (new PrefCategoryItem ("git_config", _("Git Config"), _("Global ~/.gitconfig settings")));
             all_categories.add (new PrefCategoryItem ("auth", _("Authentication"), _("Saved credentials & SSH agent")));
@@ -192,9 +200,13 @@ namespace NoGit.ViewModels {
                 validate ();
             });
             notify["ai-worktree-root"].connect (validate);
+            notify["worktree-location-index"].connect (on_worktree_choice_changed);
+            notify["worktree-root"].connect (on_worktree_choice_changed);
+            notify["worktree-name-pattern"].connect (on_worktree_choice_changed);
             notify["git-valid"].connect (validate);
 
             update_datetime_preview ();
+            update_worktree_preview ();
             rebuild_low_level_rows ();
             validate ();
         }
@@ -232,6 +244,10 @@ namespace NoGit.ViewModels {
             submodule_auto_update_index = (uint) s.submodule_auto_update;
             log_order_index = (s.log_order == LogOrder.DATE) ? 1 : 0;
             untracked_mode_index = (uint) s.show_untracked;
+            worktree_location_index = (uint) s.worktree_location;
+            worktree_root = s.worktree_root;
+            worktree_name_pattern = s.worktree_name_pattern;
+            worktree_after_create_index = (uint) s.worktree_after_create;
 
             git_path = s.git_path;
 
@@ -464,6 +480,10 @@ namespace NoGit.ViewModels {
                 case "ai-worktree-root": s.ai_worktree_root = ""; break;
                 case "investigate-follow-renames": s.investigate_follow_renames = true; break;
                 case "investigate-ignore-ws": s.investigate_ignore_ws = false; break;
+                case "worktree-location": s.worktree_location = WorktreeLocation.NEXT_TO_REPO; break;
+                case "worktree-root": s.worktree_root = ""; break;
+                case "worktree-name-pattern": s.worktree_name_pattern = "{repo}-{branch}"; break;
+                case "worktree-after-create": s.worktree_after_create = WorktreeAfterCreateMode.SWITCH_HERE; break;
                 default: break;
             }
             load_draft_from_settings ();
@@ -503,7 +523,43 @@ namespace NoGit.ViewModels {
             list.add (new LowLevelPrefRow ("ai-worktree-root", s.ai_worktree_root, ""));
             list.add (new LowLevelPrefRow ("investigate-follow-renames", s.investigate_follow_renames.to_string (), "true"));
             list.add (new LowLevelPrefRow ("investigate-ignore-ws", s.investigate_ignore_ws.to_string (), "false"));
+            list.add (new LowLevelPrefRow ("worktree-location",
+                s.worktree_location == WorktreeLocation.IN_FOLDER ? "in-folder" : "next-to-repo", "next-to-repo"));
+            list.add (new LowLevelPrefRow ("worktree-root", s.worktree_root, ""));
+            list.add (new LowLevelPrefRow ("worktree-name-pattern", s.worktree_name_pattern, "{repo}-{branch}"));
+            string[] after_nicks = { "switch-here", "new-window", "stay" };
+            list.add (new LowLevelPrefRow ("worktree-after-create",
+                after_nicks[uint.min ((uint) s.worktree_after_create, 2)], "switch-here"));
             low_level_rows.splice (0, low_level_rows.get_n_items (), list.to_array ());
+        }
+
+        private void on_worktree_choice_changed () {
+            update_worktree_preview ();
+            validate ();
+        }
+
+        /* An example for the "feature/login" branch of a repository in ~/code/nogit. */
+        private void update_worktree_preview () {
+            string home = GLib.Environment.get_home_dir ();
+            string? root = null;
+            if (worktree_location_index == 1) {
+                string r = worktree_root.strip ();
+                if (r == "" || r == "~") {
+                    root = r == "" ? GLib.Path.build_filename (home, "worktrees") : home;
+                } else if (r.has_prefix ("~/")) {
+                    root = GLib.Path.build_filename (home, r.substring (2));
+                } else {
+                    root = r;
+                }
+            }
+            string pattern = worktree_name_pattern.strip () != "" ? worktree_name_pattern : "{repo}-{branch}";
+            // Built like WorktreeService.suggest_path_for, without its "-2" for a folder that exists.
+            string slug = WorktreeService.slug_for ("feature/login");
+            string path = root != null
+                ? GLib.Path.build_filename (root, "nogit", slug)
+                : GLib.Path.build_filename (home, "code", WorktreeService.slug_for (pattern.replace ("{repo}", "nogit").replace ("{branch}", slug)));
+            /* TRANSLATORS: Preferences, under the worktree folder choices; %s is an example folder. */
+            worktree_path_preview = _("Example: %s").printf (Format.display_path (path));
         }
 
         public void validate () {
@@ -530,6 +586,19 @@ namespace NoGit.ViewModels {
             }
             if (max_diff_mib < 1 || max_diff_mib > 256) {
                 validation_error = "Max diff size must be between 1 and 256 MiB.";
+                can_apply = false;
+                return;
+            }
+            string wroot = worktree_root.strip ();
+            if (worktree_location_index == 1 && wroot != "" && GLib.FileUtils.test (wroot, GLib.FileTest.EXISTS)
+                && !GLib.FileUtils.test (wroot, GLib.FileTest.IS_DIR)) {
+                validation_error = "Worktree folder '%s' is not a directory.".printf (wroot);
+                can_apply = false;
+                return;
+            }
+            if (worktree_location_index == 0 && worktree_name_pattern.strip () != ""
+                && !worktree_name_pattern.contains ("{branch}")) {
+                validation_error = "The worktree folder name must contain {branch}.";
                 can_apply = false;
                 return;
             }
@@ -641,6 +710,10 @@ namespace NoGit.ViewModels {
                 s.submodule_auto_update = (SubmoduleAutoUpdate) submodule_auto_update_index;
                 s.log_order = (log_order_index == 1) ? LogOrder.DATE : LogOrder.TOPO;
                 s.show_untracked = (UntrackedMode) untracked_mode_index;
+                s.worktree_location = worktree_location_index == 1 ? WorktreeLocation.IN_FOLDER : WorktreeLocation.NEXT_TO_REPO;
+                s.worktree_root = worktree_root.strip ();
+                s.worktree_name_pattern = worktree_name_pattern.strip () != "" ? worktree_name_pattern.strip () : "{repo}-{branch}";
+                s.worktree_after_create = (WorktreeAfterCreateMode) uint.min (worktree_after_create_index, 2);
 
                 s.git_path = git_path.strip ();
 

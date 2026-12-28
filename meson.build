@@ -75,6 +75,8 @@ if get_option('tests')
   gtk4_builder_tool = find_program('gtk4-builder-tool', required: true)
 
   ui_files = [
+    'ui/dialogs_new_worktree.ui',
+    'ui/dialogs_remove_worktree.ui',
     'ui/dialogs_workflow.ui',
     'ui/main_chrome_classic.ui',
     'ui/main_chrome_standard.ui',
@@ -84,6 +86,7 @@ if get_option('tests')
     'ui/panels/agent_composer.ui',
     'ui/panels/agent_conversation.ui',
     'ui/panels/agent_sessions.ui',
+    'ui/panels/worktrees.ui',
     'ui/panels/branches.ui',
     'ui/panels/changes.ui',
     'ui/panels/comments.ui',

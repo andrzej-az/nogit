@@ -102,6 +102,13 @@ namespace NoGit.ViewModels {
         private bool tag_dirty = false;
         private bool syncing_tags = false;
 
+        // Worktrees tab: the files new worktrees copy (D3), one pattern a line, and their color
+        public string worktree_copy_files { get; set; default = ""; }
+        /** 0 = Auto (an unused palette color), else {@link WorktreeColors.PALETTE}[index - 1]. */
+        public uint worktree_default_color_index { get; set; default = 0; }
+        private bool worktree_dirty = false;
+        private bool syncing_worktree = false;
+
         // Git LFS (read-only)
         public string lfs_status_text { get; private set; default = ""; }
         public GLib.ListStore lfs_patterns { get; private set; }
@@ -153,6 +160,8 @@ namespace NoGit.ViewModels {
             notify["remote-name-input"].connect (validate_remote_form);
             notify["remote-url-input"].connect (validate_remote_form);
             notify["tag-group-enabled"].connect (on_tag_setting_edited);
+            notify["worktree-copy-files"].connect (on_worktree_setting_edited);
+            notify["worktree-default-color-index"].connect (on_worktree_setting_edited);
             notify["tag-release-pattern"].connect (on_tag_setting_edited);
             notify["tag-milestone-pattern"].connect (on_tag_setting_edited);
             notify["tag-fallback"].connect (on_tag_setting_edited);
@@ -194,6 +203,24 @@ namespace NoGit.ViewModels {
                 ssh_dirty = true;
                 ssh_command_error = null;
             }
+        }
+
+        private void on_worktree_setting_edited () {
+            if (!syncing_worktree) {
+                worktree_dirty = true;
+            }
+        }
+
+        /** The copy-files patterns as typed: one a line, blank lines and spaces around dropped. */
+        public string[] worktree_copy_patterns () {
+            var list = new Gee.ArrayList<string> ();
+            foreach (unowned string line in worktree_copy_files.split ("\n")) {
+                string p = line.strip ();
+                if (p != "" && !list.contains (p)) {
+                    list.add (p);
+                }
+            }
+            return list.to_array ();
         }
 
         private void on_tag_setting_edited () {
@@ -310,6 +337,19 @@ namespace NoGit.ViewModels {
                 yield ops.set_config ("nogit.tagGroup.milestone", tag_milestone_pattern.strip ());
                 yield ops.set_config ("nogit.tagGroup.fallback", tag_fallback.strip ());
                 tag_dirty = false;
+            }
+            if (worktree_dirty) {
+                var o = yield ops.set_config_values (WorktreeService.COPY_FILES_KEY, worktree_copy_patterns ());
+                if (!o.ok) {
+                    return false;
+                }
+                uint ci = worktree_default_color_index;
+                string? color = ci >= 1 && ci <= WorktreeColors.PALETTE.length ? WorktreeColors.PALETTE[ci - 1] : null;
+                o = yield ops.set_config (WorktreeService.DEFAULT_COLOR_KEY, color);
+                if (!o.ok) {
+                    return false;
+                }
+                worktree_dirty = false;
             }
             return true;
         }
@@ -652,6 +692,20 @@ namespace NoGit.ViewModels {
                 syncing_tags = false;
             }
             update_tag_preview ();
+
+            if (!worktree_dirty && cfg != null) {
+                syncing_worktree = true;
+                worktree_copy_files = string.joinv ("\n", cfg.get_all (WorktreeService.COPY_FILES_KEY).to_array ());
+                string? dc = cfg.get_string (WorktreeService.DEFAULT_COLOR_KEY);
+                uint idx = 0;
+                for (int i = 0; dc != null && i < WorktreeColors.PALETTE.length; i++) {
+                    if (WorktreeColors.PALETTE[i] == dc.strip ()) {
+                        idx = i + 1;
+                    }
+                }
+                worktree_default_color_index = idx;
+                syncing_worktree = false;
+            }
         }
 
         private void on_selected_remote_changed () {

@@ -67,7 +67,21 @@ namespace NoGitTests {
             assert (state.hidden_ids.size == 0);
             var visible_ids = collect_visible_ids (state);
             assert (contains_all_sorted (visible_ids, Docking.LOG_PROFILE.panel_order));
-            assert (visible_ids.size == 7);
+            assert (visible_ids.size == 8);
+
+            // Worktrees is a second tab next to Branches; Branches stays the active tab.
+            foreach (var prof in new DockProfile[] {
+                Docking.LOG_PROFILE, Docking.WORKING_TREE_PROFILE, Docking.STANDARD_HISTORY_PROFILE
+            }) {
+                var wt_state = Docking.default_layout_state (prof);
+                var br_group = wt_state.find_tab_group ("worktrees");
+                assert (br_group != null && br_group == wt_state.find_tab_group ("branches"));
+                assert (br_group.panel_ids.size == 2 && br_group.panel_ids.get (1) == "worktrees");
+                assert (br_group.active_id == "branches");
+                assert (prof.panel_titles.get ("worktrees") == "Worktrees");
+                assert (prof.restore_sides.get ("worktrees") == DropZone.LEFT);
+                assert (prof.panel_kinds.get ("worktrees").kind == PanelKind.WORKTREES);
+            }
 
             var files_group = state.find_tab_group ("files");
             assert (files_group != null);
@@ -286,7 +300,7 @@ namespace NoGitTests {
 
         state.reset ();
         assert (state.hidden_ids.size == 0);
-        assert (collect_visible_ids (state).size == 7);
+        assert (collect_visible_ids (state).size == 8);
     }
 
     private static void test_last_known_group_and_graph_restore_ratio () {
@@ -424,7 +438,7 @@ namespace NoGitTests {
                 Docking.LOG_PROFILE
             );
             assert (missing.hidden_ids.size == 0);
-            assert (collect_visible_ids (missing).size == 7);
+            assert (collect_visible_ids (missing).size == 8);
 
             // Corrupt JSON -> default
             string corrupt_path = Path.build_filename (sandbox.tmp_dir, "corrupt.json");
@@ -435,17 +449,17 @@ namespace NoGitTests {
             }
             var recovered = Docking.load_layout (corrupt_path, Docking.LOG_PROFILE);
             assert (recovered.hidden_ids.size == 0);
-            assert (collect_visible_ids (recovered).size == 7);
+            assert (collect_visible_ids (recovered).size == 8);
 
             // Non-object JSON -> default
             var non_obj = Docking.layout_from_json (parse_json_str ("[1, 2, 3]"), Docking.LOG_PROFILE);
             assert (non_obj.hidden_ids.size == 0);
-            assert (collect_visible_ids (non_obj).size == 7);
+            assert (collect_visible_ids (non_obj).size == 8);
 
             // Null root node -> default
             var null_node = Docking.layout_from_json (null, Docking.LOG_PROFILE);
             assert (null_node.hidden_ids.size == 0);
-            assert (collect_visible_ids (null_node).size == 7);
+            assert (collect_visible_ids (null_node).size == 8);
 
             // Wrong version -> default
             var wrong_ver = Docking.layout_from_json (
@@ -453,7 +467,7 @@ namespace NoGitTests {
                 Docking.LOG_PROFILE
             );
             assert (wrong_ver.hidden_ids.size == 0);
-            assert (collect_visible_ids (wrong_ver).size == 7);
+            assert (collect_visible_ids (wrong_ver).size == 8);
 
             // Boolean version -> default
             var bool_ver = Docking.layout_from_json (
@@ -461,7 +475,7 @@ namespace NoGitTests {
                 Docking.LOG_PROFILE
             );
             assert (bool_ver.hidden_ids.size == 0);
-            assert (collect_visible_ids (bool_ver).size == 7);
+            assert (collect_visible_ids (bool_ver).size == 8);
 
             // Missing root member -> default
             var missing_root = Docking.layout_from_json (
@@ -469,7 +483,7 @@ namespace NoGitTests {
                 Docking.LOG_PROFILE
             );
             assert (missing_root.hidden_ids.size == 0);
-            assert (collect_visible_ids (missing_root).size == 7);
+            assert (collect_visible_ids (missing_root).size == 8);
 
             // Explicit root: null -> all panels hidden
             var explicit_null_root = Docking.layout_from_json (
@@ -480,7 +494,7 @@ namespace NoGitTests {
             );
             assert (explicit_null_root.root == null);
             assert (collect_visible_ids (explicit_null_root).size == 0);
-            assert (explicit_null_root.hidden_ids.size == 7);
+            assert (explicit_null_root.hidden_ids.size == 8);
 
             // Unknown, duplicate, and omitted panels -> normalized cleanly
             string partial_json = """
@@ -510,7 +524,7 @@ namespace NoGitTests {
             var visible = collect_visible_ids (partial);
             assert (visible.size == 1 && visible.get (0) == "graph");
             var expected_hidden = new string[] {
-                "repositories", "branches", "commit", "files", "comments", "changes"
+                "repositories", "branches", "worktrees", "commit", "files", "comments", "changes"
             };
             assert (contains_all_sorted (partial.hidden_ids, expected_hidden));
         } finally {
@@ -527,7 +541,7 @@ namespace NoGitTests {
 
             var recovered = Docking.load_layout (dir_target, Docking.LOG_PROFILE);
             assert (recovered.hidden_ids.size == 0);
-            assert (collect_visible_ids (recovered).size == 7);
+            assert (collect_visible_ids (recovered).size == 8);
 
             var state = Docking.default_layout_state (Docking.LOG_PROFILE);
             string? saved = Docking.save_layout (state, dir_target);
@@ -974,11 +988,11 @@ namespace NoGitTests {
     private static void test_profiles_default_layouts_moves_hide_restore_and_persistence () {
         check_profile_layout (
             Docking.WORKING_TREE_PROFILE,
-            { "repositories", "branches", "files", "commit", "changes", "journal" }
+            { "repositories", "branches", "worktrees", "files", "commit", "changes", "journal" }
         );
         check_profile_layout (
             Docking.STANDARD_HISTORY_PROFILE,
-            { "branches", "graph", "sidebar", "commit", "files", "changes" }
+            { "branches", "graph", "worktrees", "sidebar", "commit", "files", "changes" }
         );
         check_profile_layout (
             Docking.STANDARD_LOCAL_FILES_PROFILE,
@@ -1023,7 +1037,9 @@ namespace NoGitTests {
             var grp = loaded.find_tab_group ("sidebar");
             assert (grp != null && !("branches" in grp.panel_ids));
             var bgrp = loaded.find_tab_group ("branches");
-            assert (bgrp != null && bgrp.panel_ids.size == 1);
+            // Worktrees (newer still) joins the new Branches group as its second tab.
+            assert (bgrp != null && bgrp.panel_ids.size == 2 && bgrp.panel_ids.get (1) == "worktrees");
+            assert (bgrp.active_id == "branches");
             // Its split sits where the sidebar's group was, Branches first.
             var right = ((SplitNode) ((SplitNode) loaded.root).first).second as SplitNode;
             var placed = right.first as SplitNode;
@@ -1047,6 +1063,47 @@ namespace NoGitTests {
             assert (Docking.save_layout (loaded2, path) == path);
             var loaded3 = Docking.load_layout (path, profile);
             assert ("branches" in loaded3.hidden_ids);
+        } catch (GLib.FileError e) {
+            error (e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    /* Saved layouts from before the Worktrees panel get it as a tab next to Branches; without Branches it starts hidden. */
+    private static void test_saved_layout_gains_worktrees_tab () {
+        var sandbox = new WindowTestSandbox ("sg-main-dock-test-");
+        try {
+            foreach (var profile in new DockProfile[] { Docking.LOG_PROFILE, Docking.WORKING_TREE_PROFILE }) {
+                // The user had put Repositories in the Branches group and left Repositories active.
+                var state = new DockLayoutState (profile.default_root_factory (), null, 1, profile);
+                assert (state.hide_panel ("worktrees"));
+                assert (state.move_panel ("repositories", "branches", DropZone.CENTER));
+                state.find_tab_group ("branches").active_id = "repositories";
+                state.hidden_ids.remove ("worktrees");
+                string path = Docking.resolve_layout_path (profile);
+                assert (Docking.save_layout (state, path) == path);
+                string json;
+                FileUtils.get_contents (path, out json);
+                assert (!("\"worktrees\"" in json));
+
+                var loaded = Docking.load_layout (path, profile);
+                assert (loaded.is_visible ("worktrees") && !("worktrees" in loaded.hidden_ids));
+                var grp = loaded.find_tab_group ("worktrees");
+                assert (grp != null && grp == loaded.find_tab_group ("branches"));
+                assert (grp.panel_ids.get (grp.panel_ids.size - 1) == "worktrees");
+                assert (grp.active_id == "repositories");
+
+                // Branches hidden in the saved layout: Worktrees starts hidden, nothing else moves.
+                var no_branches = new DockLayoutState (profile.default_root_factory (), null, 1, profile);
+                assert (no_branches.hide_panel ("worktrees"));
+                assert (no_branches.hide_panel ("branches"));
+                no_branches.hidden_ids.remove ("worktrees");
+                assert (Docking.save_layout (no_branches, path) == path);
+                var loaded2 = Docking.load_layout (path, profile);
+                assert (!loaded2.is_visible ("worktrees") && "worktrees" in loaded2.hidden_ids);
+                assert ("branches" in loaded2.hidden_ids);
+            }
         } catch (GLib.FileError e) {
             error (e.message);
         } finally {
@@ -1657,6 +1714,10 @@ Test.add_func (
         Test.add_func (
             "/docking/main_windows/standard_history_layout_gains_branches_panel",
             test_standard_history_layout_gains_branches_panel
+        );
+        Test.add_func (
+            "/docking/main_windows/saved_layout_gains_worktrees_tab",
+            test_saved_layout_gains_worktrees_tab
         );
 Test.add_func (
             "/docking/main_windows/dock_workspace_install_and_uninstall_window_actions",

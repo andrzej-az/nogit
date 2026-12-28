@@ -24,6 +24,11 @@ namespace NoGit.UI {
             if (ctx.workspace != null) {
                 PanelRows.bind_repos_workspace (list, ctx.repositories_vm, ctx.workspace);
             }
+            var group_wt = ctx.builder.get_object ("%s_repos_group_wt".printf (ctx.prefix)) as Gtk.ToggleButton;
+            if (group_wt != null) {
+                ctx.repositories_vm.bind_property ("group-by-worktree", group_wt, "active",
+                    GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            }
         }
     }
 }

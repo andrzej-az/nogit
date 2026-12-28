@@ -6,12 +6,34 @@
       <class name="sg-pane-recessed"/>
     </style>
     <child>
-      <object class="GtkSearchEntry" id="@P@_repos_filter">
-        <property name="placeholder-text" translatable="yes">Filter repositories…</property>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">4</property>
         <property name="margin-start">6</property>
         <property name="margin-end">6</property>
         <property name="margin-top">4</property>
         <property name="margin-bottom">4</property>
+        <child>
+          <object class="GtkSearchEntry" id="@P@_repos_filter">
+            <property name="placeholder-text" translatable="yes">Filter repositories…</property>
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <!-- Linked worktrees under their repository (on) or not shown (off). -->
+          <object class="GtkToggleButton" id="@P@_repos_group_wt">
+            <property name="icon-name">sg-branch-symbolic</property>
+            <property name="tooltip-text" translatable="yes">Group by Worktree</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="flat"/>
+              <class name="sg-repos-group-toggle"/>
+            </style>
+            <accessibility>
+              <property name="label" translatable="yes">Group by Worktree</property>
+            </accessibility>
+          </object>
+        </child>
       </object>
     </child>
     <child>

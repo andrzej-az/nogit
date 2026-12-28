@@ -157,6 +157,11 @@ namespace NoGit.UI {
             } else if (err is GitError.BARE_REPOSITORY) {
                 title = _("Bare Repository");
                 message = _("This action requires a working tree and is not available in a bare repository.");
+            } else if (err is GitError.CHECKED_OUT_ELSEWHERE) {
+                title = _("Branch Open in Another Worktree");
+                message = ErrorMapper.summary_of (redacted)
+                    + "\n\n"
+                    + _("A branch can be checked out in only one worktree at a time. Switch to that worktree, or check out the commit without a branch.");
             } else if (err is GitError.INDEX_LOCKED) {
                 /* TRANSLATORS: %s is the failed operation name. */
                 title = operation_title != null ? _("%s Failed").printf (operation_title) : _("Repository Index Locked");

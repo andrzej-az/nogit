@@ -20,6 +20,7 @@ namespace NoGit.UI {
 
         public RepositoriesPanelViewModel? repositories_vm { get; set; default = null; }
         public BranchesPanelViewModel? branches_vm { get; set; default = null; }
+        public WorktreesPanelViewModel? worktrees_vm { get; set; default = null; }
         public GraphPanelViewModel? graph_vm { get; set; default = null; }
         public CommitDetailsViewModel? details_vm { get; set; default = null; }
         public FilesPanelViewModel? files_vm { get; set; default = null; }

@@ -20,7 +20,14 @@ namespace NoGit.Fixtures {
         public Gee.ArrayList<WorktreeInfo> worktrees { get; private set; }
         public Gee.HashSet<string> dirty_worktree_paths { get; private set; }
         public ConflictSet conflicts { get; set; }
-        public ConfigSnapshot config { get; set; }
+        /** A linked worktree's main repository state (null for a main one); see link_to_main (). */
+        public FakeRepoState? main_state { get; private set; default = null; }
+        private ConfigSnapshot _config;
+        /** Shared with the main state in a linked worktree, as git config is. */
+        public ConfigSnapshot config {
+            get { return main_state != null ? main_state.config : _config; }
+            set { if (main_state != null) { main_state.config = value; } else { _config = value; } }
+        }
         public Gee.ArrayList<ConfigEntry> config_entries { get; private set; }
 
         public Gee.HashMap<string, GLib.Bytes> head_files { get; private set; }
@@ -326,7 +333,7 @@ namespace NoGit.Fixtures {
                     r.full_name, r.short_name, r.kind, r.target, r.peeled, r.is_head,
                     r.symref_target, new UpstreamTrack (r.upstream.upstream_ref, ahead, behind, false), r.remote_name
                 ));
-                if (r.is_head) {
+                if (head != null && !head.detached && r.short_name == head.branch) {
                     head_up_short = r.upstream.upstream_ref.has_prefix ("refs/remotes/")
                         ? r.upstream.upstream_ref.substring ("refs/remotes/".length)
                         : r.upstream.upstream_ref;
@@ -816,6 +823,26 @@ namespace NoGit.Fixtures {
             return new GLib.Bytes (sb.str.data);
         }
 
+        /**
+         * Makes this state a linked worktree of `main`, as git has it: branches, commits,
+         * stashes, config and the worktree list are shared; HEAD, index and files stay its own.
+         */
+        public void link_to_main (FakeRepoState main) {
+            var root = main.main_state ?? main;
+            main_state = root;
+            // As `git rev-parse` reports a linked worktree: its own .git, the main repository's common dir.
+            if (info.work_tree != null) {
+                info = new RepoInfo (info.work_tree, info.git_dir, root.info.common_dir, false, info.object_format, true);
+            }
+            refs = root.refs;
+            commits = root.commits;
+            details_by_oid = root.details_by_oid;
+            commit_trees = root.commit_trees;
+            stashes = root.stashes;
+            worktrees = root.worktrees;
+            config_entries = root.config_entries;
+        }
+
         public void rebuild_config () {
             config = new ConfigSnapshot (config_entries);
         }
@@ -1199,6 +1226,23 @@ namespace NoGit.Fixtures {
             return sel != null ? sel.size : 0;
         }
 
+        public async int count_unpushed (RepoInfo r, string branch, GLib.Cancellable? c = null) throws Error {
+            yield async_hop ("count_unpushed", c);
+            var st = state_for (r);
+            if (find_ref (st, branch, RefKind.LOCAL_BRANCH) == null) {
+                throw new GitError.NOT_FOUND ("Unknown branch '%s'", branch);
+            }
+            var list = new Gee.ArrayList<string> ();
+            list.add ("refs/heads/" + branch);
+            foreach (var rf in st.refs) {
+                if (rf.kind == RefKind.REMOTE_BRANCH && rf.symref_target == null) {
+                    list.add ("^" + rf.full_name);
+                }
+            }
+            var sel = select_revisions (st, list);
+            return sel != null ? sel.size : 0;
+        }
+
         public async void clear_autostash_marker (RepoInfo r, GLib.Cancellable? c = null) throws GLib.Error {
             yield async_hop ("clear_autostash_marker", c);
             var st = state_for (r);
@@ -1214,8 +1258,22 @@ namespace NoGit.Fixtures {
         public async Gee.List<Ref> refs (RepoInfo r, GLib.Cancellable? c = null) throws Error {
             refs_calls++;
             yield async_hop ("refs", c);
+            var st = state_for (r);
             var copy = new Gee.ArrayList<Ref> ();
-            copy.add_all (state_for (r).refs);
+            if (st.main_state == null) {
+                copy.add_all (st.refs);
+                return copy.read_only_view;
+            }
+            // A linked worktree shares the branches but has its own HEAD, as in git.
+            string? head_ref = (st.head != null && !st.head.detached && st.head.branch != null)
+                ? "refs/heads/" + st.head.branch : null;
+            foreach (var rf in st.refs) {
+                bool now_head = rf.kind == RefKind.LOCAL_BRANCH && head_ref != null && rf.full_name == head_ref;
+                copy.add (rf.is_head == now_head ? rf : new Ref (
+                    rf.full_name, rf.short_name, rf.kind, rf.target, rf.peeled,
+                    now_head, rf.symref_target, rf.upstream, rf.remote_name
+                ));
+            }
             return copy.read_only_view;
         }
 
@@ -3091,7 +3149,8 @@ namespace NoGit.Fixtures {
             }
 
             string? head_ref = (!detached && branch_name != null) ? ("refs/heads/" + branch_name) : null;
-            for (int i = 0; i < st.refs.size; i++) {
+            // The shared list's HEAD marks are the main worktree's; a linked one gets its own in refs ().
+            for (int i = 0; st.main_state == null && i < st.refs.size; i++) {
                 var rf = st.refs.get (i);
                 bool now_head = (head_ref != null && rf.full_name == head_ref);
                 if (rf.is_head != now_head) {
@@ -3185,6 +3244,11 @@ namespace NoGit.Fixtures {
                 var rf = find_ref (st, target.local_branch, RefKind.LOCAL_BRANCH);
                 if (rf == null) {
                     throw new GitError.NOT_FOUND ("Unknown local branch '%s'", target.local_branch);
+                }
+                bool is_current = st.head != null && st.head.branch == rf.short_name;
+                string? in_use = is_current ? null : worktree_using_branch (st, rf.short_name);
+                if (in_use != null) {
+                    throw new GitError.CHECKED_OUT_ELSEWHERE ("Branch '%s' is checked out in another worktree (%s).", rf.short_name, in_use);
                 }
                 apply_checkout (st, rf.peeled, rf.short_name, false);
             } else if (target.remote_branch != null) {
@@ -5110,6 +5174,27 @@ namespace NoGit.Fixtures {
             st.rebuild_config ();
         }
 
+        public async void set_config_values (RepoInfo r, string key, string[] values, GLib.Cancellable? c = null) throws GLib.Error {
+            string[] vals = values;   // the caller's array may be gone after the yield
+            yield async_hop ("set_config_values", c);
+            string k = key.strip ();
+            if (k == "" || k.has_prefix ("-")) {
+                throw new GitError.FAILED ("Invalid config key '%s'.", key);
+            }
+            var st = state_for (r);
+            string target = canonical_config_key (k);
+            for (int i = st.config_entries.size - 1; i >= 0; i--) {
+                var e = st.config_entries.get (i);
+                if (e.scope == ConfigScope.LOCAL && canonical_config_key (e.key) == target) {
+                    st.config_entries.remove_at (i);
+                }
+            }
+            foreach (unowned string v in vals) {
+                st.config_entries.add (new ConfigEntry (ConfigScope.LOCAL, "file:.git/config", target, v));
+            }
+            st.rebuild_config ();
+        }
+
         private static bool remote_exists_in_state (FakeRepoState st, string name) {
             string prefix = "remote.%s.".printf (name);
             foreach (var e in st.config_entries) {
@@ -6620,54 +6705,76 @@ namespace NoGit.Fixtures {
 
         public async void worktree_add (
             RepoInfo r,
-            GLib.File path,
-            string branch_name,
-            string? start_point = null,
-            bool create_branch = true,
+            WorktreeAddRequest req,
             GLib.Cancellable? c = null
         ) throws GLib.Error {
             yield async_hop ("worktree_add", c);
-            string? p = path.get_path ();
-            if (p == null || p.strip () == "") {
-                throw new GitError.FAILED ("Worktree path cannot be empty.");
-            }
-            string b = branch_name.strip ();
-            string? err = RefNameRules.validate_branch_name (b);
-            if (err != null) {
-                throw new GitError.FAILED ("%s", err);
-            }
+            WorktreeCommands.add_args (req); // same validation as the CLI
+            GLib.File path = req.path;
+            string p = path.get_path () ?? "";
             var st = state_for (r);
             foreach (var existing_wt in st.worktrees) {
                 if ((existing_wt.path.get_path () ?? "") == p) {
                     throw new GitError.FAILED ("Worktree path already exists: %s", p);
                 }
             }
+            string? b = req.branch != null ? req.branch.strip () : null;
             Ref? existing_ref = null;
-            foreach (var rf in st.refs) {
-                if (rf.kind == RefKind.LOCAL_BRANCH && rf.short_name == b) {
-                    existing_ref = rf;
-                    break;
+            if (b != null) {
+                foreach (var rf in st.refs) {
+                    if (rf.kind == RefKind.LOCAL_BRANCH && rf.short_name == b) {
+                        existing_ref = rf;
+                        break;
+                    }
                 }
             }
             Oid? target_oid = null;
-            if (create_branch) {
-                if (existing_ref != null) {
-                    throw new GitError.FAILED ("Branch '%s' already exists.", b);
+            string? wt_branch = null;
+            switch (req.mode) {
+                case WorktreeAddMode.NEW_BRANCH: {
+                    if (existing_ref != null) {
+                        throw new GitError.BRANCH_EXISTS ("A branch named '%s' already exists", b);
+                    }
+                    string sp = (req.start_point != null && req.start_point.strip () != "") ? req.start_point.strip () : "HEAD";
+                    target_oid = resolve (st, sp);
+                    if (target_oid == null) {
+                        throw new GitError.NOT_FOUND ("Unknown start point '%s'", sp);
+                    }
+                    UpstreamTrack? up = null;
+                    if (req.track) {
+                        var remote_ref = find_ref (st, sp, RefKind.REMOTE_BRANCH);
+                        if (remote_ref == null) {
+                            throw new GitError.NOT_FOUND ("Unknown remote branch '%s'", sp);
+                        }
+                        up = new UpstreamTrack (remote_ref.full_name, 0, 0, false);
+                    }
+                    st.refs.add (new Ref ("refs/heads/" + b, b, RefKind.LOCAL_BRANCH, target_oid, target_oid, false, null, up));
+                    wt_branch = b;
+                    break;
                 }
-                string sp = (start_point != null && start_point.strip () != "") ? start_point.strip () : "HEAD";
-                target_oid = resolve (st, sp);
-                if (target_oid == null) {
-                    throw new GitError.NOT_FOUND ("Unknown start point '%s'", sp);
+                case WorktreeAddMode.EXISTING_BRANCH: {
+                    if (existing_ref == null) {
+                        throw new GitError.NOT_FOUND ("Branch '%s' does not exist.", b);
+                    }
+                    string? in_use = worktree_using_branch (st, b);
+                    if (in_use != null) {
+                        throw new GitError.CHECKED_OUT_ELSEWHERE ("Branch '%s' is checked out in another worktree (%s).", b, in_use);
+                    }
+                    target_oid = existing_ref.target;
+                    wt_branch = b;
+                    break;
                 }
-                st.refs.add (new Ref ("refs/heads/" + b, b, RefKind.LOCAL_BRANCH, target_oid, target_oid, false));
-            } else {
-                if (existing_ref == null) {
-                    throw new GitError.NOT_FOUND ("Branch '%s' does not exist.", b);
+                case WorktreeAddMode.DETACHED: {
+                    string sp = req.start_point.strip ();
+                    target_oid = resolve (st, sp);
+                    if (target_oid == null) {
+                        throw new GitError.NOT_FOUND ("Unknown commit '%s'", sp);
+                    }
+                    break;
                 }
-                target_oid = existing_ref.target;
             }
-            var wt_state = new FakeRepoState.empty_initialized (path, b);
-            wt_state.head = new HeadInfo (b, target_oid, false, false);
+            var wt_state = new FakeRepoState.empty_initialized (path, wt_branch ?? "HEAD");
+            wt_state.head = new HeadInfo (wt_branch, target_oid, wt_branch == null, false);
             var wtree = tree_for_oid (st, target_oid);
             wt_state.head_files.set_all (wtree);
             wt_state.index_files.set_all (wtree);
@@ -6677,9 +6784,137 @@ namespace NoGit.Fixtures {
                     wt_state.path_order.add (k);
                 }
             }
+            wt_state.link_to_main (st);
             wt_state.rebuild_status ();
             register_state (wt_state);
-            st.worktrees.add (new WorktreeInfo (path, target_oid, b, false, false, false));
+            st.worktrees.add (new WorktreeInfo (
+                path, target_oid, wt_branch, false, false, wt_branch == null,
+                false, null, false, null, next_admin_id (st, path)
+            ));
+        }
+
+        /* The folder of the worktree (main included) that has `branch` checked out, or null. */
+        private static string? worktree_using_branch (FakeRepoState st, string branch) {
+            for (int i = 0; i < st.worktrees.size; i++) {
+                var wt = st.worktrees.get (i);
+                var main_st = st.main_state ?? st;
+                string? wt_branch = wt.is_main ? (main_st.head != null ? main_st.head.branch : null) : wt.branch;
+                if (wt_branch == branch) {
+                    return wt.path.get_path () ?? "";
+                }
+            }
+            return null;
+        }
+
+        /* Like git: the folder name, with a number added when another worktree already uses it. */
+        private static string next_admin_id (FakeRepoState st, GLib.File path) {
+            string base_id = path.get_basename () ?? "wt";
+            string id = base_id;
+            int n = 1;
+            bool taken = true;
+            while (taken) {
+                taken = false;
+                foreach (var wt in st.worktrees) {
+                    if (wt.admin_id == id) {
+                        taken = true;
+                        id = "%s%d".printf (base_id, n++);
+                        break;
+                    }
+                }
+            }
+            return id;
+        }
+
+        private static WorktreeInfo copy_worktree (WorktreeInfo wt, GLib.File path, bool locked, string? lock_reason) {
+            return new WorktreeInfo (
+                path, wt.head, wt.branch, wt.is_main, wt.is_bare, wt.is_detached,
+                locked, locked ? lock_reason : null, wt.is_prunable, wt.prune_reason, wt.admin_id
+            );
+        }
+
+        private static int find_linked_worktree (FakeRepoState st, string p) throws GitError {
+            for (int i = 0; i < st.worktrees.size; i++) {
+                var wt = st.worktrees.get (i);
+                if ((wt.path.get_path () ?? "") == p) {
+                    if (wt.is_main) {
+                        throw new GitError.FAILED ("'%s' is a main working tree", p);
+                    }
+                    return i;
+                }
+            }
+            throw new GitError.NOT_FOUND ("'%s' is not a working tree", p);
+        }
+
+        public async void worktree_move (
+            RepoInfo r,
+            GLib.File from,
+            GLib.File to,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("worktree_move", c);
+            string src = from.get_path () ?? "";
+            string dst = to.get_path () ?? "";
+            if (src.strip () == "" || dst.strip () == "") {
+                throw new GitError.FAILED ("Worktree path cannot be empty.");
+            }
+            var st = state_for (r);
+            int i = find_linked_worktree (st, src);
+            var wt = st.worktrees.get (i);
+            if (wt.is_locked) {
+                throw new GitError.LOCKED ("cannot move a locked working tree, lock reason: %s", wt.lock_reason ?? "");
+            }
+            foreach (var other in st.worktrees) {
+                if ((other.path.get_path () ?? "") == dst) {
+                    throw new GitError.FAILED ("'%s' already exists", dst);
+                }
+            }
+            string old_key = from.get_child (".git").get_path () ?? "";
+            FakeRepoState? wt_state = states_by_key.get (old_key);
+            st.worktrees.set (i, copy_worktree (wt, to, false, null));
+            if (wt_state != null) {
+                states_by_key.unset (old_key);
+                var moved = new FakeRepoState.empty_initialized (to, wt.branch ?? "HEAD");
+                moved.head = wt_state.head;
+                moved.head_files.set_all (wt_state.head_files);
+                moved.index_files.set_all (wt_state.index_files);
+                moved.worktree_files.set_all (wt_state.worktree_files);
+                moved.path_order.add_all (wt_state.path_order);
+                moved.link_to_main (st);
+                moved.rebuild_status ();
+                register_state (moved);
+            }
+        }
+
+        public async void worktree_lock (
+            RepoInfo r,
+            GLib.File path,
+            string? reason = null,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("worktree_lock", c);
+            var st = state_for (r);
+            int i = find_linked_worktree (st, path.get_path () ?? "");
+            var wt = st.worktrees.get (i);
+            if (wt.is_locked) {
+                throw new GitError.LOCKED ("'%s' is already locked", path.get_path () ?? "");
+            }
+            string? why = (reason != null && reason.strip () != "") ? reason.strip () : null;
+            st.worktrees.set (i, copy_worktree (wt, wt.path, true, why));
+        }
+
+        public async void worktree_unlock (
+            RepoInfo r,
+            GLib.File path,
+            GLib.Cancellable? c = null
+        ) throws GLib.Error {
+            yield async_hop ("worktree_unlock", c);
+            var st = state_for (r);
+            int i = find_linked_worktree (st, path.get_path () ?? "");
+            var wt = st.worktrees.get (i);
+            if (!wt.is_locked) {
+                throw new GitError.FAILED ("'%s' is not locked", path.get_path () ?? "");
+            }
+            st.worktrees.set (i, copy_worktree (wt, wt.path, false, null));
         }
 
         public async void worktree_remove (

@@ -894,7 +894,7 @@ namespace NoGitTests {
             });
             builder.git (repo, { "worktree", "remove", "-f", wt_dir });
             Process.spawn_command_line_sync ("rm -rf " + Shell.quote (wt_dir));
-            assert (wt_err is GitError.LOCKED);
+            assert (wt_err is GitError.CHECKED_OUT_ELSEWHERE);
             assert ("Branch 'wt-branch' is checked out in another worktree (" in wt_err.message);
         } catch (GLib.Error e) {
             error ("Unexpected error in test_branch_errors_and_worktree_lock_cli: %s", e.message);

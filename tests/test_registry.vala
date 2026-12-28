@@ -198,6 +198,68 @@ namespace NoGitTests {
         rb.cleanup ();
     }
 
+    /* A linked worktree as git lays it out: <main>/.git/worktrees/<id> with commondir, and a .git file. */
+    private static string make_linked_worktree_layout (string root, string id) throws Error {
+        string main_dir = Path.build_filename (root, "app");
+        string admin = Path.build_filename (main_dir, ".git", "worktrees", id);
+        DirUtils.create_with_parents (admin, 0755);
+        FileUtils.set_contents (Path.build_filename (admin, "commondir"), "../..\n");
+        string linked = Path.build_filename (root, "app-" + id);
+        DirUtils.create_with_parents (linked, 0755);
+        FileUtils.set_contents (Path.build_filename (linked, ".git"), "gitdir: %s\n".printf (admin));
+        return linked;
+    }
+
+    private static void test_registry_folds_linked_worktrees () {
+        try {
+            string root = TestHelpers.make_temp_dir ("nogit-reg-wt");
+            string main_dir = Path.build_filename (root, "app");
+            string linked = make_linked_worktree_layout (root, "login");
+            string linked2 = make_linked_worktree_layout (root, "hotfix");
+            // A submodule's .git file points into modules/, which has no commondir.
+            string sub_admin = Path.build_filename (main_dir, ".git", "modules", "lib");
+            DirUtils.create_with_parents (sub_admin, 0755);
+            string sub = Path.build_filename (main_dir, "lib");
+            DirUtils.create_with_parents (sub, 0755);
+            FileUtils.set_contents (Path.build_filename (sub, ".git"), "gitdir: ../.git/modules/lib\n");
+
+            string canon_main = PathUtil.canonical_path (main_dir);
+            assert (RepositoryRegistry.linked_worktree_main_root (linked) == canon_main);
+            assert (RepositoryRegistry.linked_worktree_main_root (main_dir) == null);
+            assert (RepositoryRegistry.linked_worktree_main_root (sub) == null);
+            assert (RepositoryRegistry.linked_worktree_main_root (Path.build_filename (root, "nope")) == null);
+
+            // An entry for a linked worktree becomes its repository's entry, keeping its group.
+            var reg = new RepositoryRegistry (null, 40, true);
+            var grp = reg.create_group ("Work");
+            reg.add (linked, null, grp.id);
+            var main_entry = reg.fold_linked_worktree (linked, main_dir);
+            assert (reg.entries.get_n_items () == 1);
+            assert (main_entry.path == canon_main && main_entry.name == "app" && main_entry.group_id == grp.id);
+            // With the repository listed, another linked entry is just dropped.
+            reg.add (linked2);
+            assert (reg.fold_linked_worktree (linked2, main_dir) == main_entry);
+            assert (reg.entries.get_n_items () == 1);
+            // Folding with nothing listed adds the repository.
+            var reg2 = new RepositoryRegistry (null, 40, true);
+            assert (reg2.fold_linked_worktree (linked, main_dir).path == canon_main);
+            assert (reg2.entries.get_n_items () == 1);
+
+            // Saved entries from older builds fold on load.
+            string cfg_dir = TestHelpers.make_temp_dir ("nogit-reg-wt-cfg");
+            var saved = new RepositoryRegistry (cfg_dir, 40);
+            saved.add (linked, "custom name");
+            saved.add (linked2);
+            saved.flush_save ();
+            var loaded = new RepositoryRegistry (cfg_dir, 40);
+            assert (loaded.entries.get_n_items () == 1);
+            var e = (RepositoryEntry) loaded.entries.get_item (0);
+            assert (e.path == canon_main && e.name == "custom name");
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+    }
+
     private static void test_registry_move_repository_and_group () {
         string cfg_dir = TestHelpers.make_temp_dir ("nogit-reg-move-cfg");
         string repo1_dir = TestHelpers.make_temp_dir ("nogit-reg-move-r1");
@@ -280,6 +342,7 @@ namespace NoGitTests {
         Test.add_func ("/services/registry/persistence_dedup_and_corrupt_backup", test_registry_persistence_dedup_and_corrupt_backup);
         Test.add_func ("/services/registry/discovery", test_discovery_finds_repos_worktrees_submodules_skips_ignored);
         Test.add_func ("/services/registry/move_repository_and_group", test_registry_move_repository_and_group);
+        Test.add_func ("/services/registry/folds_linked_worktrees", test_registry_folds_linked_worktrees);
         return Test.run ();
     }
 }

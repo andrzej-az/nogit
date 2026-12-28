@@ -18,7 +18,8 @@ namespace NoGit.UI {
         DIRECTORIES,
         AGENT_SESSIONS,
         AGENT_CONVERSATION,
-        AGENT_COMPOSER
+        AGENT_COMPOSER,
+        WORKTREES
     }
 
     /**
@@ -97,6 +98,8 @@ namespace NoGit.UI {
                     return Theme.RESOURCE_PREFIX + "/ui/panels/agent_conversation.ui";
                 case PanelKind.AGENT_COMPOSER:
                     return Theme.RESOURCE_PREFIX + "/ui/panels/agent_composer.ui";
+                case PanelKind.WORKTREES:
+                    return Theme.RESOURCE_PREFIX + "/ui/panels/worktrees.ui";
                 default:
                     return null;
             }
@@ -132,6 +135,8 @@ namespace NoGit.UI {
                     return "%s_panel_conversation".printf (prefix);
                 case PanelKind.AGENT_COMPOSER:
                     return "%s_panel_composer".printf (prefix);
+                case PanelKind.WORKTREES:
+                    return "%s_panel_worktrees".printf (prefix);
                 default:
                     return null;
             }
@@ -203,6 +208,9 @@ namespace NoGit.UI {
                     break;
                 case PanelKind.AGENT_COMPOSER:
                     AgentComposerPanel.bind (ctx);
+                    break;
+                case PanelKind.WORKTREES:
+                    WorktreesPanel.bind (ctx);
                     break;
                 default:
                     break;

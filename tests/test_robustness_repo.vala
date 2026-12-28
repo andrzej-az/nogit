@@ -752,14 +752,8 @@ namespace NoGitTests {
             var wv = View.for_window (win) as MainWindowView;
             assert (wv != null);
             win.present ();
-            wait_cond ("R12 worktrees group loaded", () => {
-                for (uint i = 0; i < wv.branches_vm.group_summaries.get_n_items (); i++) {
-                    var g = (BranchGroupRow) wv.branches_vm.group_summaries.get_item (i);
-                    if (g.kind == BranchGroupKind.WORKTREES) {
-                        return g.children != null && g.children.get_n_items () == 2;
-                    }
-                }
-                return false;
+            wait_cond ("R12 worktree list loaded", () => {
+                return wt_session.worktrees.loaded && wt_session.worktrees.summaries.get_n_items () == 2;
             });
 
             // Dirty second worktree: refuse non-forced remove, allow forced remove after confirm.

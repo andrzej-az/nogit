@@ -189,6 +189,10 @@ namespace NoGitTests {
             yield inner.set_config (r, key, value, c);
         }
 
+        public async void set_config_values (RepoInfo r, string key, string[] values, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.set_config_values (r, key, values, c);
+        }
+
         public async void remote_add (RepoInfo r, string name, string url, GLib.Cancellable? c = null) throws GLib.Error {
             yield inner.remote_add (r, name, url, c);
         }
@@ -244,8 +248,20 @@ namespace NoGitTests {
             return yield inner.clone (req, progress, c, env);
         }
 
-        public async void worktree_add (RepoInfo r, GLib.File path, string branch_name, string? start_point = null, bool create_branch = true, GLib.Cancellable? c = null) throws GLib.Error {
-            yield inner.worktree_add (r, path, branch_name, start_point, create_branch, c);
+        public async void worktree_add (RepoInfo r, WorktreeAddRequest req, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.worktree_add (r, req, c);
+        }
+
+        public async void worktree_move (RepoInfo r, GLib.File from, GLib.File to, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.worktree_move (r, from, to, c);
+        }
+
+        public async void worktree_lock (RepoInfo r, GLib.File path, string? reason = null, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.worktree_lock (r, path, reason, c);
+        }
+
+        public async void worktree_unlock (RepoInfo r, GLib.File path, GLib.Cancellable? c = null) throws GLib.Error {
+            yield inner.worktree_unlock (r, path, c);
         }
 
         public async void worktree_remove (RepoInfo r, GLib.File path, bool force = false, GLib.Cancellable? c = null) throws GLib.Error {
@@ -1652,6 +1668,20 @@ namespace NoGitTests {
         });
 
         h.verify_row ({
+            "set_config_values", "SetConfigValuesOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Saving setting", "Saved settings", null, RefreshScope.CONFIG,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                h.ops.set_config_values.begin ("nogit.worktree.copyFiles", { ".env", ".vscode/" }, (obj, r) => {
+                    res = h.ops.set_config_values.end (r); done ();
+                });
+            });
+            o = res;
+        });
+
+        h.verify_row ({
             "remote_add", "RemoteAddOp", OpOutcomeKind.OK, OpStatus.OK,
             "Adding remote", "Added remote mirror", null, RefreshScope.CONFIG,
             JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
@@ -2191,6 +2221,85 @@ namespace NoGitTests {
         var wt_path = "/demo/features-odyssey-wt1";
         st.worktrees.add (new WorktreeInfo (File.new_for_path (wt_path), st.head.oid, "wt-branch", false, false, false));
         st.worktrees.add (new WorktreeInfo (File.new_for_path ("/demo/features-odyssey-prunable"), st.head.oid, "old", false, false, false, true));
+
+        h.verify_row ({
+            "worktree_lock", "WorktreeLockOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Locking worktree", "Locked worktree", null, RefreshScope.REFS,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => { h.ops.worktree_lock.begin (wt_path, "portable disk", (obj, r) => { res = h.ops.worktree_lock.end (r); done (); }); });
+            o = res;
+        });
+
+        h.verify_row ({
+            "worktree_unlock", "WorktreeLockOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Unlocking worktree", "Unlocked worktree", null, RefreshScope.REFS,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => { h.ops.worktree_unlock.begin (wt_path, (obj, r) => { res = h.ops.worktree_unlock.end (r); done (); }); });
+            o = res;
+        });
+
+        var added_path = "/demo/features-odyssey-wt-added";
+        h.verify_row ({
+            "worktree_add", "WorktreeAddOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Creating worktree", "Created worktree", null, RefreshScope.REFS | RefreshScope.CONFIG,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => {
+                var req = new WorktreeAddRequest.new_branch (File.new_for_path (added_path), "wt-added");
+                h.ops.worktree_add.begin (req, null, "teal", false, (obj, r) => { res = h.ops.worktree_add.end (r); done (); });
+            });
+            o = res;
+        });
+        assert (st.config.get_string ("nogit.worktree.features-odyssey-wt-added.color") == "teal");
+
+        h.verify_row ({
+            "worktree_submodule_init", "WorktreeSubmoduleInitOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Initialising submodules in worktree", "Initialised submodules in worktree", null, RefreshScope.NONE,
+            JobKind.NETWORK, true, null, false, false, null, null, null, null, false, -1, false, false, true, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => { h.ops.worktree_submodule_init.begin (added_path, true, (obj, r) => { res = h.ops.worktree_submodule_init.end (r); done (); }); });
+            o = res;
+        });
+
+        // D8: stash inside another worktree; its changes go, the shared stash list grows.
+        RepoInfo? added_info = null;
+        TestAsync.run ((done) => { h.fake.open.begin (File.new_for_path (added_path), null, (obj, r) => {
+            try { added_info = h.fake.open.end (r); } catch (GLib.Error e) { error (e.message); }
+            done ();
+        }); });
+        var added_st = h.fake.state_for (added_info);
+        added_st.worktree_files.set ("scratch.txt", new GLib.Bytes ("x\n".data));
+        added_st.rebuild_status ();
+        int stashes_before = st.stashes.size;
+        h.verify_row ({
+            "worktree_stash", "WorktreeStashOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Stashing changes in worktree", "Stashed changes in worktree", null, RefreshScope.STASHES,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => { h.ops.worktree_stash.begin (added_path, "before removal", (obj, r) => { res = h.ops.worktree_stash.end (r); done (); }); });
+            o = res;
+        });
+        assert (added_st.status.entries.size == 0);
+        assert (st.stashes.size == stashes_before + 1);
+
+        var moved_path = "/demo/features-odyssey-wt1-moved";
+        h.verify_row ({
+            "worktree_move", "WorktreeMoveOp", OpOutcomeKind.OK, OpStatus.OK,
+            "Moving worktree", "Moved worktree", null, RefreshScope.REFS,
+            JobKind.WRITE, true, null, false, false, null, null, null, null, false, -1, false, false, false, null
+        }, (out o) => {
+            OpOutcome? res = null;
+            TestAsync.run ((done) => { h.ops.worktree_move.begin (wt_path, moved_path, (obj, r) => { res = h.ops.worktree_move.end (r); done (); }); });
+            o = res;
+        });
+        wt_path = moved_path;
 
         h.verify_row ({
             "worktree_remove", "WorktreeRemoveOp", OpOutcomeKind.OK, OpStatus.OK,

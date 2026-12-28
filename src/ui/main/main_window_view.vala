@@ -20,6 +20,8 @@ namespace NoGit.UI {
         public StandardWindowViewModel? window_vm { get { return models != null ? models.window_vm : null; } }
         public RepositoriesPanelViewModel? repositories_vm { get { return models != null ? models.repositories_vm : null; } }
         public BranchesPanelViewModel? branches_vm { get { return models != null ? models.branches_vm : null; } }
+        public WorktreesPanelViewModel? worktrees_vm { get { return models != null ? models.worktrees_vm : null; } }
+        public WorktreeSwitcherViewModel? worktree_switcher_vm { get { return models != null ? models.worktree_switcher_vm : null; } }
         public ReflogListViewModel? reflog_vm { get { return models != null ? models.reflog_vm : null; } }
         public GraphPanelViewModel? graph_vm { get { return models != null ? models.graph_vm : null; } }
         public CommitDetailsViewModel? details_vm { get { return models != null ? models.details_vm : null; } }
@@ -312,6 +314,12 @@ namespace NoGit.UI {
             );
         }
 
+        /* The title follows the worktree shown ("repo — repo-login - NoGit (Log)"). */
+        private static void bind_window_title (Gtk.Window window, RepositoryStatusViewModel status, string mode) {
+            status.title_mode = mode;
+            status.bind_property ("window-title", window, "title", GLib.BindingFlags.SYNC_CREATE);
+        }
+
         private static void bind_log_status_bar (
             Gtk.Builder builder,
             Gtk.Window window,
@@ -319,7 +327,7 @@ namespace NoGit.UI {
             GraphPanelViewModel graph,
             FilesPanelViewModel files
         ) {
-            window.set_title (status.title_for (_("Log")));
+            bind_window_title (window, status, _("Log"));
             var activity = builder.get_object ("chrome_status_activity_label") as Gtk.Label;
             if (activity != null) {
                 status.bind_property ("activity-text", activity, "label", GLib.BindingFlags.SYNC_CREATE);
@@ -455,7 +463,7 @@ namespace NoGit.UI {
             models.prepare_working_tree ();
             var session = context.session;
             bind_wt_status_bar (builder, working_tree_vm, status_vm, session);
-            window.set_title (status_vm.title_for (_("Working Tree")));
+            bind_window_title (window, status_vm, _("Working Tree"));
             var activity = builder.get_object ("chrome_status_activity_label") as Gtk.Label;
             if (activity != null) {
                 status_vm.bind_property ("activity-text", activity, "label", GLib.BindingFlags.SYNC_CREATE);
@@ -567,7 +575,7 @@ namespace NoGit.UI {
             var dir = session.info.work_tree ?? session.info.git_dir;
             configure_standard_chrome (
                 builder, window, layout.initial_mode_page, dir.get_basename () ?? "",
-                hist_ctx, local_ctx, agents_ctx
+                hist_ctx, local_ctx, agents_ctx, status_vm
             );
         }
 
@@ -602,6 +610,9 @@ namespace NoGit.UI {
                 install_disabled_index_actions (repo_actions);
             }
             BranchActions.install (act_ctx, repo_actions);
+            WorktreeActions.install (act_ctx, repo_actions);
+            install_worktree_switcher (builder, window, repo_actions, worktree_switcher_vm,
+                                       layout.chrome == MainChromeKind.STANDARD);
             TagAndStashActions.install (act_ctx, repo_actions);
             HistoryActions.install (act_ctx, repo_actions, view_actions);
             CommitActions.install (act_ctx, repo_actions);
@@ -638,6 +649,23 @@ namespace NoGit.UI {
          * Static on purpose: a lambda created in an instance method captures `this` (the view), and
          * the action keeps the lambda alive for as long as the window. See View's lifecycle rules.
          */
+        /* The Standard worktree button, the status chip and Ctrl+Alt+W (`repo.worktree_switcher`). */
+        private static void install_worktree_switcher (Gtk.Builder builder, Gtk.Window window,
+                                                       GLib.SimpleActionGroup group,
+                                                       WorktreeSwitcherViewModel? vm, bool standard) {
+            if (vm == null) {
+                return;
+            }
+            string chip = standard ? "standard_worktree_chip" : "chrome_worktree_chip";
+            if (standard) {
+                WorktreeSwitcher.attach_button (builder, window, vm);
+            }
+            WorktreeSwitcher.attach_chip (builder, chip, window, vm);
+            WorktreeSwitcher.install_action (group, builder,
+                                             standard ? new string[] { "standard_worktree_switcher_btn" } : new string[] {},
+                                             chip);
+        }
+
         private static void install_refresh_action (GLib.SimpleActionGroup group, NoGit.Services.RepositorySession session) {
             if (group.lookup_action ("refresh") != null) {
                 return;
@@ -777,7 +805,8 @@ namespace NoGit.UI {
             string repo_name,
             PanelContext hist_ctx,
             PanelContext local_ctx,
-            PanelContext agents_ctx
+            PanelContext agents_ctx,
+            RepositoryStatusViewModel? status = null
         ) throws GLib.Error {
             var mode_workspaces = new Gee.HashMap<string, DockWorkspace> ();
 
@@ -828,7 +857,7 @@ namespace NoGit.UI {
 
             MainMenus.ensure_loaded (builder);
             var panels_menu_sec = builder.get_object ("panels_menu_section") as GLib.Menu;
-            wire_standard_mode_switcher (builder, window, mode_workspaces, panels_menu_sec, mode_page, repo_name);
+            wire_standard_mode_switcher (builder, window, mode_workspaces, panels_menu_sec, mode_page, repo_name, status);
 
             var win_ref = new WeakWindowRef (window);
             var add_branch_btn = builder.get_object ("std_btn_add_branch") as Gtk.Button;
@@ -848,9 +877,11 @@ namespace NoGit.UI {
             Gee.HashMap<string, DockWorkspace> mode_workspaces,
             GLib.Menu? panels_menu_sec,
             string? mode_page,
-            string? repo_name
+            string? repo_name,
+            RepositoryStatusViewModel? status = null
         ) {
             View.set_mode_workspaces_for (window, mode_workspaces);
+            var status_ref = status != null ? new WeakObjectRef (status) : null;
 
             var win_ref = new WeakWindowRef (window);
             ulong mode_flush_id = window.close_request.connect (() => {
@@ -925,7 +956,12 @@ namespace NoGit.UI {
                         }
                         var w = win_ref.get_window ();
                         if (w != null) {
-                            w.set_title (pm.title);
+                            var sv = status_ref != null ? status_ref.get_obj () as RepositoryStatusViewModel : null;
+                            if (sv != null) {
+                                sv.title_mode = pm.label;
+                            } else {
+                                w.set_title (pm.title);
+                            }
                             var mw = View.mode_workspaces_of (w);
                             var menu = (menu_ref != null) ? (menu_ref.get_obj () as GLib.Menu) : null;
                             if (mw != null) {
@@ -952,7 +988,11 @@ namespace NoGit.UI {
 
             stack.set_visible_child_name (target_page);
             if (target_meta != null) {
-                window.set_title (target_meta.title);
+                if (status != null) {
+                    bind_window_title (window, status, target_meta.label);
+                } else {
+                    window.set_title (target_meta.title);
+                }
                 var btn = builder.get_object (target_meta.button_id) as Gtk.ToggleButton;
                 if (btn != null) {
                     btn.set_active (true);

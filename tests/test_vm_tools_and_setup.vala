@@ -587,6 +587,43 @@ namespace NoGitTests {
             assert (settings.tab_width == 2);
             assert (settings.is_provider_enabled ("claude"));
 
+            // Worktrees (Commands page): location, folder, name pattern, after creating
+            assert (prefs.worktree_location_index == 0 && prefs.worktree_name_pattern == "{repo}-{branch}");
+            assert (prefs.worktree_path_preview == "Example: ~/code/nogit-feature-login");
+            prefs.worktree_name_pattern = "{repo}";
+            assert (!prefs.can_apply && prefs.validation_error != null);
+            prefs.worktree_name_pattern = "wt-{repo}-{branch}";
+            assert (prefs.can_apply);
+            assert (prefs.worktree_path_preview.has_suffix ("wt-nogit-feature-login"));
+            string not_dir = Path.build_filename (tmp_dir, "gitconfig");
+            prefs.worktree_root = not_dir;
+            prefs.worktree_location_index = 1;
+            assert (!prefs.can_apply && prefs.validation_error != null);
+            string wt_root = Path.build_filename (tmp_dir, "trees");
+            prefs.worktree_root = wt_root;
+            assert (prefs.can_apply);
+            assert (prefs.worktree_path_preview.has_suffix (Path.build_filename ("trees", "nogit", "feature-login")));
+            prefs.worktree_after_create_index = 2;
+            applied = false;
+            prefs.apply_async.begin (null, (o, r) => {
+                apply_ok = prefs.apply_async.end (r);
+                applied = true;
+            });
+            assert (WatchHelpers.wait_until (() => applied, 8000));
+            assert (apply_ok);
+            assert (settings.worktree_location == WorktreeLocation.IN_FOLDER);
+            assert (settings.worktree_root == wt_root && settings.effective_worktree_root () == wt_root);
+            assert (settings.worktree_name_pattern == "wt-{repo}-{branch}");
+            assert (settings.worktree_after_create == WorktreeAfterCreateMode.STAY);
+            prefs.reset_low_level_key ("worktree-location");
+            prefs.reset_low_level_key ("worktree-name-pattern");
+            prefs.reset_low_level_key ("worktree-after-create");
+            prefs.reset_low_level_key ("worktree-root");
+            assert (settings.worktree_location == WorktreeLocation.NEXT_TO_REPO && settings.effective_worktree_root () == null);
+            assert (settings.worktree_name_pattern == "{repo}-{branch}" && settings.worktree_root == "");
+            assert (settings.worktree_after_create == WorktreeAfterCreateMode.SWITCH_HERE);
+            assert (prefs.worktree_location_index == 0 && prefs.worktree_after_create_index == 0);
+
             string disk_cfg = "";
             GLib.FileUtils.get_contents (global_cfg, out disk_cfg);
             assert ("New User" in disk_cfg && "new@example.com" in disk_cfg);
@@ -850,6 +887,28 @@ namespace NoGitTests {
         bool ssh_cleared = false;
         vm.save_ssh_command.begin ((o, r) => { ssh_cleared = vm.save_ssh_command.end (r); });
         pump_until (() => ssh_cleared && session.config.get_string ("core.sshCommand") == null);
+
+        // Worktrees tab: copy-files patterns (multi-valued) and the default color
+        assert (vm.worktree_copy_files == "" && vm.worktree_default_color_index == 0);
+        vm.worktree_copy_files = " .env\n\n.vscode/\n.env\n  local.properties ";
+        assert (string.joinv ("|", vm.worktree_copy_patterns ()) == ".env|.vscode/|local.properties");
+        vm.worktree_default_color_index = 3;   // orange
+        bool wt_saved = false;
+        vm.save_all_async.begin ((o, r) => { wt_saved = vm.save_all_async.end (r); });
+        pump_until (() => wt_saved && session.config.get_string (NoGit.Services.WorktreeService.DEFAULT_COLOR_KEY) == "orange");
+        var copy_vals = session.config.get_all (NoGit.Services.WorktreeService.COPY_FILES_KEY);
+        assert (copy_vals.size == 3 && copy_vals[0] == ".env" && copy_vals[2] == "local.properties");
+        assert (session.worktrees.copy_patterns ().size == 3);
+        var vm_again = new RepoSettingsViewModel (session);
+        assert (vm_again.worktree_copy_files == ".env\n.vscode/\nlocal.properties");
+        assert (vm_again.worktree_default_color_index == 3);
+        vm_again.worktree_copy_files = "";
+        vm_again.worktree_default_color_index = 0;
+        wt_saved = false;
+        vm_again.save_all_async.begin ((o, r) => { wt_saved = vm_again.save_all_async.end (r); });
+        pump_until (() => wt_saved && session.config.get_string (NoGit.Services.WorktreeService.DEFAULT_COLOR_KEY) == null);
+        assert (session.config.get_all (NoGit.Services.WorktreeService.COPY_FILES_KEY).size == 0);
+        vm_again.dispose_vm ();
 
         // The hint names an inherited value and warns when GIT_SSH_COMMAND overrides the setting
         assert ("ssh -i ~/.ssh/global" in RepoSettingsViewModel.ssh_hint_text ("ssh -i ~/.ssh/global", null));

@@ -64,16 +64,23 @@ namespace NoGit.UI {
 
     /**
      * Where a panel added to a profile goes in a layout saved before it existed: next to
-     * `anchor`, splitting the anchor's tab group (`before`: the new panel first).
+     * `anchor`, splitting the anchor's tab group (`before`: the new panel first), or, with
+     * `as_tab`, as a new last tab of the anchor's tab group (its active tab stays).
      */
     public class PanelPlacement : GLib.Object {
         public string anchor { get; construct; }
         public Gtk.Orientation orientation { get; construct; }
         public double ratio { get; construct; }
         public bool before { get; construct; }
+        public bool as_tab { get; construct; default = false; }
 
         public PanelPlacement (string anchor, Gtk.Orientation orientation, double ratio, bool before) {
             Object (anchor: anchor, orientation: orientation, ratio: ratio, before: before);
+        }
+
+        /** Join `anchor`'s tab group as its last tab. */
+        public PanelPlacement.tab (string anchor) {
+            Object (anchor: anchor, orientation: Gtk.Orientation.HORIZONTAL, ratio: 0.5, before: false, as_tab: true);
         }
     }
 
@@ -1595,6 +1602,7 @@ namespace NoGit.UI {
                     string[] order = {
                         "repositories",
                         "branches",
+                        "worktrees",
                         "graph",
                         "commit",
                         "files",
@@ -1604,6 +1612,7 @@ namespace NoGit.UI {
                     var titles = new Gee.HashMap<string, string> ();
                     titles.set ("repositories", _("Repositories"));
                     titles.set ("branches", _("Branches"));
+                    titles.set ("worktrees", _("Worktrees"));
                     titles.set ("graph", _("Graph"));
                     titles.set ("commit", _("Commit"));
                     titles.set ("files", _("Files"));
@@ -1613,6 +1622,7 @@ namespace NoGit.UI {
                     var sides = new Gee.HashMap<string, DropZone> ();
                     sides.set ("repositories", DropZone.LEFT);
                     sides.set ("branches", DropZone.LEFT);
+                    sides.set ("worktrees", DropZone.LEFT);
                     sides.set ("graph", DropZone.LEFT);
                     sides.set ("commit", DropZone.RIGHT);
                     sides.set ("files", DropZone.RIGHT);
@@ -1625,6 +1635,7 @@ namespace NoGit.UI {
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     kinds.set ("repositories", new PanelRef.repositories (true));
                     kinds.set ("branches", new PanelRef.branches (true));
+                    kinds.set ("worktrees", new PanelRef (PanelKind.WORKTREES));
                     kinds.set ("graph", new PanelRef (PanelKind.GRAPH));
                     kinds.set ("commit", new PanelRef (PanelKind.COMMIT_DETAILS));
                     kinds.set ("files", new PanelRef (PanelKind.COMMIT_FILES));
@@ -1642,6 +1653,7 @@ namespace NoGit.UI {
                         "log",
                         kinds
                     );
+                    _log_profile.new_panel_placements.set ("worktrees", new PanelPlacement.tab ("branches"));
                 }
                 return _log_profile;
             }
@@ -1653,6 +1665,7 @@ namespace NoGit.UI {
                     string[] order = {
                         "repositories",
                         "branches",
+                        "worktrees",
                         "files",
                         "commit",
                         "changes",
@@ -1661,6 +1674,7 @@ namespace NoGit.UI {
                     var titles = new Gee.HashMap<string, string> ();
                     titles.set ("repositories", _("Repositories"));
                     titles.set ("branches", _("Branches"));
+                    titles.set ("worktrees", _("Worktrees"));
                     titles.set ("files", _("Files"));
                     titles.set ("commit", _("Commit"));
                     titles.set ("changes", _("Changes"));
@@ -1669,6 +1683,7 @@ namespace NoGit.UI {
                     var sides = new Gee.HashMap<string, DropZone> ();
                     sides.set ("repositories", DropZone.LEFT);
                     sides.set ("branches", DropZone.LEFT);
+                    sides.set ("worktrees", DropZone.LEFT);
                     sides.set ("files", DropZone.RIGHT);
                     sides.set ("commit", DropZone.RIGHT);
                     sides.set ("changes", DropZone.BOTTOM);
@@ -1679,6 +1694,7 @@ namespace NoGit.UI {
                     var kinds = new Gee.HashMap<string, PanelRef> ();
                     kinds.set ("repositories", new PanelRef.repositories (false));
                     kinds.set ("branches", new PanelRef.branches (false));
+                    kinds.set ("worktrees", new PanelRef (PanelKind.WORKTREES));
                     kinds.set ("files", new PanelRef (PanelKind.WORKING_FILES));
                     kinds.set ("commit", new PanelRef (PanelKind.COMMIT_BOX));
                     kinds.set ("changes", new PanelRef.changes (true, false));
@@ -1695,6 +1711,7 @@ namespace NoGit.UI {
                         "wt",
                         kinds
                     );
+                    _working_tree_profile.new_panel_placements.set ("worktrees", new PanelPlacement.tab ("branches"));
                 }
                 return _working_tree_profile;
             }
@@ -1703,9 +1720,10 @@ namespace NoGit.UI {
         public static DockProfile STANDARD_HISTORY_PROFILE {
             get {
                 if (_standard_history_profile == null) {
-                    string[] order = { "branches", "sidebar", "graph", "commit", "files", "changes" };
+                    string[] order = { "branches", "worktrees", "sidebar", "graph", "commit", "files", "changes" };
                     var titles = new Gee.HashMap<string, string> ();
                     titles.set ("branches", _("Branches"));
+                    titles.set ("worktrees", _("Worktrees"));
                     titles.set ("sidebar", _("History"));
                     titles.set ("graph", _("Graph"));
                     titles.set ("commit", _("Commit"));
@@ -1714,6 +1732,7 @@ namespace NoGit.UI {
 
                     var sides = new Gee.HashMap<string, DropZone> ();
                     sides.set ("branches", DropZone.LEFT);
+                    sides.set ("worktrees", DropZone.LEFT);
                     sides.set ("sidebar", DropZone.LEFT);
                     sides.set ("graph", DropZone.LEFT);
                     sides.set ("commit", DropZone.RIGHT);
@@ -1727,6 +1746,8 @@ namespace NoGit.UI {
                     foreach (string pid in order) {
                         if (pid == "branches") {
                             kinds.set (pid, new PanelRef.branches (true));
+                        } else if (pid == "worktrees") {
+                            kinds.set (pid, new PanelRef (PanelKind.WORKTREES));
                         } else if (pid == "sidebar") {
                             kinds.set (pid, new PanelRef (PanelKind.HISTORY_SIDEBAR));
                         } else if (pid == "graph") {
@@ -1755,6 +1776,7 @@ namespace NoGit.UI {
                     _standard_history_profile.new_panel_placements.set (
                         "branches", new PanelPlacement ("sidebar", Gtk.Orientation.VERTICAL, 0.65, true)
                     );
+                    _standard_history_profile.new_panel_placements.set ("worktrees", new PanelPlacement.tab ("branches"));
                 }
                 return _standard_history_profile;
             }
@@ -1892,7 +1914,7 @@ namespace NoGit.UI {
                         Gtk.Orientation.VERTICAL,
                         0.34,
                         new TabGroupNode.from_array ({ "repositories" }, "repositories"),
-                        new TabGroupNode.from_array ({ "branches" }, "branches")
+                        new TabGroupNode.from_array ({ "branches", "worktrees" }, "branches")
                     ),
                     new SplitNode (
                         Gtk.Orientation.HORIZONTAL,
@@ -1918,7 +1940,7 @@ namespace NoGit.UI {
                     Gtk.Orientation.VERTICAL,
                     0.33,
                     new TabGroupNode.from_array ({ "repositories" }, "repositories"),
-                    new TabGroupNode.from_array ({ "branches" }, "branches")
+                    new TabGroupNode.from_array ({ "branches", "worktrees" }, "branches")
                 ),
                 new SplitNode (
                     Gtk.Orientation.VERTICAL,
@@ -1949,7 +1971,7 @@ namespace NoGit.UI {
                     new SplitNode (
                         Gtk.Orientation.VERTICAL,
                         0.65,
-                        new TabGroupNode.from_array ({ "branches" }, "branches"),
+                        new TabGroupNode.from_array ({ "branches", "worktrees" }, "branches"),
                         new TabGroupNode.from_array ({ "sidebar" }, "sidebar")
                     ),
                     new SplitNode (
@@ -2352,12 +2374,16 @@ namespace NoGit.UI {
             }
         }
 
-        /* `root` with `pid` split off next to the tab group holding `p.anchor`; null when the anchor is absent. */
+        /* `root` with `pid` next to (or a tab in) the tab group holding `p.anchor`; null when the anchor is absent. */
         private static DockNode? place_new_panel (DockNode root, string pid, PanelPlacement p) {
             var tab = root as TabGroupNode;
             if (tab != null) {
                 if (!(p.anchor in tab.panel_ids)) {
                     return null;
+                }
+                if (p.as_tab) {
+                    tab.panel_ids.add (pid);
+                    return tab;
                 }
                 var fresh = new TabGroupNode.from_array ({ pid }, pid);
                 return p.before ? new SplitNode (p.orientation, p.ratio, fresh, tab)

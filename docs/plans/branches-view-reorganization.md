@@ -7,7 +7,7 @@ Differences from the plan, found while building it:
 - The recyclable tips list's view-model data (`ReflogListViewModel.recyclable_tips`, `RecyclableTip`) went with the list. Tests that used it now check recyclable commits in the graph, or time `recyclable_commits` directly.
 - On a remote row, the dash goes after the count ("origin (942) -") and the URL stands alone in the next label, so the URL is not caught by the untranslated-string check.
 
-**Decided (2026-12-23):** Q1 keep the filter entry. Q2 save the checkbox state per repository (§3.1a). Q3 hide stash helper commits (§3.2). Q4 show the Worktrees group at the bottom in both windows, without a checkbox. Q5 remove the recyclable tips list (§4a). Standard History gets the Branches panel and loses the duplicated sidebar sections (§4a).
+**Decided (2026-12-23):** Q1 keep the filter entry. Q2 save the checkbox state per repository (§3.1a). Q3 hide stash helper commits (§3.2). Q4 show the Worktrees group at the bottom in both windows, without a checkbox (**replaced 2026-12-27** by D5 of the [worktree support plan](../superpowers/plans/2026-12-27-worktree-support-plan.md): worktrees moved out into their own Worktrees panel). Q5 remove the recyclable tips list (§4a). Standard History gets the Branches panel and loses the duplicated sidebar sections (§4a).
 
 ## 1. Goal
 
@@ -275,7 +275,7 @@ After this change the sidebar holds only Reflog and Agents. The panel keeps its 
 - **Q1 – Filter entry: keep** (decided 2026-12-23).
 - **Q2 – Save checkbox state per repository: yes** (decided 2026-12-23), in the app's config dir (§3.1a).
 - **Q3 – Stash helper commits: hide** (decided 2026-12-23), as described in §3.2.
-- **Q4 – Worktrees row: at the bottom in both windows, without a checkbox** (decided 2026-12-23). Today only the Working Tree window shows it.
+- **Q4 – Worktrees row: at the bottom in both windows, without a checkbox** (decided 2026-12-23; **replaced 2026-12-27** by D5 of the [worktree support plan](../superpowers/plans/2026-12-27-worktree-support-plan.md): the group left the Branches panel for a Worktrees panel of its own, a tab next to Branches, and branch rows keep a colored marker for branches open in another worktree). Today only the Working Tree window shows it.
   - The Log window gains the group, along with its Open, Reveal, Remove and Prune context menu.
   - Those actions are already installed for every main window (`BranchActions.install` in `main_window_view.vala:604`), so the only work is showing the rows. Step 2's tree change covers that, since every tree now gets the same categories.
   - As today, the group appears only when there is more than one worktree.

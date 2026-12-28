@@ -19,6 +19,10 @@ namespace NoGit.UI {
         /** Starting commit and label for dialogs launched at a specific commit (Add Branch / Add Tag). */
         public NoGit.Core.Oid? start_commit { get; set; default = null; }
         public string? start_label { get; set; default = null; }
+        /** New Worktree dialog preset: check out this local or remote ("origin/x") branch. */
+        public string? worktree_branch { get; set; default = null; }
+        /** Remove Worktree dialog: the folder of the worktree to remove. */
+        public string? remove_worktree_path { get; set; default = null; }
         /** Commit to inspect immediately in Log's commit panels (e.g. stash "Show changes"). */
         public NoGit.Core.Commit? inspect_commit { get; set; default = null; }
         /** Initial mode (0=Merge, 1=Rebase, 2=Cherry-Pick) and commits for Merge/Rebase/Cherry-Pick dialog. */
@@ -50,6 +54,21 @@ namespace NoGit.UI {
             var child = for_child (null);
             child.start_commit = commit;
             child.start_label = label;
+            return child;
+        }
+
+        /** Context for the New Worktree dialog, preset to `branch` or to a new branch at `commit`. */
+        public ViewContext for_new_worktree (string? branch, NoGit.Core.Oid? commit) {
+            var child = for_child (null);
+            child.worktree_branch = branch;
+            child.start_commit = commit;
+            return child;
+        }
+
+        /** Context for the Remove Worktree dialog for the worktree at `path`. */
+        public ViewContext for_remove_worktree (string path) {
+            var child = for_child (null);
+            child.remove_worktree_path = path;
             return child;
         }
 

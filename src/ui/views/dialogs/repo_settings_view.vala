@@ -14,10 +14,10 @@ namespace NoGit.UI {
         public RepoSettingsViewModel? view_model { get; private set; }
 
         private const string[] TAB_PAGE_NAMES = {
-            "identity", "credential", "tag_group", "remotes", "lfs", "performance", "submodules"
+            "identity", "credential", "tag_group", "remotes", "lfs", "performance", "submodules", "worktrees"
         };
         private const string[] TAB_TITLES = {
-            N_("Git Config"), N_("Credential Helper"), N_("Tag-Grouping"), N_("Remotes"), N_("Git LFS"), N_("Performance"), N_("Submodules")
+            N_("Git Config"), N_("Credential Helper"), N_("Tag-Grouping"), N_("Remotes"), N_("Git LFS"), N_("Performance"), N_("Submodules"), N_("Worktrees")
         };
 
         protected override void configure () {
@@ -109,6 +109,7 @@ namespace NoGit.UI {
             bind_lfs_tab (builder, vm);
             bind_performance_tab (builder, vm);
             bind_submodules_tab (tabs, stack, win_ref, vm_ref, vm);
+            bind_worktrees_tab (tabs, stack, vm);
 
             if (ok_btn != null) {
                 vm.bind_property ("busy", ok_btn, "sensitive", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
@@ -598,6 +599,65 @@ namespace NoGit.UI {
                     }
                 });
             }
+        }
+
+        /* Worktrees: the untracked files new worktrees copy (D3) and their default color. */
+        private static void bind_worktrees_tab (Gtk.ListBox? tabs, Gtk.Stack? stack, RepoSettingsViewModel vm) {
+            if (tabs == null || stack == null) {
+                return;
+            }
+            var tab_row = new Gtk.ListBoxRow ();
+            var tab_lbl = Widgets.make_label (_("Worktrees"));
+            tab_lbl.set_margin_start (10);
+            tab_lbl.set_margin_end (10);
+            tab_lbl.set_margin_top (6);
+            tab_lbl.set_margin_bottom (6);
+            tab_row.set_child (tab_lbl);
+            tabs.append (tab_row);
+
+            var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
+            page.set_margin_top (12);
+            page.set_margin_bottom (12);
+            page.set_margin_start (12);
+            page.set_margin_end (12);
+
+            page.append (Widgets.make_label (_("Copy into New Worktrees"), "heading", 0.0f));
+            page.append (Widgets.make_label (
+                _("Untracked files that git does not check out, such as .env. One pattern per line; a trailing / copies a folder."),
+                "sg-muted", 0.0f, false, null, true));
+            var view = new Gtk.TextView ();
+            view.set_monospace (true);
+            view.set_wrap_mode (Gtk.WrapMode.NONE);
+            view.set_top_margin (6);
+            view.set_bottom_margin (6);
+            view.set_left_margin (6);
+            view.set_right_margin (6);
+            AccessibilityHelper.set_accessible_label (view, _("Copy into New Worktrees"));
+            vm.bind_property ("worktree-copy-files", view.buffer, "text",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            var sw = new Gtk.ScrolledWindow ();
+            sw.set_min_content_height (120);
+            sw.set_vexpand (true);
+            sw.set_has_frame (true);
+            sw.set_child (view);
+            page.append (sw);
+
+            var color_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 10);
+            color_row.set_margin_top (6);
+            var color_lbl = Widgets.make_label (_("Color for New Worktrees:"), null, 0.0f);
+            color_row.append (color_lbl);
+            string[] names = { _("Auto (First Unused)") };
+            foreach (unowned string c in NoGit.Services.WorktreeColors.PALETTE) {
+                names += WorktreesPanel.color_label (c);
+            }
+            var drop = new Gtk.DropDown (new Gtk.StringList (names), null);
+            AccessibilityHelper.set_accessible_label (drop, _("Color for New Worktrees"));
+            vm.bind_property ("worktree-default-color-index", drop, "selected",
+                GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.BIDIRECTIONAL);
+            color_row.append (drop);
+            page.append (color_row);
+
+            stack.add_named (page, "worktrees");
         }
 
         private static void bind_submodules_tab (

@@ -7,7 +7,11 @@ namespace NoGit.ViewModels {
     public enum RepoTreeRowKind {
         GROUP,
         REPOSITORY,
-        SUBMODULE
+        SUBMODULE,
+        /** A worktree of the repository above (grouped by worktree). */
+        WORKTREE,
+        /** The "New worktree…" row after the worktrees of the window's repository. */
+        NEW_WORKTREE
     }
 
     /** Where a repository from the panel opens: this window (switch) or a new one. */
@@ -17,8 +21,8 @@ namespace NoGit.ViewModels {
     }
 
     /**
-     * One node in the Repositories panel tree: a registry group, a repository, or a (possibly
-     * nested) submodule.
+     * One node in the Repositories panel tree: a registry group, a repository, a (possibly
+     * nested) submodule, or a worktree of a repository.
      */
     public class RepoTreeRow : GLib.Object {
         public RepoTreeRowKind kind { get; construct; }
@@ -50,9 +54,31 @@ namespace NoGit.ViewModels {
         public bool expanded { get; set; default = false; }
         public bool submodules_requested { get; set; default = false; }
         public bool child_flags_requested { get; set; default = false; }
+        public bool worktrees_requested { get; set; default = false; }
+
+        /** A worktree row: the worktree, with its color, badges and actions. */
+        public WorktreeRow? worktree { get; set; default = null; }
+        /** A worktree row's badges, without "current" (the row's highlight says that). */
+        public Gee.List<WorktreeBadge> worktree_badges { get; set; default = new Gee.ArrayList<WorktreeBadge> (); }
+        /** A repository row: how many worktrees show under it (0 when they don't). */
+        public int worktree_count { get; set; default = 0; }
+        /**
+         * The window's repository when one of its worktree rows is the current one: the row
+         * says which repository, the worktree row is highlighted.
+         */
+        public bool current_elsewhere { get; set; default = false; }
+        /** A worktree row of the window's own repository (its repo.worktree_* actions apply). */
+        public bool is_own_worktree { get; set; default = false; }
 
         public bool is_submodule { get { return kind == RepoTreeRowKind.SUBMODULE; } }
+        public bool is_worktree { get { return kind == RepoTreeRowKind.WORKTREE; } }
         public bool can_restore { get { return is_submodule && missing; } }
+        /** The row is highlighted as this window's. */
+        public bool shows_current { get { return is_current && !current_elsewhere; } }
+
+        /* The rows under a repository: worktrees first, then submodules (see set_children_parts). */
+        internal GLib.Object[] worktree_part = {};
+        internal GLib.Object[] submodule_part = {};
 
         public GLib.ListStore children { get; private set; }
 
@@ -63,8 +89,15 @@ namespace NoGit.ViewModels {
         public string accessible_description {
             owned get {
                 var parts = new GLib.GenericArray<string> ();
-                if (is_current) {
-                    parts.add (_("Current repository"));
+                if (shows_current) {
+                    parts.add (is_worktree ? _("Current worktree") : _("Current repository"));
+                }
+                if (worktree != null) {
+                    foreach (var b in worktree_badges) {
+                        if (b.kind != "missing") {
+                            parts.add (b.text);
+                        }
+                    }
                 }
                 if (bold) {
                     parts.add (_("Uncommitted changes"));
@@ -122,6 +155,57 @@ namespace NoGit.ViewModels {
                 "",
                 false, null, null, null, true
             );
+        }
+
+        public static RepoTreeRow new_worktree_placeholder (string key_prefix) {
+            return new RepoTreeRow (
+                RepoTreeRowKind.WORKTREE,
+                "%s::wt-placeholder".printf (key_prefix),
+                _("Loading worktrees…"),
+                "",
+                false, null, null, null, true
+            );
+        }
+
+        public static RepoTreeRow for_new_worktree (string repo_canon) {
+            return new RepoTreeRow (
+                RepoTreeRowKind.NEW_WORKTREE,
+                "wtnew:%s".printf (repo_canon),
+                _("New worktree…"),
+                "",
+                false, null, null, repo_canon
+            );
+        }
+
+        public static RepoTreeRow for_worktree (WorktreeRow wt, string repo_canon, bool own) {
+            string key = "wt:%s::%s".printf (repo_canon, PathUtil.canonical_path (wt.path));
+            var row = new RepoTreeRow (
+                RepoTreeRowKind.WORKTREE,
+                key,
+                wt.folder,
+                wt.path,
+                wt.is_current,
+                null,
+                null,
+                repo_canon
+            );
+            row.is_own_worktree = own;
+            row.missing = wt.is_missing;
+            row.label = wt.is_detached ? _("detached at %s").printf (wt.branch_label) : wt.branch_label;
+            row.apply_worktree (wt);
+            return row;
+        }
+
+        /** Takes `wt`'s badges (they follow its counts). */
+        internal void apply_worktree (WorktreeRow wt) {
+            var list = new Gee.ArrayList<WorktreeBadge> ();
+            foreach (var b in wt.badges) {
+                if (b.kind != "current") {
+                    list.add (b);
+                }
+            }
+            worktree_badges = list;
+            worktree = wt;
         }
 
         public static RepoTreeRow for_submodule (
@@ -259,8 +343,16 @@ namespace NoGit.ViewModels {
         }
         public Gee.HashSet<string> expanded_keys { get; private set; default = new Gee.HashSet<string> (); }
 
+        /**
+         * Linked worktrees show under their repository, and entries for them are folded into it
+         * (the "Group by worktree" toggle; saved in settings).
+         */
+        public bool group_by_worktree { get; set; default = true; }
+
         /** Show this repository in the current window. */
         public signal void switch_requested (string path);
+        /** The "New worktree…" row was activated. */
+        public signal void new_worktree_requested ();
         /** Open this repository in a new window. */
         public signal void open_in_new_window_requested (string path);
         public signal void expansion_state_changed ();
@@ -270,6 +362,10 @@ namespace NoGit.ViewModels {
 
         private string current_canon = "";
         private string current_raw = "";
+        /* The repository of this window: the main worktree's folder when it shows a linked one. */
+        private string home_canon = "";
+        private string home_raw = "";
+        private Gee.HashMap<string, RepoTreeRow> wt_rows_by_path = new Gee.HashMap<string, RepoTreeRow> ();
         private RepoTreeRow? current_repo_row = null;
         /* For a submodule window: the listed repository it is shown under, or null. */
         private string? owner_canon = null;
@@ -295,14 +391,22 @@ namespace NoGit.ViewModels {
             var root = session.info.work_tree ?? session.info.git_dir;
             current_raw = root.get_path () ?? "";
             current_canon = PathUtil.canonical_path (current_raw);
-            expanded_keys.add ("repo:%s".printf (current_canon));
+            home_raw = session.info.main_worktree_root ?? current_raw;
+            home_canon = PathUtil.canonical_path (home_raw);
+            expanded_keys.add ("repo:%s".printf (home_canon));
+            group_by_worktree = services.settings.repos_group_by_worktree;
 
             services.registry.entries.items_changed.connect (on_registry_changed);
             services.registry.groups.items_changed.connect (on_registry_changed);
             services.summary_cache.summary_updated.connect (on_summary_updated);
             services.summary_cache.submodules_updated.connect (on_cached_submodules_updated);
+            services.summary_cache.worktrees_updated.connect (on_cached_worktrees_updated);
+            services.settings.notify["repos-group-by-worktree"].connect (on_group_setting_changed);
             session.submodules_changed.connect (on_submodules_changed);
+            session.worktrees.changed.connect (on_home_worktrees_changed);
             notify["filter-text"].connect (on_filter_changed);
+            notify["group-by-worktree"].connect (on_group_changed);
+            session.worktrees.start ();
 
             rebuild ();
             sync_from_session ();
@@ -315,7 +419,11 @@ namespace NoGit.ViewModels {
             services.registry.groups.items_changed.disconnect (on_registry_changed);
             services.summary_cache.summary_updated.disconnect (on_summary_updated);
             services.summary_cache.submodules_updated.disconnect (on_cached_submodules_updated);
+            services.summary_cache.worktrees_updated.disconnect (on_cached_worktrees_updated);
+            services.settings.notify["repos-group-by-worktree"].disconnect (on_group_setting_changed);
             session.submodules_changed.disconnect (on_submodules_changed);
+            session.worktrees.changed.disconnect (on_home_worktrees_changed);
+            notify["group-by-worktree"].disconnect (on_group_changed);
             child_flag_queue.clear ();
             child_flag_queued.clear ();
             base.dispose_vm ();
@@ -358,17 +466,43 @@ namespace NoGit.ViewModels {
             if (row == null || row.is_placeholder || row.kind == RepoTreeRowKind.GROUP) {
                 return;
             }
+            if (row.kind == RepoTreeRowKind.NEW_WORKTREE) {
+                new_worktree_requested ();
+                return;
+            }
             if (row.missing || row.uninitialised || row.path == "") {
                 return;
             }
+            bool here = shows_here (row);
             if (mode == RepoOpenMode.NEW_WINDOW) {
                 // The current repository is already in this window: a second window of it would only be focused.
-                if (!row.is_current) {
+                if (!here) {
                     open_in_new_window_requested (row.path);
                 }
-            } else if (!row.is_current) {
+            } else if (!here) {
                 switch_requested (row.path);
             }
+        }
+
+        /**
+         * The row's folder is what this window shows. Not so for the window's repository row
+         * while the window shows one of its linked worktrees: that row opens the main worktree.
+         */
+        public bool shows_here (RepoTreeRow row) {
+            if (!row.is_current) {
+                return false;
+            }
+            return row.kind != RepoTreeRowKind.REPOSITORY || home_canon == current_canon;
+        }
+
+        /* Test hook: the worktree row for `path` under the repository `repo_canon` (default: this window's). */
+        public RepoTreeRow? find_worktree_row (string path, string? repo_canon = null) {
+            return rows_by_key.get ("wt:%s::%s".printf (repo_canon ?? home_canon, PathUtil.canonical_path (path)));
+        }
+
+        /* Test hook: the row of this window's repository. */
+        public RepoTreeRow? home_row () {
+            return rows_by_key.get ("repo:%s".printf (home_canon));
         }
 
         /** Called by the view when a tree row is expanded or collapsed. */
@@ -487,7 +621,7 @@ namespace NoGit.ViewModels {
 
         /** Validates whether `dragged` can be reparented into `target_group_id` (`null` = Top Level). */
         public bool can_move_row (RepoTreeRow? dragged, string? target_group_id) {
-            if (dragged == null || dragged.is_placeholder || dragged.kind == RepoTreeRowKind.SUBMODULE) {
+            if (dragged == null || dragged.is_placeholder || !is_movable_kind (dragged.kind)) {
                 return false;
             }
             string? target = (target_group_id != null && target_group_id != "") ? target_group_id : null;
@@ -517,7 +651,7 @@ namespace NoGit.ViewModels {
                 valid = true;
                 return null;
             }
-            if (target_row.is_placeholder || target_row.kind == RepoTreeRowKind.SUBMODULE) {
+            if (target_row.is_placeholder || !is_movable_kind (target_row.kind)) {
                 valid = false;
                 return null;
             }
@@ -557,7 +691,7 @@ namespace NoGit.ViewModels {
         /** Returns valid destination groups for `row` in depth-first tree order. */
         public Gee.ArrayList<MoveTargetGroup> move_targets_for (RepoTreeRow? row) {
             var res = new Gee.ArrayList<MoveTargetGroup> ();
-            if (row == null || row.is_placeholder || row.kind == RepoTreeRowKind.SUBMODULE) {
+            if (row == null || row.is_placeholder || !is_movable_kind (row.kind)) {
                 return res;
             }
             var groups_by_id = new Gee.HashMap<string, RepositoryGroup> ();
@@ -588,6 +722,11 @@ namespace NoGit.ViewModels {
                 collect_move_targets_recursive (r, "", 0, excluded_parent, excluded_subtree, children_by_parent, visited, res);
             }
             return res;
+        }
+
+        /** Groups and repositories move between groups; the rows under a repository don't. */
+        public static bool is_movable_kind (RepoTreeRowKind kind) {
+            return kind == RepoTreeRowKind.GROUP || kind == RepoTreeRowKind.REPOSITORY;
         }
 
         private static void collect_move_targets_recursive (
@@ -633,7 +772,7 @@ namespace NoGit.ViewModels {
         }
 
         protected override void on_head_changed () {
-            if (current_repo_row != null && session.head != null) {
+            if (current_repo_row != null && session.head != null && home_canon == current_canon) {
                 current_repo_row.label = branch_label (session.head);
             }
             services.summary_cache.update_from_session (session);
@@ -656,6 +795,20 @@ namespace NoGit.ViewModels {
         }
 
         private void on_summary_updated (string canon) {
+            var wrow = wt_rows_by_path.get (canon);
+            if (wrow != null && !wrow.is_own_worktree && wrow.worktree != null) {
+                // Worktrees of other repositories: their counts arrive with their summaries.
+                var wsum = services.summary_cache.peek (canon);
+                if (wsum != null && wsum.loaded && !wsum.has_error) {
+                    var ws = wrow.worktree.summary;
+                    ws.dirty_count = wsum.change_count;
+                    ws.ahead = wsum.ahead;
+                    ws.behind = wsum.behind;
+                    if (wrow.worktree.refresh ()) {
+                        wrow.apply_worktree (wrow.worktree);
+                    }
+                }
+            }
             if (canon == current_canon) {
                 return;
             }
@@ -683,7 +836,235 @@ namespace NoGit.ViewModels {
             }
         }
 
+        private void on_cached_worktrees_updated (string canon) {
+            if (canon == home_canon || !group_by_worktree) {
+                return; // the window's repository uses its live list
+            }
+            var row = rows_by_key.get ("repo:%s".printf (canon));
+            var sum = services.summary_cache.peek (canon);
+            if (row == null || sum == null || sum.worktrees == null) {
+                return;
+            }
+            if (lists_linked_entry (sum.worktrees)) {
+                rebuild ();
+                return;
+            }
+            populate_worktrees (row, sum.worktrees, canon, false, true);
+        }
+
+        private void on_home_worktrees_changed () {
+            if (!group_by_worktree || disposed) {
+                return;
+            }
+            var list = home_worktrees ();
+            if (list == null) {
+                return;
+            }
+            if (lists_linked_entry (list) || current_repo_row == null) {
+                rebuild ();
+                return;
+            }
+            populate_worktrees (current_repo_row, list, home_canon, true, true);
+        }
+
+        private void on_group_setting_changed () {
+            if (group_by_worktree != services.settings.repos_group_by_worktree) {
+                group_by_worktree = services.settings.repos_group_by_worktree;
+            }
+        }
+
+        private void on_group_changed () {
+            if (services.settings.repos_group_by_worktree != group_by_worktree) {
+                services.settings.repos_group_by_worktree = group_by_worktree;
+            }
+            rebuild ();
+        }
+
+        /* The window's repository's worktrees, once loaded. */
+        private Gee.List<WorktreeSummary>? home_worktrees () {
+            if (!session.worktrees.loaded) {
+                return null;
+            }
+            var list = new Gee.ArrayList<WorktreeSummary> ();
+            for (uint i = 0; i < session.worktrees.summaries.get_n_items (); i++) {
+                list.add ((WorktreeSummary) session.worktrees.summaries.get_item (i));
+            }
+            return list;
+        }
+
+        /* A listed repository is a linked worktree in `list`: it must fold into its repository. */
+        private bool lists_linked_entry (Gee.List<WorktreeSummary> list) {
+            foreach (var s in list) {
+                if (s.is_main || s.path == "") {
+                    continue;
+                }
+                string canon = PathUtil.canonical_path (s.path);
+                if (shown_entry_canons.contains (canon)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private Gee.HashSet<string> shown_entry_canons = new Gee.HashSet<string> ();
+
+        /* Linked worktree folders known from the window's repository and the cached lists of listed ones. */
+        private Gee.HashSet<string> linked_worktree_canons () {
+            var res = new Gee.HashSet<string> ();
+            var home = home_worktrees ();
+            if (home != null) {
+                add_linked (res, home);
+            }
+            for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
+                var e = (RepositoryEntry) services.registry.entries.get_item (i);
+                var sum = services.summary_cache.peek (e.path);
+                if (sum != null && sum.worktrees != null && PathUtil.canonical_path (e.path) != home_canon) {
+                    add_linked (res, sum.worktrees);
+                }
+            }
+            return res;
+        }
+
+        private static void add_linked (Gee.HashSet<string> res, Gee.List<WorktreeSummary> list) {
+            foreach (var s in list) {
+                if (!s.is_main && s.path != "") {
+                    res.add (PathUtil.canonical_path (s.path));
+                }
+            }
+        }
+
+        /*
+         * Puts the worktree rows of `list` under `repo_row` (none for a repository with only its
+         * main worktree), plus "New worktree…" for the window's repository. Same worktrees as
+         * before: the rows are updated in place, so the selection and expansion stay.
+         */
+        private void populate_worktrees (
+            RepoTreeRow repo_row,
+            Gee.List<WorktreeSummary> list,
+            string repo_canon,
+            bool own,
+            bool notify_view
+        ) {
+            bool show = list.size >= 2;
+            if (!show && repo_row.worktree_part.length == 0) {
+                // Only the main worktree, as before: leave the rows (submodules) alone.
+                repo_row.worktree_count = 0;
+                repo_row.current_elsewhere = false;
+                return;
+            }
+            var sorted = new Gee.ArrayList<WorktreeSummary> ();
+            bool main_available = false;
+            if (show) {
+                sorted.add_all (list);
+                sorted.sort (compare_worktrees);
+                foreach (var s in sorted) {
+                    if (s.is_main && !s.is_missing && !s.info.is_bare) {
+                        main_available = true;
+                    }
+                }
+            }
+            var keys = new Gee.ArrayList<string> ();
+            foreach (var s in sorted) {
+                keys.add ("wt:%s::%s".printf (repo_canon, PathUtil.canonical_path (s.path)));
+            }
+            if (show && same_worktree_keys (repo_row, keys, own)) {
+                for (int i = 0; i < sorted.size; i++) {
+                    var row = (RepoTreeRow) repo_row.worktree_part[i];
+                    var wr = new WorktreeRow (sorted[i], main_available);
+                    row.is_current = wr.is_current;
+                    row.missing = wr.is_missing;
+                    row.label = wr.is_detached ? _("detached at %s").printf (wr.branch_label) : wr.branch_label;
+                    row.apply_worktree (wr);
+                }
+                return;
+            }
+            foreach (var old in repo_row.worktree_part) {
+                var orow = (RepoTreeRow) old;
+                if (orow.kind == RepoTreeRowKind.WORKTREE && !orow.is_placeholder) {
+                    wt_rows_by_path.unset (PathUtil.canonical_path (orow.path));
+                    rows_by_key.unset (orow.node_key);
+                }
+            }
+            var rows = new Gee.ArrayList<GLib.Object> ();
+            foreach (var s in sorted) {
+                var row = RepoTreeRow.for_worktree (new WorktreeRow (s, main_available), repo_canon, own);
+                rows_by_key.set (row.node_key, row);
+                if (s.path != "") {
+                    wt_rows_by_path.set (PathUtil.canonical_path (s.path), row);
+                }
+                rows.add (row);
+            }
+            if (show && own) {
+                var add_row = RepoTreeRow.for_new_worktree (repo_canon);
+                rows_by_key.set (add_row.node_key, add_row);
+                rows.add (add_row);
+            }
+            repo_row.worktree_count = show ? list.size : 0;
+            repo_row.current_elsewhere = own && show;
+            repo_row.worktree_part = rows.to_array ();
+            compose_children (repo_row, notify_view);
+        }
+
+        private static bool same_worktree_keys (RepoTreeRow repo_row, Gee.List<string> keys, bool own) {
+            int expected = keys.size + (own ? 1 : 0);
+            if (repo_row.worktree_part.length != expected) {
+                return false;
+            }
+            for (int i = 0; i < keys.size; i++) {
+                var row = repo_row.worktree_part[i] as RepoTreeRow;
+                if (row == null || row.node_key != keys[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /* Main first, then by folder name; missing ones last. */
+        private static int compare_worktrees (WorktreeSummary a, WorktreeSummary b) {
+            int ra = a.is_main ? 0 : (a.is_missing ? 2 : 1);
+            int rb = b.is_main ? 0 : (b.is_missing ? 2 : 1);
+            if (ra != rb) {
+                return ra - rb;
+            }
+            int c = GLib.strcmp (a.display_name.casefold (), b.display_name.casefold ());
+            return c != 0 ? c : GLib.strcmp (a.path, b.path);
+        }
+
+        /* A repository row's children: its worktrees, then its submodules. */
+        private void compose_children (RepoTreeRow row, bool notify_view) {
+            var items = new GLib.Object[row.worktree_part.length + row.submodule_part.length];
+            int n = 0;
+            foreach (var o in row.worktree_part) {
+                items[n++] = o;
+            }
+            foreach (var o in row.submodule_part) {
+                items[n++] = o;
+            }
+            if (notify_view) {
+                replace_rows (row.children, items);
+            } else {
+                row.children.splice (0, row.children.get_n_items (), items);
+            }
+        }
+
+        private static bool has_disk_worktrees (string canon_path) {
+            return GLib.FileUtils.test (GLib.Path.build_filename (canon_path, ".git", "worktrees"), GLib.FileTest.IS_DIR)
+                || GLib.FileUtils.test (GLib.Path.build_filename (canon_path, "worktrees"), GLib.FileTest.IS_DIR);
+        }
+
+        private void trigger_worktree_load (RepoTreeRow row) {
+            if (!group_by_worktree || row.kind != RepoTreeRowKind.REPOSITORY || row.is_current || row.worktrees_requested) {
+                return;
+            }
+            var sum = services.summary_cache.peek (row.path);
+            if ((sum == null || !sum.worktrees_loaded) && has_disk_worktrees (PathUtil.canonical_path (row.path))) {
+                row.worktrees_requested = true;
+                services.summary_cache.enqueue_worktrees (row.path);
+            }
+        }
+
         private void trigger_lazy_expand_loads (RepoTreeRow row) {
+            trigger_worktree_load (row);
             if (row.kind == RepoTreeRowKind.REPOSITORY && !row.is_current && !row.submodules_requested) {
                 var sum = services.summary_cache.peek (row.path);
                 if (sum == null || !sum.submodules_loaded) {
@@ -744,6 +1125,8 @@ namespace NoGit.ViewModels {
         private void rebuild () {
             all_roots.clear ();
             rows_by_key.clear ();
+            wt_rows_by_path.clear ();
+            shown_entry_canons.clear ();
             current_repo_row = null;
 
             var group_rows_by_id = new Gee.HashMap<string, RepoTreeRow> ();
@@ -780,11 +1163,17 @@ namespace NoGit.ViewModels {
                 expand_group_chain (services.registry.find_by_path (owner_canon));
             }
 
+            // Entries for linked worktrees (older builds listed them) show as worktree rows instead.
+            var folded = group_by_worktree ? linked_worktree_canons () : new Gee.HashSet<string> ();
             bool seen_current = false;
             for (uint i = 0; i < services.registry.entries.get_n_items (); i++) {
                 var entry = (RepositoryEntry) services.registry.entries.get_item (i);
                 string canon = PathUtil.canonical_path (entry.path);
-                bool is_cur = (canon == current_canon);
+                if (canon != home_canon && (folded.contains (canon) || (group_by_worktree && canon == current_canon))) {
+                    continue;
+                }
+                shown_entry_canons.add (canon);
+                bool is_cur = (canon == home_canon);
                 if (is_cur) {
                     seen_current = true;
                 }
@@ -799,7 +1188,8 @@ namespace NoGit.ViewModels {
 
             if (!seen_current && owner_canon == null) {
                 // Not in the list and not under a listed parent: a row for this window only.
-                var cur_row = build_repo_row (repository_name, current_raw, current_canon, true, null);
+                string name = home_canon == current_canon ? repository_name : GLib.Path.get_basename (home_raw);
+                var cur_row = build_repo_row (name, home_raw, home_canon, true, null);
                 rows_by_key.set (cur_row.node_key, cur_row);
                 all_roots.insert (0, cur_row);
             }
@@ -819,34 +1209,59 @@ namespace NoGit.ViewModels {
             string? group_id
         ) {
             string rkey = "repo:%s".printf (canon_path);
-            var row = new RepoTreeRow (RepoTreeRowKind.REPOSITORY, rkey, name, is_cur ? current_raw : raw_path, is_cur, group_id);
+            var row = new RepoTreeRow (RepoTreeRowKind.REPOSITORY, rkey, name, is_cur ? home_raw : raw_path, is_cur, group_id);
             if (is_cur) {
                 current_repo_row = row;
-                row.label = session.head != null ? branch_label (session.head) : "";
+                if (home_canon == current_canon) {
+                    row.label = session.head != null ? branch_label (session.head) : "";
+                } else {
+                    // The window shows a linked worktree: the row tells about the main one.
+                    var sum = services.summary_cache.peek (home_canon);
+                    if (sum != null && sum.loaded) {
+                        apply_summary_to_row (row, sum);
+                    } else {
+                        services.summary_cache.enqueue_summary (home_canon);
+                    }
+                }
                 expanded_keys.add (rkey);
                 row.expanded = true;
                 if (session.submodules != null) {
-                    populate_repo_submodules (row, session.submodules, canon_path, current_raw);
+                    // The submodules of the window's own checkout.
+                    populate_repo_submodules (row, session.submodules, current_canon, current_raw, false);
+                }
+                var wts = group_by_worktree ? home_worktrees () : null;
+                if (wts != null) {
+                    populate_worktrees (row, wts, home_canon, true, false);
                 }
             } else {
                 var sum = services.summary_cache.peek (canon_path);
                 if (sum != null) {
                     apply_summary_to_row (row, sum);
                     if (sum.submodules != null) {
-                        populate_repo_submodules (row, sum.submodules, canon_path, raw_path);
+                        populate_repo_submodules (row, sum.submodules, canon_path, raw_path, false);
                     } else if (!sum.submodules_loaded && has_disk_gitmodules (canon_path)) {
-                        row.children.append (RepoTreeRow.new_placeholder (rkey));
+                        row.submodule_part = { RepoTreeRow.new_placeholder (rkey) };
                     }
                 } else {
                     row.stale = true;
                     services.summary_cache.enqueue_summary (canon_path);
                     if (has_disk_gitmodules (canon_path)) {
-                        row.children.append (RepoTreeRow.new_placeholder (rkey));
+                        row.submodule_part = { RepoTreeRow.new_placeholder (rkey) };
                     }
                 }
+                if (group_by_worktree) {
+                    if (sum != null && sum.worktrees != null) {
+                        populate_worktrees (row, sum.worktrees, canon_path, false, false);
+                    } else if (has_disk_worktrees (canon_path)) {
+                        row.worktree_part = { RepoTreeRow.new_worktree_placeholder (rkey) };
+                    }
+                }
+                compose_children (row, false);
                 row.expanded = expanded_keys.contains (rkey);
                 if (row.expanded && has_disk_gitmodules (canon_path)) {
                     trigger_lazy_expand_loads (row);
+                } else if (row.expanded) {
+                    trigger_worktree_load (row);
                 }
             }
             return row;
@@ -867,7 +1282,8 @@ namespace NoGit.ViewModels {
             RepoTreeRow repo_row,
             Gee.List<SubmoduleInfo> subs,
             string canon_root,
-            string raw_root
+            string raw_root,
+            bool notify_view = true
         ) {
             var child_rows = new Gee.ArrayList<GLib.Object> ();
             foreach (var sub in subs) {
@@ -878,7 +1294,8 @@ namespace NoGit.ViewModels {
                 register_submodule_row_recursive (srow);
                 child_rows.add (srow);
             }
-            replace_rows (repo_row.children, child_rows.to_array ());
+            repo_row.submodule_part = child_rows.to_array ();
+            compose_children (repo_row, notify_view);
         }
 
         private void register_submodule_row_recursive (RepoTreeRow row) {
@@ -927,10 +1344,12 @@ namespace NoGit.ViewModels {
                 }
             }
             if (current_repo_row != null) {
-                current_repo_row.bold = cur_dirty;
-                current_repo_row.stale = false;
-                if (session.head != null) {
-                    current_repo_row.label = branch_label (session.head);
+                if (home_canon == current_canon) {
+                    current_repo_row.bold = cur_dirty;
+                    current_repo_row.stale = false;
+                    if (session.head != null) {
+                        current_repo_row.label = branch_label (session.head);
+                    }
                 }
                 for (uint i = 0; i < current_repo_row.children.get_n_items (); i++) {
                     var srow = current_repo_row.children.get_item (i) as RepoTreeRow;
@@ -954,7 +1373,7 @@ namespace NoGit.ViewModels {
 
         private void refresh_tree_labels_from_cache () {
             foreach (var row in rows_by_key.values) {
-                if (row.kind == RepoTreeRowKind.REPOSITORY && !row.is_current) {
+                if (row.kind == RepoTreeRowKind.REPOSITORY && (!row.is_current || home_canon != current_canon)) {
                     var sum = services.summary_cache.peek (row.path);
                     if (sum != null) {
                         apply_summary_to_row (row, sum);
@@ -987,8 +1406,8 @@ namespace NoGit.ViewModels {
         }
 
         private void ensure_current_ancestors_expanded () {
-            expanded_keys.add ("repo:%s".printf (current_canon));
-            var entry = services.registry.find_by_path (current_canon);
+            expanded_keys.add ("repo:%s".printf (home_canon));
+            var entry = services.registry.find_by_path (home_canon);
             string? gid = entry != null ? entry.group_id : null;
             var visited = new Gee.HashSet<string> ();
             while (gid != null && gid != "" && visited.add (gid)) {
@@ -1045,7 +1464,7 @@ namespace NoGit.ViewModels {
         }
 
         private static bool node_matches_needle (RepoTreeRow node, string needle) {
-            if (node.is_placeholder) {
+            if (node.is_placeholder || node.kind == RepoTreeRowKind.NEW_WORKTREE) {
                 return false;
             }
             if (needle in node.name.casefold ()) {
@@ -1113,6 +1532,11 @@ namespace NoGit.ViewModels {
             clone.uninitialised = node.uninitialised;
             clone.missing = node.missing;
             clone.label = node.label;
+            clone.worktree = node.worktree;
+            clone.worktree_badges = node.worktree_badges;
+            clone.worktree_count = node.worktree_count;
+            clone.current_elsewhere = node.current_elsewhere;
+            clone.is_own_worktree = node.is_own_worktree;
             clone.expanded = matched_children.size > 0;
             clone.children.splice (0, 0, matched_children.to_array ());
             return clone;

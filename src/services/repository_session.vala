@@ -54,6 +54,8 @@ namespace NoGit.Services {
         public bool is_network_polling { get; private set; default = false; }
         public string? background_note { get; set; default = null; }
         public Gee.List<SubmoduleInfo>? submodules { get; private set; default = null; }
+        /** The repository's worktrees with colors and status; consumers call `worktrees.start ()`. */
+        public WorktreeService worktrees { get; private set; }
 
         private RefreshScope pending_scope = RefreshScope.NONE;
         private bool scheduled = false;
@@ -126,6 +128,7 @@ namespace NoGit.Services {
         construct {
             session_cancellable = new GLib.Cancellable ();
             banner_ignores = new SubmoduleBannerIgnores ();
+            worktrees = new WorktreeService (this);
         }
 
         internal void attach_watcher (RepositoryWatcher? w) {
@@ -318,6 +321,7 @@ namespace NoGit.Services {
             pending_scope = RefreshScope.NONE;
             generation++;
             session_cancellable.cancel ();
+            worktrees.shutdown ();
             if (active_pass_cancellable != null) {
                 active_pass_cancellable.cancel ();
                 active_pass_cancellable = null;

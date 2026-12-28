@@ -167,6 +167,10 @@ namespace NoGit.Services {
             return yield inner.refs_containing (r, commit, c);
         }
 
+        public async int count_unpushed (RepoInfo r, string branch, GLib.Cancellable? c = null) throws GLib.Error {
+            return yield inner.count_unpushed (r, branch, c);
+        }
+
         public async int count_range (RepoInfo r, string range, GLib.Cancellable? c = null) throws GLib.Error {
             return yield inner.count_range (r, range, c);
         }

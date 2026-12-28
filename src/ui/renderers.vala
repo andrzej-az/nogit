@@ -284,6 +284,40 @@ namespace NoGit.UI {
             return "";
         }
 
+        /** Room a pill's worktree mark takes before its text. */
+        private const double PILL_MARK_W = 14.0;
+
+        /* A worktree's palette color ("teal") as hex. */
+        private static string worktree_hex (string color) {
+            switch (color) {
+                case "teal": return pal ("wt_teal", "#3fb8a8");
+                case "orange": return pal ("wt_orange", "#e07b39");
+                case "purple": return pal ("wt_purple", "#a07be0");
+                case "yellow": return pal ("wt_yellow", "#d9b44a");
+                case "pink": return pal ("wt_pink", "#e06fa8");
+                case "green": return pal ("wt_green", "#4ea854");
+                case "red": return pal ("wt_red", "#d94a38");
+                default: return pal ("wt_blue", "#5b9cf0");
+            }
+        }
+
+        /*
+         * A pill's worktree mark at (x, cy): a dot for this worktree's checked-out branch, a small
+         * folder for a branch open in another worktree.
+         */
+        private static void draw_pill_mark (Cairo.Context cr, double x, double cy, string color, bool dot) {
+            set_color (cr, worktree_hex (color));
+            if (dot) {
+                cr.arc (x + 4.0, cy, 3.6, 0.0, 2.0 * Math.PI);
+                cr.fill ();
+                return;
+            }
+            rounded_rect (cr, x, cy - 4.5, 4.5, 3.0, 0.8);
+            cr.fill ();
+            rounded_rect (cr, x, cy - 3.0, 10.0, 7.5, 1.2);
+            cr.fill ();
+        }
+
         private static double draw_pill (
             Cairo.Context cr,
             double x,
@@ -293,12 +327,15 @@ namespace NoGit.UI {
             string border_hex,
             string text_hex,
             double font_size = 10.0,
-            bool bold = false
+            bool bold = false,
+            string mark_color = "",
+            bool mark_dot = false
         ) {
             double text_w;
             var tokens = measure_pill_parts (cr, label, font_size, bold, out text_w);
             double pad_x = 6.0;
-            double pill_w = text_w + pad_x * 2.0;
+            double mark_w = mark_color != "" ? PILL_MARK_W : 0.0;
+            double pill_w = text_w + pad_x * 2.0 + mark_w;
             double pill_h = PILL_HEIGHT;
             rounded_rect (cr, x, y, pill_w, pill_h, 3.0);
             set_color (cr, bg_hex);
@@ -307,9 +344,12 @@ namespace NoGit.UI {
             cr.set_line_width (1.0);
             cr.stroke ();
 
-            set_color (cr, text_hex);
-            double cursor = x + pad_x;
             double tri_cy = y + pill_h * 0.5;
+            if (mark_color != "") {
+                draw_pill_mark (cr, x + pad_x, tri_cy, mark_color, mark_dot);
+            }
+            set_color (cr, text_hex);
+            double cursor = x + pad_x + mark_w;
             foreach (var tok in tokens) {
                 if (!tok.is_triangle && tok.layout != null) {
                     draw_layout_centered_y (cr, tok.layout, cursor, tri_cy);
@@ -494,11 +534,14 @@ namespace NoGit.UI {
         ) {
             var labels = new string[refs.size];
             var kinds = new string[refs.size];
+            var colors = new string[refs.size];
             for (int i = 0; i < refs.size; i++) {
                 labels[i] = refs.get (i).label;
                 kinds[i] = refs.get (i).kind;
+                colors[i] = refs.get (i).color;
             }
-            draw_row_pills_and_subject (cr, cursor_x, cy, max_right, labels, kinds, subject, is_head, is_selected);
+            draw_row_pills_and_subject (cr, cursor_x, cy, max_right, labels, kinds, subject, is_head, is_selected,
+                                        false, null, -1, colors);
         }
 
         private static void draw_row_pills_and_subject (
@@ -513,7 +556,8 @@ namespace NoGit.UI {
             bool is_selected,
             bool dimmed = false,
             Gee.List<GraphPillHit>? hits = null,
-            int row = -1
+            int row = -1,
+            string[]? colors = null
         ) {
             double cur_x = cursor_x;
             double pill_cap = (max_right - cur_x > 420.0) ? 265.0 : 170.0;
@@ -525,17 +569,20 @@ namespace NoGit.UI {
                 string bg, border, fg;
                 bool is_bold;
                 ref_style (kinds[pi], out bg, out border, out fg, out is_bold);
+                string mark = (colors != null && pi < colors.length) ? colors[pi] : "";
+                double mark_w = mark != "" ? PILL_MARK_W : 0.0;
                 string short_label = fit_pill_label (
                     cr,
                     label,
-                    double.min (pill_cap, max_right - cur_x - 16.0),
+                    double.min (pill_cap, max_right - cur_x - 16.0) - mark_w,
                     10.0,
                     is_bold
                 );
                 if (short_label.length == 0) {
                     break;
                 }
-                double pill_w = draw_pill (cr, cur_x, cy - PILL_HEIGHT * 0.5, short_label, bg, border, fg, 10.0, is_bold);
+                double pill_w = draw_pill (cr, cur_x, cy - PILL_HEIGHT * 0.5, short_label, bg, border, fg, 10.0, is_bold,
+                                           mark, kinds[pi] == "head");
                 if (hits != null) {
                     hits.add (new GraphPillHit (row, pi, cur_x, cur_x + pill_w));
                 }
@@ -939,10 +986,11 @@ namespace NoGit.UI {
                         double text_x = show_lanes ? row_text_x (vm.graph_at (i), left_pad, lane_step) : cursor_x;
                         string[] labels;
                         string[] kinds;
-                        vm.pills_at (i, out labels, out kinds);
+                        string[] colors;
+                        vm.pills_with_colors_at (i, out labels, out kinds, out colors);
                         draw_row_pills_and_subject (cr, text_x, cy, w - right_reserve, labels, kinds,
                                                     vm.row_display_subject (i), i == head_row, row_sel, vm.is_recyclable_at (i),
-                                                    hits, i);
+                                                    hits, i, colors);
                     }
                 }
             }

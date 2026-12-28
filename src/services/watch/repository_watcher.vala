@@ -97,6 +97,12 @@ namespace NoGit.Services {
                 if (modules_dir.query_exists (null)) {
                     watch_modules_tree (modules_dir);
                 }
+
+                // Worktrees added or removed by any program (not their contents).
+                var worktrees_dir = info.common_dir.get_child ("worktrees");
+                if (worktrees_dir.query_exists (null)) {
+                    watch_single_git_dir (worktrees_dir);
+                }
             }
 
             if (!info.is_bare && info.work_tree != null && info.work_tree.query_exists (null)) {
@@ -331,6 +337,8 @@ namespace NoGit.Services {
                     }
                 } else if (norm == "refs" || norm.has_prefix ("refs/")) {
                     watch_refs_tree (dir);
+                } else if (norm == "worktrees") {
+                    watch_single_git_dir (dir);
                 } else if (norm == "logs" || norm == "logs/refs") {
                     watch_single_git_dir (dir);
                     if (norm == "logs" && dir.get_child ("refs").query_exists (null)) {

@@ -78,8 +78,9 @@ namespace NoGit.Git {
             if ("index.lock': file exists" in lower || is_index_lock_error (lower)) {
                 return new GitError.INDEX_LOCKED ("%s", msg);
             }
-            if ("used by worktree at '" in lower) {
-                return new GitError.LOCKED ("%s", format_worktree_in_use (stderr_text, lower, args, msg));
+            // git 2.42+: "used by worktree at '<path>'"; 2.38-2.41: "(already) checked out at '<path>'"
+            if ("used by worktree at '" in lower || "checked out at '" in lower) {
+                return new GitError.CHECKED_OUT_ELSEWHERE ("%s", format_worktree_in_use (stderr_text, lower, args, msg));
             }
             if ("cannot lock ref" in lower || is_lock_file_error (lower)) {
                 return new GitError.LOCKED ("%s", msg);
@@ -283,8 +284,9 @@ namespace NoGit.Git {
             string fallback
         ) {
             string marker = "used by worktree at '";
-            int idx = stderr_text.index_of (marker);
+            int idx = lower.index_of (marker);
             if (idx < 0) {
+                marker = "checked out at '";
                 idx = lower.index_of (marker);
             }
             if (idx < 0) {

@@ -373,6 +373,220 @@ namespace NoGitTests {
     }
 
     /* Stage 10 maintenance, recovery and submodule operations reach the fake backend (no silent no-ops). */
+    private static RepositorySession wt_open (AppServices services, string path) {
+        RepositorySession? session = null;
+        TestAsync.run ((done) => {
+            services.open_repository.begin (File.new_for_path (path), null, (o, r) => {
+                try { session = services.open_repository.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            session.refresh_now.begin (RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); done (); });
+        });
+        return session;
+    }
+
+    private static void wt_refresh (WorktreeService svc) {
+        TestAsync.run ((done) => { svc.refresh.begin ((o, r) => { svc.refresh.end (r); done (); }); });
+    }
+
+    private static OpOutcome wt_add (RepositoryOperations ops, WorktreeAddRequest req, string? color) {
+        OpOutcome? last = null;
+        TestAsync.run ((done) => {
+            ops.worktree_add.begin (req, null, color, false, (o, r) => { last = ops.worktree_add.end (r); done (); });
+        });
+        return last;
+    }
+
+    private static void test_worktree_service_list_add_remove_and_colors () {
+        var fake = new FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        var session = wt_open (services, "/demo/features-odyssey");
+        var svc = session.worktrees;
+        svc.start ();
+        wt_refresh (svc);
+        assert (svc.loaded);
+        uint before = svc.summaries.get_n_items ();
+        assert (before >= 1);
+        var main = svc.main_worktree;
+        assert (main != null && main.is_main && main.is_current);
+        assert (main.color == "blue");
+        assert (main.dirty_count >= 0); // the session's own status
+        assert (svc.current == main);
+
+        int changed_count = 0;
+        svc.changed.connect (() => { changed_count++; });
+
+        string wt_path = "/demo/features-odyssey-wt-teal";
+        var last = wt_add (session.operations, new WorktreeAddRequest.new_branch (File.new_for_path (wt_path), "wt-teal"), "teal");
+        assert (last.ok);
+        wt_refresh (svc);
+        assert (changed_count > 0);
+        assert (svc.summaries.get_n_items () == before + 1);
+        var added = svc.find_by_branch ("wt-teal");
+        assert (added != null);
+        assert (!added.is_main && !added.is_current && !added.is_agent);
+        assert (added.color == "teal");
+        assert (added.display_name == "features-odyssey-wt-teal");
+        assert (added.admin_id != "");
+        assert (svc.find_by_path (wt_path) == added);
+        assert (session.config.get_string (WorktreeColors.config_key (added.admin_id)) == "teal");
+
+        // A worktree with no stored color gets the first one nobody uses (not blue, not teal).
+        last = wt_add (session.operations, new WorktreeAddRequest.new_branch (File.new_for_path ("/demo/features-odyssey-plain"), "wt-plain"), null);
+        assert (last.ok);
+        wt_refresh (svc);
+        var plain = svc.find_by_branch ("wt-plain");
+        assert (plain != null && plain.color != "blue" && plain.color != "teal" && WorktreeColors.is_valid (plain.color));
+        assert (svc.next_color () != plain.color && svc.next_color () != "teal");
+
+        // Recolor, then a brand-new session reads the same colors from git config.
+        OpOutcome? set_out = null;
+        TestAsync.run ((done) => { svc.set_color.begin (plain, "pink", (o, r) => { set_out = svc.set_color.end (r); done (); }); });
+        assert (set_out != null && set_out.ok);
+        var fresh = new RepositorySession (session.info, fake);
+        TestAsync.run ((done) => {
+            fresh.refresh_now.begin (RefreshScope.CONFIG, (o, r) => { fresh.refresh_now.end (r); done (); });
+        });
+        wt_refresh (fresh.worktrees);
+        assert (fresh.worktrees.find_by_branch ("wt-plain").color == "pink");
+        assert (fresh.worktrees.find_by_branch ("wt-teal").color == "teal");
+        fresh.close_session ();
+
+        // Remove: the list shrinks.
+        TestAsync.run ((done) => {
+            session.operations.worktree_remove.begin (wt_path, false, (o, r) => { last = session.operations.worktree_remove.end (r); done (); });
+        });
+        assert (last.ok);
+        wt_refresh (svc);
+        assert (svc.find_by_branch ("wt-teal") == null);
+        assert (svc.summaries.get_n_items () == before + 1);
+        services.shutdown ();
+    }
+
+    private static void test_worktree_service_agent_detection () {
+        var fake = new FakeGitBackend ();
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        settings.ai_worktree_root = "/custom/agent-trees";
+        var services = new AppServices (fake, settings, null, 0, false, false);
+        var session = wt_open (services, "/demo/features-odyssey");
+        var svc = session.worktrees;
+        assert (svc.agents == services.agents);
+        var ops = session.operations;
+        assert (wt_add (ops, new WorktreeAddRequest.new_branch (File.new_for_path ("/custom/agent-trees/features-odyssey/s1"), "agent-1"), null).ok);
+        // Under the default agent folder, but that is not this user's agent folder.
+        assert (wt_add (ops, new WorktreeAddRequest.new_branch (File.new_for_path ("/demo/nogit/worktrees/x"), "not-agent"), null).ok);
+        assert (wt_add (ops, new WorktreeAddRequest.new_branch (File.new_for_path ("/custom/agent-trees-other/y"), "sibling"), null).ok);
+        wt_refresh (svc);
+        assert (svc.find_by_branch ("agent-1").is_agent);
+        assert (!svc.find_by_branch ("not-agent").is_agent);
+        assert (!svc.find_by_branch ("sibling").is_agent);
+        assert (!svc.main_worktree.is_agent);
+        services.shutdown ();
+    }
+
+    private static string wt_tmpdir () {
+        try {
+            return GLib.DirUtils.make_tmp ("nogit-wt-XXXXXX");
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+    }
+
+    private static void wt_rmrf (string dir) {
+        try {
+            GLib.Process.spawn_command_line_sync ("rm -rf " + GLib.Shell.quote (dir));
+        } catch (GLib.Error e) {}
+    }
+
+    private static void test_worktree_suggest_path () {
+        assert (WorktreeService.slug_for ("feature/login page") == "feature-login-page");
+        assert (WorktreeService.slug_for ("..odd//name.") == "odd-name");
+        assert (WorktreeService.slug_for ("///") == "");
+
+        string tmp = wt_tmpdir ();
+        string repo = GLib.Path.build_filename (tmp, "smartgit");
+        GLib.DirUtils.create_with_parents (repo, 0755);
+        var taken = new Gee.HashSet<string> ();
+        var p = WorktreeService.suggest_path_for (repo, "feature/x", null, WorktreeService.DEFAULT_NAME_PATTERN, taken);
+        assert (p.get_path () == GLib.Path.build_filename (tmp, "smartgit-feature-x"));
+
+        // Taken on disk, then also registered: -2, then -3.
+        GLib.DirUtils.create (GLib.Path.build_filename (tmp, "smartgit-feature-x"), 0755);
+        p = WorktreeService.suggest_path_for (repo, "feature/x", null, WorktreeService.DEFAULT_NAME_PATTERN, taken);
+        assert (p.get_path () == GLib.Path.build_filename (tmp, "smartgit-feature-x-2"));
+        taken.add (PathUtil.canonical_path (GLib.Path.build_filename (tmp, "smartgit-feature-x-2")));
+        p = WorktreeService.suggest_path_for (repo, "feature/x", null, WorktreeService.DEFAULT_NAME_PATTERN, taken);
+        assert (p.get_path () == GLib.Path.build_filename (tmp, "smartgit-feature-x-3"));
+
+        // One root folder for all worktrees: <root>/<repo>/<branch>.
+        string root = GLib.Path.build_filename (tmp, "trees");
+        p = WorktreeService.suggest_path_for (repo, "fix/crash", root, WorktreeService.DEFAULT_NAME_PATTERN, taken);
+        assert (p.get_path () == GLib.Path.build_filename (root, "smartgit", "fix-crash"));
+        wt_rmrf (tmp);
+    }
+
+    private static void wt_write (string path, string text) {
+        GLib.DirUtils.create_with_parents (GLib.Path.get_dirname (path), 0755);
+        try {
+            GLib.FileUtils.set_contents (path, text);
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+    }
+
+    private static string wt_read (string path) {
+        string text = "";
+        try {
+            GLib.FileUtils.get_contents (path, out text);
+        } catch (GLib.Error e) {
+            return "<missing>";
+        }
+        return text;
+    }
+
+    private static void test_worktree_file_copier () {
+        string tmp = wt_tmpdir ();
+        string src = GLib.Path.build_filename (tmp, "src");
+        string dst = GLib.Path.build_filename (tmp, "dst");
+        wt_write (GLib.Path.build_filename (src, ".env"), "SECRET=1\n");
+        wt_write (GLib.Path.build_filename (src, ".env.local"), "LOCAL=1\n");
+        wt_write (GLib.Path.build_filename (src, ".vscode", "settings.json"), "{}\n");
+        wt_write (GLib.Path.build_filename (src, "config", "app.local"), "a\n");
+        wt_write (GLib.Path.build_filename (src, "config", "app.yml"), "tracked\n");
+        wt_write (GLib.Path.build_filename (src, "keep.txt"), "from source\n");
+        wt_write (GLib.Path.build_filename (dst, "keep.txt"), "already here\n");
+        var big = new uint8[WorktreeFileCopier.MAX_FILE_BYTES + 1];
+        try {
+            GLib.FileUtils.set_data (GLib.Path.build_filename (src, "big.bin"), big);
+        } catch (GLib.Error e) {
+            assert_not_reached ();
+        }
+
+        var patterns = new Gee.ArrayList<string> ();
+        patterns.add (".env*");
+        patterns.add (".vscode/");
+        patterns.add ("config/*.local");
+        patterns.add ("keep.txt");
+        patterns.add ("big.bin");
+        patterns.add ("../outside");
+        patterns.add ("missing.txt");
+        var copier = new WorktreeFileCopier ();
+        copier.copy (File.new_for_path (src), File.new_for_path (dst), patterns);
+
+        assert (wt_read (GLib.Path.build_filename (dst, ".env")) == "SECRET=1\n");
+        assert (wt_read (GLib.Path.build_filename (dst, ".env.local")) == "LOCAL=1\n");
+        assert (wt_read (GLib.Path.build_filename (dst, ".vscode", "settings.json")) == "{}\n");
+        assert (wt_read (GLib.Path.build_filename (dst, "config", "app.local")) == "a\n");
+        assert (wt_read (GLib.Path.build_filename (dst, "config", "app.yml")) == "<missing>");
+        assert (wt_read (GLib.Path.build_filename (dst, "keep.txt")) == "already here\n");
+        assert (!GLib.FileUtils.test (GLib.Path.build_filename (dst, "big.bin"), GLib.FileTest.EXISTS));
+        assert (copier.copied == 4);
+        assert (copier.skipped == 2);
+        wt_rmrf (tmp);
+    }
+
     private static void test_maintenance_ops_on_fake () {
         var fake = new FakeGitBackend ();
         var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
@@ -492,6 +706,10 @@ namespace NoGitTests {
         Test.add_func ("/services/maintenance_ops_on_fake", test_maintenance_ops_on_fake);
         Test.add_func ("/services/auto_fetch_cli_never_prompts", test_auto_fetch_cli_never_prompts_on_unreachable_ssh);
         Test.add_func ("/services/submodule_ops_on_fake", test_submodule_ops_on_fake);
+        Test.add_func ("/services/worktree_service_list_add_remove_colors", test_worktree_service_list_add_remove_and_colors);
+        Test.add_func ("/services/worktree_service_agent_detection", test_worktree_service_agent_detection);
+        Test.add_func ("/services/worktree_suggest_path", test_worktree_suggest_path);
+        Test.add_func ("/services/worktree_file_copier", test_worktree_file_copier);
 
         return Test.run ();
     }

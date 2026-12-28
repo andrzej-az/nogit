@@ -255,8 +255,13 @@ namespace NoGit.Services {
 
             if (op.suppress_all_errors) {
                 outcome.mark_error_suppressed ();
-            } else if (op.suppress_git_code >= 0) {
-                outcome.suppress_git_code (op.suppress_git_code);
+            } else {
+                if (op.suppress_git_code >= 0) {
+                    outcome.suppress_git_code (op.suppress_git_code);
+                }
+                if (op.also_suppress_git_code >= 0) {
+                    outcome.suppress_git_code (op.also_suppress_git_code);
+                }
             }
             operation_finished (outcome);
             return outcome;
@@ -422,6 +427,11 @@ namespace NoGit.Services {
             return yield run (new SetConfigOp (key, value));
         }
 
+        /** Replaces every local value of multi-valued `key` with `values`. */
+        public async OpOutcome set_config_values (string key, string[] values) {
+            return yield run (new SetConfigValuesOp (key, values));
+        }
+
         /** Writes `commits` as patch files into `out_dir`; the outcome's summary names the folder. */
         public async OpOutcome format_patch (Gee.List<Oid?> commits, GLib.File out_dir) {
             return yield run (new FormatPatchOp (commits, out_dir));
@@ -449,6 +459,48 @@ namespace NoGit.Services {
 
         public async OpOutcome worktree_remove (string path, bool force = false) {
             return yield run (new WorktreeRemoveOp (path, force));
+        }
+
+        /**
+         * Creates a worktree, copies `copy_patterns` files into it (D3), stores `color`, then,
+         * with `init_submodules`, initialises its submodules as a second step. The outcome is the
+         * create step's; a submodule failure is reported on its own.
+         */
+        public async OpOutcome worktree_add (
+            WorktreeAddRequest req,
+            Gee.List<string>? copy_patterns = null,
+            string? color = null,
+            bool init_submodules = false
+        ) {
+            var outcome = yield run (new WorktreeAddOp (req, copy_patterns, color));
+            string? p = req.path.get_path ();
+            if (outcome.ok && init_submodules && p != null
+                && GLib.FileUtils.test (GLib.Path.build_filename (p, ".gitmodules"), GLib.FileTest.IS_REGULAR)) {
+                yield worktree_submodule_init (p);
+            }
+            return outcome;
+        }
+
+        /** Initialises the submodules of the worktree at `path` (recursive, recorded commits). */
+        public async OpOutcome worktree_submodule_init (string path, bool interactive = true) {
+            return yield run (new WorktreeSubmoduleInitOp (path, interactive));
+        }
+
+        public async OpOutcome worktree_move (string from, string to) {
+            return yield run (new WorktreeMoveOp (from, to));
+        }
+
+        public async OpOutcome worktree_lock (string path, string? reason = null) {
+            return yield run (new WorktreeLockOp (path, true, reason));
+        }
+
+        public async OpOutcome worktree_unlock (string path) {
+            return yield run (new WorktreeLockOp (path, false, null));
+        }
+
+        /** Stashes everything (untracked files too) in the worktree at `path`. */
+        public async OpOutcome worktree_stash (string path, string? message) {
+            return yield run (new WorktreeStashOp (path, message));
         }
 
         public async OpOutcome worktree_prune () {

@@ -714,6 +714,116 @@ namespace NoGitTests {
         }
     }
 
+    private static void test_worktree_admin_ids () {
+        string tmp = "";
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-wt-admin-XXXXXX");
+            string admin = Path.build_filename (tmp, "common", "worktrees");
+            GLib.DirUtils.create_with_parents (Path.build_filename (admin, "wt1"), 0755);
+            GLib.DirUtils.create_with_parents (Path.build_filename (admin, "wt22"), 0755);
+            GLib.DirUtils.create_with_parents (Path.build_filename (admin, "empty"), 0755);
+            // absolute gitdir, as git writes by default
+            GLib.FileUtils.set_contents (Path.build_filename (admin, "wt1", "gitdir"), "/repo/wt1/.git\n");
+            // relative gitdir (worktree.useRelativePaths): ../../../wt2/.git from common/worktrees/wt22
+            GLib.FileUtils.set_contents (Path.build_filename (admin, "wt22", "gitdir"), "../../../wt2/.git\n");
+            GLib.FileUtils.set_contents (Path.build_filename (admin, "stray-file"), "x");
+
+            var ids = WorktreeParser.admin_ids_from (GLib.File.new_for_path (Path.build_filename (tmp, "common")));
+            string wt2 = Path.build_filename (tmp, "wt2");
+            assert (ids.size == 2);
+            assert (ids.get ("/repo/wt1") == "wt1");
+            assert (ids.get (wt2) == "wt22");
+
+            var ba = new GLib.ByteArray ();
+            string[] tokens = {
+                "worktree /repo", "HEAD 1111111111111111111111111111111111111111", "branch refs/heads/main", "",
+                "worktree /repo/wt1", "HEAD 2222222222222222222222222222222222222222", "branch refs/heads/a", "",
+                "worktree " + wt2, "HEAD 3333333333333333333333333333333333333333", "detached", "",
+                "worktree /elsewhere", "HEAD 4444444444444444444444444444444444444444", "detached", ""
+            };
+            foreach (unowned string t in tokens) {
+                ba.append (t.data);
+                ba.append ({ 0 });
+            }
+            var wts = WorktreeParser.parse_bytes (new GLib.Bytes (ba.data), ids);
+            assert (wts.size == 4);
+            assert (wts.get (0).admin_id == "");
+            assert (wts.get (1).admin_id == "wt1");
+            assert (wts.get (2).admin_id == "wt22");
+            assert (wts.get (3).admin_id == "");
+            // no map: every id is empty
+            foreach (var w in WorktreeParser.parse_bytes (new GLib.Bytes (ba.data))) {
+                assert (w.admin_id == "");
+            }
+            // no worktrees folder at all
+            assert (WorktreeParser.admin_ids_from (GLib.File.new_for_path (Path.build_filename (tmp, "nothing"))).size == 0);
+        } catch (GLib.Error e) {
+            error ("test_worktree_admin_ids: %s", e.message);
+        } finally {
+            if (tmp != "") {
+                try {
+                    GLib.Process.spawn_command_line_sync ("rm -rf " + GLib.Shell.quote (tmp));
+                } catch (GLib.SpawnError se) {
+                    // best effort
+                }
+            }
+        }
+    }
+
+    private static string join_args (string[] a) {
+        return string.joinv (" ", a);
+    }
+
+    private static void test_worktree_add_args_and_preview () {
+        var p = GLib.File.new_for_path ("/w/my wt");
+        try {
+            assert (join_args (WorktreeCommands.add_args (new WorktreeAddRequest.new_branch (p, "feature/x")))
+                == "worktree add -b feature/x -- /w/my wt");
+            assert (join_args (WorktreeCommands.add_args (new WorktreeAddRequest.new_branch (p, " feature/x ", "main")))
+                == "worktree add -b feature/x -- /w/my wt main");
+            assert (join_args (WorktreeCommands.add_args (new WorktreeAddRequest.new_branch (p, "x", "origin/x", true)))
+                == "worktree add --track -b x -- /w/my wt origin/x");
+            assert (join_args (WorktreeCommands.add_args (new WorktreeAddRequest.existing_branch (p, "release/0.9")))
+                == "worktree add -- /w/my wt release/0.9");
+            assert (join_args (WorktreeCommands.add_args (new WorktreeAddRequest.detached (p, "v0.9.7")))
+                == "worktree add --detach -- /w/my wt v0.9.7");
+        } catch (GitError e) {
+            error ("add_args: %s", e.message);
+        }
+
+        // Invalid requests throw, and the preview is then empty
+        WorktreeAddRequest[] bad = {
+            new WorktreeAddRequest.new_branch (p, ""),
+            new WorktreeAddRequest.new_branch (p, "bad..name"),
+            new WorktreeAddRequest.new_branch (p, "x", "--upload-pack=evil"),
+            new WorktreeAddRequest.new_branch (p, "x", null, true),
+            new WorktreeAddRequest.existing_branch (p, "-x"),
+            new WorktreeAddRequest.detached (p, ""),
+            new WorktreeAddRequest.detached (p, "-q")
+        };
+        foreach (var req in bad) {
+            bool threw = false;
+            try {
+                WorktreeCommands.add_args (req);
+            } catch (GitError e) {
+                threw = true;
+            }
+            assert (threw);
+            assert (WorktreeCommands.preview (req) == "");
+        }
+        var no_path = new WorktreeAddRequest ();
+        no_path.branch = "x";
+        assert (WorktreeCommands.preview (no_path) == "");
+
+        // The preview quotes only what needs it
+        assert (WorktreeCommands.preview (new WorktreeAddRequest.new_branch (p, "feature/x", "main"))
+            == "git worktree add -b feature/x -- '/w/my wt' main");
+        assert (WorktreeCommands.preview (new WorktreeAddRequest.detached (GLib.File.new_for_path ("/w/plain"), "v1.0"))
+            == "git worktree add --detach -- /w/plain v1.0");
+        assert (WorktreeCommands.command_line ({ "worktree", "lock", "--reason", "it's mine", "--", "/w" })
+            == "git worktree lock --reason 'it'\\''s mine' -- /w");
+    }
+
     private static void test_worktree_reflog_pickaxe_and_agent_branch () {
         // WorktreeParser
         var ba = new GLib.ByteArray ();
@@ -869,6 +979,8 @@ namespace NoGitTests {
         Test.add_func ("/parsers/conflict_region", test_conflict_region_parser);
         Test.add_func ("/parsers/repo_info_sequencer_and_squash_state", test_repo_info_sequencer_and_squash_state);
         Test.add_func ("/parsers/worktree_reflog_pickaxe_and_agent_branch", test_worktree_reflog_pickaxe_and_agent_branch);
+        Test.add_func ("/parsers/worktree_admin_ids", test_worktree_admin_ids);
+        Test.add_func ("/parsers/worktree_add_args_and_preview", test_worktree_add_args_and_preview);
         Test.add_func ("/parsers/submodule_status_and_porcelain_flags", test_submodule_status_and_porcelain_flags);
 
         return Test.run ();

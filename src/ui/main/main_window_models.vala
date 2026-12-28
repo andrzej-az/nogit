@@ -14,6 +14,8 @@ namespace NoGit.UI {
         private MainChromeKind _chrome;
         private RepositoriesPanelViewModel? _repositories_vm;
         private BranchesPanelViewModel? _branches_vm;
+        private WorktreesPanelViewModel? _worktrees_vm;
+        private WorktreeSwitcherViewModel? _worktree_switcher_vm;
         private ReflogListViewModel? _reflog_vm;
         private GraphPanelViewModel? _graph_vm;
         private CommitDetailsViewModel? _details_vm;
@@ -42,6 +44,8 @@ namespace NoGit.UI {
 
         public RepositoriesPanelViewModel? repositories_vm { get { return _repositories_vm; } }
         public BranchesPanelViewModel? branches_vm { get { return _branches_vm; } }
+        public WorktreesPanelViewModel? worktrees_vm { get { return _worktrees_vm; } }
+        public WorktreeSwitcherViewModel? worktree_switcher_vm { get { return _worktree_switcher_vm; } }
         public ReflogListViewModel? reflog_vm { get { return _reflog_vm; } }
         public GraphPanelViewModel? graph_vm { get { return _graph_vm; } }
         public CommitDetailsViewModel? details_vm { get { return _details_vm; } }
@@ -72,6 +76,8 @@ namespace NoGit.UI {
             }
             _repositories_vm = new RepositoriesPanelViewModel (_context.services, s);
             _branches_vm = new BranchesPanelViewModel (s, _context.services.graph_filters);
+            _worktrees_vm = new WorktreesPanelViewModel (s);
+            _worktree_switcher_vm = new WorktreeSwitcherViewModel (s);
             _graph_vm = new GraphPanelViewModel (s, _context.services.settings, null, null, _branches_vm.graph_filter);
             _details_vm = new CommitDetailsViewModel (s);
             _files_vm = new FilesPanelViewModel ();
@@ -94,6 +100,8 @@ namespace NoGit.UI {
             }
             _repositories_vm = new RepositoriesPanelViewModel (_context.services, s);
             _branches_vm = new BranchesPanelViewModel (s, _context.services.graph_filters);
+            _worktrees_vm = new WorktreesPanelViewModel (s);
+            _worktree_switcher_vm = new WorktreeSwitcherViewModel (s);
             _working_tree_vm = new WorkingTreeViewModel (s);
             _local_changes_vm = new ChangesPanelViewModel (s, _context.services.settings);
             _context.services.settings.bind_property (
@@ -116,6 +124,8 @@ namespace NoGit.UI {
             _repo_switcher_vm = new RepositorySwitcherViewModel (_context.services, s);
             _window_vm = new StandardWindowViewModel (s);
             _branches_vm = new BranchesPanelViewModel (s, _context.services.graph_filters);
+            _worktrees_vm = new WorktreesPanelViewModel (s);
+            _worktree_switcher_vm = new WorktreeSwitcherViewModel (s);
             _reflog_vm = new ReflogListViewModel (s);
             _graph_vm = new GraphPanelViewModel (s, _context.services.settings, null, null, _branches_vm.graph_filter);
             _details_vm = new CommitDetailsViewModel (s);
@@ -164,6 +174,7 @@ namespace NoGit.UI {
                 case "log":
                     ctx.repositories_vm = _repositories_vm;
                     ctx.branches_vm = _branches_vm;
+                    ctx.worktrees_vm = _worktrees_vm;
                     ctx.graph_vm = _graph_vm;
                     ctx.details_vm = _details_vm;
                     ctx.files_vm = _files_vm;
@@ -172,6 +183,7 @@ namespace NoGit.UI {
                 case "wt":
                     ctx.repositories_vm = _repositories_vm;
                     ctx.branches_vm = _branches_vm;
+                    ctx.worktrees_vm = _worktrees_vm;
                     ctx.changes_vm = _local_changes_vm;
                     ctx.worktree_edit_vm = _local_edit_vm;
                     ctx.commit_box_vm = _commit_box_vm;
@@ -181,6 +193,7 @@ namespace NoGit.UI {
                     break;
                 case "std_history":
                     ctx.branches_vm = _branches_vm;
+                    ctx.worktrees_vm = _worktrees_vm;
                     ctx.reflog_vm = _reflog_vm;
                     ctx.agents_tab_vm = _agents_tab_vm;
                     ctx.details_vm = _details_vm;
@@ -208,6 +221,8 @@ namespace NoGit.UI {
             ViewModel?[] vms = {
                 _repositories_vm,
                 _branches_vm,
+                _worktrees_vm,
+                _worktree_switcher_vm,
                 _reflog_vm,
                 _graph_vm,
                 _details_vm,
@@ -227,6 +242,8 @@ namespace NoGit.UI {
             };
             _repositories_vm = null;
             _branches_vm = null;
+            _worktrees_vm = null;
+            _worktree_switcher_vm = null;
             _reflog_vm = null;
             _graph_vm = null;
             _details_vm = null;

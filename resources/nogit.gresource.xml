@@ -2,6 +2,8 @@
 <gresources>
   <gresource prefix="/dev/nogit/NoGit">
     <file>styles/nogit-dark.css</file>
+    <file>ui/dialogs_new_worktree.ui</file>
+    <file>ui/dialogs_remove_worktree.ui</file>
     <file>ui/dialogs_workflow.ui</file>
     <file>ui/dialogs_configure_toolbar.ui</file>
     <file>ui/main_chrome_classic.ui</file>
@@ -12,6 +14,7 @@
     <file>ui/panels/agent_composer.ui</file>
     <file>ui/panels/agent_conversation.ui</file>
     <file>ui/panels/agent_sessions.ui</file>
+    <file>ui/panels/worktrees.ui</file>
     <file>ui/panels/branches.ui</file>
     <file>ui/panels/changes.ui</file>
     <file>ui/panels/comments.ui</file>

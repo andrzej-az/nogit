@@ -36,7 +36,9 @@ namespace NoGit.App {
             "pull_dialog",
             "git_flow",
             "add_submodule_dialog",
-            "configure_toolbar"
+            "configure_toolbar",
+            "new_worktree_dialog",
+            "remove_worktree_dialog"
         };
 
         private static Gee.Map<string, ScreenSpec>? _specs = null;
@@ -183,6 +185,16 @@ namespace NoGit.App {
                         "dialog_git_flow",
                         N_ ("Git-Flow Setup")
                     ));
+                    reg.set ("new_worktree_dialog", new ScreenSpec (
+                        "dialogs_new_worktree.ui",
+                        "dialog_new_worktree",
+                        N_ ("New Worktree")
+                    ));
+                    reg.set ("remove_worktree_dialog", new ScreenSpec (
+                        "dialogs_remove_worktree.ui",
+                        "dialog_remove_worktree",
+                        N_ ("Remove Worktree")
+                    ));
                     reg.set ("add_submodule_dialog", new ScreenSpec (
                         "dialogs_workflow.ui",
                         "dialog_add_submodule",
@@ -277,6 +289,10 @@ namespace NoGit.App {
                     return new CloneDialogView ();
                 case "add_submodule_dialog":
                     return new AddSubmoduleDialogView ();
+                case "new_worktree_dialog":
+                    return new NewWorktreeDialogView ();
+                case "remove_worktree_dialog":
+                    return new RemoveWorktreeDialogView ();
                 case "configure_toolbar":
                     return new ConfigureToolbarView ();
                 default:

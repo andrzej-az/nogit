@@ -1871,6 +1871,32 @@ namespace NoGitTests {
         }
         assert (!has_local_name);
 
+        // 1b. Multi-valued config: replace all values, then unset with an empty list
+        TestAsync.run ((done) => {
+            h.ops.set_config.begin (repo, "nogit.worktree.copyFiles", "old", null, (o, r) => {
+                try { h.ops.set_config.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.set_config_values.begin (repo, "nogit.worktree.copyFiles", { ".env", "-dash.txt", ".vscode/" }, null, (o, r) => {
+                try { h.ops.set_config_values.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        var multi = config_of (h, repo).get_all ("nogit.worktree.copyFiles");
+        assert (multi.size == 3);
+        assert (multi[0] == ".env" && multi[1] == "-dash.txt" && multi[2] == ".vscode/");
+        TestAsync.run ((done) => {
+            h.ops.set_config_values.begin (repo, "nogit.worktree.copyFiles", {}, null, (o, r) => {
+                try { h.ops.set_config_values.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        TestAsync.run ((done) => {
+            h.ops.set_config_values.begin (repo, "nogit.worktree.copyFiles", {}, null, (o, r) => {
+                try { h.ops.set_config_values.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        assert (config_of (h, repo).get_all ("nogit.worktree.copyFiles").size == 0);
+
         // 2. Remotes: add / set-url / rename / remove + NOT_FOUND on missing remote
         TestAsync.run ((done) => {
             h.ops.remote_add.begin (repo, "upstream", "https://example.com/upstream.git", null, (o, r) => {
@@ -1983,6 +2009,16 @@ namespace NoGitTests {
         return out_info;
     }
 
+    private static int contract_count_unpushed (BackendHarness h, RepoInfo repo, string branch) {
+        int n = -1;
+        TestAsync.run ((done) => {
+            h.backend.count_unpushed.begin (repo, branch, null, (o, r) => {
+                try { n = h.backend.count_unpushed.end (r); done (); } catch (GLib.Error e) { done (e); }
+            });
+        });
+        return n;
+    }
+
     private static void contract_network_fetch_and_branches (BackendHarness h) {
         string? tmp = null;
         try {
@@ -2031,6 +2067,9 @@ namespace NoGitTests {
                 });
             });
             ContractHelpers.commit_file (h, seed, "new.txt", "n1\n", "new1");
+            // count_unpushed: topic is on origin; new-branch has main-v2 and new1 that no remote has
+            assert (contract_count_unpushed (h, seed, "topic") == 0);
+            assert (contract_count_unpushed (h, seed, "new-branch") == 2);
             foreach (string br in new string[] { "main", "new-branch" }) {
                 TestAsync.run ((done) => {
                     var req = new PushRequest () {
@@ -2641,6 +2680,149 @@ namespace NoGitTests {
         return cfg;
     }
 
+    private static WorktreeInfo? find_worktree (Gee.List<WorktreeInfo> list, GLib.File path) {
+        foreach (var w in list) {
+            if ((w.path.get_path () ?? "") == (path.get_path () ?? "")) return w;
+        }
+        return null;
+    }
+
+    private static GLib.Error? try_worktree_add (BackendHarness h, RepoInfo repo, WorktreeAddRequest req) {
+        GLib.Error? err = null;
+        TestAsync.run ((done) => {
+            h.ops.worktree_add.begin (repo, req, null, (o, r) => {
+                try { h.ops.worktree_add.end (r); } catch (GLib.Error e) { err = e; }
+                done ();
+            });
+        });
+        return err;
+    }
+
+    private static void contract_worktree_modes_move_and_lock (BackendHarness h) {
+        string? tmp = null;
+        try {
+            tmp = GLib.DirUtils.make_tmp ("nogit-contract-wtm-XXXXXX");
+            var repo = ContractHelpers.create_repo (h, "main");
+            Oid c1 = ContractHelpers.commit_file (h, repo, "a.txt", "one\n", "First");
+            ContractHelpers.commit_file (h, repo, "a.txt", "two\n", "Second");
+            TestAsync.run ((done) => {
+                h.ops.create_branch.begin (repo, "existing", c1.hex, false, null, (o, r) => {
+                    try { h.ops.create_branch.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+
+            // NEW_BRANCH from a start point
+            var wt_new = GLib.File.new_for_path (Path.build_filename (tmp, "wt-new"));
+            var e1 = try_worktree_add (h, repo, new WorktreeAddRequest.new_branch (wt_new, "feature/new", c1.hex));
+            assert (e1 == null);
+            // NEW_BRANCH with a name that exists
+            var e1b = try_worktree_add (h, repo, new WorktreeAddRequest.new_branch (
+                GLib.File.new_for_path (Path.build_filename (tmp, "wt-dup")), "existing", null));
+            assert (e1b != null);
+
+            // EXISTING_BRANCH
+            var wt_existing = GLib.File.new_for_path (Path.build_filename (tmp, "wt-existing"));
+            assert (try_worktree_add (h, repo, new WorktreeAddRequest.existing_branch (wt_existing, "existing")) == null);
+            // The same branch again: it is checked out in wt-existing now
+            var e2 = try_worktree_add (h, repo, new WorktreeAddRequest.existing_branch (
+                GLib.File.new_for_path (Path.build_filename (tmp, "wt-again")), "existing"));
+            assert (e2 is GitError.CHECKED_OUT_ELSEWHERE);
+            assert ("existing" in e2.message);
+            // ... and the main worktree's branch
+            var e2b = try_worktree_add (h, repo, new WorktreeAddRequest.existing_branch (
+                GLib.File.new_for_path (Path.build_filename (tmp, "wt-main")), "main"));
+            assert (e2b is GitError.CHECKED_OUT_ELSEWHERE);
+
+            // Switching the main worktree to a branch open elsewhere
+            GLib.Error? sw_err = null;
+            TestAsync.run ((done) => {
+                h.ops.switch_to.begin (repo, new SwitchTarget.local ("existing"), null, (o, r) => {
+                    try { h.ops.switch_to.end (r); } catch (GLib.Error e) { sw_err = e; }
+                    done ();
+                });
+            });
+            assert (sw_err is GitError.CHECKED_OUT_ELSEWHERE);
+
+            // DETACHED
+            var wt_detached = GLib.File.new_for_path (Path.build_filename (tmp, "wt-detached"));
+            assert (try_worktree_add (h, repo, new WorktreeAddRequest.detached (wt_detached, c1.hex)) == null);
+
+            var list = worktrees_of (h, repo);
+            assert (list.size == 4);
+            assert (list.get (0).is_main && list.get (0).admin_id == "");
+            var w_new = find_worktree (list, wt_new);
+            var w_existing = find_worktree (list, wt_existing);
+            var w_detached = find_worktree (list, wt_detached);
+            assert (w_new != null && w_new.branch == "feature/new" && Oid.equal (w_new.head, c1));
+            assert (w_existing != null && w_existing.branch == "existing");
+            assert (w_detached != null && w_detached.is_detached && w_detached.branch == null);
+            assert (Oid.equal (w_detached.head, c1));
+            assert (w_new.admin_id == "wt-new");
+            assert (w_existing.admin_id == "wt-existing");
+            assert (w_detached.admin_id == "wt-detached");
+
+            // Lock with a reason, then unlock
+            TestAsync.run ((done) => {
+                h.ops.worktree_lock.begin (repo, wt_new, "on a USB stick", null, (o, r) => {
+                    try { h.ops.worktree_lock.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var locked = find_worktree (worktrees_of (h, repo), wt_new);
+            assert (locked != null && locked.is_locked && locked.lock_reason == "on a USB stick");
+            // A locked worktree cannot be moved
+            GLib.Error? mv_locked_err = null;
+            TestAsync.run ((done) => {
+                h.ops.worktree_move.begin (repo, wt_new, GLib.File.new_for_path (Path.build_filename (tmp, "nope")), null, (o, r) => {
+                    try { h.ops.worktree_move.end (r); } catch (GLib.Error e) { mv_locked_err = e; }
+                    done ();
+                });
+            });
+            assert (mv_locked_err != null);
+            TestAsync.run ((done) => {
+                h.ops.worktree_unlock.begin (repo, wt_new, null, (o, r) => {
+                    try { h.ops.worktree_unlock.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var unlocked = find_worktree (worktrees_of (h, repo), wt_new);
+            assert (unlocked != null && !unlocked.is_locked && unlocked.lock_reason == null);
+
+            // Move: the list shows the new folder, the admin id stays
+            var wt_moved = GLib.File.new_for_path (Path.build_filename (tmp, "moved", "wt-new-moved"));
+            GLib.DirUtils.create_with_parents (Path.build_filename (tmp, "moved"), 0755);
+            TestAsync.run ((done) => {
+                h.ops.worktree_move.begin (repo, wt_new, wt_moved, null, (o, r) => {
+                    try { h.ops.worktree_move.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            var after_move = worktrees_of (h, repo);
+            assert (find_worktree (after_move, wt_new) == null);
+            var w_moved = find_worktree (after_move, wt_moved);
+            assert (w_moved != null && w_moved.branch == "feature/new" && w_moved.admin_id == "wt-new");
+            RepoInfo? moved_info = null;
+            TestAsync.run ((done) => {
+                h.backend.open.begin (wt_moved, null, (o, r) => {
+                    try { moved_info = h.backend.open.end (r); done (); } catch (GLib.Error e) { done (e); }
+                });
+            });
+            assert (moved_info != null);
+            assert (read_blob_str (h, moved_info, BlobKind.WORKTREE, "a.txt") == "one\n");
+
+            // Moving or locking the main worktree is refused
+            GLib.Error? main_err = null;
+            TestAsync.run ((done) => {
+                h.ops.worktree_lock.begin (repo, list.get (0).path, null, null, (o, r) => {
+                    try { h.ops.worktree_lock.end (r); } catch (GLib.Error e) { main_err = e; }
+                    done ();
+                });
+            });
+            assert (main_err != null);
+        } catch (GLib.Error e) {
+            error ("Unexpected error in contract_worktree_modes_move_and_lock: %s", e.message);
+        } finally {
+            if (tmp != null) TestHelpers.remove_tree (tmp);
+        }
+    }
+
     private static void contract_worktrees_and_global_config (BackendHarness h) {
         string? tmp = null;
         try {
@@ -2652,7 +2834,7 @@ namespace NoGitTests {
             string managed_root = Path.build_filename (tmp, "managed");
             var wt1_file = GLib.File.new_for_path (Path.build_filename (managed_root, "wt-1"));
             TestAsync.run ((done) => {
-                h.ops.worktree_add.begin (repo, wt1_file, "nogit/agent/demo-1", null, true, null, (o, r) => {
+                h.ops.worktree_add.begin (repo, new WorktreeAddRequest.new_branch (wt1_file, "nogit/agent/demo-1"), null, (o, r) => {
                     try { h.ops.worktree_add.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
@@ -2685,12 +2867,12 @@ namespace NoGitTests {
             var wt_managed_prunable = GLib.File.new_for_path (Path.build_filename (managed_root, "wt-gone"));
             var wt_external_prunable = GLib.File.new_for_path (Path.build_filename (tmp, "external-gone"));
             TestAsync.run ((done) => {
-                h.ops.worktree_add.begin (repo, wt_managed_prunable, "nogit/agent/gone-1", null, true, null, (o, r) => {
+                h.ops.worktree_add.begin (repo, new WorktreeAddRequest.new_branch (wt_managed_prunable, "nogit/agent/gone-1"), null, (o, r) => {
                     try { h.ops.worktree_add.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
             TestAsync.run ((done) => {
-                h.ops.worktree_add.begin (repo, wt_external_prunable, "user/external-branch", null, true, null, (o, r) => {
+                h.ops.worktree_add.begin (repo, new WorktreeAddRequest.new_branch (wt_external_prunable, "user/external-branch"), null, (o, r) => {
                     try { h.ops.worktree_add.end (r); done (); } catch (GLib.Error e) { done (e); }
                 });
             });
@@ -3343,6 +3525,8 @@ namespace NoGitTests {
         Test.add_func ("/contract/fake/network_pull_and_clone_opts", () => run_fake (contract_network_pull_and_clone_opts));
         Test.add_func ("/contract/cli/worktrees_and_global_config", () => run_cli (contract_worktrees_and_global_config));
         Test.add_func ("/contract/fake/worktrees_and_global_config", () => run_fake (contract_worktrees_and_global_config));
+        Test.add_func ("/contract/cli/worktree_modes_move_and_lock", () => run_cli (contract_worktree_modes_move_and_lock));
+        Test.add_func ("/contract/fake/worktree_modes_move_and_lock", () => run_fake (contract_worktree_modes_move_and_lock));
         Test.add_func ("/contract/cli/submodules", () => run_cli (contract_submodules));
         Test.add_func ("/contract/fake/submodules", () => run_fake (contract_submodules));
         Test.add_func ("/contract/cli/reads_history_and_blobs", () => run_cli (contract_reads_history_and_blobs));

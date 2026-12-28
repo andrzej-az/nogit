@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <object class="GtkWindow" id="dialog_remove_worktree">
+    <property name="title" translatable="yes">Remove Worktree</property>
+    <property name="default-width">560</property>
+    <property name="modal">true</property>
+    <property name="resizable">false</property>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">14</property>
+        <property name="margin-top">18</property>
+        <property name="margin-bottom">18</property>
+        <property name="margin-start">20</property>
+        <property name="margin-end">20</property>
+
+        <!-- The worktree: color dot, "folder · branch", path -->
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkBox" id="rw_dot">
+                <property name="valign">center</property>
+                <style><class name="sg-wt-dot"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">2</property>
+                <child>
+                  <object class="GtkLabel" id="rw_title_label">
+                    <property name="xalign">0</property>
+                    <property name="ellipsize">middle</property>
+                    <style><class name="sg-rw-title"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="rw_path_label">
+                    <property name="xalign">0</property>
+                    <property name="ellipsize">middle</property>
+                    <property name="selectable">true</property>
+                    <style><class name="sg-mono"/><class name="sg-muted"/></style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- Locked: why, and that it is unlocked first -->
+        <child>
+          <object class="GtkLabel" id="rw_locked_label">
+            <property name="visible">false</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <style><class name="sg-rw-note"/><class name="sg-rw-note-warn"/></style>
+          </object>
+        </child>
+
+        <!-- What would be lost: changes (with Stash them first) and unpushed commits -->
+        <child>
+          <object class="GtkBox" id="rw_loss_box">
+            <property name="orientation">vertical</property>
+            <style><class name="sg-rw-loss"/></style>
+            <child>
+              <object class="GtkBox" id="rw_changes_box">
+                <property name="orientation">vertical</property>
+                <property name="visible">false</property>
+                <child>
+                  <object class="GtkBox">
+                    <property name="spacing">8</property>
+                    <style><class name="sg-rw-changes-head"/></style>
+                    <child>
+                      <object class="GtkLabel" id="rw_changes_label">
+                        <style><class name="sg-rw-changes-count"/></style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">will be lost</property>
+                        <property name="hexpand">true</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="rw_stash_btn">
+                        <property name="label" translatable="yes">Stash them first</property>
+                        <property name="tooltip-text" translatable="yes">Save the changes in a stash (untracked files too), so nothing is lost</property>
+                        <style><class name="flat"/><class name="sg-link-btn"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">never</property>
+                    <property name="propagate-natural-height">true</property>
+                    <property name="max-content-height">150</property>
+                    <property name="child">
+                      <object class="GtkBox" id="rw_files_box">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">3</property>
+                        <style><class name="sg-rw-files"/></style>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="rw_unpushed_box">
+                <property name="spacing">8</property>
+                <property name="visible">false</property>
+                <style><class name="sg-rw-unpushed"/></style>
+                <child>
+                  <object class="GtkLabel" id="rw_unpushed_icon"/>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="rw_unpushed_label">
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <property name="hexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <!-- Options -->
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkCheckButton" id="rw_delete_folder_check">
+                <property name="active">true</property>
+                <property name="sensitive">false</property>
+                <property name="tooltip-text" translatable="yes">git worktree remove always deletes the folder</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="rw_delete_branch_check"/>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="rw_delete_remote_check"/>
+            </child>
+            <child>
+              <object class="GtkLabel" id="rw_branch_warning">
+                <property name="visible">false</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="margin-start">28</property>
+                <style><class name="sg-rw-warning"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkLabel" id="rw_window_note">
+            <property name="visible">false</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <style><class name="sg-rw-note"/></style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkLabel" id="rw_error_label">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="visible">false</property>
+            <property name="selectable">true</property>
+            <style><class name="sg-badge-conflict"/></style>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkBox">
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="rw_cancel_btn">
+                <property name="label" translatable="yes">Cancel</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="rw_remove_btn">
+                <property name="label" translatable="yes">Remove</property>
+                <property name="sensitive">false</property>
+                <style><class name="destructive-action"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+</interface>

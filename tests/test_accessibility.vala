@@ -240,6 +240,19 @@ namespace NoGitTests {
         drain_a11y ();
         assert (sw.visible_row_count () == 0);
 
+        // The worktree switcher (D4) is listed under its own keys.
+        sw.filter_query = "Switch Worktree";
+        drain_a11y ();
+        assert (sw.visible_row_count () == 1);
+        bool listed = false;
+        foreach (var e in ShortcutRegistry.entries ()) {
+            if (e.action == "repo.worktree_switcher") {
+                assert (ShortcutRegistry.format_accel_label (e.accel) == "Ctrl+Alt+W");
+                listed = true;
+            }
+        }
+        assert (listed);
+
         sw.destroy ();
         drain_a11y ();
     }

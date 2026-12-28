@@ -777,6 +777,332 @@ namespace NoGitTests {
 
 
 
+    private static Gtk.Widget nw_obj (Gtk.Builder b, string id) {
+        var o = b.get_object (id) as Gtk.Widget;
+        assert (o != null);
+        return o;
+    }
+
+    /* Drops the worktrees a test added from the demo repository and reloads the list. */
+    private static void nw_forget_worktrees (NoGit.Services.RepositorySession session, string[] paths) {
+        var fake = Navigator.get_default ().demo_services ().raw_backend as NoGit.Fixtures.FakeGitBackend;
+        var st = fake.state_for (session.info);
+        var keep = new Gee.ArrayList<NoGit.Core.WorktreeInfo> ();
+        foreach (var w in st.worktrees) {
+            if (!((w.path.get_path () ?? "") in paths)) {
+                keep.add (w);
+            }
+        }
+        st.worktrees.clear ();
+        st.worktrees.add_all (keep);
+        bool done = false;
+        session.worktrees.refresh.begin ((o, r) => { session.worktrees.refresh.end (r); done = true; });
+        wait_window_cond ("worktrees reloaded", () => done);
+    }
+
+    /* The New Worktree dialog: each mode, its command preview, validation, folder, color, Create. */
+    private static void test_new_worktree_dialog () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("new_worktree_dialog", make_test_app ());
+            drain_window (win);     // GTK ignores close () on a window that was never shown
+            var b = View.builder_of (win);
+            var view = View.for_window (win) as NewWorktreeDialogView;
+            assert (view != null && view.view_model != null);
+            var vm = view.view_model;
+            var session = vm.session;
+            wait_window_cond ("worktrees loaded", () => session.worktrees.loaded);
+            var branch = (Gtk.Entry) nw_obj (b, "nw_branch_entry");
+            var start = (Gtk.Entry) nw_obj (b, "nw_start_entry");
+            var commit = (Gtk.Entry) nw_obj (b, "nw_commit_entry");
+            var path = (Gtk.Entry) nw_obj (b, "nw_path_entry");
+            var stack = (Gtk.Stack) nw_obj (b, "nw_mode_stack");
+            var choice_msg = (Gtk.Label) nw_obj (b, "nw_choice_message");
+            var folder_msg = (Gtk.Label) nw_obj (b, "nw_folder_message");
+            var cmd = (Gtk.Label) nw_obj (b, "nw_command_label");
+            var cmd_box = nw_obj (b, "nw_command_box");
+            var create = (Gtk.Button) nw_obj (b, "nw_create_btn");
+            var reset = (Gtk.Button) nw_obj (b, "nw_path_reset_btn");
+            var err = (Gtk.Label) nw_obj (b, "nw_error_label");
+            var dd = (Gtk.DropDown) nw_obj (b, "nw_existing_dropdown");
+            var track = (Gtk.Label) nw_obj (b, "nw_track_note");
+
+            // Nothing typed: a quiet prompt under the branch field, Create off, no command.
+            assert (stack.visible_child_name == "new" && start.text == "HEAD");
+            assert (!create.sensitive && !cmd_box.visible && !err.visible);
+            assert (choice_msg.visible && choice_msg.label == "Enter a name for the new branch.");
+            assert (choice_msg.has_css_class ("sg-secondary") && !choice_msg.has_css_class ("sg-nw-error"));
+            assert (!folder_msg.visible);
+
+            // New branch: the folder follows the name; the preview is the command Create runs.
+            branch.text = "feature/wt-dialog";
+            assert (GLib.Path.get_basename (path.text) == "features-odyssey-feature-wt-dialog");
+            assert (GLib.Path.get_dirname (path.text) == GLib.Path.get_dirname (session.info.work_tree.get_path ()));
+            assert (create.sensitive && cmd_box.visible && !choice_msg.visible);
+            assert (cmd.label == NoGit.Git.WorktreeCommands.preview (vm.build_request ()));
+            assert (cmd.label.has_prefix ("git worktree add ") && "feature/wt-dialog" in cmd.label);
+            branch.text = "bad branch";
+            assert (!create.sensitive && !cmd_box.visible && choice_msg.visible);
+            assert (choice_msg.has_css_class ("sg-nw-error"));
+
+            // Existing branch: the first free branch; a remote one notes the tracking branch it makes.
+            ((Gtk.ToggleButton) nw_obj (b, "nw_mode_existing")).active = true;
+            assert (vm.mode == NoGit.Git.WorktreeAddMode.EXISTING_BRANCH && stack.visible_child_name == "existing");
+            var first = vm.first_selectable ();
+            assert (first != null && vm.existing_branch == first.name);
+            assert (((NoGit.ViewModels.WorktreeBranchChoice) dd.selected_item).name == first.name);
+            assert (create.sensitive && first.name in cmd.label && !track.visible);
+            NoGit.ViewModels.WorktreeBranchChoice? remote = null;
+            for (uint i = 0; i < vm.branch_choices.get_n_items (); i++) {
+                var ch = (NoGit.ViewModels.WorktreeBranchChoice) vm.branch_choices.get_item (i);
+                if (ch.is_remote && vm.choice_for (ch.local_name) == null) {
+                    remote = ch;
+                    break;
+                }
+            }
+            assert (remote != null);
+            dd.selected = find_choice (vm, remote.name);
+            assert (vm.existing_branch == remote.name && vm.track_remote);
+            assert (track.visible && remote.local_name in track.label && remote.name in track.label);
+            assert (create.sensitive && "--track" in cmd.label);
+
+            // Commit or tag: detached; an empty field is only a prompt.
+            ((Gtk.ToggleButton) nw_obj (b, "nw_mode_detached")).active = true;
+            assert (stack.visible_child_name == "detached" && !create.sensitive);
+            assert (choice_msg.label == "Enter a commit, tag or branch." && choice_msg.has_css_class ("sg-secondary"));
+            commit.text = session.head.oid.hex;
+            assert (create.sensitive && "--detach" in cmd.label);
+            assert (GLib.Path.get_basename (path.text) == "features-odyssey-" + session.head.oid.hex.substring (0, 8));
+
+            // Folder: a problem shows under the folder; the reset button brings back the suggestion.
+            ((Gtk.ToggleButton) nw_obj (b, "nw_mode_new")).active = true;
+            branch.text = "wt/dialog-stay";
+            string suggested = path.text;
+            assert (!reset.visible);
+            path.text = "relative/folder";
+            var hint = nw_obj (b, "nw_folder_hint");
+            assert (vm.path_edited && reset.visible && !hint.visible && !create.sensitive);
+            assert (folder_msg.visible && folder_msg.label == "Enter the full path of the folder." && !choice_msg.visible);
+            reset.clicked ();
+            assert (path.text == suggested && !reset.visible && hint.visible && !folder_msg.visible && create.sensitive);
+
+            // Color swatches set the color; one is picked to start with.
+            var colors = (Gtk.Box) nw_obj (b, "nw_color_box");
+            Gtk.ToggleButton? orange = null;
+            int checked = 0;
+            for (var c = colors.get_first_child (); c != null; c = c.get_next_sibling ()) {
+                var t = (Gtk.ToggleButton) c;
+                checked += t.active ? 1 : 0;
+                if (t.has_css_class ("sg-wt-orange")) {
+                    orange = t;
+                }
+            }
+            assert (checked == 1 && orange != null);
+            orange.active = true;
+            assert (vm.color == "orange");
+
+            // A failed Create keeps the dialog open with git's message.
+            bool closed = false;
+            win.close_request.connect (() => { closed = true; return false; });
+            ((Gtk.CheckButton) nw_obj (b, "nw_after_stay")).active = true;
+            assert (vm.after == NoGit.ViewModels.WorktreeAfterCreate.STAY);
+            var fake = Navigator.get_default ().demo_services ().raw_backend as NoGit.Fixtures.FakeGitBackend;
+            OperationFeedback.set_test_hook ((o, t, s2, d) => {});
+            fake.fail_next (new NoGit.Core.GitError.FAILED ("disk full"), "worktree_add");
+            create.clicked ();
+            wait_window_cond ("error shown", () => err.visible);
+            assert ("disk full" in err.label && !closed);
+
+            // Create with "Stay here": the worktree exists with its color and the dialog closes.
+            create.clicked ();
+            wait_window_cond ("dialog closed", () => closed);
+            OperationFeedback.set_test_hook (null);
+            var made = session.worktrees.find_by_path (suggested);
+            assert (made != null && made.color == "orange" && made.branch_label == "wt/dialog-stay");
+            nw_forget_worktrees (session, { suggested });
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("new worktree dialog test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static uint find_choice (NoGit.ViewModels.NewWorktreeViewModel vm, string name) {
+        for (uint i = 0; i < vm.branch_choices.get_n_items (); i++) {
+            if (((NoGit.ViewModels.WorktreeBranchChoice) vm.branch_choices.get_item (i)).name == name) {
+                return i;
+            }
+        }
+        return Gtk.INVALID_LIST_POSITION;
+    }
+
+    /* Opens the dialog with `action` and returns it (`win`'s open-window hook catches it). */
+    private static NewWorktreeDialogView nw_open (Gtk.Window win, string action, GLib.Variant? target) {
+        Gtk.Window? opened = null;
+        View.set_open_window_hook (win, (child) => { opened = child; });
+        assert (((Gtk.Widget) win).activate_action_variant (action, target));
+        wait_window_cond ("new worktree dialog opened", () => opened != null);
+        View.set_open_window_hook (win, null);
+        var v = View.for_window (opened) as NewWorktreeDialogView;
+        assert (v != null && v.view_model != null && opened.get_transient_for () == win);
+        return v;
+    }
+
+    /* Every entry point opens the dialog with its preset; "Then" switches here or opens a window. */
+    private static void test_new_worktree_entry_points_and_after () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("working_tree_window", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            var session = view.context.session;
+            wait_window_cond ("worktrees loaded", () => session.worktrees.loaded);
+            string head_hex = session.head.oid.hex;
+
+            var plain = nw_open (win, "repo.new_worktree", null);
+            assert (plain.view_model.mode == NoGit.Git.WorktreeAddMode.NEW_BRANCH && plain.view_model.start_point == "HEAD");
+            plain.window.close ();
+            var local = nw_open (win, "repo.new_worktree_for_branch", new GLib.Variant.string ("develop"));
+            assert (local.view_model.mode == NoGit.Git.WorktreeAddMode.EXISTING_BRANCH);
+            assert (local.view_model.existing_branch == "develop" && !local.view_model.track_remote);
+            local.window.close ();
+            var remote = nw_open (win, "repo.new_worktree_for_branch", new GLib.Variant.string ("origin/develop"));
+            assert (remote.view_model.existing_branch == "origin/develop" && remote.view_model.track_remote);
+            remote.window.close ();
+            var at = nw_open (win, "repo.new_worktree_at", new GLib.Variant.string (head_hex));
+            assert (at.view_model.mode == NoGit.Git.WorktreeAddMode.NEW_BRANCH && at.view_model.start_point == head_hex);
+            at.window.close ();
+            drain_pending ();
+
+            // Branch menus: local branches not open anywhere and remote branches offer it; HEAD does not.
+            var bvm = view.branches_vm;
+            NoGit.ViewModels.BranchRow? dev = null, head = null, rdev = null;
+            for (uint i = 0; i < bvm.local_branches.get_n_items (); i++) {
+                var r = (NoGit.ViewModels.BranchRow) bvm.local_branches.get_item (i);
+                if (r.name == "develop") dev = r;
+                if (r.is_head) head = r;
+            }
+            for (uint i = 0; i < bvm.remote_branches.get_n_items (); i++) {
+                var r = bvm.remote_branches.get_item (i) as NoGit.ViewModels.BranchRow;
+                if (r != null && r.name == "origin/develop") rdev = r;
+            }
+            assert (dev != null && head != null && rdev != null);
+            assert (menu_has (dev, "repo.new_worktree_for_branch", "develop"));
+            assert (!menu_has (head, "repo.new_worktree_for_branch", head.name));
+            assert (menu_has (rdev, "repo.new_worktree_for_branch", "origin/develop"));
+            dev.checked_out_in = "elsewhere";
+            assert (!menu_has (dev, "repo.new_worktree_for_branch", "develop"));
+            dev.checked_out_in = "";
+
+            // Dragging a branch row onto the Worktrees panel: the same rule, and the same dialog.
+            assert (dev.can_open_in_new_worktree && !head.can_open_in_new_worktree && rdev.can_open_in_new_worktree);
+            dev.checked_out_in = "elsewhere";
+            assert (!dev.can_open_in_new_worktree);
+            dev.checked_out_in = "";
+            var plain_text = GLib.Value (typeof (string));
+            plain_text.set_string ("develop");
+            assert (PanelRows.branch_from_drop (plain_text) == null);
+            var repo_drag = GLib.Value (typeof (string));
+            repo_drag.set_string ("nogit-repo-tree:entry:1");
+            assert (PanelRows.branch_from_drop (repo_drag) == null);
+            var empty_drag = GLib.Value (typeof (string));
+            empty_drag.set_string ("nogit-branch:");
+            assert (PanelRows.branch_from_drop (empty_drag) == null);
+            var stack = View.builder_of (win).get_object ("wt_worktrees_stack") as Gtk.Stack;
+            assert (stack != null);
+            bool has_drop = false;
+            var ctrls = stack.observe_controllers ();
+            for (uint i = 0; i < ctrls.get_n_items (); i++) {
+                var dt = ctrls.get_item (i) as Gtk.DropTarget;
+                if (dt != null && dt.actions == Gdk.DragAction.COPY && dt.preload) {
+                    has_drop = true;
+                }
+            }
+            assert (has_drop);
+            assert (!WorktreesPanel.drop_branch (stack, plain_text));
+            var branch_drag = GLib.Value (typeof (string));
+            branch_drag.set_string ("nogit-branch:origin/develop");
+            assert (PanelRows.branch_from_drop (branch_drag) == "origin/develop");
+            Gtk.Window? dropped = null;
+            View.set_open_window_hook (win, (child) => { dropped = child; });
+            assert (WorktreesPanel.drop_branch (stack, branch_drag));
+            wait_window_cond ("dialog opened by a drop", () => dropped != null);
+            View.set_open_window_hook (win, null);
+            var dropped_view = View.for_window (dropped) as NewWorktreeDialogView;
+            assert (dropped_view != null && dropped_view.view_model.mode == NoGit.Git.WorktreeAddMode.EXISTING_BRANCH);
+            assert (dropped_view.view_model.existing_branch == "origin/develop" && dropped_view.view_model.track_remote);
+            dropped.close ();
+            drain_pending ();
+
+            // Then: switch this window to the new worktree.
+            OperationFeedback.set_test_hook ((o, t, s2, d) => {});
+            var sw = nw_open (win, "repo.new_worktree", null);
+            sw.view_model.branch_name = "wt/switch-here";
+            string sw_path = sw.view_model.path;
+            assert (sw.view_model.after == NoGit.ViewModels.WorktreeAfterCreate.SWITCH_HERE);
+            ((Gtk.Button) View.builder_of (sw.window).get_object ("nw_create_btn")).clicked ();
+            wait_window_cond ("window switched", () => {
+                var v = View.for_window (win) as MainWindowView;
+                return v != null && v.context.session != null && v.context.session.info.work_tree != null
+                    && v.context.session.info.work_tree.get_path () == sw_path;
+            }, 10000000);
+
+            // Then: open it in a new window; this one stays.
+            int before = (int) Gtk.Window.get_toplevels ().get_n_items ();
+            var nwin = nw_open (win, "repo.new_worktree", null);
+            nwin.view_model.branch_name = "wt/new-window";
+            nwin.view_model.after = NoGit.ViewModels.WorktreeAfterCreate.NEW_WINDOW;
+            string nw_path = nwin.view_model.path;
+            ((Gtk.Button) View.builder_of (nwin.window).get_object ("nw_create_btn")).clicked ();
+            Gtk.Window? opened = null;
+            wait_window_cond ("new window opened", () => {
+                var tops = Gtk.Window.get_toplevels ();
+                for (uint i = 0; i < tops.get_n_items (); i++) {
+                    var w = (Gtk.Window) tops.get_item (i);
+                    var v = View.for_window (w) as MainWindowView;
+                    if (w != win && v != null && v.context.session != null && v.context.session.info.work_tree != null
+                        && v.context.session.info.work_tree.get_path () == nw_path) {
+                        opened = w;
+                        return true;
+                    }
+                }
+                return false;
+            }, 10000000);
+            assert (before >= 1);
+            assert (((MainWindowView) View.for_window (win)).context.session.info.work_tree.get_path () == sw_path);
+            OperationFeedback.set_test_hook (null);
+            opened.close ();
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("new worktree entry points test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static bool menu_has (NoGit.ViewModels.BranchRow row, string action, string target) {
+        var menu = new GLib.Menu ();
+        PanelRows.populate_branch_menu (menu, row, "main");
+        return model_has (menu, action, target);
+    }
+
+    private static bool model_has (GLib.MenuModel m, string action, string target) {
+        for (int i = 0; i < m.get_n_items (); i++) {
+            var sec = m.get_item_link (i, GLib.Menu.LINK_SECTION);
+            if (sec != null && model_has (sec, action, target)) {
+                return true;
+            }
+            var a = m.get_item_attribute_value (i, GLib.Menu.ATTRIBUTE_ACTION, GLib.VariantType.STRING);
+            var t = m.get_item_attribute_value (i, GLib.Menu.ATTRIBUTE_TARGET, GLib.VariantType.STRING);
+            if (a != null && a.get_string () == action && t != null && t.get_string () == target) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void test_dialog_weak_ref_finalization () {
         var sandbox = new WindowTestSandbox ();
         try {
@@ -2877,6 +3203,8 @@ namespace NoGitTests {
 
         Test.add_func ("/dialogs/commit_dialog_interactions", test_commit_dialog_interactions);
         Test.add_func ("/dialogs/add_branch_dialog_interactions", test_add_branch_dialog_interactions);
+        Test.add_func ("/dialogs/new_worktree_dialog", test_new_worktree_dialog);
+        Test.add_func ("/windows/new_worktree_entry_points_and_after", test_new_worktree_entry_points_and_after);
         Test.add_func ("/dialogs/dialog_weak_ref_finalization", test_dialog_weak_ref_finalization);
         Test.add_func ("/dialogs/main_window_triggers", test_main_window_triggers);
         Test.add_func ("/dialogs/credential_dialog_layouts", test_credential_dialog_layouts);

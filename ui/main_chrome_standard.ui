@@ -41,7 +41,7 @@
         <child>
           <object class="GtkBox">
             <property name="orientation">horizontal</property>
-            <property name="spacing">4</property>
+            <property name="spacing">0</property>
             <style>
               <class name="sg-repo-tabs"/>
             </style>
@@ -51,10 +51,45 @@
                 <property name="has-frame">false</property>
                 <style>
                   <class name="sg-repo-tab"/>
+                  <class name="sg-repo-tab-split-start"/>
                 </style>
                 <property name="child">
                   <object class="GtkLabel" id="standard_repo_switcher_label">
                     <property name="label"></property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuButton" id="standard_worktree_switcher_btn">
+                <property name="tooltip-text" translatable="yes">Switch worktree (Ctrl+Alt+W)</property>
+                <property name="has-frame">false</property>
+                <style>
+                  <class name="sg-repo-tab"/>
+                  <class name="sg-wt-switcher-btn"/>
+                </style>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="spacing">6</property>
+                    <child>
+                      <object class="GtkBox" id="standard_worktree_switcher_dot">
+                        <property name="valign">center</property>
+                        <style><class name="sg-wt-dot"/></style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">sg-branch-symbolic</property>
+                        <property name="pixel-size">14</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="standard_worktree_switcher_label">
+                        <property name="label"></property>
+                        <property name="ellipsize">middle</property>
+                        <property name="max-width-chars">48</property>
+                      </object>
+                    </child>
                   </object>
                 </property>
               </object>
@@ -570,6 +605,17 @@
               </object>
             </child>
             <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+            <child>
+              <object class="GtkMenuButton" id="standard_worktree_chip">
+                <property name="visible">false</property>
+                <property name="has-frame">false</property>
+                <property name="direction">up</property>
+                <style><class name="sg-wt-chip"/></style>
+                <property name="child">
+                  <object class="GtkLabel" id="standard_worktree_chip_label"/>
+                </property>
+              </object>
+            </child>
             <child>
               <object class="GtkLabel" id="standard_status_right_label">
                 <property name="label"></property>

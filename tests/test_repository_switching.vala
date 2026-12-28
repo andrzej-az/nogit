@@ -1246,6 +1246,100 @@ namespace NoGitTests {
         pump (50);
     }
 
+    private static Gee.ArrayList<string> all_menu_labels (GLib.MenuModel menu) {
+        var labels = new Gee.ArrayList<string> ();
+        for (int i = 0; i < menu.get_n_items (); i++) {
+            string? lbl = null;
+            menu.get_item_attribute (i, GLib.Menu.ATTRIBUTE_LABEL, "s", out lbl);
+            if (lbl != null) {
+                labels.add (lbl);
+            }
+            var sec = menu.get_item_link (i, GLib.Menu.LINK_SECTION);
+            if (sec != null) {
+                labels.add_all (all_menu_labels (sec));
+            }
+        }
+        return labels;
+    }
+
+    /* Worktrees under the repository in the panel: rows on screen, menus, the grouping toggle. */
+    private static void test_repositories_panel_worktrees () {
+        var win = open_log (repo_a ());
+        var b = builder_or_fail (win);
+        var main_view = View.for_window (win) as MainWindowView;
+        assert (main_view != null && main_view.repositories_vm != null);
+        var vm = main_view.repositories_vm;
+        var session = main_view.context.session;
+        var fake = (FakeGitBackend) main_view.context.services.raw_backend;
+        string wt_path = "/demo/features-odyssey-panel";
+
+        NoGit.Services.OpOutcome? added = null;
+        session.operations.worktree_add.begin (
+            new NoGit.Git.WorktreeAddRequest.new_branch (File.new_for_path (wt_path), "panel-wt"), null, "teal", false,
+            (o, r) => { added = session.operations.worktree_add.end (r); });
+        pump_until (() => added != null);
+        assert (added.ok);
+        pump_until (() => vm.home_row () != null && vm.home_row ().worktree_count == 2);
+        pump (100);
+
+        // Rows on screen: the worktrees under the repository, then "New worktree…".
+        var wt_trow = ui_tree_row (win, wt_path);
+        assert (wt_trow != null);
+        var wt_row = (RepoTreeRow) wt_trow.get_item ();
+        assert (wt_row.kind == RepoTreeRowKind.WORKTREE && wt_row.label == "panel-wt" && wt_row.worktree.color == "teal");
+        assert (ui_tree_row (win, repo_a ()) != null);
+
+        // The window's own worktrees get the Worktrees panel's menu.
+        var menu = new GLib.Menu ();
+        PanelRows.populate_repo_context_menu (menu, vm, wt_row);
+        var labels = all_menu_labels (menu);
+        foreach (unowned string want in new string[] { "Switch Here", "Open in New Window", "Reveal in File Manager",
+                                                       "Rename / Move…", "Change Color", "Lock…", "Remove Worktree…" }) {
+            if (!(want in labels)) {
+                error ("worktree menu lacks %s: %s", want, string.joinv (", ", labels.to_array ()));
+            }
+        }
+        PanelRows.populate_repo_context_menu (menu, vm, vm.home_row ());
+        labels = all_menu_labels (menu);
+        assert ("New Worktree…" in labels && !("Open" in labels));
+        var new_row = vm.find_row ("wtnew:%s".printf (NoGit.Core.PathUtil.canonical_path (repo_a ())));
+        assert (new_row != null);
+        PanelRows.populate_repo_context_menu (menu, vm, new_row);
+        assert ("New Worktree…" in all_menu_labels (menu));
+
+        // The toggle: off shows no worktree rows and saves the setting; on brings them back.
+        var toggle = b.get_object ("log_repos_group_wt") as Gtk.ToggleButton;
+        assert (toggle != null && toggle.active && vm.group_by_worktree);
+        toggle.active = false;
+        pump (50);
+        assert (!vm.group_by_worktree && !main_view.context.services.settings.repos_group_by_worktree);
+        assert (ui_tree_row (win, wt_path) == null);
+        toggle.active = true;
+        pump (50);
+        assert (vm.group_by_worktree && ui_tree_row (win, wt_path) != null);
+
+        // Leave the demo repository with only its main worktree (shared by the tests).
+        var keep = new Gee.ArrayList<NoGit.Core.WorktreeInfo> ();
+        foreach (var w in fake.primary_state.worktrees) {
+            if (w.is_main) {
+                keep.add (w);
+            }
+        }
+        fake.primary_state.worktrees.clear ();
+        fake.primary_state.worktrees.add_all (keep);
+        for (int i = fake.primary_state.refs.size - 1; i >= 0; i--) {
+            if (fake.primary_state.refs[i].full_name == "refs/heads/panel-wt") {
+                fake.primary_state.refs.remove_at (i);
+            }
+        }
+        bool refreshed = false;
+        session.worktrees.refresh.begin ((o, r) => { session.worktrees.refresh.end (r); refreshed = true; });
+        pump_until (() => refreshed);
+        assert (vm.home_row ().worktree_count == 0 && ui_tree_row (win, wt_path) == null);
+        win.close ();
+        pump (50);
+    }
+
     private static string? count_screen_of_window (Gtk.Window w) {
         var v = View.for_window (w);
         return v != null ? v.screen_id : null;
@@ -1304,6 +1398,7 @@ namespace NoGitTests {
         Test.add_func ("/repository_switching/close_during_slow_switch_releases_session", test_close_during_slow_switch_releases_session);
         Test.add_func ("/repository_switching/latest_switch_wins", test_latest_switch_wins);
         Test.add_func ("/repository_switching/panel_expansion_survives_submodule_switch", test_panel_expansion_survives_submodule_switch);
+        Test.add_func ("/repository_switching/repositories_panel_worktrees", test_repositories_panel_worktrees);
         Test.add_func ("/repository_switching/type_switch_same_window", test_type_switch_same_window);
         Test.add_func ("/repository_switching/type_switch_standard_page_round_trip", test_type_switch_standard_page_round_trip);
         Test.add_func ("/repository_switching/type_switch_filter_round_trip", test_type_switch_filter_round_trip);

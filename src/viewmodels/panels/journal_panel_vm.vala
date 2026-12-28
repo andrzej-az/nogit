@@ -41,10 +41,22 @@ namespace NoGit.ViewModels {
             Object (session: session);
         }
 
+        /** Pill colors changed (a worktree's color or branch); the rows did not. */
+        public signal void pills_changed ();
+
         construct {
             rows = new GLib.ListStore (typeof (JournalRow));
             ref_pills.index (session.refs);
+            ref_pills.apply_worktrees (session.worktrees);
+            session.worktrees.changed.connect (on_worktrees_changed);
+            session.worktrees.start ();
             schedule_reload ();
+        }
+
+        private void on_worktrees_changed () {
+            if (ref_pills.apply_worktrees (session.worktrees)) {
+                pills_changed ();
+            }
         }
 
         public override void dispose_vm () {
@@ -55,11 +67,18 @@ namespace NoGit.ViewModels {
                 GLib.Source.remove (reload_source);
                 reload_source = 0;
             }
+            session.worktrees.changed.disconnect (on_worktrees_changed);
             base.dispose_vm ();
         }
 
         public void pills_for (JournalRow row, out string[] labels, out string[] kinds) {
             ref_pills.pills_for (row.commit.oid, out labels, out kinds);
+        }
+
+        /** {@link pills_for} with each pill's worktree color ("" for none). */
+        public void pills_with_colors_for (JournalRow row, out string[] labels, out string[] kinds, out string[] colors) {
+            string[] targets;
+            ref_pills.pills_with_targets_for (row.commit.oid, out labels, out kinds, out targets, out colors);
         }
 
         protected override void on_head_changed () {

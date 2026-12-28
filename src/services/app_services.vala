@@ -96,6 +96,7 @@ namespace NoGit.Services {
             );
             this.graph_filters = new GraphFilterStore (config_dir, !persistent_registry);
             this.summary_cache = new RepositorySummaryCache (this.backend);
+            this.summary_cache.agents = this.agents;
         }
 
         /**
@@ -117,7 +118,17 @@ namespace NoGit.Services {
             // same submodule (e.g. meta-yocto) appears in many parents. It shows under its parent,
             // unless the user opened it on its own with Repository → Open… (explicit_submodule).
             var existing = (path != null) ? registry.find_by_path (path) : null;
-            if (path != null && !session.info.is_submodule && GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
+            // A linked worktree is not listed either: its repository is, and the panel shows the
+            // worktree under it.
+            string? main_root = session.info.main_worktree_root;
+            if (path != null && main_root != null && !session.info.is_submodule) {
+                if (GLib.FileUtils.test (main_root, GLib.FileTest.IS_DIR)) {
+                    var entry = registry.fold_linked_worktree (path, main_root);
+                    registry.touch_opened (entry);
+                } else if (existing != null) {
+                    registry.remove (path);
+                }
+            } else if (path != null && !session.info.is_submodule && GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
                 var entry = registry.add (path);
                 registry.touch_opened (entry, session.head != null ? session.head.branch : null);
             } else if (session.info.is_submodule && existing != null && existing.explicit_submodule) {
@@ -126,6 +137,11 @@ namespace NoGit.Services {
                 // Other entries for submodules were only ever added by mistake (older builds
                 // registered every opened repository); remove this one now that it is opened again.
                 registry.remove (path);
+            }
+            if (session.worktrees.summary_cache == null) {
+                session.worktrees.summary_cache = summary_cache;
+                session.worktrees.agents = agents;
+                session.worktrees.settings = settings;
             }
             session.request_refresh (RefreshScope.ALL);
             agents.reconcile_repository_async.begin (session);

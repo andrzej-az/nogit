@@ -14,6 +14,11 @@ namespace NoGit.Core {
         public string? lock_reason { get; construct; }
         public bool is_prunable { get; construct; }
         public string? prune_reason { get; construct; }
+        /**
+         * The worktree's admin name, the folder under `<common dir>/worktrees/`. Empty for the
+         * main worktree, and when it could not be found.
+         */
+        public string admin_id { get; construct; default = ""; }
 
         public bool is_missing {
             get {
@@ -31,7 +36,8 @@ namespace NoGit.Core {
             bool is_locked = false,
             string? lock_reason = null,
             bool is_prunable = false,
-            string? prune_reason = null
+            string? prune_reason = null,
+            string admin_id = ""
         ) {
             Object (
                 path: path,
@@ -42,7 +48,8 @@ namespace NoGit.Core {
                 is_locked: is_locked,
                 lock_reason: lock_reason,
                 is_prunable: is_prunable,
-                prune_reason: prune_reason
+                prune_reason: prune_reason,
+                admin_id: admin_id
             );
             this.head = head;
         }

@@ -31,6 +31,39 @@ namespace NoGit.ViewModels {
         public string tracking_text { get; construct; }
         /** Shown in the graph (the Branches panel's check boxes; mirrors GraphRefFilter). */
         public bool visible_in_graph { get; set; default = true; }
+        /**
+         * Local branch open in another worktree: that worktree's palette color; this worktree's
+         * color for the checked-out branch when the repository has several; else "".
+         */
+        public string worktree_color { get; set; default = ""; }
+        /** Local branch open in another worktree: that worktree's folder name, else "". */
+        public string checked_out_in { get; set; default = ""; }
+        /** The checked-out branch of a repository with several worktrees (its row says "here"). */
+        public bool worktree_here { get; set; default = false; }
+        /**
+         * Can get a worktree of its own (the branch menu's "Check Out in New Worktree…", or a drag
+         * onto the Worktrees panel): a local branch that is not HEAD and is open in no other
+         * worktree, or a remote branch other than a symbolic one such as origin/HEAD.
+         */
+        public bool can_open_in_new_worktree {
+            get {
+                if (git_ref.kind == RefKind.LOCAL_BRANCH) {
+                    return !is_head && checked_out_in == "";
+                }
+                if (git_ref.kind == RefKind.REMOTE_BRANCH) {
+                    return git_ref.symref_target == null || git_ref.symref_target == "";
+                }
+                return false;
+            }
+        }
+
+        /** The trailing worktree label: the other worktree's folder, "here", or "". */
+        public string worktree_label {
+            owned get {
+                /* TRANSLATORS: after the checked-out branch in the Branches panel: it is open in this window's worktree. */
+                return worktree_here ? _("here") : checked_out_in;
+            }
+        }
 
         public BranchRow (Ref git_ref, uint position, int color_index) {
             string ab = "";
@@ -68,8 +101,7 @@ namespace NoGit.ViewModels {
         REMOTE,
         TAGS,
         STASHES,
-        RECYCLABLE,
-        WORKTREES
+        RECYCLABLE
     }
 
     /**
@@ -104,13 +136,12 @@ namespace NoGit.ViewModels {
                     case BranchGroupKind.TAGS: return "group:__tags__";
                     case BranchGroupKind.STASHES: return "group:__stashes__";
                     case BranchGroupKind.RECYCLABLE: return "group:__recyclable__";
-                    case BranchGroupKind.WORKTREES: return "group:__worktrees__";
                     default: return "group:" + (remote_name ?? "");
                 }
             }
         }
 
-        /** The GraphRefFilter category the row's box covers; null for HEAD, Recyclable and Worktrees. */
+        /** The GraphRefFilter category the row's box covers; null for HEAD and Recyclable. */
         public string? filter_category {
             owned get {
                 switch (kind) {
@@ -123,8 +154,8 @@ namespace NoGit.ViewModels {
             }
         }
 
-        /** The row has a "show in graph" box (every kind but Worktrees). */
-        public bool has_graph_toggle { get { return kind != BranchGroupKind.WORKTREES; } }
+        /** The row has a "show in graph" box (every kind has one). */
+        public bool has_graph_toggle { get { return true; } }
 
         public BranchGroupRow (BranchGroupKind kind, string name, int count = -1, GLib.ListModel? children = null,
                                string? remote_name = null, string? subtitle = null) {
@@ -234,7 +265,7 @@ namespace NoGit.ViewModels {
         public bool filter_active { get { return filter_text.strip () != ""; } }
         /** The root holds a folder or group, so leaves at the root need an indent to line up. */
         public bool has_expandable_roots { get; private set; default = false; }
-        /** Branches, tags, stashes and worktrees shown (all of them without a filter). */
+        /** Branches, tags and stashes shown (all of them without a filter). */
         public int match_count { get; private set; default = 0; }
 
         /** The root and its folders were replaced: expansion has to be applied again. */
@@ -462,15 +493,6 @@ namespace NoGit.ViewModels {
             }
             var store = new GLib.ListStore (typeof (GLib.Object));
             switch (grp.kind) {
-                case BranchGroupKind.WORKTREES:
-                    for (uint i = 0; i < children.get_n_items (); i++) {
-                        var wt = children.get_item (i) as WorktreeRow;
-                        if (wt != null && (needle == "" || wt.display_name.casefold ().contains (needle))) {
-                            store.append (wt);
-                            matched++;
-                        }
-                    }
-                    break;
                 case BranchGroupKind.STASHES:
                     for (uint i = 0; i < children.get_n_items (); i++) {
                         var st = children.get_item (i) as StashRow;
@@ -553,10 +575,6 @@ namespace NoGit.ViewModels {
                         all = f.recyclable_visible;
                         mixed = false;
                         break;
-                    case BranchGroupKind.WORKTREES:
-                        all = false;
-                        mixed = false;
-                        break;
                     default:
                         string cat = grp.filter_category;
                         int total = source.category_total (grp.kind, grp.remote_name);
@@ -613,34 +631,6 @@ namespace NoGit.ViewModels {
         }
     }
 
-    /** Worktree row item inside the Worktrees group (R12). */
-    public class WorktreeRow : GLib.Object {
-        public WorktreeInfo info { get; construct; }
-        public bool is_current { get; construct; }
-        public bool is_main { get; construct; }
-        public bool is_agent_session { get; construct; }
-        public string path { owned get { return info.path.get_path () ?? ""; } }
-        public string display_name { get; construct; }
-        public string badge_text { get; construct; }
-
-        public WorktreeRow (WorktreeInfo info, bool is_current, bool is_main, bool is_agent_session) {
-            string label = info.branch ?? (info.head != null ? info.head.short_hex () : "(detached)");
-            string? p = info.path.get_path ();
-            string base_name = (p != null) ? (GLib.Path.get_basename (p)) : "";
-            string disp = base_name != "" ? "%s (%s)".printf (label, base_name) : label;
-            string badge = is_agent_session ? "agent session"
-                : (info.is_prunable ? "prunable" : (is_current ? "current" : ""));
-            Object (
-                info: info,
-                is_current: is_current,
-                is_main: is_main,
-                is_agent_session: is_agent_session,
-                display_name: disp,
-                badge_text: badge
-            );
-        }
-    }
-
     /**
      * Branches of one repository, split into local branches (checked-out branch first, then by
      * name), remote branches, tags and stashes. Rebuilt when the session's refs or stashes change;
@@ -653,8 +643,7 @@ namespace NoGit.ViewModels {
         public GLib.ListStore tag_groups { get; private set; }
         public bool tag_grouping_enabled { get; private set; default = false; }
         public GLib.ListStore stashes { get; private set; }
-        public GLib.ListStore worktrees { get; private set; }
-        /** One BranchGroupRow per remote, then Tags, Stashes and (with more than one) Worktrees. */
+        /** One BranchGroupRow per remote, then Tags and Stashes. */
         public GLib.ListStore group_summaries { get; private set; }
         /** HEAD's commit id, 8 characters ("" when unborn). */
         public string head_short_id { get; private set; default = ""; }
@@ -678,8 +667,6 @@ namespace NoGit.ViewModels {
         private bool loading_filter = false;
         private string filter_key = "";
         private string last_signature = "";
-        private uint wt_idle_id = 0;
-        private GLib.Cancellable? wt_cancel = null;
         private Gee.ArrayList<BranchGroupRow> cached_remote_tag_groups = new Gee.ArrayList<BranchGroupRow> ();
         private Gee.HashMap<string, string> remote_urls = new Gee.HashMap<string, string> ();
         private Gee.HashMap<string, int> remote_counts = new Gee.HashMap<string, int> ();
@@ -694,7 +681,6 @@ namespace NoGit.ViewModels {
             tags = new GLib.ListStore (typeof (BranchRow));
             tag_groups = new GLib.ListStore (typeof (TagGroupRow));
             stashes = new GLib.ListStore (typeof (StashRow));
-            worktrees = new GLib.ListStore (typeof (WorktreeRow));
             group_summaries = new GLib.ListStore (typeof (BranchGroupRow));
             graph_filter = new GraphRefFilter ();
             if (filter_store != null) {
@@ -705,7 +691,10 @@ namespace NoGit.ViewModels {
                 filter_store.state_changed.connect (on_store_changed);
             }
             graph_filter.changed.connect (on_filter_changed);
+            session.worktrees.changed.connect (on_worktrees_changed);
             sync_from_session ();
+            session.worktrees.start ();
+            apply_worktree_markers ();
         }
 
         protected override void on_refs_changed () {
@@ -861,6 +850,7 @@ namespace NoGit.ViewModels {
                 local_rows.add (row);
             }
             local_branches.splice (0, local_branches.get_n_items (), local_rows.to_array ());
+            apply_worktree_markers ();
             var remote_items = rows_of (remote);
             if (remote_items.length > 0 || remote_branches.get_n_items () > 0) {
                 remote_branches.splice (0, remote_branches.get_n_items (), remote_items);
@@ -897,49 +887,31 @@ namespace NoGit.ViewModels {
                 rebuild_tag_groups ();
             }
             lists_rebuilt ();
-            schedule_worktrees_refresh ();
         }
 
-        private void schedule_worktrees_refresh () {
-            if (wt_idle_id != 0) {
-                return;
-            }
-            wt_idle_id = GLib.Idle.add_full (GLib.Priority.DEFAULT_IDLE + 24, () => {
-                wt_idle_id = 0;
-                refresh_worktrees_async.begin ();
-                return GLib.Source.REMOVE;
-            });
+        private void on_worktrees_changed () {
+            apply_worktree_markers ();
         }
 
-        public async void refresh_worktrees_async () {
-            if (wt_cancel != null) {
-                wt_cancel.cancel ();
-            }
-            var cancel = new GLib.Cancellable ();
-            wt_cancel = cancel;
-            try {
-                var list = yield session.backend.worktrees (session.info, cancel);
-                if (cancel.is_cancelled ()) {
-                    return;
+        /* Local branches open in another worktree get its color and folder name. */
+        private void apply_worktree_markers () {
+            var svc = session.worktrees;
+            bool several = svc.summaries.get_n_items () > 1;
+            for (uint i = 0; i < local_branches.get_n_items (); i++) {
+                var row = (BranchRow) local_branches.get_item (i);
+                var wt = svc.find_by_branch (row.name);
+                bool here = wt != null && wt.is_current && several;
+                string color = (wt != null && (!wt.is_current || here)) ? wt.color : "";
+                string folder = (wt != null && !wt.is_current) ? wt.display_name : "";
+                if (row.worktree_here != here) {
+                    row.worktree_here = here;
                 }
-                string? cur_root = (session.info.work_tree ?? session.info.git_dir).get_path ();
-                string cur_canon = (cur_root != null) ? PathUtil.canonical_path (cur_root) : "";
-                var wt_rows = new Gee.ArrayList<GLib.Object> ();
-                for (int i = 0; i < list.size; i++) {
-                    var wt = list.get (i);
-                    string p = wt.path.get_path () ?? "";
-                    string canon = p != "" ? PathUtil.canonical_path (p) : "";
-                    bool is_cur = (cur_canon != "" && canon == cur_canon);
-                    bool is_agent = ("/nogit/worktrees/" in p) || ("\\nogit\\worktrees\\" in p);
-                    wt_rows.add (new WorktreeRow (wt, is_cur, i == 0, is_agent));
+                if (row.checked_out_in != folder) {
+                    row.checked_out_in = folder;
                 }
-                worktrees.splice (0, worktrees.get_n_items (), wt_rows.to_array ());
-                rebuild_group_summaries ();
-                lists_rebuilt ();
-            } catch (GLib.IOError.CANCELLED e) {
-                // superseded
-            } catch (GLib.Error e) {
-                // ignore worktree query errors on damaged/bare repos
+                if (row.worktree_color != color) {
+                    row.worktree_color = color;
+                }
             }
         }
 
@@ -950,11 +922,6 @@ namespace NoGit.ViewModels {
             }
             /* TRANSLATORS: category row of the Branches panel; a count follows in brackets. */
             all_groups.add (new BranchGroupRow (BranchGroupKind.STASHES, _("Stashes"), (int) stashes.get_n_items (), stashes));
-            if (worktrees.get_n_items () > 1) {
-                /* TRANSLATORS: category row of the Branches panel; a count follows in brackets. */
-                all_groups.add (new BranchGroupRow (BranchGroupKind.WORKTREES, _("Worktrees"),
-                                                    (int) worktrees.get_n_items (), worktrees));
-            }
             group_summaries.splice (0, group_summaries.get_n_items (), all_groups.to_array ());
         }
 
@@ -1146,14 +1113,7 @@ namespace NoGit.ViewModels {
         }
 
         public override void dispose_vm () {
-            if (wt_idle_id != 0) {
-                GLib.Source.remove (wt_idle_id);
-                wt_idle_id = 0;
-            }
-            if (wt_cancel != null) {
-                wt_cancel.cancel ();
-                wt_cancel = null;
-            }
+            session.worktrees.changed.disconnect (on_worktrees_changed);
             disconnect_rows (local_branches);
             disconnect_rows (remote_branches);
             disconnect_rows (tags);

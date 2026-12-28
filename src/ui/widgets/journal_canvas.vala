@@ -33,6 +33,12 @@ namespace NoGit.UI {
                     j.on_rows_changed ();
                 }
             });
+            vm.pills_changed.connect (() => {
+                var j = jc_ref.get_obj () as JournalCanvas;
+                if (j != null) {
+                    j.rebuild_rows ();
+                }
+            });
             jc.on_rows_changed ();
 
             var click = new Gtk.GestureClick ();
@@ -93,10 +99,11 @@ namespace NoGit.UI {
                 var row = (JournalRow) vm.rows.get_item (i);
                 string[] labels;
                 string[] kinds;
-                vm.pills_for (row, out labels, out kinds);
+                string[] colors;
+                vm.pills_with_colors_for (row, out labels, out kinds, out colors);
                 var pills = new RefPillSpec[labels.length];
                 for (int k = 0; k < labels.length; k++) {
-                    pills[k] = new RefPillSpec (labels[k], kinds[k]);
+                    pills[k] = new RefPillSpec (labels[k], kinds[k], colors[k]);
                 }
                 var c = row.commit;
                 commits.add (new JournalGraphRow (

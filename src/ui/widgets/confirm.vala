@@ -25,6 +25,34 @@ namespace NoGit.UI {
         int cancel_button
     );
 
+    /** The answer of {@link Confirm.choose_with_option}: the button and the check box. */
+    public class ConfirmChoice : GLib.Object {
+        public int index { get; construct; }
+        public bool option_checked { get; construct; }
+
+        public ConfirmChoice (int index, bool option_checked = false) {
+            Object (index: index, option_checked: option_checked);
+        }
+    }
+
+    public delegate int ConfirmChooseOptionTestHandler (
+        string title,
+        string body,
+        string[] buttons,
+        int default_button,
+        int cancel_button,
+        string? option_label,
+        ref bool option_checked
+    );
+
+    internal class ConfirmChooseOptionHandlerBox : GLib.Object {
+        public ConfirmChooseOptionTestHandler handler;
+
+        public ConfirmChooseOptionHandlerBox (owned ConfirmChooseOptionTestHandler handler) {
+            this.handler = (owned) handler;
+        }
+    }
+
     internal class ConfirmHandlerBox : GLib.Object {
         public ConfirmTestHandler handler;
 
@@ -67,6 +95,7 @@ namespace NoGit.UI {
     public class Confirm : GLib.Object {
         private static ConfirmHandlerBox? test_handler = null;
         private static ConfirmChooseHandlerBox? choose_test_handler = null;
+        private static ConfirmChooseOptionHandlerBox? choose_option_test_handler = null;
 
         /** Test hook allowing automated UI tests to inspect and answer prompts synchronously. */
         public static void set_test_handler (owned ConfirmTestHandler? handler) {
@@ -76,6 +105,131 @@ namespace NoGit.UI {
         /** Test hook for multi-button choice dialogs via {@link choose}. */
         public static void set_choose_test_handler (owned ConfirmChooseTestHandler? handler) {
             choose_test_handler = (handler == null) ? null : new ConfirmChooseHandlerBox ((owned) handler);
+        }
+
+        /** Test hook for {@link choose_with_option}; without it the choose hook answers (option off). */
+        public static void set_choose_option_test_handler (owned ConfirmChooseOptionTestHandler? handler) {
+            choose_option_test_handler = (handler == null) ? null : new ConfirmChooseOptionHandlerBox ((owned) handler);
+        }
+
+        /**
+         * Like {@link choose}, with a check box under the text (none when `option_label` is null).
+         * Buttons run left to right; `default_button` is the suggested one and Enter's.
+         */
+        public static async ConfirmChoice choose_with_option (
+            Gtk.Window? parent,
+            string title,
+            string body,
+            string[] buttons,
+            int default_button,
+            int cancel_button,
+            string? option_label
+        ) {
+            if (choose_option_test_handler != null) {
+                bool opt = false;
+                int i = choose_option_test_handler.handler (title, body, buttons, default_button, cancel_button, option_label, ref opt);
+                return new ConfirmChoice (i, opt);
+            }
+            if (option_label == null || choose_test_handler != null || test_handler != null) {
+                int i = yield choose (parent, title, body, buttons, default_button, cancel_button);
+                return new ConfirmChoice (i, false);
+            }
+            var waiter = new ChoiceDialogWaiter (parent, title, body, buttons, default_button, cancel_button, option_label);
+            return yield waiter.run ();
+        }
+
+        private class ChoiceDialogWaiter : GLib.Object {
+            private Gtk.Window win;
+            private Gtk.CheckButton check;
+            private int chosen;
+            private int cancel_index;
+            private bool finished = false;
+            private bool result_option = false;
+            private GLib.SourceFunc? resume = null;
+
+            public ChoiceDialogWaiter (Gtk.Window? parent, string title, string body, string[] buttons,
+                                       int default_button, int cancel_button, string option_label) {
+                cancel_index = cancel_button;
+                chosen = cancel_button;
+                win = new Gtk.Window ();
+                win.set_title (title);
+                win.set_modal (true);
+                win.set_resizable (false);
+                win.set_default_size (460, -1);
+                win.add_css_class ("sg-dialog");
+                if (parent != null) {
+                    win.set_transient_for (parent);
+                }
+                var root = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
+                root.set_margin_top (18);
+                root.set_margin_bottom (18);
+                root.set_margin_start (18);
+                root.set_margin_end (18);
+
+                var title_lbl = new Gtk.Label (title);
+                title_lbl.set_xalign (0);
+                title_lbl.set_wrap (true);
+                title_lbl.add_css_class ("sg-section-title");
+                root.append (title_lbl);
+
+                var body_lbl = new Gtk.Label (body);
+                body_lbl.set_xalign (0);
+                body_lbl.set_wrap (true);
+                body_lbl.set_max_width_chars (64);
+                root.append (body_lbl);
+
+                check = new Gtk.CheckButton.with_label (option_label);
+                root.append (check);
+
+                var btn_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+                btn_row.set_halign (Gtk.Align.END);
+                btn_row.set_margin_top (6);
+                for (int i = 0; i < buttons.length; i++) {
+                    var b = new Gtk.Button.with_label (buttons[i]);
+                    b.set_data<int> ("nogit-choice", i);
+                    if (i == default_button) {
+                        b.add_css_class ("suggested-action");
+                        win.set_default_widget (b);
+                    }
+                    b.clicked.connect (on_button);
+                    btn_row.append (b);
+                }
+                root.append (btn_row);
+                win.close_request.connect (() => {
+                    complete (cancel_index);
+                    return false;
+                });
+                win.set_child (root);
+                Escape.close_on_escape (win);
+            }
+
+            private void on_button (Gtk.Button b) {
+                complete (b.get_data<int> ("nogit-choice"));
+            }
+
+            private void complete (int index) {
+                if (finished) {
+                    return;
+                }
+                finished = true;
+                chosen = index;
+                result_option = check.get_active ();
+                win.destroy ();
+                if (resume != null) {
+                    var cb = (owned) resume;
+                    resume = null;
+                    cb ();
+                }
+            }
+
+            public async ConfirmChoice run () {
+                win.present ();
+                if (!finished) {
+                    resume = run.callback;
+                    yield;
+                }
+                return new ConfirmChoice (chosen, chosen != cancel_index && result_option);
+            }
         }
 
         public static async bool ask (

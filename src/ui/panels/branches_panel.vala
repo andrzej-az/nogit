@@ -1,8 +1,8 @@
 namespace NoGit.UI {
 
     /**
-     * Binds the Branches panel fragment: category rows (Local Branches, remotes, Tags, Stashes,
-     * Worktrees) with a filter, plus "show in graph" boxes and the HEAD and Recyclable Commits
+     * Binds the Branches panel fragment: category rows (Local Branches, remotes, Tags, Stashes)
+     * with a filter, plus "show in graph" boxes and the HEAD and Recyclable Commits
      * rows in windows that have a graph.
      */
     internal class BranchesPanel : GLib.Object {

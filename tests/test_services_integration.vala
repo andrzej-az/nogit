@@ -163,6 +163,83 @@ namespace NoGitTests {
         return false;
     }
 
+    private static RepoTreeRow? find_tree_row_canon (GLib.ListStore items, string path, RepoTreeRowKind kind) {
+        string canon = PathUtil.canonical_path (path);
+        for (uint i = 0; i < items.get_n_items (); i++) {
+            var row = (RepoTreeRow) items.get_item (i);
+            if (!row.is_placeholder && row.kind == kind && row.path != "" && PathUtil.canonical_path (row.path) == canon) {
+                return row;
+            }
+            var found = find_tree_row_canon (row.children, path, kind);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /*
+     * A linked worktree is not listed on its own: its repository is, with the worktree under it,
+     * and a stray entry for it folds away. Closed repositories load their worktrees lazily.
+     */
+    private static void test_linked_worktree_folds_into_repository () {
+        var rb = new RepoBuilder ();
+        string app = rb.build_empty ();
+        rb.commit_file (app, "a.txt", "a\n", "App");
+        string login = app + "-login";
+        rb.git (app, { "worktree", "add", "-q", "-b", "login", login });
+        string lib = rb.build_empty ();
+        rb.commit_file (lib, "l.txt", "l\n", "Lib");
+        string lib_fix = lib + "-fix";
+        rb.git (lib, { "worktree", "add", "-q", "-b", "fix", lib_fix });
+
+        var settings = new SettingsService (null, GLib.SettingsBackend.memory_settings_backend_new ());
+        var services = new AppServices (new CliBackend (), settings, null, 0, false, false);
+        services.registry.add (lib);
+
+        var linked = open_session_sync (services, login);
+        assert (linked.info.is_worktree);
+        assert (PathUtil.canonical_path (linked.info.main_worktree_root) == PathUtil.canonical_path (app));
+        assert (services.registry.find_by_path (app) != null);
+        assert (services.registry.find_by_path (login) == null);
+
+        // A stray entry from an older build folds into the listed repository when opened again.
+        services.registry.add (login);
+        services.sessions.release (linked);
+        linked = open_session_sync (services, login);
+        assert (services.registry.find_by_path (login) == null);
+        assert (services.registry.find_by_path (app) != null);
+
+        // The window on the linked worktree: the repository row is shown, its worktree row is current.
+        var panel = new RepositoriesPanelViewModel (services, linked);
+        assert (!has_top_level_row (panel.root_items, login));
+        assert (WatchHelpers.wait_until (() => {
+            var r = find_tree_row_canon (panel.root_items, login, RepoTreeRowKind.WORKTREE);
+            return r != null && r.shows_current;
+        }, 8000));
+        var app_row = find_tree_row_canon (panel.root_items, app, RepoTreeRowKind.REPOSITORY);
+        assert (app_row != null && app_row.is_current && app_row.current_elsewhere && app_row.worktree_count == 2);
+        var main_wt = find_tree_row_canon (panel.root_items, app, RepoTreeRowKind.WORKTREE);
+        assert (main_wt != null && !main_wt.is_current);
+
+        // A closed repository with worktrees loads them when its row opens.
+        var lib_row = find_tree_row_canon (panel.root_items, lib, RepoTreeRowKind.REPOSITORY);
+        assert (lib_row != null && !lib_row.is_current);
+        assert (lib_row.children.get_n_items () == 1 && ((RepoTreeRow) lib_row.children.get_item (0)).is_placeholder);
+        panel.set_row_expanded (lib_row, true);
+        assert (WatchHelpers.wait_until (() => find_tree_row_canon (panel.root_items, lib_fix, RepoTreeRowKind.WORKTREE) != null, 8000));
+        lib_row = find_tree_row_canon (panel.root_items, lib, RepoTreeRowKind.REPOSITORY);
+        assert (lib_row.worktree_count == 2);
+        var fix_row = find_tree_row_canon (panel.root_items, lib_fix, RepoTreeRowKind.WORKTREE);
+        assert (fix_row.label == "fix" && !fix_row.is_own_worktree);
+        // Only the window's repository offers "New worktree…".
+        for (uint i = 0; i < lib_row.children.get_n_items (); i++) {
+            assert (((RepoTreeRow) lib_row.children.get_item (i)).kind != RepoTreeRowKind.NEW_WORKTREE);
+        }
+        panel.dispose_vm ();
+        services.shutdown ();
+    }
+
     /*
      * Opening a submodule never adds it to the repository list (the same submodule, e.g. meta-yocto,
      * lives in many parents). Its window shows it under the listed parent instead.
@@ -727,6 +804,7 @@ namespace NoGitTests {
         Test.add_func ("/services/integration/files_reselect_across_chunked_replace", test_files_reselect_across_chunked_replace);
         Test.add_func ("/services/integration/wt_multiselect_across_chunked_replace", test_working_tree_multiselect_across_chunked_replace);
         Test.add_func ("/services/integration/submodule_not_added_to_registry", test_submodule_not_added_to_registry);
+        Test.add_func ("/services/integration/linked_worktree_folds_into_repository", test_linked_worktree_folds_into_repository);
         return Test.run ();
     }
 }

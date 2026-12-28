@@ -75,6 +75,8 @@ namespace NoGit.ViewModels {
 
         /** Rows were added or the row set was replaced (reload, filter). */
         public signal void rows_changed ();
+        /** Pill colors changed (a worktree's color or branch); the rows themselves did not. */
+        public signal void pills_changed ();
         /** Working tree / index status affecting the top row changed. */
         public signal void working_tree_changed ();
 
@@ -179,6 +181,9 @@ namespace NoGit.ViewModels {
             rows_changed.connect (update_selection_flags);
             recompute_status_counts ();
             index_refs ();
+            ref_pills.apply_worktrees (session.worktrees);
+            session.worktrees.changed.connect (on_worktrees_changed);
+            session.worktrees.start ();
             if (initial_ref_filter != null) {
                 ref_filter = initial_ref_filter;
                 ref_filter.changed.connect (on_ref_filter_changed);
@@ -360,7 +365,14 @@ namespace NoGit.ViewModels {
                 ref_filter.changed.disconnect (on_ref_filter_changed);
                 ref_filter = null;
             }
+            session.worktrees.changed.disconnect (on_worktrees_changed);
             base.dispose_vm ();
+        }
+
+        private void on_worktrees_changed () {
+            if (ref_pills.apply_worktrees (session.worktrees)) {
+                pills_changed ();
+            }
         }
 
         protected override void on_stashes_changed () {
@@ -795,35 +807,77 @@ namespace NoGit.ViewModels {
 
         /** Ref pills of a row as (label, kind) pairs; see RefPills. */
         public void pills_at (int row, out string[] labels, out string[] kinds) {
+            string[] colors;
+            pills_with_colors_at (row, out labels, out kinds, out colors);
+        }
+
+        /**
+         * Ref pills of a row with their worktree colors: a branch open in another worktree has
+         * that worktree's color, the checked-out branch this one's (with several worktrees).
+         */
+        public void pills_with_colors_at (int row, out string[] labels, out string[] kinds, out string[] colors) {
             if (is_working_tree_at (row)) {
                 labels = {};
                 kinds = {};
+                colors = {};
                 return;
             }
             int idx = store_of_model (model_index (row));
             if (idx < 0 || idx >= store.count) {
                 labels = {};
                 kinds = {};
+                colors = {};
                 return;
             }
             Oid oid = store.oid_at (idx);
             string[] ref_labels;
             string[] ref_kinds;
-            ref_pills.pills_for (oid, out ref_labels, out ref_kinds);
+            string[] ref_targets;
+            string[] ref_colors;
+            ref_pills.pills_with_targets_for (oid, out ref_labels, out ref_kinds, out ref_targets, out ref_colors);
             string? sel = store.reflog_selector_at (idx);
             if (reflog_ref != null && reflog_ref != "" && sel != null && sel != "") {
                 labels = new string[ref_labels.length + 1];
                 kinds = new string[ref_kinds.length + 1];
+                colors = new string[ref_colors.length + 1];
                 labels[0] = sel;
                 kinds[0] = "remote";
+                colors[0] = "";
                 for (int i = 0; i < ref_labels.length; i++) {
                     labels[i + 1] = ref_labels[i];
                     kinds[i + 1] = ref_kinds[i];
+                    colors[i + 1] = ref_colors[i];
                 }
             } else {
                 labels = ref_labels;
                 kinds = ref_kinds;
+                colors = ref_colors;
             }
+        }
+
+        /** The tooltip of pill `pill` of `row`: where its branch is checked out, or null. */
+        public string? pill_tooltip (int row, int pill) {
+            if (is_working_tree_at (row)) {
+                return null;
+            }
+            int idx = store_of_model (model_index (row));
+            if (idx < 0 || idx >= store.count) {
+                return null;
+            }
+            string[] labels;
+            string[] kinds;
+            string[] targets;
+            string[] colors;
+            ref_pills.pills_with_targets_for (store.oid_at (idx), out labels, out kinds, out targets, out colors);
+            string? sel = store.reflog_selector_at (idx);
+            if (reflog_ref != null && reflog_ref != "" && sel != null && sel != "") {
+                pill--;   // pills_at puts the reflog selector first
+            }
+            if (pill < 0 || pill >= kinds.length || colors[pill] == "") {
+                return null;
+            }
+            string tip = ref_pills.worktree_tooltip (kinds[pill], targets[pill]);
+            return tip != "" ? tip : null;
         }
 
         /** The name of the tag shown as pill `pill` of `row`, or null when that pill is not a tag. */
@@ -867,7 +921,8 @@ namespace NoGit.ViewModels {
             string[] labels;
             string[] kinds;
             string[] targets;
-            ref_pills.pills_with_targets_for (store.oid_at (idx), out labels, out kinds, out targets);
+            string[] colors;
+            ref_pills.pills_with_targets_for (store.oid_at (idx), out labels, out kinds, out targets, out colors);
             string? sel = store.reflog_selector_at (idx);
             if (reflog_ref != null && reflog_ref != "" && sel != null && sel != "") {
                 pill--;   // pills_at puts the reflog selector first

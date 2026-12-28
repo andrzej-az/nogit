@@ -36,6 +36,11 @@ namespace NoGit.Services {
             if (rel == "modules" || rel.has_prefix ("modules/")) {
                 return classify_module_path (rel);
             }
+            if (rel == "worktrees" || rel.has_prefix ("worktrees/")) {
+                // A worktree's admin folder appearing or going away; never what happens inside one.
+                string rest = rel.length > "worktrees/".length ? rel.substring ("worktrees/".length) : "";
+                return ("/" in rest) ? NONE : REFS;
+            }
             if (rel == "objects" || rel.has_prefix ("objects/") ||
                 rel == "logs" || rel.has_prefix ("logs/") ||
                 rel == "hooks" || rel.has_prefix ("hooks/") ||

@@ -12,6 +12,8 @@
       <item><attribute name="label" translatable="yes">Add Group...</attribute><attribute name="action">app.add_group</attribute></item>
       <item><attribute name="label" translatable="yes">Repository Settings...</attribute><attribute name="action">repo.repo_settings</attribute><attribute name="hidden-when">action-missing</attribute></item>
       <item><attribute name="label" translatable="yes">Refresh</attribute><attribute name="action">repo.refresh</attribute><attribute name="hidden-when">action-missing</attribute></item>
+      <item><attribute name="label" translatable="yes">Switch Worktree...</attribute><attribute name="action">repo.worktree_switcher</attribute><attribute name="hidden-when">action-missing</attribute></item>
+      <item><attribute name="label" translatable="yes">New Worktree...</attribute><attribute name="action">repo.new_worktree</attribute><attribute name="hidden-when">action-missing</attribute></item>
       <submenu>
         <attribute name="label" translatable="yes">Submodules</attribute>
         <item><attribute name="label" translatable="yes">Add Submodule...</attribute><attribute name="action">repo.submodule_add</attribute><attribute name="hidden-when">action-missing</attribute></item>

@@ -752,7 +752,9 @@ namespace NoGitTests {
             "pull_dialog",
             "git_flow",
             "add_submodule_dialog",
-            "configure_toolbar"
+            "configure_toolbar",
+            "new_worktree_dialog",
+            "remove_worktree_dialog"
         };
 
         var reg = ScreenRegistry.SPECS;
@@ -966,6 +968,20 @@ namespace NoGitTests {
                 ExpectedWidgetSpec ("%s_panel_branches".printf (prefix), typeof (Gtk.Box)),
                 ExpectedWidgetSpec ("%s_branches_filter".printf (prefix), typeof (Gtk.SearchEntry)),
                 ExpectedWidgetSpec ("%s_branches_list".printf (prefix), typeof (Gtk.ListView))
+            });
+        }
+
+        // And a Worktrees panel beside it.
+        foreach (string prefix in new string[] { "log", "wt", "std_history" }) {
+            check_panel_specs ("worktrees.ui", prefix, {
+                ExpectedWidgetSpec ("%s_panel_worktrees".printf (prefix), typeof (Gtk.Box)),
+                ExpectedWidgetSpec ("%s_worktrees_new".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_worktrees_prune".printf (prefix), typeof (Gtk.Button)),
+                ExpectedWidgetSpec ("%s_worktrees_prune_bar".printf (prefix), typeof (Gtk.Revealer)),
+                ExpectedWidgetSpec ("%s_worktrees_prune_label".printf (prefix), typeof (Gtk.Label)),
+                ExpectedWidgetSpec ("%s_worktrees_filter".printf (prefix), typeof (Gtk.SearchEntry)),
+                ExpectedWidgetSpec ("%s_worktrees_stack".printf (prefix), typeof (Gtk.Stack)),
+                ExpectedWidgetSpec ("%s_worktrees_list".printf (prefix), typeof (Gtk.ListView))
             });
         }
 
@@ -1536,7 +1552,9 @@ namespace NoGitTests {
 
             foreach (string sid in ScreenRegistry.SCREEN_ORDER) {
                 string png = Path.build_filename (render_dir, "%s.png".printf (sid));
-                if (sid == "add_branch_dialog" || sid == "input_dialog" || sid == "add_submodule_dialog") {
+                // Small dialogs; Remove Worktree on its own shows the main worktree, which it cannot remove.
+                if (sid == "add_branch_dialog" || sid == "input_dialog" || sid == "add_submodule_dialog"
+                    || sid == "remove_worktree_dialog") {
                     assert_non_blank_png (png, 380, 180);
                 } else {
                     assert_non_blank_png (png, 500, 350);
@@ -1708,6 +1726,838 @@ namespace NoGitTests {
         } catch (GLib.Error e) {
             error ("branches panel tree test failed: %s", e.message);
         } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    /* "action|target" for every item of `menu`, sections and submenus included. */
+    private static void collect_menu_targets (GLib.MenuModel menu, Gee.List<string> out_list) {
+        for (int i = 0; i < menu.get_n_items (); i++) {
+            var section = menu.get_item_link (i, GLib.Menu.LINK_SECTION);
+            if (section != null) {
+                collect_menu_targets (section, out_list);
+                continue;
+            }
+            var sub = menu.get_item_link (i, GLib.Menu.LINK_SUBMENU);
+            if (sub != null) {
+                collect_menu_targets (sub, out_list);
+                continue;
+            }
+            var action = menu.get_item_attribute_value (i, GLib.Menu.ATTRIBUTE_ACTION, GLib.VariantType.STRING);
+            var target = menu.get_item_attribute_value (i, GLib.Menu.ATTRIBUTE_TARGET, GLib.VariantType.STRING);
+            out_list.add ("%s|%s".printf (action != null ? action.get_string () : "",
+                                         target != null ? target.get_string () : ""));
+        }
+    }
+
+    private static Gee.ArrayList<string> worktree_menu_of (NoGit.ViewModels.WorktreeRow row) {
+        var menu = new GLib.Menu ();
+        WorktreesPanel.populate_menu (menu, row);
+        var items = new Gee.ArrayList<string> ();
+        collect_menu_targets (menu, items);
+        return items;
+    }
+
+    /* Leaves the demo repository with only its main worktree again (the fake backend is shared by tests). */
+    private static void forget_extra_worktrees (NoGit.Services.AppServices services) {
+        var fake = services.raw_backend as NoGit.Fixtures.FakeGitBackend;
+        if (fake == null) {
+            return;
+        }
+        var keep = new Gee.ArrayList<NoGit.Core.WorktreeInfo> ();
+        foreach (var w in fake.primary_state.worktrees) {
+            if (w.is_main) {
+                keep.add (w);
+            }
+        }
+        fake.primary_state.worktrees.clear ();
+        fake.primary_state.worktrees.add_all (keep);
+    }
+
+    /* The Worktrees panel: rows, Prune (n), filter, menus, activation and a switch to another worktree. */
+    private static void test_worktrees_panel () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("working_tree_window", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            assert (view != null && view.worktrees_vm != null);
+            var session = view.context.session;
+            string main_path = session.info.work_tree.get_path ();
+            string main_folder = GLib.Path.get_basename (main_path);
+            var b = View.builder_of (win);
+            var list = b.get_object ("wt_worktrees_list") as Gtk.ListView;
+            var filter = b.get_object ("wt_worktrees_filter") as Gtk.SearchEntry;
+            var prune = b.get_object ("wt_worktrees_prune") as Gtk.Button;
+            var stack = b.get_object ("wt_worktrees_stack") as Gtk.Stack;
+            var newb = b.get_object ("wt_worktrees_new") as Gtk.Button;
+            var prune_bar = b.get_object ("wt_worktrees_prune_bar") as Gtk.Revealer;
+            var prune_label = b.get_object ("wt_worktrees_prune_label") as Gtk.Label;
+            wait_window_cond ("main worktree listed", () => count_listview_items (list) == 1);
+            assert (!prune_bar.reveal_child);
+            assert (newb.action_name == "repo.new_worktree");
+            // Branches no longer has a Worktrees group: Local Branches, origin, Tags, Stashes.
+            assert (count_listview_items (b.get_object ("wt_branches_list") as Gtk.ListView) == 9);
+
+            // Another worktree on develop (orange) and one whose folder is gone.
+            NoGit.Services.OpOutcome? added = null;
+            string alpha = GLib.Path.build_filename (GLib.Path.get_dirname (main_path), main_folder + "-alpha");
+            session.operations.worktree_add.begin (
+                new NoGit.Git.WorktreeAddRequest.existing_branch (File.new_for_path (alpha), "develop"), null, "orange", false,
+                (o, r) => { added = session.operations.worktree_add.end (r); });
+            wait_window_cond ("worktree added", () => added != null);
+            assert (added.ok);
+            var st = ((FakeGitBackend) view.context.services.raw_backend).primary_state;
+            st.worktrees.add (new NoGit.Core.WorktreeInfo (File.new_for_path ("/demo/gone"), st.head.oid, "gone-branch",
+                                                false, false, false, false, null, true, "gitdir points nowhere", "gone"));
+            session.worktrees.schedule_refresh ();
+            wait_window_cond ("three worktrees", () => count_listview_items (list) == 3);
+
+            var rows = view.worktrees_vm.rows;
+            var cur = (NoGit.ViewModels.WorktreeRow) rows.get_item (0);
+            var other = (NoGit.ViewModels.WorktreeRow) rows.get_item (1);
+            var gone = (NoGit.ViewModels.WorktreeRow) rows.get_item (2);
+            assert (cur.is_current && cur.path == main_path);
+            assert (other.path == alpha && other.color == "orange" && other.branch_label == "develop");
+            assert (gone.is_missing);
+            wait_window_cond ("prune bar shown", () => prune_bar.reveal_child);
+            assert (prune.label == "Prune (1)" && prune.action_name == "repo.prune_worktrees");
+            assert (prune_label.label == "1 folder is gone.");
+            assert (WorktreeRowWidget.accessible_text (other) == "%s-alpha, branch develop".printf (main_folder));
+            assert (WorktreeRowWidget.accessible_text (cur).has_prefix ("%s, branch ".printf (main_folder)));
+            assert (WorktreeRowWidget.accessible_text (cur).contains ("current"));
+
+            // Menus: only what applies to the row; every action resolves on the window.
+            var m_other = worktree_menu_of (other);
+            assert (("repo.worktree_switch|" + alpha) in m_other);
+            assert (("repo.worktree_new_window|" + alpha) in m_other);
+            assert (("repo.reveal_worktree|" + alpha) in m_other);
+            assert (("repo.worktree_move|" + alpha) in m_other);
+            assert (("repo.worktree_set_color|" + alpha + "|teal") in m_other);
+            assert (("repo.worktree_lock|" + alpha) in m_other);
+            assert (("repo.remove_worktree|" + alpha) in m_other);
+            var m_cur = worktree_menu_of (cur);
+            assert (!(("repo.worktree_switch|" + main_path) in m_cur));
+            assert (!(("repo.remove_worktree|" + main_path) in m_cur));
+            assert (!(("repo.worktree_move|" + main_path) in m_cur));
+            assert (("repo.worktree_set_color|" + main_path + "|green") in m_cur);
+            var m_gone = worktree_menu_of (gone);
+            assert (m_gone.size == 1 && m_gone.get (0) == "repo.prune_worktrees|");
+            m_other.add_all (m_gone);
+            foreach (var entry in m_other) {
+                string name = entry.split ("|")[0].substring ("repo.".length);
+                assert (view.repo_actions.lookup_action (name) != null);
+            }
+            assert (view.repo_actions.get_action_enabled ("new_worktree"));
+
+            // Filter: matches only; nothing matching shows a message instead of an empty list.
+            filter.set_text ("alpha");
+            wait_window_cond ("filtered", () => count_listview_items (list) == 1);
+            filter.set_text ("no-such-worktree");
+            wait_window_cond ("empty", () => stack.visible_child_name == "empty");
+            filter.set_text ("");
+            wait_window_cond ("unfiltered", () => count_listview_items (list) == 3 && stack.visible_child_name == "list");
+
+            // Activation: the current worktree does nothing; others switch, or with Ctrl open a window.
+            var recorded = new Gee.ArrayList<string> ();
+            var probe = new GLib.SimpleActionGroup ();
+            foreach (unowned string name in new string[] { "worktree_switch", "worktree_new_window" }) {
+                var a = new GLib.SimpleAction (name, GLib.VariantType.STRING);
+                string n = name;
+                a.activate.connect ((p) => recorded.add ("%s|%s".printf (n, p.get_string ())));
+                probe.add_action (a);
+            }
+            list.insert_action_group ("repo", probe);
+            list.activate (0);
+            list.activate (1);
+            WorktreesPanel.activate_row (list, other, true);
+            WorktreesPanel.activate_row (list, gone, false);
+            assert (recorded.size == 2);
+            assert (recorded.get (0) == "worktree_switch|" + alpha);
+            assert (recorded.get (1) == "worktree_new_window|" + alpha);
+            list.insert_action_group ("repo", null);
+
+            // Switch Here: the same window now shows the other worktree, and marks it current.
+            assert (((Gtk.Widget) win).activate_action_variant ("repo.worktree_switch", new GLib.Variant.string (alpha)));
+            wait_window_cond ("switched", () => {
+                var v = View.for_window (win) as MainWindowView;
+                return v != null && v.context.session != null && v.context.session.info.work_tree != null
+                    && v.context.session.info.work_tree.get_path () == alpha;
+            }, 10000000);
+            var view2 = View.for_window (win) as MainWindowView;
+            wait_window_cond ("current moved", () => {
+                var r0 = view2.worktrees_vm != null && view2.worktrees_vm.rows.get_n_items () > 0
+                    ? (NoGit.ViewModels.WorktreeRow) view2.worktrees_vm.rows.get_item (0) : null;
+                return r0 != null && r0.is_current && r0.path == alpha;
+            }, 10000000);
+            forget_extra_worktrees (view2.context.services);
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("worktrees panel test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    private static T? find_child_of_type<T> (Gtk.Widget root) {
+        if (root.get_type ().is_a (typeof (T))) {
+            return (T) root;
+        }
+        for (var c = root.get_first_child (); c != null; c = c.get_next_sibling ()) {
+            T? hit = find_child_of_type<T> (c);
+            if (hit != null) {
+                return hit;
+            }
+        }
+        return null;
+    }
+
+    private static int listbox_rows (Gtk.ListBox l) {
+        int n = 0;
+        while (l.get_row_at_index (n) != null) {
+            n++;
+        }
+        return n;
+    }
+
+    /* Sends Return (with `ctrl`) to the switcher's filter entry, as typing it would. */
+    private static void press_return (Gtk.SearchEntry entry, bool ctrl) {
+        var controllers = entry.observe_controllers ();
+        for (uint i = 0; i < controllers.get_n_items (); i++) {
+            var k = controllers.get_item (i) as Gtk.EventControllerKey;
+            if (k != null) {
+                bool handled = false;
+                GLib.Signal.emit_by_name (k, "key-pressed", (uint) Gdk.Key.Return, (uint) 36,
+                                          ctrl ? Gdk.ModifierType.CONTROL_MASK : (Gdk.ModifierType) 0, out handled);
+                if (handled) {
+                    return;
+                }
+            }
+        }
+        assert_not_reached ();
+    }
+
+    private static string? shown_worktree (Gtk.Window w) {
+        var v = View.for_window (w) as MainWindowView;
+        return (v != null && v.context.session != null && v.context.session.info.work_tree != null)
+            ? v.context.session.info.work_tree.get_path () : null;
+    }
+
+    /* The worktree switcher: button, title, chip, Ctrl+Alt+W, filter, Enter, the busy guard, Ctrl+Enter. */
+    private static void test_worktree_switcher () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var app = make_test_app ();
+            var win = Navigator.build_window ("standard_history", app);
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            var vm = view.worktree_switcher_vm;
+            assert (vm != null);
+            var session = view.context.session;
+            string main_path = session.info.work_tree.get_path ();
+            string main_folder = GLib.Path.get_basename (main_path);
+            var b = View.builder_of (win);
+            var btn = b.get_object ("standard_worktree_switcher_btn") as Gtk.MenuButton;
+            var btn_label = b.get_object ("standard_worktree_switcher_label") as Gtk.Label;
+            var repo_label = b.get_object ("standard_repo_switcher_label") as Gtk.Label;
+            var chip = b.get_object ("standard_worktree_chip") as Gtk.MenuButton;
+            var chip_label = b.get_object ("standard_worktree_chip_label") as Gtk.Label;
+            forget_extra_worktrees (view.context.services);
+            bool reloaded = false;
+            session.worktrees.refresh.begin ((o, r) => { session.worktrees.refresh.end (r); reloaded = true; });
+            wait_window_cond ("worktrees loaded", () => reloaded && session.worktrees.summaries.get_n_items () == 1);
+
+            // One worktree: the button shows the branch; no chip; the usual title.
+            string branch = session.head.branch;
+            assert (btn_label.label == branch && repo_label.label == main_folder);
+            assert (!chip.visible);
+            assert (win.title == "%s - NoGit (History)".printf (main_folder));
+
+            // A second worktree: "<branch> in <folder>", the chip in the main color.
+            NoGit.Services.OpOutcome? added = null;
+            string alpha = GLib.Path.build_filename (GLib.Path.get_dirname (main_path), main_folder + "-alpha");
+            session.operations.worktree_add.begin (
+                new NoGit.Git.WorktreeAddRequest.existing_branch (File.new_for_path (alpha), "develop"), null, "orange", false,
+                (o, r) => { added = session.operations.worktree_add.end (r); });
+            wait_window_cond ("worktree added", () => added != null && session.worktrees.summaries.get_n_items () == 2);
+            assert (added.ok);
+            wait_window_cond ("label updated", () => btn_label.label == "%s in %s".printf (branch, main_folder));
+            assert (chip.visible && chip_label.label == "Worktree: " + main_folder);
+            assert (chip.has_css_class ("sg-wt-chip-blue"));
+            assert (win.title == "%s - NoGit (History)".printf (main_folder));
+
+            // Ctrl+Alt+W opens the popover with the filter focused and the other worktree selected.
+            // (Headless Weston has no seat: an autohide popover's grab cannot be released there.)
+            btn.popover.autohide = false;
+            assert (((Gtk.Widget) win).activate_action ("repo.worktree_switcher", null));
+            var pop = btn.popover;
+            wait_window_cond ("switcher open", () => pop.visible);
+            var filter = find_child_of_type<Gtk.SearchEntry> (pop.child);
+            var list = find_child_of_type<Gtk.ListBox> (pop.child);
+            assert (filter != null && list != null && listbox_rows (list) == 2);
+            var sel = list.get_selected_row ();
+            assert (sel != null && sel.get_data<NoGit.ViewModels.WorktreeRow> ("nogit-wt-row").path == alpha);
+            filter.text = "no-such";
+            wait_window_cond ("filtered", () => listbox_rows (list) == 0);
+            filter.text = "alpha";
+            wait_window_cond ("one match", () => listbox_rows (list) == 1 && list.get_selected_row () != null);
+
+            // A running job blocks the switch (the existing guard); Cancel keeps the window.
+            var fake = (NoGit.Fixtures.FakeGitBackend) view.context.services.raw_backend;
+            fake.set_delay ("worktree_lock", 800);
+            bool job_done = false;
+            session.operations.worktree_lock.begin (alpha, null, (o, r) => {
+                session.operations.worktree_lock.end (r);
+                job_done = true;
+            });
+            assert (session.operations.busy);
+            int offered = 0;
+            Confirm.set_choose_test_handler ((title, body, buttons, def, cancel) => { offered++; return 1; });
+            press_return (filter, false);
+            wait_window_cond ("guard asked", () => offered == 1);
+            Confirm.set_choose_test_handler (null);
+            assert (!pop.visible && shown_worktree (win) == main_path);
+            wait_window_cond ("job finished", () => job_done && !session.operations.busy);
+            fake.set_delay ("worktree_lock", 0);
+
+            // Enter switches this window: same window, the title and chip follow.
+            assert (((Gtk.Widget) win).activate_action ("repo.worktree_switcher", null));
+            wait_window_cond ("switcher open again", () => pop.visible && list.get_selected_row () != null);
+            press_return (filter, false);
+            wait_window_cond ("switched in place", () => shown_worktree (win) == alpha, 10000000);
+            var view2 = View.for_window (win) as MainWindowView;
+            var b2 = View.builder_of (win);
+            wait_window_cond ("title follows", () =>
+                win.title == "%s — %s-alpha - NoGit (History)".printf (main_folder, main_folder), 10000000);
+            var chip2 = b2.get_object ("standard_worktree_chip") as Gtk.MenuButton;
+            var chip2_label = b2.get_object ("standard_worktree_chip_label") as Gtk.Label;
+            wait_window_cond ("chip follows", () => chip2.visible && chip2_label.label == "Worktree: %s-alpha".printf (main_folder)
+                                                   && chip2.has_css_class ("sg-wt-chip-orange"));
+            assert (((Gtk.Label) b2.get_object ("standard_repo_switcher_label")).label == main_folder);
+            assert (((Gtk.Label) b2.get_object ("standard_worktree_switcher_label")).label == "develop in %s-alpha".printf (main_folder));
+
+            // Ctrl+Enter opens the main worktree in a second window; this one stays.
+            var btn2 = b2.get_object ("standard_worktree_switcher_btn") as Gtk.MenuButton;
+            btn2.popover.autohide = false;
+            assert (((Gtk.Widget) win).activate_action ("repo.worktree_switcher", null));
+            var pop2 = btn2.popover;
+            wait_window_cond ("switcher open in new view", () => pop2.visible);
+            var filter2 = find_child_of_type<Gtk.SearchEntry> (pop2.child);
+            press_return (filter2, true);
+            Gtk.Window? second = null;
+            wait_window_cond ("second window", () => {
+                var tops = Gtk.Window.get_toplevels ();
+                for (uint i = 0; i < tops.get_n_items (); i++) {
+                    var w = (Gtk.Window) tops.get_item (i);
+                    if (w != win && shown_worktree (w) == main_path) {
+                        second = w;
+                        return true;
+                    }
+                }
+                return false;
+            }, 10000000);
+            assert (shown_worktree (win) == alpha && view2 == View.for_window (win));
+            forget_extra_worktrees (view2.context.services);
+            second.close ();
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("worktree switcher test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    /* Log and Working Tree windows: the switcher opens from the status chip, also with one worktree. */
+    private static void test_worktree_switcher_classic_chip () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var win = Navigator.build_window ("log_window", make_test_app ());
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            var b = View.builder_of (win);
+            var chip = b.get_object ("chrome_worktree_chip") as Gtk.MenuButton;
+            wait_window_cond ("worktrees loaded", () => view.context.session.worktrees.loaded);
+            assert (chip != null && !chip.visible);
+            chip.popover.autohide = false;      // headless Weston has no seat for the grab
+            assert (win.title.has_suffix (" - NoGit (Log)"));
+            assert (((Gtk.Widget) win).activate_action ("repo.worktree_switcher", null));
+            wait_window_cond ("chip popover open", () => chip.visible && chip.popover.visible);
+            var list = find_child_of_type<Gtk.ListBox> (chip.popover.child);
+            assert (list != null && listbox_rows (list) == 1);
+            chip.popover.popdown ();
+            wait_window_cond ("chip hides again", () => !chip.visible);
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("classic worktree chip test failed: %s", e.message);
+        } finally {
+            sandbox.cleanup ();
+        }
+    }
+
+    /* Task 7: checking out a branch that another worktree has offers that worktree instead. */
+    private static void test_checkout_handoff () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var app = make_test_app ();
+            var win = Navigator.build_window ("standard_history", app);
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            var session = view.context.session;
+            var services = view.context.services;
+            var settings = services.settings;
+            settings.reset_suppressed_confirmations ();
+            forget_extra_worktrees (services);
+            bool reloaded = false;
+            session.worktrees.refresh.begin ((o, r) => { session.worktrees.refresh.end (r); reloaded = true; });
+            wait_window_cond ("worktrees loaded", () => reloaded && session.worktrees.summaries.get_n_items () == 1);
+            string main_path = session.info.work_tree.get_path ();
+            string main_folder = GLib.Path.get_basename (main_path);
+            string head_branch = session.head.branch;
+            string beta = GLib.Path.build_filename (GLib.Path.get_dirname (main_path), main_folder + "-beta");
+
+            NoGit.Services.OpOutcome? added = null;
+            session.operations.worktree_add.begin (
+                new NoGit.Git.WorktreeAddRequest.existing_branch (File.new_for_path (beta), "develop"), null, "teal", false,
+                (o, r) => { added = session.operations.worktree_add.end (r); });
+            wait_window_cond ("worktree added", () => added != null && session.worktrees.find_by_branch ("develop") != null);
+            assert (added.ok);
+            var plan = NoGit.ViewModels.BranchCommands.plan_handoff (session, "develop");
+            assert (plan != null && !plan.folder_missing && plan.tip != null);
+            assert (NoGit.ViewModels.BranchCommands.plan_handoff (session, head_branch) == null);
+
+            // The dialog: Cancel / Check Out Detached Here / Open in New Window / Switch to <folder>, with the check.
+            int asked = 0;
+            string[] seen = {};
+            string? seen_option = null;
+            string seen_body = "";
+            int answer = 0;
+            bool tick = false;
+            Confirm.set_choose_option_test_handler ((title, body, buttons, def, cancel, option, ref opt) => {
+                asked++;
+                seen = buttons;
+                seen_option = option;
+                assert (title == "Branch Open in Another Worktree");
+                assert (def == buttons.length - 1 && cancel == 0);
+                seen_body = body;
+                opt = tick;
+                return answer;
+            });
+            var w = (Gtk.Widget) win;
+
+            // Cancel (a branch-row double-click runs the same action): nothing changes.
+            w.activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("develop"));
+            wait_window_cond ("asked", () => asked == 1);
+            assert (seen.length == 4 && seen[0] == "Cancel" && seen[1] == "Check Out Detached Here"
+                    && seen[2] == "Open in New Window" && seen[3] == "Switch to %s-beta".printf (main_folder));
+            assert (seen_option == "Always switch without asking");
+            assert (seen_body.contains ("'develop'") && seen_body.contains (main_folder + "-beta"));
+            drain_window (win, 1500, 1600);
+            assert (shown_worktree (win) == main_path && session.head.branch == head_branch);
+
+            // Open in New Window: a second window on the other worktree; this one stays.
+            answer = 2;
+            w.activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("develop"));
+            Gtk.Window? second = null;
+            wait_window_cond ("second window", () => {
+                var tops = Gtk.Window.get_toplevels ();
+                for (uint i = 0; i < tops.get_n_items (); i++) {
+                    var t = (Gtk.Window) tops.get_item (i);
+                    if (t != win && shown_worktree (t) == beta) {
+                        second = t;
+                        return true;
+                    }
+                }
+                return false;
+            }, 10000000);
+            assert (asked == 2 && shown_worktree (win) == main_path);
+            second.close ();
+            drain_window (win, 1500, 1600);
+
+            // A commit's Check Out… on the tip of a branch open elsewhere offers the handoff too.
+            bool only_develop = true;
+            foreach (var r in session.refs) {
+                if (r.kind == NoGit.Core.RefKind.LOCAL_BRANCH && !r.is_head && r.short_name != "develop"
+                    && NoGit.Core.Oid.equal (r.peeled, plan.tip)) {
+                    only_develop = false;
+                }
+            }
+            if (only_develop) {
+                answer = 0;
+                w.activate_action_variant ("repo.checkout_commit", new GLib.Variant.string (plan.tip.hex));
+                wait_window_cond ("commit handoff", () => asked == 3);
+            }
+
+            // Switch to <folder> with the check ticked: this window moves; the choice is remembered.
+            int before = asked;
+            answer = 3;
+            tick = true;
+            w.activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("develop"));
+            wait_window_cond ("switched in place", () => shown_worktree (win) == beta, 10000000);
+            assert (asked == before + 1);
+            assert (settings.is_confirmation_suppressed (NoGit.ViewModels.WorktreeHandoffPlan.SUPPRESS_ID));
+            drain_window (win, 1500, 1600);
+
+            // Remembered: the main worktree's branch now switches back without asking.
+            var view2 = View.for_window (win) as MainWindowView;
+            wait_window_cond ("beta worktrees loaded", () => view2.context.session.worktrees.find_by_branch (head_branch) != null);
+            w.activate_action_variant ("repo.switch_branch", new GLib.Variant.string (head_branch));
+            wait_window_cond ("switched back without asking", () => shown_worktree (win) == main_path, 10000000);
+            assert (asked == before + 1);
+            settings.reset_suppressed_confirmations ();
+            tick = false;
+            drain_window (win, 1500, 1600);
+
+            // Asking again once reset; Switch without the check leaves it off.
+            var view3 = View.for_window (win) as MainWindowView;
+            wait_window_cond ("main worktrees loaded", () => view3.context.session.worktrees.find_by_branch ("develop") != null);
+            w.activate_action_variant ("repo.switch_branch", new GLib.Variant.string ("develop"));
+            wait_window_cond ("switched to beta again", () => shown_worktree (win) == beta, 10000000);
+            assert (asked == before + 2);
+            assert (!settings.is_confirmation_suppressed (NoGit.ViewModels.WorktreeHandoffPlan.SUPPRESS_ID));
+            drain_window (win, 1500, 1600);
+
+            // Check Out Detached Here (in beta, which has no conflicts): the branch tip, detached.
+            var view4 = View.for_window (win) as MainWindowView;
+            var s4 = view4.context.session;
+            wait_window_cond ("beta worktrees loaded again", () => s4.worktrees.find_by_branch (head_branch) != null);
+            var main_plan = NoGit.ViewModels.BranchCommands.plan_handoff (s4, head_branch);
+            assert (main_plan != null && main_plan.tip != null && main_plan.worktree.is_main);
+            answer = 1;
+            w.activate_action_variant ("repo.switch_branch", new GLib.Variant.string (head_branch));
+            wait_window_cond ("detached", () => asked == before + 3 && s4.head != null && s4.head.detached
+                                                && NoGit.Core.Oid.equal (s4.head.oid, main_plan.tip), 10000000);
+            assert (shown_worktree (win) == beta);
+            Confirm.set_choose_option_test_handler (null);
+            drain_window (win, 1500, 1600);
+
+            // A stale list: git refuses and the handoff comes from the error (the worktree is found again).
+            var s3 = s4;
+            var fake = (NoGit.Fixtures.FakeGitBackend) view4.context.services.raw_backend;
+            string gamma = GLib.Path.build_filename (GLib.Path.get_dirname (main_path), main_folder + "-gamma");
+            string free_branch = "";
+            foreach (var r in s3.refs) {
+                if (r.kind == NoGit.Core.RefKind.LOCAL_BRANCH && !r.is_head && s3.worktrees.find_by_branch (r.short_name) == null) {
+                    free_branch = r.short_name;
+                    break;
+                }
+            }
+            assert (free_branch != "");
+            fake.primary_state.worktrees.add (new NoGit.Core.WorktreeInfo (
+                File.new_for_path (gamma), plan.tip, free_branch, false, false, false, false, null, false, null, main_folder + "-gamma"));
+            int asked_err = 0;
+            int alerts = 0;
+            OperationFeedback.set_test_hook ((outcome, title, summary, details) => { alerts++; });
+            Confirm.set_choose_option_test_handler ((title, body, buttons, def, cancel, option, ref opt) => {
+                asked_err++;
+                assert (body.contains (main_folder + "-gamma"));
+                return 0;
+            });
+            ((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string (free_branch));
+            wait_window_cond ("handoff from the error", () => asked_err == 1, 10000000);
+            Confirm.set_choose_option_test_handler (null);
+            drain_window (win, 1500, 1600);
+            assert (alerts == 0);   // the handoff replaces git's alert
+            OperationFeedback.set_test_hook (null);
+
+            // No worktree to offer after all: git's error, as before.
+            string? alert_title = null;
+            OperationFeedback.set_test_hook ((outcome, title, summary, details) => { alert_title = title; });
+            fake.fail_next (new NoGit.Core.GitError.CHECKED_OUT_ELSEWHERE ("Branch 'x' is checked out in another worktree (/elsewhere)."), "switch_to");
+            string other_free = "";
+            foreach (var r in s3.refs) {
+                if (r.kind == NoGit.Core.RefKind.LOCAL_BRANCH && !r.is_head && r.short_name != free_branch
+                    && s3.worktrees.find_by_branch (r.short_name) == null) {
+                    other_free = r.short_name;
+                    break;
+                }
+            }
+            assert (other_free != "");
+            ((Gtk.Widget) win).activate_action_variant ("repo.switch_branch", new GLib.Variant.string (other_free));
+            wait_window_cond ("error shown", () => alert_title != null, 10000000);
+            OperationFeedback.set_test_hook (null);
+            assert (alert_title == "Branch Open in Another Worktree");
+            assert (s3.head.detached && shown_worktree (win) == beta);
+
+            forget_extra_worktrees (view4.context.services);
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("checkout handoff test failed: %s", e.message);
+        } finally {
+            Confirm.set_choose_option_test_handler (null);
+            OperationFeedback.set_test_hook (null);
+            sandbox.cleanup ();
+        }
+    }
+
+    private static Gtk.Window? find_screen_window (string screen_id) {
+        var tops = Gtk.Window.get_toplevels ();
+        for (uint i = 0; i < tops.get_n_items (); i++) {
+            var t = (Gtk.Window) tops.get_item (i);
+            var v = View.for_window (t);
+            if (v != null && v.screen_id == screen_id && t.visible) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    private static NoGit.Fixtures.FakeRepoState rw_state (NoGit.Fixtures.FakeGitBackend fake, string path) {
+        NoGit.Core.RepoInfo? info = null;
+        fake.open.begin (File.new_for_path (path), null, (o, r) => {
+            try { info = fake.open.end (r); } catch (GLib.Error e) { error (e.message); }
+        });
+        wait_window_cond ("fake open", () => info != null);
+        return fake.state_for (info);
+    }
+
+    private static void rw_dirty (NoGit.Fixtures.FakeGitBackend fake, string path, int n) {
+        var st = rw_state (fake, path);
+        for (int i = 0; i < n; i++) {
+            st.worktree_files.set ("wip-%d.txt".printf (i), new GLib.Bytes ("x\n".data));
+        }
+        st.rebuild_status ();
+    }
+
+    private static void rw_add (NoGit.Services.RepositorySession session, string path, string branch) {
+        NoGit.Services.OpOutcome? added = null;
+        session.operations.worktree_add.begin (
+            new NoGit.Git.WorktreeAddRequest.new_branch (File.new_for_path (path), branch), null, null, false,
+            (o, r) => { added = session.operations.worktree_add.end (r); });
+        wait_window_cond ("worktree added", () => added != null && session.worktrees.find_by_path (path) != null);
+        assert (added.ok);
+    }
+
+    /* Opens the Remove Worktree dialog for `path` from `win` and waits until it has read the worktree. */
+    private static Gtk.Window rw_open (Gtk.Window win, string path, out RemoveWorktreeDialogView view) {
+        ((Gtk.Widget) win).activate_action_variant ("repo.remove_worktree", new GLib.Variant.string (path));
+        Gtk.Window? dlg = null;
+        wait_window_cond ("remove dialog", () => (dlg = find_screen_window ("remove_worktree_dialog")) != null);
+        var v = View.for_window (dlg) as RemoveWorktreeDialogView;
+        assert (v != null && v.view_model != null && v.view_model.target.path == path);
+        wait_window_cond ("dialog loaded", () => v.view_model.loaded);
+        drain_window (dlg, 600, 500);
+        view = v;
+        return dlg;
+    }
+
+    private static bool rw_has_ref (NoGit.Fixtures.FakeGitBackend fake, string full) {
+        foreach (var r in fake.primary_state.refs) {
+            if (r.full_name == full) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* Task 8: the Remove Worktree dialog in its cases, prune's list and the agent route. */
+    private static void test_remove_worktree_dialog () {
+        var sandbox = new WindowTestSandbox ();
+        try {
+            var app = make_test_app ();
+            var win = Navigator.build_window ("standard_history", app);
+            drain_window (win, 1500, 1600);
+            var view = View.for_window (win) as MainWindowView;
+            var session = view.context.session;
+            var services = view.context.services;
+            var fake = (NoGit.Fixtures.FakeGitBackend) services.raw_backend;
+            forget_extra_worktrees (services);
+            bool reloaded = false;
+            session.worktrees.refresh.begin ((o, r) => { session.worktrees.refresh.end (r); reloaded = true; });
+            wait_window_cond ("worktrees loaded", () => reloaded && session.worktrees.summaries.get_n_items () == 1);
+            string main_path = session.info.work_tree.get_path ();
+            string base_dir = GLib.Path.get_dirname (main_path);
+            string mf = GLib.Path.get_basename (main_path);
+            RemoveWorktreeDialogView dv;
+            // The shared demo's branches as they are: the remote delete below recomputes every
+            // branch's ahead/behind, so they are put back at the end.
+            var saved_refs = new Gee.ArrayList<NoGit.Core.Ref> ();
+            saved_refs.add_all (fake.primary_state.refs);
+            var saved_status = fake.primary_state.status;
+
+            // Clean: plain Remove, the unpushed line, the branch kept.
+            string p1 = GLib.Path.build_filename (base_dir, mf + "-rm1");
+            rw_add (session, p1, "rm-one");
+            var dlg = rw_open (win, p1, out dv);
+            var b = View.builder_of (dlg);
+            assert (((Gtk.Label) b.get_object ("rw_title_label")).label == "%s-rm1 · rm-one".printf (mf));
+            var remove_btn = (Gtk.Button) b.get_object ("rw_remove_btn");
+            assert (remove_btn.label == "Remove" && remove_btn.sensitive);
+            assert (!((Gtk.Widget) b.get_object ("rw_changes_box")).visible);
+            assert (((Gtk.Widget) b.get_object ("rw_unpushed_box")).visible);
+            assert (((Gtk.Label) b.get_object ("rw_unpushed_icon")).label == "⚠");
+            assert (!((Gtk.Widget) b.get_object ("rw_window_note")).visible);
+            assert (!((Gtk.Widget) b.get_object ("rw_locked_label")).visible);
+            assert (!((Gtk.Widget) b.get_object ("rw_delete_remote_check")).visible);
+            var branch_check = (Gtk.CheckButton) b.get_object ("rw_delete_branch_check");
+            assert (branch_check.visible && branch_check.label == "Also delete branch rm-one");
+            branch_check.active = true;
+            assert (dv.view_model.delete_branch && ((Gtk.Widget) b.get_object ("rw_branch_warning")).visible);
+            branch_check.active = false;
+            remove_btn.clicked ();
+            wait_window_cond ("clean removed", () => find_screen_window ("remove_worktree_dialog") == null
+                                                    && session.worktrees.find_by_path (p1) == null);
+            assert (rw_has_ref (fake, "refs/heads/rm-one"));
+
+            // Dirty: the files and count; Discard n Changes and Remove forces it.
+            string p2 = GLib.Path.build_filename (base_dir, mf + "-rm2");
+            rw_add (session, p2, "rm-two");
+            rw_dirty (fake, p2, 3);
+            dlg = rw_open (win, p2, out dv);
+            b = View.builder_of (dlg);
+            assert (((Gtk.Widget) b.get_object ("rw_changes_box")).visible);
+            assert (((Gtk.Label) b.get_object ("rw_changes_label")).label == "3 uncommitted changes");
+            int file_rows = 0;
+            for (var c = ((Gtk.Widget) b.get_object ("rw_files_box")).get_first_child (); c != null; c = c.get_next_sibling ()) {
+                file_rows++;
+            }
+            assert (file_rows == 3);
+            remove_btn = (Gtk.Button) b.get_object ("rw_remove_btn");
+            assert (remove_btn.label == "Discard 3 Changes and Remove");
+            remove_btn.clicked ();
+            wait_window_cond ("dirty removed", () => find_screen_window ("remove_worktree_dialog") == null
+                                                    && session.worktrees.find_by_path (p2) == null);
+
+            // Stash them first, then the branch (unmerged: asked, forced) and its remote branch, in order.
+            string p3 = GLib.Path.build_filename (base_dir, mf + "-rm3");
+            rw_add (session, p3, "rm-three");
+            rw_dirty (fake, p3, 2);
+            NoGit.Services.OpOutcome? c1 = null;
+            NoGit.Services.OpOutcome? c2 = null;
+            session.operations.set_config.begin ("branch.rm-three.remote", "origin", (o, r) => { c1 = session.operations.set_config.end (r); });
+            wait_window_cond ("config 1", () => c1 != null);
+            session.operations.set_config.begin ("branch.rm-three.merge", "refs/heads/rm-three", (o, r) => { c2 = session.operations.set_config.end (r); });
+            wait_window_cond ("config 2", () => c2 != null && session.config.get_string ("branch.rm-three.merge") != null);
+            var tip = session.head.oid;
+            fake.primary_state.refs.add (new NoGit.Core.Ref ("refs/remotes/origin/rm-three", "origin/rm-three",
+                                                             NoGit.Core.RefKind.REMOTE_BRANCH, tip, tip, false, null, null));
+            dlg = rw_open (win, p3, out dv);
+            b = View.builder_of (dlg);
+            int stashes_before = fake.primary_state.stashes.size;
+            ((Gtk.Button) b.get_object ("rw_stash_btn")).clicked ();
+            wait_window_cond ("stashed", () => dv.view_model.change_count == 0 && !((Gtk.Widget) b.get_object ("rw_changes_box")).visible);
+            assert (fake.primary_state.stashes.size == stashes_before + 1);
+            remove_btn = (Gtk.Button) b.get_object ("rw_remove_btn");
+            assert (remove_btn.label == "Remove");
+            var remote_check = (Gtk.CheckButton) b.get_object ("rw_delete_remote_check");
+            assert (remote_check.visible && !remote_check.sensitive);
+            ((Gtk.CheckButton) b.get_object ("rw_delete_branch_check")).active = true;
+            assert (remote_check.sensitive && remote_check.label == "Also delete origin/rm-three");
+            remote_check.active = true;
+            var steps = new Gee.ArrayList<string> ();
+            var sig = session.operations.operation_finished.connect ((o) => { steps.add ("%s:%s".printf (o.title, o.ok ? "ok" : "fail")); });
+            string? asked_title = null;
+            Confirm.set_test_handler ((title, body, ok_label, opt_label, ref opt) => { asked_title = title; return true; });
+            fake.fail_next (new NoGit.Core.GitError.NOT_FULLY_MERGED ("error: the branch 'rm-three' is not fully merged"), "delete_branch");
+            remove_btn.clicked ();
+            wait_window_cond ("rm3 removed", () => find_screen_window ("remove_worktree_dialog") == null
+                                                  && !rw_has_ref (fake, "refs/remotes/origin/rm-three"), 10000000);
+            Confirm.set_test_handler (null);
+            session.operations.disconnect (sig);
+            assert (asked_title == "Delete Unmerged Branch?");
+            assert (string.joinv (",", steps.to_array ())
+                    == "Removing worktree:ok,Deleting branch:fail,Deleting branch:ok,Deleting rm-three on origin:ok");
+            assert (!rw_has_ref (fake, "refs/heads/rm-three"));
+
+            // Locked: why, Unlock and Remove.
+            string p4 = GLib.Path.build_filename (base_dir, mf + "-rm4");
+            rw_add (session, p4, "rm-four");
+            NoGit.Services.OpOutcome? lk = null;
+            session.operations.worktree_lock.begin (p4, "on a USB disk", (o, r) => { lk = session.operations.worktree_lock.end (r); });
+            wait_window_cond ("locked", () => lk != null && session.worktrees.find_by_path (p4) != null
+                                              && session.worktrees.find_by_path (p4).is_locked);
+            dlg = rw_open (win, p4, out dv);
+            b = View.builder_of (dlg);
+            var locked_label = (Gtk.Label) b.get_object ("rw_locked_label");
+            assert (locked_label.visible && locked_label.label == "This worktree is locked: on a USB disk");
+            remove_btn = (Gtk.Button) b.get_object ("rw_remove_btn");
+            assert (remove_btn.label == "Unlock and Remove");
+            remove_btn.clicked ();
+            wait_window_cond ("locked removed", () => find_screen_window ("remove_worktree_dialog") == null
+                                                     && session.worktrees.find_by_path (p4) == null);
+
+            // The window's own worktree: it moves to main first, then the worktree goes.
+            string p5 = GLib.Path.build_filename (base_dir, mf + "-rm5");
+            rw_add (session, p5, "rm-five");
+            bool moved = false;
+            RepositorySwitch.request.begin (win, File.new_for_path (p5), false, (o, r) => { moved = RepositorySwitch.request.end (r); });
+            wait_window_cond ("in rm5", () => moved && shown_worktree (win) == p5, 10000000);
+            var v5 = View.for_window (win) as MainWindowView;
+            wait_window_cond ("rm5 worktrees", () => v5.context.session.worktrees.find_by_path (p5) != null);
+            drain_window (win, 1500, 1600);
+            dlg = rw_open (win, p5, out dv);
+            b = View.builder_of (dlg);
+            var note = (Gtk.Label) b.get_object ("rw_window_note");
+            assert (note.visible && note.label == "This window shows this worktree, so it switches to %s (main) first.".printf (mf));
+            ((Gtk.Button) b.get_object ("rw_remove_btn")).clicked ();
+            wait_window_cond ("own removed", () => find_screen_window ("remove_worktree_dialog") == null
+                                                  && shown_worktree (win) == main_path, 10000000);
+            var v6 = View.for_window (win) as MainWindowView;
+            session = v6.context.session;
+            wait_window_cond ("rm5 gone", () => session.worktrees.find_by_path (p5) == null, 10000000);
+            drain_window (win, 1500, 1600);
+
+            // Prune stale (n) lists what it forgets.
+            string gone = GLib.Path.build_filename (base_dir, mf + "-gone");
+            fake.primary_state.worktrees.add (new NoGit.Core.WorktreeInfo (
+                File.new_for_path (gone), tip, "gone-b", false, false, false, false, null, true, "gitdir file points to non-existent location", mf + "-gone"));
+            reloaded = false;
+            session.worktrees.refresh.begin ((o, r) => { session.worktrees.refresh.end (r); reloaded = true; });
+            wait_window_cond ("stale listed", () => reloaded && session.worktrees.find_by_path (gone) != null);
+            string? prune_title = null;
+            string prune_body = "";
+            Confirm.set_test_handler ((title, body, ok_label, opt_label, ref opt) => { prune_title = title; prune_body = body; return true; });
+            ((Gtk.Widget) win).activate_action ("repo.prune_worktrees", null);
+            wait_window_cond ("pruned", () => prune_title != null && session.worktrees.find_by_path (gone) == null, 10000000);
+            Confirm.set_test_handler (null);
+            assert (prune_title == "Prune 1 Stale Worktree?");
+            assert (prune_body.contains (mf + "-gone") && prune_body.contains (gone));
+
+            // An agent's worktree goes through its session's delete flow (Cancel here: nothing changes).
+            // The session is only in memory: nothing is written to the data folder.
+            string prev_root = services.settings.ai_worktree_root;
+            services.settings.ai_worktree_root = "/nogit-test-agents";
+            string ap = services.agents.planned_worktree_path (session.repo_key, "s9");
+            rw_add (session, ap, "agent-s9");
+            wait_window_cond ("agent row", () => session.worktrees.find_by_path (ap) != null && session.worktrees.find_by_path (ap).is_agent);
+            var agent = new NoGit.Core.AgentSession ("s9");
+            agent.title = "Fix the parser";
+            agent.worktree_path = ap;
+            agent.branch_name = "agent-s9";
+            var store = services.agents.sessions_for (session.repo_key);
+            store.insert (0, agent);
+            string? agent_title = null;
+            Confirm.set_choose_test_handler ((title, body, buttons, def, cancel) => { agent_title = title; return 0; });
+            ((Gtk.Widget) win).activate_action_variant ("repo.remove_worktree", new GLib.Variant.string (ap));
+            wait_window_cond ("agent flow", () => agent_title != null, 10000000);
+            Confirm.set_choose_test_handler (null);
+            assert (agent_title == "Delete session 'Fix the parser'?");
+            drain_window (win, 600, 500);
+            assert (find_screen_window ("remove_worktree_dialog") == null);
+            assert (session.worktrees.find_by_path (ap) != null);
+            uint pos;
+            if (store.find (agent, out pos)) {
+                store.remove (pos);
+            }
+            services.settings.ai_worktree_root = prev_root;
+
+            forget_extra_worktrees (services);
+            fake.primary_state.refs.clear ();
+            fake.primary_state.refs.add_all (saved_refs);
+            fake.primary_state.status = saved_status;
+            bool refreshed = false;
+            session.refresh_now.begin (NoGit.Services.RefreshScope.ALL, (o, r) => { session.refresh_now.end (r); refreshed = true; });
+            wait_window_cond ("demo refs restored", () => refreshed);
+            win.close ();
+            drain_pending ();
+        } catch (GLib.Error e) {
+            error ("remove worktree dialog test failed: %s", e.message);
+        } finally {
+            Confirm.set_test_handler (null);
+            Confirm.set_choose_test_handler (null);
             sandbox.cleanup ();
         }
     }
@@ -3488,7 +4338,7 @@ namespace NoGitTests {
                 "app.new_window", "app.shortcuts", "app.about"
             };
             string[] common_repo = {
-                "repo.repo_settings", "repo.refresh",
+                "repo.repo_settings", "repo.refresh", "repo.worktree_switcher", "repo.new_worktree",
                 "repo.submodule_add", "repo.submodule_init_all", "repo.submodule_update_all",
                 "repo.submodule_update_remote", "repo.submodule_sync", "repo.manage_submodules",
                 "repo.undo_commit",
@@ -4070,6 +4920,11 @@ namespace NoGitTests {
         Test.add_func ("/windows/log_graph_canvas", test_log_graph_canvas);
         Test.add_func ("/windows/working_tree_bindings", test_working_tree_bindings);
         Test.add_func ("/windows/branches_panel_tree_and_filter", test_branches_panel_tree_and_filter);
+        Test.add_func ("/windows/worktrees_panel", test_worktrees_panel);
+        Test.add_func ("/windows/worktree_switcher", test_worktree_switcher);
+        Test.add_func ("/windows/worktree_switcher_classic_chip", test_worktree_switcher_classic_chip);
+        Test.add_func ("/windows/checkout_handoff", test_checkout_handoff);
+        Test.add_func ("/windows/remove_worktree_dialog", test_remove_worktree_dialog);
         Test.add_func ("/windows/standard_window_bindings", test_standard_window_bindings);
         Test.add_func ("/windows/commit_header_links", test_commit_header_links);
         Test.add_func ("/windows/tool_windows_open_for_selection", test_tool_windows_open_for_selection);

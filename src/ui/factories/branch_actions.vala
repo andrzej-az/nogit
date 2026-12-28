@@ -116,134 +116,6 @@ namespace NoGit.UI {
                 ActionRegistry.add_disabled (group, disabled_act, GLib.VariantType.STRING);
             }
 
-            ActionRegistry.add (group, "open_worktree", GLib.VariantType.STRING, (param) => {
-                var w = win_ref.get_window ();
-                if (w != null && param != null) {
-                    run_open_worktree.begin (w, param.get_string ());
-                }
-            });
-
-            ActionRegistry.add (group, "reveal_worktree", GLib.VariantType.STRING, (param) => {
-                var w = win_ref.get_window ();
-                if (w != null && param != null) {
-                    var launcher = new Gtk.FileLauncher (GLib.File.new_for_path (param.get_string ()));
-                    launcher.open_containing_folder.begin (w, null);
-                }
-            });
-
-            ActionRegistry.add (group, "remove_worktree", GLib.VariantType.STRING, (param) => {
-                var w = win_ref.get_window ();
-                var s = sess_ref.get_obj () as RepositorySession;
-                var b = br_ref.get_obj () as BranchesPanelViewModel;
-                if (w != null && s != null && param != null) {
-                    run_remove_worktree.begin (w, s, b, param.get_string ());
-                }
-            }, ops);
-
-            ActionRegistry.add (group, "prune_worktrees", null, (param) => {
-                var s = sess_ref.get_obj () as RepositorySession;
-                var b = br_ref.get_obj () as BranchesPanelViewModel;
-                if (s != null) {
-                    run_prune_worktrees.begin (s, b);
-                }
-            }, ops);
-        }
-
-        private static async void run_open_worktree (Gtk.Window from, string path) {
-            var view = View.for_window (from);
-            ScreenNavigator? nav = (view != null && view.navigator != null) ? view.navigator : View.default_navigator;
-            string screen_id = (view != null && view.screen_id != "") ? view.screen_id : "log_window";
-            if (nav == null) {
-                return;
-            }
-            try {
-                var win = yield nav.open_repository_window (screen_id, GLib.File.new_for_path (path), from.get_application ());
-                win.present ();
-            } catch (GLib.Error e) {
-                ErrorPresenter.present_dialog (from, e, ErrorContext.REPO_OPEN);
-            }
-        }
-
-        private static async void run_remove_worktree (
-            Gtk.Window win,
-            RepositorySession session,
-            BranchesPanelViewModel? branches,
-            string wt_path
-        ) {
-            var ops = session.operations;
-            if (ops == null) {
-                return;
-            }
-            var win_ref = new WeakWindowRef (win);
-            bool dirty = false;
-            try {
-                var wt_dir = GLib.File.new_for_path (wt_path);
-                if (wt_dir.query_exists ()) {
-                    var info = yield session.backend.open (wt_dir, null);
-                    var st = yield session.backend.status (info, new StatusOptions (), null);
-                    dirty = (st.entries.size > 0);
-                }
-            } catch (GLib.Error e) {
-                // ignore status probe failure; git worktree remove will still refuse if dirty
-            }
-            var w = win_ref.get_window ();
-            if (w == null) {
-                return;
-            }
-            if (dirty) {
-                bool force_ok = yield Confirm.ask (
-                    w,
-                    _("Remove Dirty Worktree?"),
-                    _("Worktree \"%s\" contains uncommitted or untracked changes.\n\nForce removal anyway? Local changes in that worktree will be permanently lost.").printf (wt_path),
-                    _("Force Remove"),
-                    _("Cancel")
-                );
-                if (!force_ok) {
-                    return;
-                }
-                yield ops.worktree_remove (wt_path, true);
-            } else {
-                bool ok = yield Confirm.ask (
-                    w,
-                    _("Remove Worktree?"),
-                    _("Remove linked worktree \"%s\"?").printf (wt_path),
-                    _("Remove Worktree"),
-                    _("Cancel")
-                );
-                if (!ok) {
-                    return;
-                }
-                var outcome = yield ops.worktree_remove (wt_path, false);
-                if (outcome.failed && outcome.error is GitError.WORKTREE_DIRTY) {
-                    var w2 = win_ref.get_window ();
-                    if (w2 != null) {
-                        bool force_ok = yield Confirm.ask (
-                            w2,
-                            _("Remove Dirty Worktree?"),
-                            _("Worktree \"%s\" has modified or untracked files.\n\nForce removal anyway?").printf (wt_path),
-                            _("Force Remove"),
-                            _("Cancel")
-                        );
-                        if (force_ok) {
-                            yield ops.worktree_remove (wt_path, true);
-                        }
-                    }
-                }
-            }
-            if (branches != null) {
-                yield branches.refresh_worktrees_async ();
-            }
-        }
-
-        private static async void run_prune_worktrees (RepositorySession session, BranchesPanelViewModel? branches) {
-            var ops = session.operations;
-            if (ops == null) {
-                return;
-            }
-            yield ops.worktree_prune ();
-            if (branches != null) {
-                yield branches.refresh_worktrees_async ();
-            }
         }
 
         public static void open_add_branch_at (Gtk.Window parent, Oid commit, string? label = null) {
@@ -348,30 +220,128 @@ namespace NoGit.UI {
             if (ops == null) {
                 return;
             }
+            string? local = (target.local_branch != null && target.remote_branch == null) ? target.local_branch : null;
+            if (local != null && (yield offer_handoff (win, session, local, true))) {
+                return;
+            }
             var win_ref = new WeakWindowRef (win);
             if (!(yield confirm_recursive_switch (win, session, target))) {
                 return;
             }
             var outcome = yield ops.switch_to (target, true);
-            if (!outcome.ok && outcome.error is GitError.WOULD_OVERWRITE) {
-                var w = win_ref.get_window ();
-                if (w != null) {
-                    yield offer_stash_and_switch (w, session, outcome.error.message ?? "", target);
-                }
+            var w = win_ref.get_window ();
+            if (outcome.ok || w == null) {
+                return;
+            }
+            if (outcome.error is GitError.WOULD_OVERWRITE) {
+                yield offer_stash_and_switch (w, session, outcome.error.message ?? "", target);
+            } else if (outcome.error is GitError.CHECKED_OUT_ELSEWHERE) {
+                yield handoff_after_error (w, session, local ?? target.new_local_name ?? "", outcome);
             }
         }
 
-        private static async void run_switch_local (Gtk.Window win, RepositorySession session, string name) {
+        private static async void run_switch_local (Gtk.Window win, RepositorySession session, string name,
+                                                    bool check_worktrees = true) {
+            if (check_worktrees && (yield offer_handoff (win, session, name, true))) {
+                return;
+            }
             var win_ref = new WeakWindowRef (win);
             if (!(yield confirm_recursive_switch (win, session, new SwitchTarget.local (name)))) {
                 return;
             }
             var outcome = yield BranchCommands.switch_local_branch (session, name);
-            if (outcome != null && !outcome.ok && outcome.error is GitError.WOULD_OVERWRITE) {
-                var w = win_ref.get_window ();
-                if (w != null) {
-                    yield offer_stash_and_switch (w, session, outcome.error.message ?? "", new SwitchTarget.local (name));
-                }
+            var w = win_ref.get_window ();
+            if (outcome == null || outcome.ok || w == null) {
+                return;
+            }
+            if (outcome.error is GitError.WOULD_OVERWRITE) {
+                yield offer_stash_and_switch (w, session, outcome.error.message ?? "", new SwitchTarget.local (name));
+            } else if (outcome.error is GitError.CHECKED_OUT_ELSEWHERE) {
+                yield handoff_after_error (w, session, name, outcome);
+            }
+        }
+
+        /**
+         * The checkout handoff: when local branch `name` is open in another worktree, asks
+         * what to do instead (or, with "Always switch without asking" and `honor_suppressed`,
+         * switches this window to that worktree straight away). True when it took over, so
+         * the caller must not switch.
+         */
+        private static async bool offer_handoff (Gtk.Window win, RepositorySession session, string name,
+                                                 bool honor_suppressed) {
+            var plan = BranchCommands.plan_handoff (session, name);
+            if (plan == null) {
+                return false;
+            }
+            yield run_handoff (win, session, plan, honor_suppressed);
+            return true;
+        }
+
+        /* A switch that git refused because another worktree has the branch (the list was stale). */
+        private static async void handoff_after_error (Gtk.Window win, RepositorySession session, string name,
+                                                       OpOutcome outcome) {
+            var win_ref = new WeakWindowRef (win);
+            yield session.worktrees.refresh ();
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return;
+            }
+            var plan = name != "" ? BranchCommands.plan_handoff (session, name) : null;
+            if (plan != null) {
+                yield run_handoff (w, session, plan, true);
+                return;
+            }
+            // No worktree to offer after all: show git's error as the op would have.
+            var ops = session.operations;
+            if (ops != null && outcome.error != null) {
+                var pres = ErrorPresenter.describe (outcome.error, ErrorContext.USER_WRITE, null, outcome.title);
+                OperationFeedback.show_custom_error (w, ops, outcome, pres.title, pres.message, pres.copy_text);
+            }
+        }
+
+        private static async void run_handoff (Gtk.Window win, RepositorySession session, WorktreeHandoffPlan plan,
+                                               bool honor_suppressed) {
+            var view = View.for_window (win);
+            SettingsService? settings = (view != null && view.context != null && view.context.services != null)
+                ? view.context.services.settings : null;
+            var folder = File.new_for_path (plan.worktree.path);
+            if (honor_suppressed && !plan.folder_missing && settings != null
+                && settings.is_confirmation_suppressed (WorktreeHandoffPlan.SUPPRESS_ID)) {
+                yield RepositorySwitch.request (win, folder, false);
+                return;
+            }
+            var win_ref = new WeakWindowRef (win);
+            var answer = yield Confirm.choose_with_option (
+                win, plan.title, plan.body, plan.labels, plan.default_index, 0, plan.option_label
+            );
+            var w = win_ref.get_window ();
+            if (w == null) {
+                return;
+            }
+            switch (plan.choice_at (answer.index)) {
+                case HandoffChoice.SWITCH:
+                    if (answer.option_checked && settings != null) {
+                        settings.suppress_confirmation (WorktreeHandoffPlan.SUPPRESS_ID);
+                    }
+                    yield RepositorySwitch.request (w, folder, false);
+                    break;
+                case HandoffChoice.NEW_WINDOW:
+                    yield RepositorySwitch.request (w, folder, true);
+                    break;
+                case HandoffChoice.DETACHED:
+                    yield run_switch_target (w, session, new SwitchTarget.detached (plan.tip));
+                    break;
+                case HandoffChoice.PRUNE_AND_SWITCH:
+                    var ops = session.operations;
+                    if (ops != null && (yield ops.worktree_prune ()).ok) {
+                        var w2 = win_ref.get_window ();
+                        if (w2 != null) {
+                            yield run_switch_local (w2, session, plan.branch, false);
+                        }
+                    }
+                    break;
+                default:
+                    break;
             }
         }
 
@@ -423,15 +393,25 @@ namespace NoGit.UI {
         }
 
         private static async void run_checkout_detached (Gtk.Window win, RepositorySession session, Oid commit) {
-            // A local branch at this commit (other than the checked-out one) is the usual intent.
+            // A local branch at this commit (other than the checked-out one) is the usual intent;
+            // one free to check out here wins over one open in another worktree.
             string? branch = null;
+            string? elsewhere = null;
             if (session.refs != null) {
                 foreach (var r in session.refs) {
                     if (r.kind == RefKind.LOCAL_BRANCH && !r.is_head && Oid.equal (r.peeled, commit)) {
-                        branch = r.short_name;
-                        break;
+                        if (BranchCommands.plan_handoff (session, r.short_name) == null) {
+                            branch = r.short_name;
+                            break;
+                        }
+                        elsewhere = elsewhere ?? r.short_name;
                     }
                 }
+            }
+            if (branch == null && elsewhere != null) {
+                // Its Check Out Detached Here is this commit; always ask, a commit was picked.
+                yield offer_handoff (win, session, elsewhere, false);
+                return;
             }
             if (branch != null) {
                 int choice = yield Confirm.choose (

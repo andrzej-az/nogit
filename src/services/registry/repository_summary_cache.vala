@@ -11,6 +11,8 @@ namespace NoGit.Services {
         public string path { get; construct; }
         public string branch { get; set; default = ""; }
         public string ahead_behind { get; set; default = ""; }
+        public int ahead { get; set; default = 0; }
+        public int behind { get; set; default = 0; }
         public int change_count { get; set; default = 0; }
         public bool is_bare { get; set; default = false; }
         public bool missing { get; set; default = false; }
@@ -20,6 +22,9 @@ namespace NoGit.Services {
         public bool stale { get; set; default = true; }
         public Gee.List<SubmoduleInfo>? submodules { get; set; default = null; }
         public bool submodules_loaded { get; set; default = false; }
+        /** The repository's worktrees (main first), once {@link worktrees_loaded}. */
+        public Gee.List<WorktreeSummary>? worktrees { get; set; default = null; }
+        public bool worktrees_loaded { get; set; default = false; }
 
         public bool dirty { get { return change_count > 0; } }
 
@@ -46,10 +51,23 @@ namespace NoGit.Services {
         private Gee.ArrayList<string> sub_queue = new Gee.ArrayList<string> ();
         private Gee.HashSet<string> sub_queued = new Gee.HashSet<string> ();
         private int subs_in_flight = 0;
+        private Gee.ArrayList<string> wt_queue = new Gee.ArrayList<string> ();
+        private Gee.HashSet<string> wt_queued = new Gee.HashSet<string> ();
+        private int wts_in_flight = 0;
         private GLib.Cancellable lifetime = new GLib.Cancellable ();
 
         public signal void summary_updated (string canonical_path);
         public signal void submodules_updated (string canonical_path);
+        public signal void worktrees_updated (string canonical_path);
+
+        /* Clears itself: a load still running after the app's services are gone must not reach them. */
+        private GLib.WeakRef agents_ref = GLib.WeakRef (null);
+
+        /** Marks agent worktrees in the lists of closed repositories. */
+        public AgentService? agents {
+            owned get { return agents_ref.get () as AgentService; }
+            set { agents_ref.set (value); }
+        }
 
         public RepositorySummaryCache (GitBackend backend) {
             this.backend = backend;
@@ -61,6 +79,8 @@ namespace NoGit.Services {
             summary_queued.clear ();
             sub_queue.clear ();
             sub_queued.clear ();
+            wt_queue.clear ();
+            wt_queued.clear ();
         }
 
         public RepositorySummaryInfo? peek (string raw_path) {
@@ -146,6 +166,71 @@ namespace NoGit.Services {
             pump_submodules ();
         }
 
+        /** Loads the worktree list of a closed repository; see {@link worktrees_updated}. */
+        public void enqueue_worktrees (string raw_path) {
+            string canon = PathUtil.canonical_path (raw_path);
+            if (lifetime.is_cancelled ()) {
+                return;
+            }
+            if (wt_queued.add (canon)) {
+                wt_queue.add (canon);
+            }
+            pump_worktrees ();
+        }
+
+        private void pump_worktrees () {
+            while (wts_in_flight < MAX_PARALLEL && wt_queue.size > 0 && !lifetime.is_cancelled ()) {
+                string canon = wt_queue.remove_at (0);
+                wt_queued.remove (canon);
+                wts_in_flight++;
+                load_worktrees_for.begin (canon, (o, r) => {
+                    load_worktrees_for.end (r);
+                    wts_in_flight--;
+                    pump_worktrees ();
+                });
+            }
+        }
+
+        private async void load_worktrees_for (string canon) {
+            var info = get_or_create (canon);
+            var dir = GLib.File.new_for_path (canon);
+            try {
+                var rinfo = yield backend.open (dir, lifetime);
+                var list = yield backend.worktrees (rinfo, lifetime);
+                ConfigSnapshot? cfg = null;
+                try {
+                    cfg = yield backend.config (rinfo, lifetime);
+                } catch (GLib.IOError.CANCELLED e) {
+                    throw e;
+                } catch (GLib.Error e) {
+                    // default colors
+                }
+                backend.close (rinfo);
+                var ag = agents;
+                string? agent_root = ag != null ? ag.effective_worktree_root () : null;
+                info.worktrees = WorktreeService.summarize (list, cfg, null, agent_root, this).read_only_view;
+                info.worktrees_loaded = true;
+                // The other worktrees' counts arrive as their summaries load.
+                var paths = new Gee.ArrayList<string> ();
+                foreach (var wt in info.worktrees) {
+                    if (!wt.is_missing && !wt.info.is_bare && wt.path != "" && PathUtil.canonical_path (wt.path) != canon) {
+                        paths.add (wt.path);
+                    }
+                }
+                if (!lifetime.is_cancelled ()) {
+                    worktrees_updated (canon);
+                    if (paths.size > 0) {
+                        refresh_paths (paths);
+                    }
+                }
+            } catch (GLib.IOError.CANCELLED e) {
+                return;
+            } catch (GLib.Error e) {
+                info.worktrees = new Gee.ArrayList<WorktreeSummary> ().read_only_view;
+                info.worktrees_loaded = true;
+            }
+        }
+
         private void pump_summaries () {
             while (summaries_in_flight < MAX_PARALLEL && summary_queue.size > 0 && !lifetime.is_cancelled ()) {
                 string canon = summary_queue.remove_at (0);
@@ -191,6 +276,8 @@ namespace NoGit.Services {
                         }
                     }
                     info.change_count = changes;
+                    info.ahead = status.branch.ahead;
+                    info.behind = status.branch.behind;
                     if (status.branch.ahead > 0 || status.branch.behind > 0) {
                         info.ahead_behind = "+%d-%d".printf (status.branch.ahead, status.branch.behind);
                     } else {
@@ -198,6 +285,8 @@ namespace NoGit.Services {
                     }
                 } else {
                     info.change_count = 0;
+                    info.ahead = 0;
+                    info.behind = 0;
                     info.ahead_behind = "";
                 }
                 info.missing = false;
